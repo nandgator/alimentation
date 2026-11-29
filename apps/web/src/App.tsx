@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Router, Switch, useLocation } from "wouter";
+import { Link, Route, Router, Switch, useLocation } from "wouter";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Home } from "./pages/Home.tsx";
@@ -36,12 +36,18 @@ function OrganisationRoute() {
 
 function NotFound() {
   return (
-    <div className="p-6">
+    <div className="flex min-h-dvh flex-col">
+      <header className="border-b px-4 py-3">
+        <Link href="/" className="font-semibold tracking-tight">
+          Alimentation
+        </Link>
+      </header>
       <Unavailable
         title="Page not found"
         reason="That address does not lead anywhere."
         home="/"
         homeLabel="Go home"
+        showKitchens={false}
       />
     </div>
   );

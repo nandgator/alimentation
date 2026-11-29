@@ -75,3 +75,21 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Unlayered, with the toaster in the selector, so it beats the library's own sheet. A toast's close button sits inside the card at its top right, not hung off the corner. */
+[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  top: 0.5rem;
+  right: 0.5rem;
+  left: auto;
+  transform: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button]:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+[data-sonner-toaster] [data-sonner-toast]:has([data-close-button]) {
+  padding-right: 2.5rem;
+}

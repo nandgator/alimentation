@@ -11,7 +11,7 @@ _projected_.
 **Add-on.** An item a member asks for on top of the meal, in a number (a piece, a cup). It is logged
 as an _Extra_. The kitchen names its add-ons.
 
-**Admin.** The role that runs the books: people, prices, rules, holidays, settlements and closing.
+**Admin.** The role that runs the books: people, prices, rules, holidays, corrections and closing.
 
 **Audit.** The raw record of every change in a kitchen, written by the database. Only the admin
 reads it. Everyone else has their own **History**.

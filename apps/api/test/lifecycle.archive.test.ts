@@ -205,15 +205,15 @@ describe("a slice of a kitchen without money", () => {
       } finally {
         await drop(t);
       }
-      // A kitchen that had no money may become one that tracks it: nothing is carried, so nothing is lost.
+      // A kitchen keeps the money mode it was made with, a slice included.
       const m = await freshTarget();
       try {
         const r = await importBundle(m.owner, m.cipher, clone(slice), {
           dryRun: false,
           moneyEnabled: true,
         });
-        expect(r.problems).toEqual([]);
-        expect(r.ok).toBe(true);
+        expect(r.ok).toBe(false);
+        expect(r.code).toBe("meals_bundle_into_money");
       } finally {
         await drop(m);
       }

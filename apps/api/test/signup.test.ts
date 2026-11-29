@@ -467,6 +467,8 @@ describe("an operator setting a kitchen's limits", () => {
     p = await makePlatform();
     const a = await p.signIn("limits-owner@example.org");
     await a.post("/api/workspaces", { ...NEW, slug: "limited" });
+    // The owner is one sign-in in two rows (admin and cook); a second person makes two people.
+    await a.post("/api/w/limited/people", { name: "Second person", role: "consumer" });
     await a.post("/api/workspaces", { ...NEW, slug: "untouched" });
   });
   afterAll(async () => p.destroy());
@@ -574,14 +576,14 @@ describe("an operator setting a kitchen's limits", () => {
     expect(before).toBeTruthy();
     const owner = await p.signIn("limits-owner@example.org");
     const people = (await owner.get("/api/w/limited/bootstrap")).json.people.length;
-    expect(people).toBe(2);
+    expect(people).toBe(3);
     // One person is the most it may now have, with two there.
     expect((await op.post("/api/platform/workspaces/limited/limits", { people: 1 })).status).toBe(
       200,
     );
     const boot = await owner.get("/api/w/limited/bootstrap");
     expect(boot.status).toBe(200);
-    expect(boot.json.people).toHaveLength(2);
+    expect(boot.json.people).toHaveLength(3);
     expect(boot.json.meter).toMatchObject({ state: "OVER", worst: "people" });
     expect(boot.json.meter.writesAllowed).toBe(true); // the grace days
     expect((await owner.get("/api/w/limited/export")).status).toBe(200);

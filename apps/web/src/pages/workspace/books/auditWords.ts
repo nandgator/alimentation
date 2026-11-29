@@ -4,6 +4,8 @@
  * snake_case column names, and none of them reach the screen.
  */
 
+import { date, formatLocale, weekday } from "../../../format.ts";
+
 export interface AuditEntry {
   id: number;
   table: string;
@@ -51,6 +53,7 @@ const ENTITY: Record<string, string> = {
   claim_decision: "Claim decision",
   claim_reversal: "Claim reversal",
   holiday: "Holiday",
+  kitchen_locale: "Region",
   invite: "Invitation",
   log_entry: "Meal entry",
   membership: "Membership",
@@ -127,26 +130,22 @@ export function dayOf(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(at));
 }
 
-/** A day as a heading: "Today", "Yesterday", or "Mon, 23 Nov 2026". */
+/** A day as a heading: "Today", "Yesterday", or "Mon, 23 Nov 2026" (as the kitchen writes dates). */
 export function dayWords(day: string, today: string): string {
   if (day === today) return "Today";
   const y = new Date(`${today}T12:00:00Z`);
   y.setUTCDate(y.getUTCDate() - 1);
   if (day === y.toISOString().slice(0, 10)) return "Yesterday";
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "UTC",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${day}T12:00:00Z`));
+  return `${weekday(day)}, ${date(day)}`;
 }
 
-/** "3:04 pm" in the kitchen's own time. */
+/** "3:04 pm" in the kitchen's own time, written the way its language writes the time of day. */
 export const timeWords = (at: string, timeZone: string): string =>
-  new Intl.DateTimeFormat("en-IN", { timeZone, hour: "numeric", minute: "2-digit" }).format(
-    new Date(at),
-  );
+  new Intl.DateTimeFormat(formatLocale().language, {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(at));
 
 /** What the toolbar has asked for. Every part is empty when it is not used. */
 export interface AuditFilter {

@@ -21,7 +21,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { date } from "@/format";
+import { count, date } from "@/format";
 import { bytesWords, monthWords, type Retention } from "../../../retention.ts";
 import { useWorkspace } from "../context.tsx";
 import { HeadOffice } from "../HeadOffice.tsx";
@@ -33,6 +33,8 @@ interface Preview {
   problems: string[];
   counts: Record<string, number>;
   digest: string | null;
+  /** What leaving the money behind loses, with counts; empty unless the money is being left behind. */
+  dropped?: { key: string; label: string; count: number }[];
   steps: string[];
 }
 interface Moved {
@@ -43,7 +45,6 @@ interface Moved {
   oldCopyRemovedBy: string;
 }
 
-const nf = new Intl.NumberFormat("en-IN");
 const NAMES: Record<string, string> = {
   requestsLast24h: "Requests, last 24 hours",
   people: "People",
@@ -91,7 +92,7 @@ function Usage() {
       ) : null}
       {(Object.keys(m.usage) as (keyof typeof m.usage)[]).map((k) => {
         const pct = Math.min(100, Math.round((m.ratios[k] ?? 0) * 100));
-        const amount = k === "bytes" ? bytesWords(m.usage[k]) : nf.format(m.usage[k]);
+        const amount = k === "bytes" ? bytesWords(m.usage[k]) : count(m.usage[k]);
         return (
           <Progress
             key={k}
@@ -161,7 +162,7 @@ const moveSchema = (kind: "database" | "instance") =>
       kind === "instance"
         ? z.string().trim().min(24, "The token is at least 24 characters")
         : z.string(),
-    track: z.boolean(),
+    dropMoney: z.boolean(),
   });
 
 function Move() {
@@ -169,14 +170,14 @@ function Move() {
   const [kind, setKind] = useState<"database" | "instance">("database");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [done, setDone] = useState<Moved | null>(null);
-  const form = useAppForm(moveSchema(kind), { url: "", token: "", track: false });
-  const [url, token, track] = form.watch(["url", "token", "track"]);
+  const form = useAppForm(moveSchema(kind), { url: "", token: "", dropMoney: false });
+  const [url, token, dropMoney] = form.watch(["url", "token", "dropMoney"]);
 
   // What was checked is what is moved: change anything and the check is to be done again.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these are the things the check was made with
-  useEffect(() => setPreview(null), [kind, url, token, track]);
+  useEffect(() => setPreview(null), [kind, url, token, dropMoney]);
 
-  /** A kitchen without money may become one that tracks money when it is made again on an instance of your own. */
+  /** A kitchen that tracks money may leave it behind, but only when the kitchen's name is typed to move. */
   const target = () => {
     const v = form.getValues();
     return kind === "database"
@@ -185,9 +186,11 @@ function Move() {
           kind,
           url: v.url.trim(),
           token: v.token.trim(),
-          ...(!ws.money && v.track ? { moneyEnabled: true } : {}),
+          ...(ws.money && v.dropMoney ? { moneyEnabled: false, dropMoney: true } : {}),
         };
   };
+
+  const leaving = kind === "instance" && ws.money && dropMoney;
 
   if (done)
     return (
@@ -202,8 +205,8 @@ function Move() {
           </AlertDescription>
         </Alert>
         <p>
-          {ws.money
-            ? "Everything was copied and every statement was recomputed from the raw entries and matched to the paisa."
+          {ws.money && !leaving
+            ? "Everything was copied and every statement was recomputed from the raw entries and matched exactly."
             : "Everything was copied and every month was counted again from the raw entries and matched, meal for meal."}{" "}
           Checksum <code className="text-sm">{done.digest.slice(0, 16)}…</code>
         </p>
@@ -268,16 +271,19 @@ function Move() {
         >
           {(f) => <Input {...f} autoComplete="off" spellCheck={false} />}
         </FormField>
-        {kind === "instance" && !ws.money ? (
+        {kind === "instance" && ws.money ? (
           <Field orientation="horizontal">
             <Checkbox
-              id="move-track"
-              checked={track}
-              onCheckedChange={(on) => form.setValue("track", on === true, { shouldDirty: true })}
+              id="move-drop"
+              checked={dropMoney}
+              onCheckedChange={(on) =>
+                form.setValue("dropMoney", on === true, { shouldDirty: true })
+              }
             />
-            <FieldLabel htmlFor="move-track" className="font-normal">
-              Track money in the new kitchen. It arrives with no prices, and you add them there to
-              start billing. This kitchen stays as it is.
+            <FieldLabel htmlFor="move-drop" className="font-normal">
+              Leave the money behind: the new kitchen tracks none. Meals, people and everything else
+              come over; prices, payments and bills do not. Without this, a kitchen that tracks
+              money moves only to one that does.
             </FieldLabel>
           </Field>
         ) : null}
@@ -310,10 +316,24 @@ function Move() {
                 <li key={s}>{s}</li>
               ))}
             </ol>
+            {preview.dropped && preview.dropped.length > 0 ? (
+              <Alert role="note" variant="destructive">
+                <AlertDescription>
+                  <p className="font-medium">This is left behind and is not in the new kitchen:</p>
+                  <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-5">
+                    {preview.dropped.map((d) => (
+                      <li key={d.key}>
+                        {d.label}: {count(d.count)}
+                      </li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            ) : null}
             <p className="text-sm text-muted-foreground">
               {Object.entries(preview.counts)
                 .filter(([, n]) => n > 0)
-                .map(([k, n]) => `${k.replace(/_/g, " ")} ${nf.format(n)}`)
+                .map(([k, n]) => `${k.replace(/_/g, " ")} ${count(n)}`)
                 .join(" · ")}
             </p>
             <div>
@@ -325,14 +345,19 @@ function Move() {
                   </Button>
                 }
                 title="Move this kitchen?"
-                description="Everyone signs in as before. This copy stays read-only for seven days, then it is removed."
-                phrase={ws.slug}
+                description={
+                  leaving
+                    ? "The money is left behind. Everything else is copied and counted again, meal for meal. Type the kitchen's name to agree. This copy stays read-only for seven days, then it is removed."
+                    : "Everyone signs in as before. This copy stays read-only for seven days, then it is removed."
+                }
+                phrase={leaving ? ws.boot.workspace.name : ws.slug}
                 confirmLabel="Move now"
                 cancelLabel="Not yet"
                 onConfirm={async () => {
                   const r = await postJson<Moved>(`${ws.api}/move`, {
                     target: target(),
                     confirm: ws.slug,
+                    ...(leaving ? { confirmName: ws.boot.workspace.name } : {}),
                   });
                   setDone(r);
                   toast.success("Moved.");

@@ -129,13 +129,15 @@ export function FormDialog({
 
   const footer = (
     // design: the footer keeps clear of the home indicator, which only the browser can measure
-    <div className="flex flex-col-reverse gap-2 border-t bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end">
-      <Button type="button" variant="outline" onClick={() => request(false)}>
+    <div className="flex flex-row items-center justify-end gap-2 border-t bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {/* Cancel is a text button, beside the primary one on a phone too: two stacked bars cost a quarter of the screen. */}
+      <Button type="button" variant="ghost" onClick={() => request(false)}>
         {cancelLabel}
       </Button>
       <Button
         type="submit"
         form={formId}
+        className="max-sm:flex-1"
         loading={submitting}
         loadingText={busyLabel}
         disabled={submitDisabled}

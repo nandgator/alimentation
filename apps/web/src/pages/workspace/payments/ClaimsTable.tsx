@@ -96,13 +96,13 @@ export function ClaimsTable({
         <>
           {c.method}
           {c.refNote ? (
-            <span className="block max-w-48 truncate text-xs text-muted-foreground">
+            <span className="block max-w-48 text-xs break-words text-muted-foreground">
               {c.refNote}
             </span>
           ) : null}
         </>
       ),
-      facet: { label: "Method", value: (c) => c.method },
+      facet: { label: "Method", value: (c) => c.method, all: "All methods" },
     },
     {
       id: "paidAt",
@@ -140,6 +140,7 @@ export function ClaimsTable({
         searchable={showPerson}
         loading={loading}
         empty={empty}
+        hideCount
         initialSort={{ id: "paidAt", desc: true }}
         rowLabel={(c) => `${showPerson ? `${name(c)}, ` : ""}${month(c.forMonth)} payment`}
         mobile={{

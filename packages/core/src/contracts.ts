@@ -1,6 +1,7 @@
 import type { IsoDate, Month } from "./dates.ts";
 import type { LedgerRow, MealLedgerRow, MealStatement, Statement } from "./engine.ts";
 import type { Meter, Usage } from "./limits.ts";
+import type { KitchenLocale } from "./locale.ts";
 import type { Paise } from "./money.ts";
 import type { PolicyView } from "./policy.ts";
 import type {
@@ -62,7 +63,10 @@ export interface BootstrapDto {
     slug: string;
     name: string;
     timeZone: string;
-    currency: string;
+    /** The kitchen's region: currency, language, time zone, week start, date format, financial-year start. */
+    locale: KitchenLocale;
+    /** False once the currency can no longer change: a rate card, a claim, a close or a settlement exists. */
+    currencyEditable: boolean;
     /** Whether the kitchen tracks money. Chosen when it was made, and fixed after. */
     moneyEnabled: boolean;
     /** Anything but ACTIVE is read-only; `movedTo` says where it went once it has. */

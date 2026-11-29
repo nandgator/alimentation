@@ -83,25 +83,19 @@ describe("the screens of a kitchen", () => {
     expect(tabsFor("books").map((t) => t.label)).toContain("Audit");
   });
 
-  it("holds back Payments and Bills in a kitchen with money until it has prices", () => {
-    expect(labels(sectionsFor("admin", true, false))).not.toContain("Payments");
-    expect(labels(sectionsFor("admin", true, false))).not.toContain("Bills");
-    expect(labels(sectionsFor("admin", true, false))).toContain("Setup");
-    expect(names("admin", true, false)).toEqual({
-      side: ["Home", "Today", "People", "Setup", "Books"],
-      bar: ["Home", "Today", "People"],
-      more: ["Setup", "Books"],
-    });
-    expect(tabsFor("books", true, false).map((t) => t.label)).not.toContain("Settlements");
+  it("shows Payments, Bills and Corrections from the first day, prices or not (U22)", () => {
+    expect(labels(sectionsFor("admin", true, false))).toContain("Payments");
+    expect(labels(sectionsFor("admin", true, false))).toContain("Bills");
+    expect(tabsFor("books", true, false).map((t) => t.label)).toContain("Corrections");
     expect(tabsFor("setup", true, false).map((t) => t.label)).toContain("Prices");
-    expect(sectionsFor("admin", true, true)).toEqual(sectionsFor("admin"));
+    expect(sectionsFor("admin", true, false)).toEqual(sectionsFor("admin"));
     // A kitchen without money is not asked about prices at all.
     expect(sectionsFor("admin", false, false)).toEqual(sectionsFor("admin", false));
   });
 
   it("leaves out every screen and tab about money for a kitchen that does not track it", () => {
     expect(SECTIONS.filter((s) => s.money).map((s) => s.label)).toEqual(["Payments", "Bills"]);
-    expect(TABS.filter((t) => t.money).map((t) => t.label)).toEqual(["Prices", "Settlements"]);
+    expect(TABS.filter((t) => t.money).map((t) => t.label)).toEqual(["Prices", "Corrections"]);
     expect(names("admin", false)).toEqual({
       side: ["Home", "Today", "People", "Setup", "Books"],
       bar: ["Home", "Today", "People"],
@@ -134,7 +128,7 @@ describe("the screens of a kitchen", () => {
     ]);
     expect(tabsFor("books").map((t) => t.label)).toEqual([
       "Month end",
-      "Settlements",
+      "Corrections",
       "Older months",
       "Audit",
       "Your data",
@@ -171,11 +165,12 @@ describe("the screens of a kitchen", () => {
 describe("what is said at an address with no screen for the role", () => {
   it("names who has the screen and who to ask when it belongs to another role", () => {
     expect(denial("/w/maple", "/w/maple/people", "consumer", "Asha Rao")).toEqual({
+      denied: true,
       title: "This is for admins",
-      reason: "People is open to admins. Ask Asha Rao if you need it.",
+      reason: "Only admins can open People. Ask Asha Rao if you need it.",
     });
     expect(denial("/w/maple", "/w/maple/setup/menu", "supplier").reason).toBe(
-      "Setup is open to admins. Ask your admin if you need it.",
+      "Only admins can open Setup. Ask your admin if you need it.",
     );
     expect(denial("/w/maple", "/w/maple/history", "admin").title).toBe(
       "This is for cooks and consumers",

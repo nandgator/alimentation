@@ -68,3 +68,16 @@ describe("the trail by day", () => {
     ]);
   });
 });
+
+describe("the trail in the app's words", () => {
+  it("says Skip and Change where the server says Leave and Switch", () => {
+    const text = (s: string) =>
+      pieces(s)
+        .map((p) => p.text)
+        .join("");
+    expect(text("You logged Leave on 3-Dec-2026.")).toBe("You logged Skip on 3 Dec 2026.");
+    expect(text("You logged Switch to Rice in Lunch on 3-Dec-2026.")).toBe(
+      "You logged Change to Rice in Lunch on 3 Dec 2026.",
+    );
+  });
+});

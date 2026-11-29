@@ -32,6 +32,33 @@ describe("[P1] a free workspace has caps that cannot be dodged", () => {
     expect(refused.message).toContain("5 people");
   });
 
+  it("counts a person who is both admin and cook once against the people cap", async () => {
+    const acct = crypto.randomUUID();
+    await ws.owner.query("UPDATE workspace SET people_cap = NULL");
+    await ws.owner.query(
+      `INSERT INTO person (role, name_enc, account_id) VALUES ('consumer', $1, $2)`,
+      [fakeEnc("Both"), acct],
+    );
+    const [{ n }] = (
+      await ws.owner.query(
+        "SELECT count(DISTINCT coalesce(account_id::text, id::text))::int AS n FROM person",
+      )
+    ).rows;
+    await ws.owner.query("UPDATE workspace SET people_cap = $1", [n]);
+    // At the cap: a stranger is refused, but a second role for a sign-in already here is not.
+    const stranger = await dbError(
+      ws.owner.query(`INSERT INTO person (role, name_enc) VALUES ('consumer', $1)`, [
+        fakeEnc("Stranger"),
+      ]),
+    );
+    expect(stranger.message).toContain("ALIMENTATION_QUOTA");
+    await ws.owner.query(
+      `INSERT INTO person (role, name_enc, account_id) VALUES ('supplier', $1, $2)`,
+      [fakeEnc("Both"), acct],
+    );
+    await ws.owner.query("UPDATE workspace SET people_cap = NULL");
+  });
+
   it("counts every record against the cap, even for a consumer who can only see their own", async () => {
     const total = Number(
       (
@@ -128,7 +155,12 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
     const reviewed = new Set([
       "workspace.name",
       "workspace.time_zone",
-      "workspace.currency",
+      // The kitchen's region: a currency code and symbol, a language tag and a date format chosen from short lists or a few
+      // characters, checked by CHECKs. They name a kitchen's conventions and can never hold anyone's details.
+      "kitchen_locale.currency_code",
+      "kitchen_locale.currency_symbol",
+      "kitchen_locale.language",
+      "kitchen_locale.date_format",
       "person.role",
       "person.status",
       // The kitchen's own code for a person (a room or staff number). Plain, because it must be unique, and held to
@@ -727,6 +759,7 @@ describe("[P1] nothing in the schema is open to everyone by accident", () => {
         "app_role",
         "bind_account",
         "close_blocks_admin",
+        "currency_in_use",
         "enrolled_on",
         "enrolment_locked",
         "is_app_session",

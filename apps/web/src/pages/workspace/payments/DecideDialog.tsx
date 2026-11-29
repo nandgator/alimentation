@@ -10,11 +10,7 @@ import { useWorkspace } from "../context.tsx";
 export type DecideMode = "dispute" | "reverse";
 
 const schema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(1, "Give a reason. It is recorded in the audit trail.")
-    .max(500, "Keep it to 500 characters."),
+  reason: z.string().trim().min(1, "Give a reason.").max(500, "Keep it to 500 characters."),
 });
 
 /**

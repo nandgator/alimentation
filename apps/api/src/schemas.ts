@@ -1,4 +1,6 @@
 import {
+  KitchenLocalePatchSchema,
+  KitchenLocaleSchema,
   LIMIT_MAXIMA,
   LOG_ACTIONS,
   PAY_METHODS,
@@ -35,7 +37,8 @@ export const DevLogin = z.object({
 export const CreateWorkspace = z.object({
   slug: z.string().min(3).max(40),
   name: z.string().min(1).max(120),
-  timeZone: z.string().default("Asia/Kolkata"),
+  /** The kitchen's region, as the person confirmed it at first run. Left out, a kitchen in India. */
+  locale: KitchenLocaleSchema.optional(),
   alsoSupplier: z.boolean().default(true),
   /** Whether the kitchen tracks money. Chosen here and fixed after. Left out, as the instance allows. */
   moneyEnabled: z.boolean().optional(),
@@ -58,6 +61,11 @@ export const SetLimits = z
     message: "Give at least one of people, rows, requestsPerDay and bytes.",
   });
 
+/** `PATCH /locale`: the fields of the kitchen's region to change. The currency is refused once an amount exists in it. */
+export const SetLocale = KitchenLocalePatchSchema.refine((b) => Object.keys(b).length > 0, {
+  message: "Give at least one field to change.",
+});
+
 export const AcceptInvite = z.object({ token: z.string().min(20).max(200) });
 
 export const MigrateReceive = z.object({
@@ -66,6 +74,10 @@ export const MigrateReceive = z.object({
   dryRun: z.boolean().default(false),
   /** Whether the kitchen made here tracks money. Left out, as the bundle's kitchen did. */
   moneyEnabled: z.boolean().optional(),
+  /** Agrees to leave a money kitchen's money behind when the kitchen made here keeps none. */
+  dropMoney: z.boolean().optional(),
+  /** The kitchen's name, typed to confirm leaving the money behind. */
+  confirmName: z.string().max(200).optional(),
 });
 
 // --- inside a kitchen ----------------------------------------------------------------------------
@@ -295,10 +307,17 @@ export const MoveTarget = z.discriminatedUnion("kind", [
     token: z.string().min(24).max(500),
     /** Whether the kitchen made at the other end tracks money. Left out, as this one does. */
     moneyEnabled: z.boolean().optional(),
+    /** Leave the money behind: needed to send a kitchen that tracks money to one that does not. */
+    dropMoney: z.boolean().optional(),
   }),
 ]);
 
-export const MoveBody = z.object({ target: MoveTarget, confirm: z.string() });
+export const MoveBody = z.object({
+  target: MoveTarget,
+  confirm: z.string(),
+  /** The kitchen's name, typed, when the money is to be left behind. */
+  confirmName: z.string().max(200).optional(),
+});
 
 /** The kitchen's own address, typed to confirm something that cannot be undone. */
 export const ConfirmBody = z.object({ confirm: z.string() });

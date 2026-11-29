@@ -1,24 +1,36 @@
 import {
-  addMonths,
   type Bundle,
   canonicalJson,
+  checkMoneyImport,
   compareTotals,
+  DEFAULT_LOCALE,
   digestOf,
-  moneyBundleProblem,
+  dropMoney,
+  type MoneyDrop,
   must,
+  NO_CURRENCY,
   parseBundle,
   type TotalMismatch,
   unsupportedRules,
+  type Weekday,
 } from "@alimentation/core";
 import type { FieldCipher } from "../crypto/fields.ts";
 import type { Db, Tx } from "../db/driver.ts";
+import { writeLocale } from "../workspace/setup.ts";
 import { readBundleBody } from "./bundleio.ts";
 
 export interface ImportReport {
   ok: boolean;
   /** Set when the bundle was refused for a reason the caller can act on. */
-  code?: "money_bundle_into_meals_only";
+  code?:
+    | "money_bundle_into_meals_only"
+    | "meals_bundle_into_money"
+    | "currency_mismatch"
+    | "drop_not_confirmed"
+    | "money_cannot_be_dropped";
   dryRun: boolean;
+  /** What leaving the money behind loses, for a money bundle going to a kitchen without money; empty otherwise. */
+  dropped: MoneyDrop[];
   digest: string | null;
   counts: Record<string, number>;
   problems: string[];
@@ -29,6 +41,7 @@ class Rollback extends Error {}
 
 export const AUDITED = [
   "workspace",
+  "kitchen_locale",
   "person",
   "policy_version",
   "service",
@@ -124,11 +137,18 @@ export async function importBundle(
      * never become one without, and that is refused.
      */
     moneyEnabled?: boolean;
+    /** The currency the receiving kitchen already counts in, when it has one that money cannot leave. */
+    currency?: string;
+    /** Agrees to leave a money bundle's money behind when the kitchen it becomes keeps none. */
+    dropMoney?: boolean;
+    /** The kitchen's name, typed to confirm that. Anything else, and nothing is imported. */
+    confirmName?: string;
   },
 ): Promise<ImportReport> {
   const report: ImportReport = {
     ok: false,
     dryRun: opts.dryRun,
+    dropped: [],
     digest: null,
     counts: {},
     problems: [],
@@ -140,21 +160,32 @@ export async function importBundle(
     report.problems = parsed.problems;
     return report;
   }
-  const bundle: Bundle = parsed.bundle;
-  report.digest = bundle.manifest.digest;
-  report.counts = bundle.manifest.counts;
-  const unsupported = unsupportedRules(bundle);
+  report.digest = parsed.bundle.manifest.digest;
+  report.counts = parsed.bundle.manifest.counts;
+  const unsupported = unsupportedRules(parsed.bundle);
   if (unsupported.length) {
     report.problems = unsupported;
     return report;
   }
-  const targetMoney = opts.moneyEnabled ?? bundle.workspace.moneyEnabled;
-  const moneyProblem = moneyBundleProblem(bundle, targetMoney);
-  if (moneyProblem) {
-    report.problems = [moneyProblem];
-    report.code = "money_bundle_into_meals_only";
+  const targetMoney = opts.moneyEnabled ?? parsed.bundle.workspace.moneyEnabled;
+  const check = checkMoneyImport(parsed.bundle, {
+    moneyEnabled: targetMoney,
+    ...(opts.currency === undefined ? {} : { currency: opts.currency }),
+    ...(opts.dropMoney ? { dropMoney: true } : {}),
+    ...(opts.confirmName === undefined ? {} : { confirmName: opts.confirmName }),
+  });
+  report.dropped = check.drops;
+  if (check.refusal) {
+    report.problems = [check.refusal.message];
+    report.code = check.refusal.code;
     return report;
   }
+  // The money is dropped before anything is written; what is imported is the kitchen without it, and is held
+  // to every proof a copy is held to (its own checksum, every month's meals counted again).
+  const bundle: Bundle = check.dropping
+    ? ((await dropMoney(parsed.bundle)) as Bundle)
+    : parsed.bundle;
+  if (check.dropping) report.counts = bundle.manifest.counts;
 
   try {
     await owner.tx(async (tx) => {
@@ -177,10 +208,24 @@ export async function importBundle(
       const kindOf = new Map(bundle.catalogue.map((i) => [i.id, i.kind]));
       const enc = (t: string, c: string, id: string, v: string | null) => cipher.enc(t, c, id, v);
       const w = bundle.workspace;
-      await tx.query(
-        "INSERT INTO workspace (name, time_zone, currency, money_enabled) VALUES ($1, $2, $3, $4)",
-        [w.name, w.timeZone, w.currency, targetMoney],
-      );
+      await tx.query("INSERT INTO workspace (name, time_zone, money_enabled) VALUES ($1, $2, $3)", [
+        w.name,
+        w.timeZone,
+        targetMoney,
+      ]);
+      // The workspace made its region with defaults; the bundle's own takes their place, before any money is in.
+      await writeLocale(tx, {
+        ...w.locale,
+        // A kitchen that keeps no money has no currency; one that becomes a money kitchen here starts in rupees
+        // and says so, since the bundle names none.
+        currency: !targetMoney
+          ? NO_CURRENCY
+          : w.locale.currency.code === NO_CURRENCY.code
+            ? DEFAULT_LOCALE.currency
+            : w.locale.currency,
+        weekStart: w.locale.weekStart as Weekday,
+        timeZone: w.timeZone,
+      });
       await insertMany(
         tx,
         "policy_version",
@@ -520,11 +565,8 @@ export async function importBundle(
         exportedAt: bundle.exportedAt,
         asOf: bundle.asOf,
         members: bundle.members,
-        // A slice is read back as a slice. A kitchen that becomes one with money has no prices yet, so it
-        // has no balances to state; it is read back whole and held to what a kitchen without money carries.
-        ...(bundle.archive.kind === "slice" &&
-        bundle.archive.throughMonth !== null &&
-        targetMoney === bundle.workspace.moneyEnabled
+        // A slice is read back as a slice.
+        ...(bundle.archive.kind === "slice" && bundle.archive.throughMonth !== null
           ? { slice: { through: bundle.archive.throughMonth } }
           : {}),
       });
@@ -541,36 +583,15 @@ export async function importBundle(
       const sameParts = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
       const { manifest, ...original } = bundle;
       void manifest;
-      // A kitchen without money that becomes one that tracks money differs from its original in that one
-      // setting and in nothing else, so it is held to every part but that one and the checksum, which that
-      // setting is part of.
-      const lastCut = bundle.archive.cuts.at(-1);
-      const becameMoney = targetMoney !== bundle.workspace.moneyEnabled;
-      for (const k of sectionKeys) {
-        const was = (original as Record<string, unknown>)[k];
-        const now = (again as Record<string, unknown>)[k];
-        const same =
-          k === "archive" && becameMoney && bundle.archive.kind === "slice"
-            ? sameParts(
-                {
-                  ...bundle.archive,
-                  kind: "live",
-                  fromMonth: lastCut === undefined ? null : addMonths(lastCut.throughMonth, 1),
-                  throughMonth: null,
-                  priorDigest: null,
-                },
-                now,
-              )
-            : k === "workspace" && becameMoney
-              ? sameParts({ ...bundle.workspace, moneyEnabled: targetMoney }, now)
-              : sameParts(was, now);
-        if (!same) report.problems.push(`${k} was not copied exactly.`);
-      }
-      if (
-        !becameMoney &&
-        (await digestOf(again)) !== bundle.manifest.digest &&
-        report.problems.length === 0
-      )
+      for (const k of sectionKeys)
+        if (
+          !sameParts(
+            (original as Record<string, unknown>)[k],
+            (again as Record<string, unknown>)[k],
+          )
+        )
+          report.problems.push(`${k} was not copied exactly.`);
+      if ((await digestOf(again)) !== bundle.manifest.digest && report.problems.length === 0)
         report.problems.push("The copy does not have the same checksum as the original.");
       if (report.problems.length) throw new Rollback();
       report.ok = true;

@@ -156,8 +156,8 @@ export function Stage() {
             keep the key.
           </p>
           <p>
-            First we practise the move, then recount every bill to the paisa, and only then switch.
-            Your old copy stays readable for seven days, then it is wiped.
+            First we practise the move, then recount every bill exactly, and only then switch. Your
+            old copy stays readable for seven days, then it is wiped.
           </p>
           <p className="catch">
             <b>The catch.</b> It needs somewhere to go: empty storage from any database provider, or

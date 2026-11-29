@@ -86,6 +86,6 @@ test.describe("the controls as drawn", () => {
     await page.getByRole("button", { name: "Next page" }).click();
     await expect(page.getByText("11-20 of 64")).toBeVisible();
     await page.getByRole("searchbox", { name: "Search" }).fill("Jovial 1");
-    await expect(page.getByText("1 row")).toBeVisible();
+    await expect(page.getByText("1 item")).toBeVisible();
   });
 });

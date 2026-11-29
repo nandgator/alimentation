@@ -100,10 +100,13 @@ test("a kitchen made from a starter has one next step, a menu from the first of 
     await expect(page.getByRole("region", { name: "This month" })).toHaveCount(0);
     await expect(page.getByText("Owed to the kitchen")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("no menu is in force");
-    // Nothing to pay or bill yet, so those are not offered, and an admin has no History.
-    await expect(page.getByRole("link", { name: "Payments" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Bills" })).toHaveCount(0);
+    // Payments is there from the first day (the menu does not jump) and says prices come first; an admin has
+    // no History.
+    await expect(page.getByRole("link", { name: "Payments" })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "History" })).toHaveCount(0);
+    await page.goto(`/w/${slug}/payments`);
+    await expect(page.getByRole("button", { name: "Go to Prices" })).toBeVisible();
+    await page.goto(`/w/${slug}`);
     await expectAccessible(page, "blank home");
     await shot(page, info, "after-blank-dash");
   });
@@ -225,7 +228,7 @@ test("the log fits a phone: each entry is a card that shows who it is for and th
       page.getByRole("heading", { level: 1, name: "This is for cooks and consumers" }),
     ).toBeVisible();
     await expect(
-      page.getByText("History is open to cooks and consumers. Switch to that view to see it."),
+      page.getByText("Only cooks and consumers can open History. Switch to that view to see it."),
     ).toBeVisible();
   });
 

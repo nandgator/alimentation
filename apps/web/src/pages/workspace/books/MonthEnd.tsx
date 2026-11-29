@@ -1,4 +1,12 @@
-import { isMoneyStatement, type MealStatementDto, type StatementDto } from "@alimentation/core";
+import {
+  diffDays,
+  type IsoDate,
+  isMoneyStatement,
+  type MealStatementDto,
+  type Month,
+  monthEnd,
+  type StatementDto,
+} from "@alimentation/core";
 import { CircleCheckIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
@@ -239,7 +247,6 @@ export function CloseMonths() {
           <div className="flex flex-col gap-6">
             <Card role="region" aria-label={`${word} checklist`}>
               <CardContent>
-                <h2 className="mb-1 text-lg font-semibold">{word}</h2>
                 <ul className="divide-y">
                   {ws.money ? (
                     <>
@@ -279,6 +286,9 @@ export function CloseMonths() {
                       title={`Close ${word} for everyone?`}
                       description={
                         <>
+                          {selected >= boot.currentMonth
+                            ? `${word} is not over yet: ${plural(diffDays(monthEnd(selected as Month), boot.today as IsoDate), "day")} to go. `
+                            : ""}
                           {ws.money
                             ? `This freezes ${plural(open.length, "bill")}.`
                             : `This locks ${plural(open.length, "month")}.`}{" "}

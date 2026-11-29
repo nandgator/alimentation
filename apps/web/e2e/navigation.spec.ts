@@ -224,7 +224,9 @@ test.describe("moving between screens", () => {
     // A consumer at an admin screen.
     await mp.goto(`/w/${slug}/people`);
     await expect(mp.getByRole("heading", { name: "This is for admins", level: 1 })).toBeVisible();
-    await expect(mp.getByText(/People is open to admins\. Ask .* if you need it\./)).toBeVisible();
+    await expect(
+      mp.getByText(/Only admins can open People\. Ask .* if you need it\./),
+    ).toBeVisible();
     await expect(mp.getByRole("button", { name: "Go to your home" })).toBeVisible();
     await expect(mp.getByRole("button", { name: "All kitchens" })).toBeVisible();
 

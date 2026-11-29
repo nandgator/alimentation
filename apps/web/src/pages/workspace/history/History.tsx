@@ -1,12 +1,15 @@
 import type { HistoryEventDto } from "@alimentation/core";
 import {
+  BanknoteIcon,
   BookOpenIcon,
-  IndianRupeeIcon,
+  CalendarOffIcon,
   InfoIcon,
   type LucideIcon,
+  PlusIcon,
   ReceiptTextIcon,
   UsersIcon,
   UtensilsCrossedIcon,
+  WheatIcon,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getJson } from "@/api";
@@ -14,6 +17,7 @@ import { EmptyState, PageHeader, PageSkeleton } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
+import { type MealKind, mealKindOfText } from "../../../words.ts";
 import { useWorkspace } from "../context.tsx";
 import { fullDay, relativeDay } from "../today/days.ts";
 import { LoadError } from "../today/LoadError.tsx";
@@ -28,11 +32,19 @@ interface Page {
 const PAGE = 50;
 const KIND: Record<Kind, { icon: LucideIcon; word: string }> = {
   bill: { icon: ReceiptTextIcon, word: "Bill" },
-  payment: { icon: IndianRupeeIcon, word: "Payment" },
+  payment: { icon: BanknoteIcon, word: "Payment" },
   meal: { icon: UtensilsCrossedIcon, word: "Meal" },
   menu: { icon: BookOpenIcon, word: "Kitchen" },
   people: { icon: UsersIcon, word: "People" },
   other: { icon: InfoIcon, word: "Record" },
+};
+
+/** One icon for each kind of meal change, the same as the buttons that make them. */
+const MEAL_ICON: Record<MealKind, LucideIcon> = {
+  skip: CalendarOffIcon,
+  change: UtensilsCrossedIcon,
+  extra: PlusIcon,
+  off: WheatIcon,
 };
 
 /**
@@ -171,7 +183,9 @@ export function History() {
                   <ol className="divide-y rounded-xl border bg-card">
                     {d.events.map((e) => {
                       const k = KIND[kindOf(e.text)];
-                      const Icon = k.icon;
+                      const kind = kindOf(e.text);
+                      const mealKind = kind === "meal" ? mealKindOfText(e.text) : null;
+                      const Icon = mealKind ? MEAL_ICON[mealKind] : k.icon;
                       return (
                         <li key={e.id} className="flex items-start gap-3 p-3">
                           <Icon

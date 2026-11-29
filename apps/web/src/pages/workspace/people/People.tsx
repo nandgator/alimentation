@@ -1,4 +1,4 @@
-import { peopleToCsv } from "@alimentation/core";
+import { FREE_LIMITS, peopleToCsv } from "@alimentation/core";
 import { DownloadIcon, PlusIcon, UploadIcon, UsersIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
@@ -6,7 +6,7 @@ import { type DataColumn, DataTable, EmptyState, PageHeader, StatusBadge } from 
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { date } from "@/format";
+import { date, plural } from "@/format";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
@@ -24,7 +24,7 @@ import {
 import { downloadCsv, ImportPeopleDialog } from "./PeopleImport.tsx";
 import { usePersonDialogs } from "./PersonDialogs.tsx";
 import { PersonPage } from "./PersonPage.tsx";
-import { accountStatus, RoleBadges, useEats } from "./shared.tsx";
+import { accountLabel, accountStatus, RoleBadges, useEats } from "./shared.tsx";
 
 const SHOW_LABEL: Record<Show, string> = {
   all: "All",
@@ -105,7 +105,7 @@ function PeopleList() {
         id: "account",
         header: "Account",
         sort: (m) => accountStatus(m),
-        cell: (m) => <StatusBadge status={accountStatus(m)} />,
+        cell: (m) => <StatusBadge status={accountStatus(m)} label={accountLabel(m)} />,
       },
       {
         id: "from",
@@ -165,12 +165,18 @@ function PeopleList() {
           variant="outline"
           size="sm"
           spacing={1}
-          className="flex-wrap"
+          // One row that scrolls, so a chip never wraps alone onto a second line.
+          className="max-w-full flex-nowrap overflow-x-auto"
           value={[show]}
           onValueChange={(v) => setShow(((v[0] as Show | undefined) ?? "all") as string)}
         >
           {(Object.keys(SHOW_LABEL) as Show[]).map((s) => (
-            <ToggleGroupItem key={s} value={s} aria-label={`${SHOW_LABEL[s]}, ${counts[s]}`}>
+            <ToggleGroupItem
+              key={s}
+              value={s}
+              className="shrink-0 data-[pressed]:[&>span]:text-primary-foreground aria-pressed:[&>span]:text-primary-foreground"
+              aria-label={`${SHOW_LABEL[s]}, ${counts[s]}`}
+            >
               {SHOW_LABEL[s]}
               <span className="text-muted-foreground tabular-nums">{counts[s]}</span>
             </ToggleGroupItem>
@@ -184,6 +190,7 @@ function PeopleList() {
         columns={columns}
         getRowId={(m) => m.id}
         caption="People"
+        noun={{ one: "person", other: "people" }}
         searchLabel="Search people"
         initialSort={{ id: "name" }}
         onRowClick={(m) => go(`${ws.base}/people/${m.id}`)}
@@ -212,7 +219,7 @@ function PeopleList() {
             [m.roles.map((r) => ROLE_LABEL[r]).join(", "), several ? eats(m) : ""]
               .filter(Boolean)
               .join(" · "),
-          trailing: (m) => <StatusBadge status={accountStatus(m)} />,
+          trailing: (m) => <StatusBadge status={accountStatus(m)} label={accountLabel(m)} />,
         }}
         rowActions={(m) => (
           <>
@@ -244,7 +251,7 @@ function PeopleList() {
 
       <p className="mt-3 text-sm text-muted-foreground">
         {ws.boot.meter
-          ? `${ws.boot.meter.usage.people} of the free tier’s people allowance used. `
+          ? `${plural(ws.boot.meter.usage.people, "person", "people")} of the free tier’s ${FREE_LIMITS.people} used. `
           : ""}
         Disabling someone keeps their history and stops new entries.
       </p>

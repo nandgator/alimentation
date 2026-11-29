@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { money, monthLong, rupeesText, toPaise } from "@/format";
+import { currencyCode, minorText, money, monthLong, toMinor } from "@/format";
 import { useWorkspace } from "../context.tsx";
 import { dueOf, rememberedMethod, rememberMethod } from "./claims.ts";
 
@@ -62,11 +62,11 @@ export function PayDialog({
         amount: z
           .string()
           .refine((v) => {
-            const p = toPaise(v);
+            const p = toMinor(v);
             return p !== null && p > 0;
-          }, "Enter the amount in rupees, like 450 or 450.50.")
+          }, `Enter the amount in ${currencyCode()}, like 450 or 450.50.`)
           .refine((v) => {
-            const p = toPaise(v);
+            const p = toMinor(v);
             return p === null || p <= 10_000_000_000;
           }, "That amount is too large. Check the figure."),
         method: z.enum(PAY_METHODS),
@@ -86,7 +86,7 @@ export function PayDialog({
     return {
       consumerId: who,
       forMonth: currentMonth as string,
-      amount: owing && owing.due > 0 ? rupeesText(owing.due) : "",
+      amount: owing && owing.due > 0 ? minorText(owing.due) : "",
       method: rememberedMethod(ws.slug) as PayMethod,
       paidAt: today as string,
       refNote: "",
@@ -128,7 +128,7 @@ export function PayDialog({
         form={form}
         serverFields={SERVER_FIELDS}
         onSubmit={async (v) => {
-          const paise = toPaise(v.amount);
+          const paise = toMinor(v.amount);
           if (paise === null) return;
           await postJson(`${ws.api}/claims`, {
             consumerId: v.consumerId,
@@ -166,7 +166,7 @@ export function PayDialog({
           name="amount"
           label="Amount"
           required
-          description="Like 450 or 450.50. Rupees, no sign needed."
+          description="Like 450 or 450.50. No sign needed."
         >
           {(f) => <MoneyInput {...f} />}
         </FormField>

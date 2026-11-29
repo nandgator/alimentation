@@ -1,5 +1,6 @@
 import type { LogEntryDto } from "@alimentation/core";
 import { everSeveral, itemName, serviceName, type Words } from "../../../catalogue.ts";
+import { ACTION_WORD, changeTitle, skipTitle } from "../../../words.ts";
 
 /** What an entry did, in the kitchen's own words; the meal is named only where there are several (FRM-16). */
 export function entryTitle(
@@ -14,13 +15,13 @@ export function entryTitle(
         : "";
   switch (e.action) {
     case "Leave":
-      return `Skip${where}`;
+      return skipTitle(where);
     case "Supplier Off":
-      return `Kitchen off${where}`;
+      return `${ACTION_WORD["Supplier Off"]}${where}`;
     case "Switch":
-      return `Change to ${itemName(w, e.itemId)}${where}`;
+      return changeTitle(itemName(w, e.itemId), where);
     case "Extra":
-      return `Extra: ${e.qty ?? 1} ${itemName(w, e.itemId)}${where}`;
+      return `${ACTION_WORD.Extra}: ${e.qty ?? 1} ${itemName(w, e.itemId)}${where}`;
   }
 }
 

@@ -1,10 +1,13 @@
 import {
   canAdmit,
   capacityPlan,
+  DEFAULT_LOCALE,
   isKnownTimeZone,
+  type KitchenLocale,
   LIMIT_MAXIMA,
   type Limits,
   must,
+  NO_CURRENCY,
   type Role,
   UNLIMITED,
 } from "@alimentation/core";
@@ -238,7 +241,8 @@ export async function createWorkspace(
   input: {
     slug: string;
     name: string;
-    timeZone: string;
+    /** The kitchen's region. Left out, a kitchen in India: rupees, English, Asia/Kolkata. */
+    locale?: KitchenLocale;
     alsoSupplier: boolean;
     /** Chosen here and fixed after. Left out, it is whatever this instance allows. */
     moneyEnabled?: boolean;
@@ -249,9 +253,12 @@ export async function createWorkspace(
   const name = input.name.trim();
   if (!name || name.length > 120)
     throw invalid("Give the workspace a name of up to 120 characters.");
-  if (!isKnownTimeZone(input.timeZone)) throw invalid(`"${input.timeZone}" is not a time zone`);
+  const locale = input.locale ?? DEFAULT_LOCALE;
+  if (!isKnownTimeZone(locale.timeZone)) throw invalid(`"${locale.timeZone}" is not a time zone`);
 
   const moneyEnabled = moneyFor(p.config, input.moneyEnabled);
+  if (moneyEnabled && locale.currency.code === NO_CURRENCY.code)
+    throw invalid("Choose the currency the kitchen counts in.");
   await assertMayStart(p, account);
   if (!(await capacityNow(p)).open) throw fullError();
   if (await p.control.workspaceBySlug(input.slug))
@@ -277,7 +284,7 @@ export async function createWorkspace(
         }),
         dataKeyWrapped: wrapped.dataKeyWrapped,
         logKeyWrapped: wrapped.logKeyWrapped,
-        timeZone: input.timeZone,
+        timeZone: locale.timeZone,
         limits,
         createdBy: account.id,
       },
@@ -292,7 +299,7 @@ export async function createWorkspace(
     try {
       ids = await initializeWorkspace(owner, cipher, {
         name,
-        timeZone: input.timeZone,
+        locale,
         adminName: account.displayName ?? account.email,
         alsoSupplier: input.alsoSupplier,
         caps: capsOf(p.config, limits),

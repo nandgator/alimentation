@@ -1,4 +1,9 @@
-import { moneyBundleProblem, parseBundle, unsupportedRules } from "@alimentation/core";
+import {
+  checkMoneyImport,
+  type MoneyDrop,
+  parseBundle,
+  unsupportedRules,
+} from "@alimentation/core";
 import { FieldCipher } from "../crypto/fields.ts";
 import { loadWorkspaceKeys, newWorkspaceKeys } from "../crypto/keys.ts";
 import { WORKSPACE_MIGRATIONS } from "../db/migrations.generated.ts";
@@ -35,7 +40,13 @@ export interface ReceiveReport {
     | "slug_taken"
     | "full"
     | "money_not_allowed"
-    | "money_bundle_into_meals_only";
+    | "money_bundle_into_meals_only"
+    | "meals_bundle_into_money"
+    | "currency_mismatch"
+    | "drop_not_confirmed"
+    | "money_cannot_be_dropped";
+  /** What leaving the money behind loses (a money kitchen becoming one without); empty otherwise. */
+  dropped: MoneyDrop[];
   problems: string[];
   digest: string | null;
   counts: Record<string, number>;
@@ -56,12 +67,17 @@ export async function receiveWorkspace(
     dryRun: boolean;
     /** Whether the kitchen it becomes tracks money. Left out, as the bundle's kitchen was. */
     moneyEnabled?: boolean;
+    /** Agrees to leave the money behind, when the kitchen made here keeps none. */
+    dropMoney?: boolean;
+    /** The kitchen's name, typed to confirm that. */
+    confirmName?: string;
   },
 ): Promise<ReceiveReport> {
   const report: ReceiveReport = {
     ok: false,
     dryRun: input.dryRun,
     code: "invalid",
+    dropped: [],
     problems: [],
     digest: null,
     counts: {},
@@ -85,9 +101,14 @@ export async function receiveWorkspace(
     const e = moneyNotAllowed();
     return { ...report, code: "money_not_allowed", problems: [e.message] };
   }
-  const moneyProblem = moneyBundleProblem(bundle, targetMoney);
-  if (moneyProblem)
-    return { ...report, code: "money_bundle_into_meals_only", problems: [moneyProblem] };
+  const check = checkMoneyImport(bundle, {
+    moneyEnabled: targetMoney,
+    dropMoney: input.dropMoney === true,
+    ...(input.confirmName === undefined ? {} : { confirmName: input.confirmName }),
+  });
+  report.dropped = check.drops;
+  if (check.refusal)
+    return { ...report, code: check.refusal.code, problems: [check.refusal.message] };
   if (await p.control.workspaceBySlug(input.slug))
     return { ...report, code: "slug_taken", problems: ["That address is already taken here."] };
   if (!(await capacityNow(p)).open)
@@ -136,11 +157,14 @@ export async function receiveWorkspace(
       const imported = await importBundle(owner, cipher, bundle, {
         dryRun: false,
         moneyEnabled: targetMoney,
+        dropMoney: input.dropMoney === true,
+        ...(input.confirmName === undefined ? {} : { confirmName: input.confirmName }),
       });
       if (!imported.ok) {
         report.problems = imported.problems;
         throw new Refused(imported.code);
       }
+      report.counts = imported.counts;
       await writeCaps(owner, capsOf(p.config, limits));
     } finally {
       await owner.close();

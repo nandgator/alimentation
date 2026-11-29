@@ -1,7 +1,9 @@
-import { CheckIcon, PrinterIcon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PrinterIcon, XIcon } from "lucide-react";
 import { useParams } from "wouter";
-import { NotAvailable, PageHeader, PageSkeleton } from "@/components/app";
+import { NotAvailable, PageHeader, PageSkeleton, toast } from "@/components/app";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { sentence } from "../words.ts";
 import { OutsideLayout } from "./outside/Layout.tsx";
 import { LoadProblem } from "./outside/parts.tsx";
 import { StatementFrame } from "./workspace/bills/StatementCard.tsx";
@@ -42,6 +44,43 @@ function Line({ term, children }: { term: string; children: React.ReactNode }) {
   );
 }
 
+/** "audit_log" is "Audit log": the table's name, said as a thing. */
+const label = (table: string) => sentence(table.replace(/_/g, " "));
+
+/** What was counted on the way out: the tables that had rows, and the empty ones folded under a toggle. */
+function Counts({ rows }: { rows: Record<string, number> }) {
+  const all = Object.entries(rows);
+  const some = all.filter(([, n]) => n > 0);
+  const none = all.filter(([, n]) => n === 0);
+  return (
+    <Line term="Removed (counted, never read)">
+      <table className="w-full max-w-sm text-sm">
+        <tbody>
+          {some.map(([k, n]) => (
+            <tr key={k}>
+              <th scope="row" className="py-0.5 pr-4 text-left font-normal">
+                {label(k)}
+              </th>
+              <td className="py-0.5 text-right tabular-nums">{n}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {some.length === 0 ? <span>Nothing had been recorded.</span> : null}
+      {none.length > 0 ? (
+        <Collapsible className="mt-2 print:hidden">
+          <CollapsibleTrigger render={<button type="button" />} className="text-sm underline">
+            {none.length} with nothing in them
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <p className="pt-1 text-muted-foreground">{none.map(([k]) => label(k)).join(", ")}</p>
+          </CollapsibleContent>
+        </Collapsible>
+      ) : null}
+    </Line>
+  );
+}
+
 /**
  * `/r/:id`: the receipt a kitchen's wipe leaves, as a printable page. It is the same card as a bill's statement,
  * so the two read as one family on paper. It names no one.
@@ -66,7 +105,7 @@ export function ReceiptPage() {
         <LoadProblem error={r.error} onRetry={r.reload} title="The receipt could not be read" />
         {data ? (
           <StatementFrame
-            title={data.workspaceId}
+            title="Kitchen removed"
             subtitle={`Requested ${when(data.requestedAt)} · completed ${when(data.completedAt)}${
               data.manifest.resumedAfterInterruption ? " (finished after an interruption)" : ""
             }`}
@@ -95,14 +134,31 @@ export function ReceiptPage() {
                   ))}
                 </ul>
               </Line>
-              {data.manifest.rowsRemoved ? (
-                <Line term="Counted, never read">
-                  {Object.entries(data.manifest.rowsRemoved)
-                    .map(([k, n]) => `${k.replace(/_/g, " ")} ${n}`)
-                    .join(" · ")}
-                </Line>
-              ) : null}
-              <Line term="What remains">{data.manifest.remains.join(". ")}.</Line>
+              {data.manifest.rowsRemoved ? <Counts rows={data.manifest.rowsRemoved} /> : null}
+              <Line term="What remains">
+                <ul className="list-disc pl-5">
+                  {data.manifest.remains.map((x) => (
+                    <li key={x}>{sentence(x)}.</li>
+                  ))}
+                </ul>
+              </Line>
+              <Line term="Receipt number">
+                <span className="flex flex-wrap items-center gap-2">
+                  <code className="break-all font-mono text-xs">{id}</code>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="print:hidden"
+                    onClick={() =>
+                      void navigator.clipboard?.writeText(id).then(() => toast.success("Copied."))
+                    }
+                  >
+                    <CopyIcon aria-hidden="true" data-icon="inline-start" />
+                    Copy
+                  </Button>
+                </span>
+              </Line>
               <Line term="Digest">
                 <code className="break-all font-mono text-xs">{data.digest}</code>
               </Line>

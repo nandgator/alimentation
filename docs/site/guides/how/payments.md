@@ -28,12 +28,12 @@ Only the **admin** can undo a decision, by **reversing** it with a reason. The o
 stays on record. The claim stops counting. The member sees the reversal and the reason, and files a
 new claim if the payment was real.
 
-## Queries and settlements
+## Queries and corrections
 
 When the supplier **disputes** a claim, that bill shows **Query open**. The admin resolves it by
-recording a **settlement**.
+recording a **correction**.
 
-A settlement is an entry on a member's bill made by the admin. There are three kinds:
+A correction is an entry on a member's bill made by the admin. There are three kinds:
 
 | Type               | Meaning                                                             |
 | ------------------ | ------------------------------------------------------------------- |
@@ -41,21 +41,21 @@ A settlement is an entry on a member's bill made by the admin. There are three k
 | **Query**          | A question about the bill, raised by the admin.                     |
 | **Query Resolved** | The answer. It closes a query.                                      |
 
-Settlements are added, never changed.
+Corrections are added, never changed.
 
 ## What counts as paid
 
-**Paid** is the total of confirmed claims plus settlement payments, less any reversed. **Claimed**
+**Paid** is the total of confirmed claims plus correction payments, less any reversed. **Claimed**
 is only what is still waiting for a decision. A pending claim never counts as paid, and it never
 counts against the member either.
 
 > [!TIP] One payment, one record. If a member claims a payment and the admin also records it as a
-> settlement, the bill counts it twice. Pick one way for each payment.
+> correction, the bill counts it twice. Pick one way for each payment.
 
 ## When payments are recorded directly
 
 A kitchen can choose, in its rules, **Recorded directly**. Members then cannot claim, and the admin
-records each payment as a settlement. Choose this only where nobody wants a second pair of eyes on
+records each payment as a correction. Choose this only where nobody wants a second pair of eyes on
 the money.
 
 ## After the month closes

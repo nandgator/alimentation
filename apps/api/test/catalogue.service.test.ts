@@ -570,7 +570,7 @@ describe("the services column of an import of people", () => {
     expect(dry.rows[2]?.message).toBe(
       'No service called "Supper". This kitchen has: Lunch, Dinner.',
     );
-    expect(dry.rows[3]?.message).toBe("Only members take services.");
+    expect(dry.rows[3]?.message).toBe("Only consumers take services.");
     expect(
       (await fx.svc.bootstrap(fx.admin, ["admin"])).people.some((p) => p.externalKey === "R1"),
     ).toBe(false);

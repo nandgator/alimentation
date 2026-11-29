@@ -1,5 +1,4 @@
-import type { Bundle, StatementDto } from "@alimentation/core";
-import { rupees } from "@alimentation/core";
+import type { Bundle } from "@alimentation/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FieldCipher } from "../src/crypto/fields.ts";
 import { Keyring, loadWorkspaceKeys, newWorkspaceKeys } from "../src/crypto/keys.ts";
@@ -287,41 +286,15 @@ describe("[P3] a bundle moves between kitchens with money and without, and drops
     }
   });
 
-  it("takes a kitchen without money into a new kitchen that tracks it, with no prices yet", async () => {
+  it("refuses a kitchen without money for one that tracks it, since a kitchen keeps its money mode", async () => {
     const t = await freshTarget();
     try {
       const r = await importBundle(t.owner, t.cipher, mealsBundle, {
         dryRun: false,
         moneyEnabled: true,
       });
-      expect(r.problems).toEqual([]);
-      expect(r.ok).toBe(true);
-      expect(r.mismatches).toEqual([]);
-      const q = async (sql: string) => (await t.ws.owner.query(sql)).rows;
-      expect((await q(`SELECT money_enabled FROM workspace`))[0]?.money_enabled).toBe(true);
-      expect(await q(`SELECT 1 FROM rate_card`)).toEqual([]);
-      expect(await q(`SELECT 1 FROM menu`)).toHaveLength(1);
-      expect(await q(`SELECT 1 FROM log_entry`)).toHaveLength(mealsBundle.log.length);
-      expect(await q(`SELECT 1 FROM holiday`)).toHaveLength(mealsBundle.holidays.length);
-      expect(await q(`SELECT billed FROM month_close`)).toEqual([{ billed: null }]);
-      // And it is a kitchen that tracks money from now on: it can have a price, a claim and a bill.
-      await q(`INSERT INTO rate_card (effective_from, monthly_fee) VALUES ('2026-04-01', 4000)`);
-    } finally {
-      await t.owner.close();
-      await t.ws.destroy();
-    }
-  });
-
-  it("refuses a kitchen with money into one without, and says why with a code, writing nothing", async () => {
-    const t = await freshTarget();
-    try {
-      const r = await importBundle(t.owner, t.cipher, moneyBundle, {
-        dryRun: false,
-        moneyEnabled: false,
-      });
       expect(r.ok).toBe(false);
-      expect(r.code).toBe("money_bundle_into_meals_only");
-      expect(r.problems.join(" ")).toMatch(/Nothing is dropped/);
+      expect(r.code).toBe("meals_bundle_into_money");
       const n = await t.ws.owner.query(
         `SELECT (SELECT count(*) FROM workspace) + (SELECT count(*) FROM person) AS n`,
       );
@@ -332,57 +305,106 @@ describe("[P3] a bundle moves between kitchens with money and without, and drops
     }
   });
 
-  it("serves the kitchen that was a meals-only one and now tracks money: counts first, money once priced", async () => {
+  it("refuses a kitchen with money into one without by default, listing what would be left behind", async () => {
     const t = await freshTarget();
     try {
-      await importBundle(t.owner, t.cipher, mealsBundle, { dryRun: false, moneyEnabled: true });
-      const { WorkspaceService } = await import("../src/workspace/service.ts");
-      const admin = mealsBundle.people.find((p) => p.role === "admin");
-      const real = nodeDb(t.ws.appUrl, { max: 2 });
-      const svc = new WorkspaceService({
-        db: real,
-        cipher: t.cipher,
-        info: {
-          id: t.ws.id,
-          slug: "t",
-          name: "T",
-          timeZone: "Asia/Kolkata",
-          currency: "INR",
-          moneyEnabled: true,
-          state: "ACTIVE",
-          movedTo: null,
-          limits: { requestsPerDay: 1000, people: 25, rows: 5000, bytes: 1e9 },
-          overSince: null,
-        },
-        now: () => when,
-        requestsLast24h: async () => 0,
-        recordOverSince: async () => undefined,
+      const r = await importBundle(t.owner, t.cipher, moneyBundle, {
+        dryRun: false,
+        moneyEnabled: false,
       });
-      const actor = { personId: must(admin).id, role: "admin" as const };
-      const boot = await svc.bootstrap(actor, ["admin"]);
-      // It names exactly the four items that still have no price.
-      const ask = boot.setup.find((h) => h.code === "rate_card");
-      expect(ask?.message).toMatch(/^Price 4 items to start billing: /);
-      for (const name of ["Veg", "Non Veg", "Chapati", "Bhakri"])
-        expect(ask?.message).toContain(name);
-      expect(boot.statements.length).toBeGreaterThan(0);
-      expect(boot.statements.every((s) => !("billed" in s))).toBe(true);
-
-      await svc.addRateCard(actor, {
-        effectiveFrom: "2026-04-01",
-        monthlyFee: rupees(40),
-        prices: homePrices(meals.ids),
-      });
-      expect((await svc.bootstrap(actor, ["admin"])).setup.map((h) => h.code)).not.toContain(
-        "rate_card",
+      expect(r.ok).toBe(false);
+      expect(r.code).toBe("money_bundle_into_meals_only");
+      expect(r.problems.join(" ")).toMatch(/Nothing is dropped unless you ask/);
+      expect(r.dropped.find((d) => d.key === "rateCards")?.count).toBe(
+        moneyBundle.rateCards.length,
       );
-      const priced = (await svc.statements(actor, ["2026-10"])) as StatementDto[];
-      expect(priced.length).toBeGreaterThan(0);
-      const jovial = priced.find((s) => s.name === "Jovial");
-      // October was locked in the kitchen without money, and froze no amount.
-      expect(jovial?.closed).toBe(true);
-      expect(jovial?.changedAfterClose).toBe(0);
-      await real.close();
+      const n = await t.ws.owner.query(
+        `SELECT (SELECT count(*) FROM workspace) + (SELECT count(*) FROM person) AS n`,
+      );
+      expect(Number(n.rows[0]?.n)).toBe(0);
+    } finally {
+      await t.owner.close();
+      await t.ws.destroy();
+    }
+  });
+
+  it("refuses to leave the money behind unless the kitchen's name is typed, writing nothing", async () => {
+    const t = await freshTarget();
+    try {
+      for (const confirmName of [undefined, "", "some other kitchen"]) {
+        const r = await importBundle(t.owner, t.cipher, moneyBundle, {
+          dryRun: false,
+          moneyEnabled: false,
+          dropMoney: true,
+          ...(confirmName === undefined ? {} : { confirmName }),
+        });
+        expect(r.ok).toBe(false);
+        expect(r.code).toBe("drop_not_confirmed");
+        expect(r.dropped.length).toBeGreaterThan(0);
+      }
+      const n = await t.ws.owner.query(`SELECT count(*) AS n FROM person`);
+      expect(Number(n.rows[0]?.n)).toBe(0);
+    } finally {
+      await t.owner.close();
+      await t.ws.destroy();
+    }
+  });
+
+  it("leaves the money behind once the name is typed: meals and counts come over exactly, no money does", async () => {
+    const t = await freshTarget();
+    try {
+      const ask = {
+        moneyEnabled: false,
+        dropMoney: true,
+        confirmName: moneyBundle.workspace.name,
+      };
+      const dry = await importBundle(t.owner, t.cipher, moneyBundle, { ...ask, dryRun: true });
+      expect(dry.problems).toEqual([]);
+      expect(dry.ok).toBe(true);
+      expect(dry.dropped.length).toBeGreaterThan(0);
+      const none = await t.ws.owner.query(`SELECT count(*) AS n FROM person`);
+      expect(Number(none.rows[0]?.n)).toBe(0);
+
+      const r = await importBundle(t.owner, t.cipher, moneyBundle, { ...ask, dryRun: false });
+      expect(r.problems).toEqual([]);
+      expect(r.ok).toBe(true);
+      expect(r.mismatches).toEqual([]);
+      // The report keeps the original's checksum, and counts what was imported.
+      expect(r.digest).toBe(moneyBundle.manifest.digest);
+      expect(r.counts.log).toBe(moneyBundle.log.length);
+      expect(r.counts.people).toBe(moneyBundle.people.length);
+      expect(r.counts.rateCards).toBe(0);
+      expect(r.counts.claims).toBe(0);
+      const q = async (sql: string) => (await t.ws.owner.query(sql)).rows;
+      expect((await q(`SELECT money_enabled FROM workspace`))[0]?.money_enabled).toBe(false);
+      expect((await q(`SELECT currency_code FROM kitchen_locale`))[0]?.currency_code).toBe("XXX");
+      expect(await q(`SELECT 1 FROM rate_card`)).toEqual([]);
+      expect(await q(`SELECT 1 FROM claim`)).toEqual([]);
+      expect(await q(`SELECT 1 FROM settlement`)).toEqual([]);
+      expect(await q(`SELECT 1 FROM log_entry`)).toHaveLength(moneyBundle.log.length);
+      expect(await q(`SELECT 1 FROM person`)).toHaveLength(moneyBundle.people.length);
+      expect(await q(`SELECT 1 FROM holiday`)).toHaveLength(moneyBundle.holidays.length);
+      expect(await q(`SELECT 1 FROM menu`)).toHaveLength(moneyBundle.menus.length);
+      expect(
+        await q(`SELECT 1 FROM audit_log WHERE table_name IN ('rate_card','claim','settlement')`),
+      ).toEqual([]);
+    } finally {
+      await t.owner.close();
+      await t.ws.destroy();
+    }
+  });
+
+  it("refuses a currency that differs from the kitchen's own, writing nothing", async () => {
+    const t = await freshTarget();
+    try {
+      const r = await importBundle(t.owner, t.cipher, moneyBundle, {
+        dryRun: false,
+        currency: "USD",
+      });
+      expect(r.ok).toBe(false);
+      expect(r.code).toBe("currency_mismatch");
+      const n = await t.ws.owner.query(`SELECT count(*) AS n FROM person`);
+      expect(Number(n.rows[0]?.n)).toBe(0);
     } finally {
       await t.owner.close();
       await t.ws.destroy();
@@ -922,49 +944,45 @@ describe("[P3] moving a kitchen without money, and a kitchen with money, between
     expect(money.rows).toEqual([{ money_enabled: false }]);
   });
 
-  it("moves a kitchen without money into a kitchen that tracks it, and asks for prices", async () => {
+  it("refuses a kitchen without money for a kitchen that tracks it", async () => {
     const other = await seedMealsKitchen(home, "go-track", "go-track-owner@example.org");
-    const before = (await other.snapshot()) as { statements: { counts: unknown; month: string }[] };
     const r = await other.owner.post("/api/w/go-track/move", {
       target: to("https://own.example.org", true),
       confirm: "go-track",
     });
-    expect(r.status, JSON.stringify(r.json)).toBe(200);
-    const boss = await own.signIn(other.owner.email, "Owner");
-    const boot = (await boss.get("/api/w/go-track/bootstrap")).json;
-    expect(boot.workspace.moneyEnabled).toBe(true);
-    expect(boot.rateCard).toBeNull();
-    // It asks for exactly the items that came over without a price.
-    expect(boot.setup.find((h: { code: string }) => h.code === "rate_card").message).toMatch(
-      /^Price 4 items to start billing: .*Veg/,
-    );
-    expect(boot.menu).not.toBeNull();
-    expect(boot.catalogue).toHaveLength(4);
-    const now = (await boss.get("/api/w/go-track/statements?months=2026-09,2026-10")).status;
-    expect(now).toBe(422); // no prices: the money statements need them
-    // The meals came over: the counts of the bootstrap month are those the original kept.
-    const counts = boot.statements.map((s: { counts: unknown }) => s.counts);
-    expect(counts.length).toBe(2);
-    expect(before.statements.length).toBe(4);
-    // The first price makes it bill, and the locked September stays locked with nothing frozen.
-    const card = await boss.post("/api/w/go-track/rate-cards", {
-      effectiveFrom: "2026-04-01",
-      monthlyFee: 4000,
-      prices: [
-        { itemId: other.catalogue.veg, amount: 15000 },
-        { itemId: other.catalogue.nonVeg, amount: 17000 },
-        { itemId: other.catalogue.chapati, amount: 1500 },
-        { itemId: other.catalogue.bhakri, amount: 3000 },
-      ],
+    expect(r.status).toBe(422);
+    expect(r.json.error.code).toBe("meals_bundle_into_money");
+    expect(await own.runtime.deps.control.countWorkspaces()).toBe(0);
+  });
+
+  it("leaves the money behind only when asked and the kitchen's name is typed", async () => {
+    const drop = await seedKitchen(home, "go-drop", "go-drop-owner@example.org");
+    const target = { ...to("https://own.example.org", false), dropMoney: true };
+    // Looking says what would go, with counts, and changes nothing.
+    const preview = await drop.owner.post("/api/w/go-drop/move/preview", target);
+    expect(preview.json.ok, JSON.stringify(preview.json)).toBe(true);
+    expect(preview.json.dropped.length).toBeGreaterThan(0);
+    expect(preview.json.dropped.map((d: { key: string }) => d.key)).toContain("rateCards");
+    // Without the name, nothing moves.
+    const no = await drop.owner.post("/api/w/go-drop/move", {
+      target,
+      confirm: "go-drop",
     });
-    expect(card.status).toBe(201);
-    const sep = (await boss.get("/api/w/go-track/statements?months=2026-09")).json;
-    expect(
-      sep.every(
-        (s: { closed: boolean; changedAfterClose: number }) =>
-          s.closed && s.changedAfterClose === 0,
-      ),
-    ).toBe(true);
+    expect(no.status).toBe(422);
+    expect(no.json.error.code).toBe("drop_not_confirmed");
+    expect(await own.runtime.deps.control.countWorkspaces()).toBe(0);
+    // With it, the kitchen arrives without money.
+    const name = (await drop.owner.get("/api/w/go-drop/bootstrap")).json.workspace.name;
+    const yes = await drop.owner.post("/api/w/go-drop/move", {
+      target,
+      confirm: "go-drop",
+      confirmName: name,
+    });
+    expect(yes.status, JSON.stringify(yes.json)).toBe(200);
+    const boss = await own.signIn(drop.owner.email, "Owner");
+    const boot = (await boss.get("/api/w/go-drop/bootstrap")).json;
+    expect(boot.workspace.moneyEnabled).toBe(false);
+    expect(boot.rateCard ?? null).toBeNull();
   });
 
   it("takes a kitchen without money onto an instance that allows none", async () => {

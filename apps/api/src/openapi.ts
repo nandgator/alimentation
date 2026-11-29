@@ -41,6 +41,7 @@ import {
   ReverseClaim,
   SetEnrolments,
   SetLimits,
+  SetLocale,
   StatementsQuery,
   UpdateHoliday,
   UpdateItem,
@@ -248,6 +249,12 @@ export const ERROR_CODES: { status: number; code: string; meaning: string }[] = 
     code: "quota_exceeded",
     meaning: "A limit of the kitchen’s plan would be passed.",
   },
+  {
+    status: 409,
+    code: "currency_locked",
+    meaning:
+      "The kitchen’s currency cannot change once a price, payment, bill or carried balance exists in it.",
+  },
   { status: 409, code: "immutable", meaning: "A record that may not be changed once written." },
   { status: 409, code: "in_use", meaning: "Something else depends on it." },
   { status: 409, code: "busy", meaning: "Another change to the same thing is under way." },
@@ -293,7 +300,31 @@ export const ERROR_CODES: { status: number; code: string; meaning: string }[] = 
     status: 422,
     code: "money_bundle_into_meals_only",
     meaning:
-      "A kitchen that tracks money was sent to one that does not. Money is never dropped on the way, so it is refused; the other way round is fine.",
+      "A kitchen that tracks money was sent to one that does not. By default that is refused, and the answer lists what would be left behind with counts (`dropped`). To go ahead, send `dropMoney: true` and, in the move, `confirmName` with the kitchen’s name typed exactly; the prices, payments, corrections and frozen bills are then left behind and the rest is copied and counted again meal for meal.",
+  },
+  {
+    status: 422,
+    code: "drop_not_confirmed",
+    meaning:
+      "`dropMoney` was sent without the kitchen’s name in `confirmName`, or with a different one. Nothing was sent or written.",
+  },
+  {
+    status: 422,
+    code: "money_cannot_be_dropped",
+    meaning:
+      "The kitchen handed older months over, and they carry balances, so its money cannot be left behind.",
+  },
+  {
+    status: 422,
+    code: "meals_bundle_into_money",
+    meaning:
+      "A kitchen that does not track money was sent to one that does. A kitchen keeps the money mode it was made with, so this is refused.",
+  },
+  {
+    status: 422,
+    code: "currency_mismatch",
+    meaning:
+      "The kitchen counts in a different currency from the one it is going to. An amount is never turned from one currency into another.",
   },
   {
     status: 422,
@@ -419,6 +450,7 @@ export const PERSON_ONLY = new Set([
   "POST /api/w/:slug/menus",
   "POST /api/w/:slug/rate-cards",
   "POST /api/w/:slug/policies",
+  "PATCH /api/w/:slug/locale",
   "POST /api/w/:slug/holidays",
   "POST /api/w/:slug/holidays/bulk",
   "PATCH /api/w/:slug/holidays/:id",
@@ -646,7 +678,7 @@ export const OPERATIONS: Operation[] = [
     summary: "Make a kitchen",
     who: "Signed in. On a dedicated instance, operators only. Where signup is by invitation, only an approved email",
     description:
-      "Makes a kitchen with the caller as admin (and, by default, supplier). `moneyEnabled` says whether the kitchen tracks money (prices, bills, payments): it is chosen here and fixed after. Left out, it is whatever the instance allows; `true` where `MONEY_ALLOWED=0` is refused (`money_not_allowed`). A kitchen without money counts meals and keeps the rest (people, holidays, leave, extras as counts, month locks, history, export). The address is 3 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit, and not one the service keeps.\n\nWho may make one follows the instance’s `SIGNUP` setting: `open` (anyone signed in), `invite` (only an email an operator has approved; `invite_only` otherwise) or `closed` (`signup_closed`). One account may have only so many kitchens that it made and that are not yet wiped (`workspace_limit`), and an approval is not used up by making one. The limit on places is checked in the same transaction as the insert, so kitchens made at the same moment cannot together pass it.",
+      "Makes a kitchen with the caller as admin (and, by default, supplier). `locale` is the kitchen’s region (currency, language, time zone, week start, date format, financial-year start; see `PATCH /api/w/{slug}/locale` for the fields); left out, it is a kitchen in India (rupees, `en-IN`, `Asia/Kolkata`). `moneyEnabled` says whether the kitchen tracks money (prices, bills, payments): it is chosen here and fixed after. Left out, it is whatever the instance allows; `true` where `MONEY_ALLOWED=0` is refused (`money_not_allowed`). A kitchen without money counts meals and keeps the rest (people, holidays, leave, extras as counts, month locks, history, export). The address is 3 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit, and not one the service keeps.\n\nWho may make one follows the instance’s `SIGNUP` setting: `open` (anyone signed in), `invite` (only an email an operator has approved; `invite_only` otherwise) or `closed` (`signup_closed`). One account may have only so many kitchens that it made and that are not yet wiped (`workspace_limit`), and an approval is not used up by making one. The limit on places is checked in the same transaction as the insert, so kitchens made at the same moment cannot together pass it.",
     body: CreateWorkspace,
     ok: {
       status: 201,
@@ -816,12 +848,12 @@ export const OPERATIONS: Operation[] = [
                     meals: { type: "integer" },
                     setup: { type: "integer" },
                     currency: string(),
-                    billed: { type: "integer", description: "In paise." },
-                    paid: { type: "integer", description: "In paise." },
+                    billed: { type: "integer", description: "In minor units of `currency`." },
+                    paid: { type: "integer", description: "In minor units of `currency`." },
                     owed: {
                       type: "integer",
                       description:
-                        "In paise. What people owe the kitchen; one person’s credit does not cancel another’s debt.",
+                        "In minor units of `currency`. What people owe the kitchen; one person’s credit does not cancel another’s debt.",
                     },
                     toConfirm: { type: "integer" },
                   },
@@ -1101,7 +1133,21 @@ export const OPERATIONS: Operation[] = [
             "full",
             "money_not_allowed",
             "money_bundle_into_meals_only",
+            "meals_bundle_into_money",
+            "currency_mismatch",
+            "drop_not_confirmed",
+            "money_cannot_be_dropped",
           ],
+        },
+        dropped: {
+          type: "array",
+          description:
+            "What leaving the money behind loses, with counts: empty unless a kitchen that tracks money is going to one that does not.",
+          items: object({
+            key: string(),
+            label: string(),
+            count: { type: "integer" },
+          }),
         },
         problems: { type: "array", items: string() },
         digest: { type: ["string", "null"] },
@@ -1484,7 +1530,7 @@ export const OPERATIONS: Operation[] = [
     kitchen: true,
     money: true,
     description:
-      "Money is in paise. Prices only: what is served is a menu of its own. `prices` has a line for each item, with an optional `serviceId` for a different price in one service; the price in force for an item in a service is the exact `(item, service)` line, else the item’s line with no service. `monthlyFee` is the flat fee the rules’ `monthlyFee` rule charges. Refused if it repeats a start date, starts where the rules do not allow, names an item or service that does not exist, prices the same thing twice, or leaves unpriced an item that a menu in force during its period offers (`UNPRICED_ITEM`, which names them). A price sent to a kitchen that does not track money is 404 `money_not_tracked`.",
+      "Money is in minor units of the kitchen’s currency (paise, cents). Prices only: what is served is a menu of its own. `prices` has a line for each item, with an optional `serviceId` for a different price in one service; the price in force for an item in a service is the exact `(item, service)` line, else the item’s line with no service. `monthlyFee` is the flat fee the rules’ `monthlyFee` rule charges. Refused if it repeats a start date, starts where the rules do not allow, names an item or service that does not exist, prices the same thing twice, or leaves unpriced an item that a menu in force during its period offers (`UNPRICED_ITEM`, which names them). A price sent to a kitchen that does not track money is 404 `money_not_tracked`.",
     body: CreateRateCard,
     ok: { status: 201, description: "Added.", schema: WarningsBody },
   },
@@ -1541,6 +1587,25 @@ export const OPERATIONS: Operation[] = [
     description: "`doc` is checked against the rules document’s own schema.",
     body: CreatePolicy,
     ok: { status: 201, description: "Added." },
+  },
+  {
+    method: "patch",
+    path: "/api/w/:slug/locale",
+    tag: "People, prices and rules",
+    summary: "Change the kitchen’s region",
+    who: "Admin",
+    kitchen: true,
+    description:
+      "The kitchen’s region is its currency (`code`, `symbol`, and `minorDigits`, the places after the point: 2 for rupees and dollars, 0 for yen), `language` (a BCP 47 tag such as `en-IN`, which also says how numbers are grouped), `timeZone`, `weekStart` (0 Sunday to 6 Saturday), `dateFormat` (`dmy`, `mdy` or `ymd`) and `fyStartMonth` (the first month of the financial year, 1 to 12). It is set when the kitchen is made and read back in the bootstrap as `workspace.locale`. Give the fields to change; the rest stay. Amounts are always whole minor units of the currency, so the currency cannot change once a price, claim, settlement, frozen bill or carried balance exists in it: that answers `409 currency_locked` (`workspace.currencyEditable` says which). The time zone may change at any time; it moves what a day is cut at, not any stored date.",
+    body: SetLocale,
+    ok: {
+      status: 200,
+      description: "The region as it now stands.",
+      schema: object({
+        locale: { type: "object", description: "The whole region." },
+        currencyEditable: { type: "boolean" },
+      }),
+    },
   },
   {
     method: "post",
@@ -2024,7 +2089,8 @@ export const OPERATIONS: Operation[] = [
     summary: "Try a move without making it",
     who: "Admin",
     kitchen: true,
-    description: "A dry run: whether it would work. Changes nothing.",
+    description:
+      "A dry run: whether it would work. Changes nothing. For a kitchen that tracks money going to an instance whose kitchen will not (`moneyEnabled: false`), it lists in `dropped` what would be left behind, with counts, and refuses unless `dropMoney` is true.",
     body: MoveTarget,
     ok: {
       status: 200,
@@ -2040,7 +2106,7 @@ export const OPERATIONS: Operation[] = [
     who: "Admin",
     kitchen: true,
     description:
-      "`confirm` must be the kitchen’s address. The kitchen is read-only while it moves.",
+      "`confirm` must be the kitchen’s address. The kitchen is read-only while it moves. Sending a kitchen that tracks money to one that does not needs `target.dropMoney: true` and `confirmName`, the kitchen’s name typed exactly; the money is left behind and the rest is checked meal for meal. A kitchen without money cannot go to one with money.",
     body: MoveBody,
     ok: { status: 200, description: "Moved.", schema: free("Where it went.") },
     errors: [502],
@@ -2384,7 +2450,7 @@ export const ISSUE_CODES: [string, string][] = [
   ["BACKDATED_RATE_CARD", "New rates cannot start in a month that has begun or closed."],
   [
     "AMOUNT",
-    "An amount is not valid: a price or fee must be whole paise, zero or more; a payment more than zero.",
+    "An amount is not valid: a price or fee must be whole minor units, zero or more; a payment more than zero.",
   ],
   ["METHOD", "Choose how you paid."],
   ["MONTH_RANGE", "The month is outside the months billed to the person."],
@@ -2438,7 +2504,7 @@ Inside a kitchen the server resolves the signed-in account to the **person** and
 | --- | --- |
 | Date | \`YYYY-MM-DD\`, in the kitchen’s own time zone. |
 | Month | \`YYYY-MM\`. |
-| Money | An integer number of **paise** (₹1 = 100). Never a decimal. |
+| Money | An integer number of the currency’s **minor units** (paise for rupees, cents for dollars: a ₹1 or $1 is 100, a ¥1 is 1). The kitchen’s currency and its places after the point are \`workspace.locale.currency\` in the bootstrap. Never a decimal. |
 | Ids | UUIDs. |
 | Times | ISO 8601 with offset, as the database stores them. |
 

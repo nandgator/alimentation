@@ -104,8 +104,8 @@ describe("prompts", () => {
     expect(texts[0]?.indexOf("post_log_check")).toBeLessThan(
       texts[0]?.lastIndexOf("post_log") ?? 0,
     );
-    expect(texts[4]).toContain("100 paise");
-    expect(texts[4]).toContain("50.00 rupees");
+    expect(texts[4]).toContain("5000 in the currency's smallest unit");
+    expect(texts[4]).not.toMatch(/\d rupees/);
     // The reading prompts say there is nothing to write.
     expect(texts[1]).toMatch(/do not write/);
   });
@@ -135,7 +135,7 @@ describe("prompts", () => {
     );
     expect(err(getPrompt("month-end-summary", { month: "October" }, READ))).toMatch(/month/);
     expect(err(getPrompt("mark-payment-made", { amount: "1.5", method: "UPI" }, CLAIMS))).toMatch(
-      /whole number of paise/,
+      /whole number of the currency/,
     );
     expect(err(getPrompt("mark-payment-made", { amount: "0", method: "UPI" }, CLAIMS))).toMatch(
       /more than 0/,

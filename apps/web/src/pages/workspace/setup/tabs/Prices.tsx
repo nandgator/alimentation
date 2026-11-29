@@ -296,17 +296,20 @@ export function PricesTab() {
         }}
       />
       <Section
-        title="Rate cards"
+        title="Prices"
         description="What each meal and extra costs. What is served is on the menu."
+        // One primary button: while there are no prices it is in the empty state, not in the header too.
         actions={
-          <Button
-            type="button"
-            disabled={!ws.writable || !menus.data}
-            onClick={() => setOpen(true)}
-          >
-            <PlusIcon aria-hidden="true" data-icon="inline-start" />
-            New prices
-          </Button>
+          list.length > 0 ? (
+            <Button
+              type="button"
+              disabled={!ws.writable || !menus.data}
+              onClick={() => setOpen(true)}
+            >
+              <PlusIcon aria-hidden="true" data-icon="inline-start" />
+              New prices
+            </Button>
+          ) : undefined
         }
       >
         <PageSkeleton loading={cards.loading && !cards.data} variant="table">

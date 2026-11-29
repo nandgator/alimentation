@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   addMonths,
+  DEFAULT_LOCALE,
   daysBetween,
   diffDays,
   formatDisplayDate,
@@ -102,11 +103,11 @@ describe("display formats from the spec", () => {
   it("formats dates, months and money", () => {
     expect(formatDisplayDate("2026-10-02")).toBe("02-Oct-2026");
     expect(formatDisplayMonth("2026-10")).toBe("Oct-26");
-    expect(formatMoney(rupees(3260))).toBe("₹3,260");
-    expect(formatMoney(0)).toBe("₹0");
-    expect(formatMoney(rupees(1234567))).toBe("₹1,234,567");
-    expect(formatMoney(-rupees(170))).toBe("\u2212₹170");
-    expect(formatMoney(15050)).toBe("₹150.50");
+    expect(formatMoney(rupees(3260), DEFAULT_LOCALE)).toBe("₹3,260");
+    expect(formatMoney(0, DEFAULT_LOCALE)).toBe("₹0");
+    expect(formatMoney(rupees(1234567), DEFAULT_LOCALE)).toBe("₹12,34,567");
+    expect(formatMoney(-rupees(170), DEFAULT_LOCALE)).toBe("\u2212₹170");
+    expect(formatMoney(15050, DEFAULT_LOCALE)).toBe("₹150.50");
   });
 
   it("rounds a fraction of a price half up, once", () => {

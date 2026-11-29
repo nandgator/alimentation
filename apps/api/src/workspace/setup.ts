@@ -1,5 +1,6 @@
+import { type KitchenLocale, NO_CURRENCY } from "@alimentation/core";
 import type { FieldCipher } from "../crypto/fields.ts";
-import type { Db } from "../db/driver.ts";
+import type { Db, Tx } from "../db/driver.ts";
 
 /** What a workspace's database enforces; null is no cap. */
 export interface Caps {
@@ -9,7 +10,8 @@ export interface Caps {
 
 export interface NewWorkspace {
   name: string;
-  timeZone: string;
+  /** The kitchen's region, as the person confirmed it at first run: money, language, time zone, week, dates. */
+  locale: KitchenLocale;
   adminName: string;
   /** A kitchen owner who is also the supplier gets both roles, as two people. */
   alsoSupplier: boolean;
@@ -32,8 +34,13 @@ export async function initializeWorkspace(
   await ownerDb.tx(async (tx) => {
     await tx.query(
       "INSERT INTO workspace (name, time_zone, people_cap, row_cap, money_enabled) VALUES ($1, $2, $3, $4, $5)",
-      [input.name, input.timeZone, input.caps.people, input.caps.rows, input.moneyEnabled],
+      [input.name, input.locale.timeZone, input.caps.people, input.caps.rows, input.moneyEnabled],
     );
+    // The row of the region is made with the workspace, with defaults; this sets what was confirmed.
+    await writeLocale(tx, {
+      ...input.locale,
+      currency: input.moneyEnabled ? input.locale.currency : NO_CURRENCY,
+    });
     for (const [id, role] of [
       [adminId, "admin"],
       [supplierId, "supplier"],
@@ -47,4 +54,21 @@ export async function initializeWorkspace(
     }
   });
   return { adminId, supplierId };
+}
+
+/** Writes the region's own columns (not the time zone, which sits on the workspace row). */
+export async function writeLocale(tx: Tx, l: KitchenLocale): Promise<void> {
+  await tx.query(
+    `UPDATE kitchen_locale SET currency_code = $1, currency_symbol = $2, minor_digits = $3, language = $4,
+            week_start = $5, date_format = $6, fy_start_month = $7`,
+    [
+      l.currency.code,
+      l.currency.symbol,
+      l.currency.minorDigits,
+      l.language,
+      l.weekStart,
+      l.dateFormat,
+      l.fyStartMonth,
+    ],
+  );
 }

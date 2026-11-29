@@ -127,11 +127,22 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(page.getByText("Add the meals and extras you cook.")).toBeVisible();
       await expectAccessible(page, "new kitchen");
       // One menu: a column beside the page on a wide screen, and a bar at the bottom on a phone, with the rest
-      // behind More. Payments and Bills wait for prices.
+      // behind More. Payments and Bills are there from day one, and their empty state points to Prices.
       const menu = page.getByRole("navigation", { name: "Sections", exact: true });
       for (const name of ["Home", "Today", "People"])
         await expect(menu.getByRole("link", { name })).toBeVisible();
-      await expect(menu.getByRole("link", { name: /^(Payments|Bills)/ })).toHaveCount(0);
+      if (wide()) {
+        for (const name of [/^Payments/, /^Bills/])
+          await expect(menu.getByRole("link", { name })).toBeVisible();
+      }
+      await go(page, "Payments");
+      await expect(
+        page.getByRole("main").getByText(/nothing to pay until the kitchen has prices/),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("main").getByRole("button", { name: "Go to Prices" }),
+      ).toBeVisible();
+      await page.goBack();
       if (wide()) {
         for (const name of ["Setup", "Books"])
           await expect(menu.getByRole("link", { name })).toBeVisible();
@@ -290,7 +301,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await pickDay(jovial, skip.getByLabel("Which day?"), leaveDay);
       await skip.getByRole("button", { name: "Skip", exact: true }).click();
       await expect(skip).toBeHidden();
-      const logged = jovial.getByRole("listitem").filter({ hasText: /Skip|Leave/ });
+      const logged = jovial.getByRole("listitem").filter({ hasText: /Skip/ });
       await expect(logged.first()).toBeVisible();
       // After its day an entry is allowed, and shows as late.
       if (afterTheDay) await expect(jovial.getByText(/Added \d+ days? after/)).toBeVisible();
@@ -349,8 +360,8 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(page.getByRole("listitem").filter({ hasText: /Jovial/ })).toHaveCount(0);
       await go(jovial, "History");
       await expect(jovial.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
-      await expect(jovial.getByText(/You logged Leave on /)).toBeVisible();
-      await expect(jovial.getByText(/The admin removed your Leave entry for /)).toBeVisible();
+      await expect(jovial.getByText(/You logged Skip on /)).toBeVisible();
+      await expect(jovial.getByText(/The admin removed your Skip entry for /)).toBeVisible();
       await expect(jovial.getByText(/You claimed ₹1,000 for \w{3} \d{4} \(UPI\)\./)).toBeVisible();
       await expect(
         jovial.getByText(/The cook confirmed your claim of ₹1,000 for \w{3} \d{4}\./),

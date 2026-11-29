@@ -9,7 +9,8 @@ import {
   monthRange,
   prepare,
 } from "./engine.ts";
-import { PolicySchema } from "./policy.ts";
+import { DATE_FORMATS, NO_CURRENCY } from "./locale.ts";
+import { type Policy, PolicySchema, withoutMoneyRules } from "./policy.ts";
 import { firstMonthWithData, openingsAt } from "./retention.ts";
 import { LOG_ACTIONS, PAY_METHODS, SETTLEMENT_TYPES } from "./types.ts";
 
@@ -30,6 +31,26 @@ const uuid = z.uuid();
 const int = z.number().int();
 const nullable = <T extends z.ZodTypeAny>(t: T) => t.nullable();
 const sha = z.string().regex(/^[0-9a-f]{64}$/);
+
+/**
+ * The region a kitchen keeps its books in, without its time zone (which sits beside it in `workspace`). Strict
+ * so a bundle that names a currency with no symbol, or a week that starts on day nine, is refused whole.
+ */
+const LocaleSchema = z
+  .object({
+    currency: z
+      .object({
+        code: z.string().regex(/^[A-Z]{3}$/),
+        symbol: z.string().min(1).max(5),
+        minorDigits: int.min(0).max(3),
+      })
+      .strict(),
+    language: z.string().min(2).max(35),
+    weekStart: int.min(0).max(6),
+    dateFormat: z.enum(DATE_FORMATS),
+    fyStartMonth: int.min(1).max(12),
+  })
+  .strict();
 
 /** What a person carried into a month, signed: arrears are positive, a credit is negative. */
 const OpeningSchema = z
@@ -68,7 +89,8 @@ export const BundleSchema = z
       .object({
         name: z.string().min(1).max(120),
         timeZone: z.string(),
-        currency: z.string().length(3),
+        /** The kitchen's region: currency, language, week start, date format and financial year (WP-L). */
+        locale: LocaleSchema,
         /**
          * Whether the kitchen tracks money. When it does not, the bundle holds no rate cards, claims,
          * decisions, reversals or settlements, and its closes carry no amounts.
@@ -846,18 +868,234 @@ export function expectedTotals(data: EngineData): ExpectedTotal[] {
     .sort((a, b) => (a.personId + a.month < b.personId + b.month ? -1 : 1));
 }
 
+/** A kind of money record, and how many of it a bundle holds. */
+export interface MoneyDrop {
+  key: string;
+  label: string;
+  count: number;
+}
+
+/** The tables whose audit lines are about money. */
+const MONEY_AUDIT_TABLES = new Set([
+  "rate_card",
+  "rate_price",
+  "claim",
+  "claim_decision",
+  "claim_reversal",
+  "settlement",
+  "opening_balance",
+]);
+
 /**
- * Why a bundle cannot go into a kitchen that tracks money or does not, or null when it can. Money is never
- * dropped on the way in: a kitchen with prices and payments does not become one without them by being moved.
- * The other way is fine, and leaves the new kitchen with no prices yet.
+ * What a bundle holds that a kitchen without money cannot keep, with counts, and only what is there. Empty for a
+ * bundle from a kitchen that does not track money. This is the list a person is shown before agreeing to drop it.
+ */
+export function moneyDrops(bundle: BundleBody): MoneyDrop[] {
+  if (!bundle.workspace.moneyEnabled) return [];
+  const all: MoneyDrop[] = [
+    { key: "rateCards", label: "Price lists", count: bundle.rateCards.length },
+    {
+      key: "prices",
+      label: "Prices",
+      count: bundle.rateCards.reduce((n, r) => n + r.prices.length, 0),
+    },
+    { key: "claims", label: "Payments", count: bundle.claims.length },
+    {
+      key: "decisions",
+      label: "Payment confirmations and disputes",
+      count: bundle.decisions.length,
+    },
+    { key: "reversals", label: "Payment reversals", count: bundle.reversals.length },
+    { key: "settlements", label: "Corrections", count: bundle.settlements.length },
+    {
+      key: "bills",
+      label: "Bills already frozen at a month's close",
+      count: bundle.closes.filter((c) => c.billed !== null).length,
+    },
+    {
+      key: "audit",
+      label: "History lines about money",
+      count: bundle.audit.filter((a) => MONEY_AUDIT_TABLES.has(a.table)).length,
+    },
+  ];
+  return all.filter((d) => d.count > 0);
+}
+
+/** Why a money bundle's money cannot be dropped at all (older months were handed over, and carry balances). */
+function undroppable(bundle: BundleBody): string | null {
+  if (
+    bundle.archive.kind === "slice" ||
+    bundle.archive.cuts.length > 0 ||
+    bundle.archive.openingIn.length > 0 ||
+    bundle.archive.closing.length > 0
+  )
+    return "Older months of this kitchen were handed over and carry balances, so its money cannot be left behind. Send it to a kitchen that tracks money.";
+  return null;
+}
+
+const MONEY_COLUMNS: Record<string, Record<string, unknown>> = {
+  workspace: { money_enabled: false },
+  kitchen_locale: { currency_code: "XXX", currency_symbol: "¤", minor_digits: 0 },
+  month_close: { billed: null },
+};
+
+function scrubRow(
+  table: string,
+  row: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  if (row === null) return null;
+  const set = MONEY_COLUMNS[table];
+  let out = row;
+  if (set) {
+    out = { ...row };
+    for (const [k, v] of Object.entries(set)) if (k in out) out[k] = v;
+  }
+  if (table === "policy_version" && out.doc && typeof out.doc === "object")
+    out = { ...out, doc: withoutMoneyRules(out.doc as Policy) };
+  return out;
+}
+
+/**
+ * The same kitchen as a kitchen without money: its rate cards, payments, corrections, frozen bills and the
+ * history lines about them removed, the money rules at their neutral values, and the currency "none". People,
+ * services, menus, holidays, meals and extras, locks and everything else are as they were. Sealed again, so
+ * the import proves the copy against what is sent, and the meals against the original's.
+ * Returns null when the money cannot be dropped (see `undroppable`).
+ */
+export async function dropMoney(given: BundleBody | Bundle): Promise<Bundle | null> {
+  if (undroppable(given)) return null;
+  // A sealed bundle's seal is not part of the body that is sealed again.
+  const { manifest: _seal, ...body } = given as Bundle;
+  const stripped: BundleBody = {
+    ...body,
+    workspace: {
+      ...body.workspace,
+      moneyEnabled: false,
+      locale: { ...body.workspace.locale, currency: NO_CURRENCY },
+    },
+    policies: body.policies.map((p) => ({ ...p, doc: withoutMoneyRules(p.doc as Policy) })),
+    rateCards: [],
+    claims: [],
+    decisions: [],
+    reversals: [],
+    settlements: [],
+    closes: body.closes.map((c) => ({ ...c, billed: null })),
+    audit: body.audit
+      .filter((a) => !MONEY_AUDIT_TABLES.has(a.table))
+      .map((a) => ({
+        ...a,
+        before: scrubRow(a.table, a.before),
+        after: scrubRow(a.table, a.after),
+      })),
+    expected: body.expected.map((e) => ({ ...e, money: null })),
+  };
+  return assembleBundle(stripped);
+}
+
+export type MoneyImportCode =
+  | "money_bundle_into_meals_only"
+  | "meals_bundle_into_money"
+  | "currency_mismatch"
+  | "drop_not_confirmed"
+  | "money_cannot_be_dropped";
+
+export interface MoneyImportCheck {
+  /** Refused when set. */
+  refusal: { code: MoneyImportCode; message: string } | null;
+  /** What dropping would lose, for a money bundle going to a kitchen without money. */
+  drops: MoneyDrop[];
+  /** True when the bundle is to be sent with its money dropped (the person asked and confirmed by name). */
+  dropping: boolean;
+}
+
+/**
+ * Whether a bundle may go into a kitchen that tracks money or does not. Both ways are refused by default:
+ *
+ *   - a kitchen with money into one without: refused, listing what would be lost. It goes only when the
+ *     caller asks for the money to be dropped AND types the kitchen's name exactly (`confirmName`);
+ *   - a kitchen without money into one with: refused, since a kitchen's money mode is fixed;
+ *   - a currency that differs from the kitchen's own (`targetCurrency`, when it has one): refused, as an
+ *     amount is never turned from one currency into another.
+ */
+export function checkMoneyImport(
+  bundle: BundleBody,
+  target: {
+    moneyEnabled: boolean;
+    currency?: string;
+    dropMoney?: boolean;
+    confirmName?: string;
+  },
+): MoneyImportCheck {
+  const drops = moneyDrops(bundle);
+  const none = (refusal: MoneyImportCheck["refusal"], dropping = false): MoneyImportCheck => ({
+    refusal,
+    drops,
+    dropping,
+  });
+  const w = bundle.workspace;
+  if (!w.moneyEnabled && target.moneyEnabled)
+    return none({
+      code: "meals_bundle_into_money",
+      message:
+        "This kitchen does not track money, and the kitchen it is going to does. A kitchen keeps the money mode it was made with, so choose a kitchen that does not track money.",
+    });
+  if (w.moneyEnabled && target.moneyEnabled) {
+    if (target.currency !== undefined && target.currency !== w.locale.currency.code)
+      return none({
+        code: "currency_mismatch",
+        message: `This kitchen counts in ${w.locale.currency.code}, and the kitchen it is going to counts in ${target.currency}. An amount is never turned from one currency into another.`,
+      });
+    return none(null);
+  }
+  if (!w.moneyEnabled) return none(null);
+  // A kitchen with money, going to one without.
+  const list = drops.map((d) => `${d.label} ${d.count}`).join(", ");
+  if (!target.dropMoney)
+    return none({
+      code: "money_bundle_into_meals_only",
+      message: `This kitchen tracks money, and the kitchen it is going to does not. Nothing is dropped unless you ask: what would be left behind is ${list || "its money settings"}. Choose a kitchen that tracks money, or agree to leave the money behind.`,
+    });
+  const why = undroppable(bundle);
+  if (why) return none({ code: "money_cannot_be_dropped", message: why });
+  if ((target.confirmName ?? "").trim() !== w.name.trim())
+    return none({
+      code: "drop_not_confirmed",
+      message: `To leave the money behind, type the kitchen's name, ${w.name}. What would be left behind is ${list || "its money settings"}.`,
+    });
+  return none(null, true);
+}
+
+/**
+ * The refusal alone, from the kitchen's settings, for a caller that holds no bundle body (nothing is ever
+ * dropped here). `checkMoneyImport` is the one that lists what a drop would lose and takes the confirmation.
  */
 export function moneyBundleProblem(
   bundle: Pick<Bundle, "workspace">,
   targetMoneyEnabled: boolean,
+  targetCurrency?: string,
 ): string | null {
-  return bundle.workspace.moneyEnabled && !targetMoneyEnabled
-    ? "This kitchen tracks money, and the kitchen it is going to does not. Nothing is dropped on the way: choose a kitchen that tracks money."
-    : null;
+  const w = bundle.workspace;
+  if (
+    w.moneyEnabled === targetMoneyEnabled &&
+    !(w.moneyEnabled && targetCurrency !== undefined && targetCurrency !== w.locale.currency.code)
+  )
+    return null;
+  const probe = {
+    workspace: w,
+    rateCards: [],
+    claims: [],
+    decisions: [],
+    reversals: [],
+    settlements: [],
+    closes: [],
+    audit: [],
+  } as unknown as BundleBody;
+  return (
+    checkMoneyImport(probe, {
+      moneyEnabled: targetMoneyEnabled,
+      ...(targetCurrency === undefined ? {} : { currency: targetCurrency }),
+    }).refusal?.message ?? null
+  );
 }
 
 export interface TotalMismatch {

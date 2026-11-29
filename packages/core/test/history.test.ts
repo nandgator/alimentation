@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type AuditRow,
+  DEFAULT_LOCALE,
   describeAudit,
   type HistoryContext,
   lateByDays,
@@ -30,6 +31,7 @@ const as = (
   serviceName: (id) => SERVICES[id],
   severalServices,
   timeZone: "Asia/Kolkata",
+  locale: DEFAULT_LOCALE,
   nameOf: (id) => (known.includes(id) ? NAMES[id] : undefined),
   roleOf: (id) => ROLES[id],
   claimOf: (id) => CLAIMS[id as keyof typeof CLAIMS],
@@ -472,5 +474,73 @@ describe("the trail in words", () => {
 
   it("skips tables nobody would look for", () => {
     expect(describeAudit(row({ table: "workspace", after: {} }), me)).toBeNull();
+  });
+
+  it("writes an amount in the kitchen's own currency, grouped the way its language groups", () => {
+    const claim = {
+      consumer_id: "jovial",
+      amount: 123456700,
+      for_month: "2026-10-01",
+      method: "Cash",
+    };
+    const us: HistoryContext = {
+      ...me,
+      locale: { currency: { code: "USD", symbol: "$", minorDigits: 2 }, language: "en-US" },
+    };
+    expect(describeAudit(row({ table: "claim", after: claim }), us)).toBe(
+      "You claimed $1,234,567 for Oct-26 (Cash).",
+    );
+    expect(describeAudit(row({ table: "claim", after: claim }), me)).toBe(
+      "You claimed ₹12,34,567 for Oct-26 (Cash).",
+    );
+  });
+
+  it("words a change of region, and of time zone, and nothing else about the kitchen", () => {
+    const locale = {
+      id: true,
+      currency_code: "INR",
+      currency_symbol: "₹",
+      language: "en-IN",
+      week_start: 1,
+      date_format: "dmy",
+      fy_start_month: 4,
+    };
+    const admin = as("admin");
+    expect(
+      describeAudit(
+        row({
+          table: "kitchen_locale",
+          actor: "admin",
+          action: "UPDATE",
+          before: locale,
+          after: { ...locale, week_start: 0, date_format: "mdy" },
+        }),
+        admin,
+      ),
+    ).toBe("You changed the first day of the week, how dates are written.");
+    expect(
+      describeAudit(
+        row({
+          table: "workspace",
+          actor: "admin",
+          action: "UPDATE",
+          before: { time_zone: "Asia/Kolkata" },
+          after: { time_zone: "Asia/Dubai" },
+        }),
+        as("jovial"),
+      ),
+    ).toBe("The admin changed the kitchen’s time zone to Asia/Dubai.");
+    expect(
+      describeAudit(
+        row({
+          table: "workspace",
+          actor: "admin",
+          action: "UPDATE",
+          before: { name: "A", time_zone: "Asia/Kolkata" },
+          after: { name: "B", time_zone: "Asia/Kolkata" },
+        }),
+        admin,
+      ),
+    ).toBeNull();
   });
 });

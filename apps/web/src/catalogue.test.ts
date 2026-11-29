@@ -122,16 +122,16 @@ describe("what a kitchen calls things", () => {
         entry({ action: "Extra", serviceId: "dinner", itemId: "curd", qty: 2 }),
       ),
     ).toBe("Extra Curd · Dinner");
-    expect(describeEntry(willow, entry({ action: "Leave" }))).toBe("Leave");
+    expect(describeEntry(willow, entry({ action: "Leave" }))).toBe("Skip");
     expect(describeEntry(willow, entry({ action: "Leave", serviceId: "lunch" }))).toBe(
-      "Leave · Lunch",
+      "Skip · Lunch",
     );
     expect(
       describeEntry(willow, entry({ action: "Switch", serviceId: "lunch", itemId: "thali" })),
-    ).toBe("Switch to Thali · Lunch");
+    ).toBe("Change to Thali · Lunch");
     expect(
       describeEntry(willow, entry({ action: "Supplier Off", allConsumers: true, personId: null })),
-    ).toBe("Supplier off");
+    ).toBe("Kitchen off");
   });
 
   it("keeps a column for a retired item that was counted, and drops one that was not", () => {

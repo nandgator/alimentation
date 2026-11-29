@@ -42,7 +42,7 @@ export function MealsOverview({ eating }: { eating: number }) {
         >
           {sum(mine, (s) => s.counts.meals)}
         </StatCard>
-        <StatCard label="Leave days">{sum(mine, (s) => s.counts.leave)}</StatCard>
+        <StatCard label="Skipped days">{sum(mine, (s) => s.counts.leave)}</StatCard>
         <StatCard label="Eating today" href={`${ws.base}/today`} caption="People with a meal">
           {eating}
         </StatCard>
@@ -105,7 +105,7 @@ export function MealsOverview({ eating }: { eating: number }) {
             },
             {
               id: "leave",
-              header: "Leave",
+              header: "Skipped",
               align: "end",
               sort: (s) => s.counts.leave,
               cell: (s) => s.counts.leave,
@@ -134,7 +134,7 @@ export function MealsOverview({ eating }: { eating: number }) {
           mobile={{
             title: (s) => s.name,
             description: (s) =>
-              `${s.counts.leave} on leave · ${extrasOf(s)} extra${extrasOf(s) === 1 ? "" : "s"}`,
+              `${s.counts.leave} skipped · ${extrasOf(s)} extra${extrasOf(s) === 1 ? "" : "s"}`,
             trailing: (s) => (
               <span className="text-lg font-semibold tabular-nums">{s.counts.meals}</span>
             ),

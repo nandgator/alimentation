@@ -51,7 +51,12 @@ export interface DataColumn<T> {
   /** Text matched by the search box. Columns without it are not searched. */
   search?: (row: T) => string | null | undefined;
   /** Makes the column a faceted filter: the distinct values of this function become a menu of choices. */
-  facet?: { label: string; value: (row: T) => string | null | undefined };
+  facet?: {
+    label: string;
+    value: (row: T) => string | null | undefined;
+    /** What the "everything" choice says ("All methods"); by default "All" and the plural of the label. */
+    all?: string;
+  };
   /** Amounts, counts and dates are `end` (right-aligned, tabular). */
   align?: "start" | "end";
   /** Hide the column below this width. Phones show the `mobile` list instead of columns. */
@@ -87,6 +92,10 @@ export interface DataTableProps<T extends RowData> {
   rowLabel?: (row: T) => string;
   /** Opens a row. On a phone it is the row's title that is pressed; on desktop the whole row also takes a click, so keep a real link or button in the first cell for the keyboard. */
   onRowClick?: (row: T) => void;
+  /** What a row is, for the count under the table: "4 people". Default "item". */
+  noun?: { one: string; other: string };
+  /** Leave the count out, for a page that prints its own. */
+  hideCount?: boolean;
   /** Extra controls beside the search box (a MonthPicker, an Add button). */
   toolbar?: ReactNode;
   /** Draw a sticky first column when the table scrolls sideways. Default true. */
@@ -94,6 +103,12 @@ export interface DataTableProps<T extends RowData> {
   /** Initial sort: a column id, descending or not. */
   initialSort?: { id: string; desc?: boolean };
 }
+
+/** "All methods", "All statuses": the choice that clears a filter, from the filter's label. */
+const allOf = (label: string) => {
+  const l = label.toLowerCase();
+  return `All ${/(s|x|ch|sh)$/.test(l) ? `${l}es` : `${l}s`}`;
+};
 
 const compare = (a: unknown, b: unknown) => {
   if (a == null && b == null) return 0;
@@ -123,6 +138,8 @@ export function DataTable<T extends RowData>({
   rowLabel,
   onRowClick,
   toolbar,
+  noun = { one: "item", other: "items" },
+  hideCount = false,
   stickyFirst = true,
   initialSort,
 }: DataTableProps<T>) {
@@ -135,7 +152,10 @@ export function DataTable<T extends RowData>({
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize });
 
   const facetCols = useMemo(
-    () => columns.flatMap((c) => (c.facet ? [{ id: c.id, ...c.facet }] : [])),
+    () =>
+      columns.flatMap((c) =>
+        c.facet ? [{ id: c.id, ...c.facet, all: c.facet.all ?? allOf(c.facet.label) }] : [],
+      ),
     [columns],
   );
   const options = useMemo(
@@ -266,7 +286,7 @@ export function DataTable<T extends RowData>({
               value={facets[c.id] ?? ""}
               onChange={(e) => setFacets((f) => ({ ...f, [c.id]: e.target.value }))}
             >
-              <NativeSelectOption value="">{`All ${c.label.toLowerCase()}`}</NativeSelectOption>
+              <NativeSelectOption value="">{c.all}</NativeSelectOption>
               {options[c.id]?.map((v) => (
                 <NativeSelectOption key={v} value={v}>
                   {v}
@@ -387,7 +407,10 @@ export function DataTable<T extends RowData>({
                               )}
                             </Button>
                           ) : (
-                            col.header
+                            // design: the size of the sort buttons' text (Button size sm), so no heading is larger than another
+                            <span className="inline-flex h-7 items-center text-[0.8rem]">
+                              {col.header}
+                            </span>
                           )}
                         </TableHead>
                       );
@@ -441,12 +464,12 @@ export function DataTable<T extends RowData>({
         </div>
       )}
 
-      {total > 0 ? (
+      {total > 0 && (pages > 1 || !hideCount) ? (
         <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
           <p aria-live="polite" className="tabular-nums">
             {pages > 1
               ? `${first}-${last} of ${total}`
-              : `${total} ${total === 1 ? "row" : "rows"}`}
+              : `${total} ${total === 1 ? noun.one : noun.other}`}
           </p>
           {pages > 1 ? (
             <div className="flex items-center gap-1">

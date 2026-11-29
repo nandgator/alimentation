@@ -1,24 +1,16 @@
 import { addMonths, type Month, type StatementDto } from "@alimentation/core";
 import type { Status } from "@/components/app";
+import { date, month, weekday } from "@/format";
 
 /**
  * The arithmetic of the Bills and Home screens, kept out of the components so it can be tested: what a person
  * owes, how a status is drawn, and the months of the chart.
  */
 
-const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-// TODO(WP1): move these two beside `monthLong` in format.ts; the plan's formats are "Nov 2026" and "22 Nov 2026".
-/** "Nov 2026" from "2026-11". */
-export function monthShort(m: string): string {
-  const [y, n] = m.split("-");
-  return `${SHORT[Number(n) - 1] ?? m} ${y}`;
-}
-/** "22 Nov 2026" from "2026-11-22". */
-export function dayLong(iso: string): string {
-  const [y, m, d] = iso.split("-");
-  return `${Number(d)} ${SHORT[Number(m) - 1] ?? m} ${y}`;
-}
+/** "Nov 2026" from "2026-11", as the kitchen writes a month. */
+export const monthShort = month;
+/** "22 Nov 2026" from "2026-11-22", as the kitchen writes a day. */
+export const dayLong = date;
 
 /** What the person owes the kitchen now: this month's balance and every earlier month's together. Negative is credit. */
 export const dueOf = (s: Pick<StatementDto, "balance" | "earlierUnpaid">): number =>
@@ -109,11 +101,9 @@ export function statusWord(s: { status: Status; label?: string } | null): string
   return s ? (s.label ?? WORD[s.status]) : "";
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 /** "Wednesday, 25 Nov 2026" from "2026-11-25". */
 export function weekdayDay(iso: string): string {
-  const [y = 1970, m = 1, d = 1] = iso.split("-").map(Number);
-  return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${dayLong(iso)}`;
+  return `${weekday(iso, "long")}, ${date(iso)}`;
 }
 
 /** The month in `?month=`, or the fallback when the address carries something that is not a month. */

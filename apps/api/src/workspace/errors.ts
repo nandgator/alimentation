@@ -32,6 +32,8 @@ export function mapDbError(e: unknown): unknown {
     return new ApiError(422, "rule", after("ALIMENTATION_RULE:"));
   if (message.includes("ALIMENTATION_ARCHIVED:"))
     return new ApiError(410, "archived_month", after("ALIMENTATION_ARCHIVED:"));
+  if (message.includes("ALIMENTATION_LOCKED:"))
+    return new ApiError(409, "currency_locked", after("ALIMENTATION_LOCKED:"));
   if (message.includes("ALIMENTATION_IMMUTABLE:"))
     return new ApiError(409, "immutable", after("ALIMENTATION_IMMUTABLE:"));
   switch (err?.code) {

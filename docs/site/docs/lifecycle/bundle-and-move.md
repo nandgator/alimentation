@@ -61,11 +61,22 @@ catalogue, services, enrolments and menus, which have no prices. Its `expected` 
 the count of each item, and verification counts those, not money. Counting items means a mix-up
 between two dishes fails verification even when nothing has a price.
 
-`moneyBundleProblem` is the one rule about what may go where: a bundle that tracks money is never
-imported into a kitchen that does not (`money_bundle_into_meals_only`), because that would drop its
-money. A bundle without money may be imported as a kitchen that tracks money, or as one without;
-either way its catalogue, services, enrolments and menus arrive intact. The rest is the same for
-both. In `importBundle` the target is `opts.moneyEnabled`, which, left out, is the bundle's own.
+`checkMoneyImport` is the one rule about what may go where, and both ways are refused by default:
+
+- A bundle that tracks money going to a kitchen that does not is refused with
+  `money_bundle_into_meals_only`, and the answer lists what would be left behind with counts
+  (`dropped`: price lists, prices, payments, confirmations, reversals, corrections, frozen bills and
+  the history lines about them). To go ahead, say so (`dropMoney: true`) and type the kitchen's name
+  exactly (`confirmName`; `drop_not_confirmed` otherwise). `dropMoney` then removes the money from
+  the bundle and seals it again as a kitchen without money, with the money rules at their neutral
+  values and no currency, and the import proves that bundle as it proves any other: its checksum,
+  and every month's meals and item counts against the original's. Nothing is dropped when older
+  months were handed over, since they carry balances (`money_cannot_be_dropped`).
+- A bundle without money going to a kitchen that tracks it is refused with
+  `meals_bundle_into_money`: a kitchen keeps the money mode it was made with.
+- A bundle going to a kitchen that counts in another currency is refused with `currency_mismatch`.
+
+In `importBundle` the target is `opts.moneyEnabled`, which, left out, is the bundle's own.
 
 ### A slice and a kitchen after a cut
 
@@ -77,8 +88,8 @@ without money) like any other bundle and the span is recomputed and compared. A 
 kitchen that has had a cut carries the cuts and the openings, so it moves between databases and
 instances with matching totals for every month that stays. `parseBundle` refuses a broken chain, an
 opening for a person who does not exist, and openings into a kitchen without money
-(`money_bundle_into_meals_only`). Merging a slice back into the kitchen it came from is not
-supported: it would break the cut. A move and a wipe are refused while a hand-over is running.
+(`money_cannot_be_dropped`). Merging a slice back into the kitchen it came from is not supported: it
+would break the cut. A move and a wipe are refused while a hand-over is running.
 
 ### Rules this release does not know
 
@@ -182,8 +193,10 @@ kitchen. A network failure or a 5xx after the push is not a refusal: see below.
 A move to a database of their own keeps the kitchen as it is. A move to an instance sends
 `moneyEnabled` with the bundle when it was asked for. The receiving instance answers
 `403 money_not_allowed` if its `MONEY_ALLOWED` is `0` and the kitchen would track money, and
-`422 money_bundle_into_meals_only` if a kitchen that tracks money is sent as one that does not;
-either is a refusal before anything is frozen, and the kitchen stays as it was.
+`422 money_bundle_into_meals_only` if a kitchen that tracks money is sent as one that does not
+(unless it is sent with `dropMoney` and the kitchen's name as `confirmName`, see above), and
+`422 meals_bundle_into_money` the other way round; each is a refusal before anything is frozen, and
+the kitchen stays as it was.
 
 ### Where a kitchen may be sent
 

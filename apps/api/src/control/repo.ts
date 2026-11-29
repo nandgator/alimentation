@@ -604,6 +604,11 @@ export class ControlRepo {
     await this.many("UPDATE workspace SET over_since = $2 WHERE id = $1", [id, date]);
   }
 
+  /** The kitchen's time zone, as its own database holds it, kept here too so a request knows the day before it opens the kitchen. */
+  async setTimeZone(id: string, timeZone: string): Promise<void> {
+    await this.many("UPDATE workspace SET time_zone = $2 WHERE id = $1", [id, timeZone]);
+  }
+
   async setLimits(id: string, limits: Limits): Promise<void> {
     await this.many("UPDATE workspace SET limits = $2 WHERE id = $1", [id, JSON.stringify(limits)]);
   }

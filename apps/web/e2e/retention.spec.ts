@@ -176,7 +176,7 @@ test("[P8] older months are handed over: prepare, download, upload, type the mon
     await expect(go).toBeEnabled();
     await go.click();
     await expect(page.getByRole("heading", { name: "Handed over", exact: true })).toBeVisible();
-    await expect(page.getByText(/came out the same, to the paisa/)).toBeVisible();
+    await expect(page.getByText(/came out the same, exactly/)).toBeVisible();
   });
 
   await test.step("the cut is on record, in words, and the bills after it are exactly as before", async () => {

@@ -7,6 +7,7 @@ import type {
   Service,
 } from "@alimentation/core";
 import { date } from "./format.ts";
+import { ACTION_WORD, changeTitle, skipTitle } from "./words.ts";
 
 /** What a kitchen calls things. Every screen reads names from here, so a rename shows everywhere at once. */
 export type Words = Pick<BootstrapDto, "catalogue" | "services">;
@@ -82,13 +83,13 @@ export function describeEntry(w: Words, e: LogEntryDto): string {
   const where = everSeveral(w) && e.serviceId !== null ? ` · ${serviceName(w, e.serviceId)}` : "";
   switch (e.action) {
     case "Leave":
-      return `Leave${where}`;
+      return skipTitle(where);
     case "Supplier Off":
-      return `Supplier off${where}`;
+      return `${ACTION_WORD["Supplier Off"]}${where}`;
     case "Switch":
-      return `Switch to ${itemName(w, e.itemId)}${where}`;
+      return changeTitle(itemName(w, e.itemId), where);
     case "Extra":
-      return `Extra ${itemName(w, e.itemId)}${where}`;
+      return `${ACTION_WORD.Extra} ${itemName(w, e.itemId)}${where}`;
   }
 }
 

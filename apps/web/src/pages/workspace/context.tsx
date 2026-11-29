@@ -1,5 +1,6 @@
 import type { BootstrapDto, Role } from "@alimentation/core";
-import { createContext, useContext } from "react";
+import { createContext, type ReactNode, useContext, useEffect } from "react";
+import { LocaleContext, setFormatLocale } from "../../format.ts";
 
 export interface Workspace {
   slug: string;
@@ -24,7 +25,25 @@ export interface Workspace {
 }
 
 const Ctx = createContext<Workspace | null>(null);
-export const WorkspaceProvider = Ctx.Provider;
+
+/**
+ * Provides the workspace, and with it the kitchen's region: the formatters in `format.ts` write money and dates in
+ * it. It is set while this renders, so everything below reads the kitchen's region on its first paint, and put
+ * back to the browser's when the kitchen is left.
+ */
+export function WorkspaceProvider({ value, children }: { value: Workspace; children: ReactNode }) {
+  const locale = value.boot.workspace.locale;
+  setFormatLocale(locale);
+  useEffect(() => {
+    setFormatLocale(locale);
+    return () => setFormatLocale(null);
+  }, [locale]);
+  return (
+    <Ctx.Provider value={value}>
+      <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>
+    </Ctx.Provider>
+  );
+}
 export function useWorkspace(): Workspace {
   const w = useContext(Ctx);
   if (!w) throw new Error("outside a workspace");

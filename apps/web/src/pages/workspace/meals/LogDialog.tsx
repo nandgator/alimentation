@@ -7,6 +7,7 @@ import {
   logChoices,
   type MenuVersion,
   monthStart,
+  weekdayOf,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef } from "react";
@@ -34,7 +35,9 @@ import {
   intentOptions,
   type LogBody,
   type LogFormValues,
+  notEatingWords,
   unionChoices,
+  unservedReason,
   WHOLE_DAY,
 } from "../../../logForm.ts";
 import { useWorkspace } from "../context.tsx";
@@ -245,6 +248,12 @@ export function LogDialog({
   need.current = { mayPick, intent, services: options.services, max };
   const waitingForPerson = mayPick && !personId;
   const nothing = !waitingForPerson && options.none && !menuStart;
+  const serviceIds = useMemo(() => boot.services.map((s) => s.id), [boot.services]);
+  /** Why the kitchen serves nothing on a day, or null; the chips and the refusal both say it. */
+  const closedReason = (iso: IsoDate) =>
+    menuIn(known, iso)
+      ? unservedReason(weekdayOf(iso), boot.policy.workingDays, menuIn(known, iso), serviceIds)
+      : null;
 
   // Keep the choices legal as the person and the day change: drop a meal that is no longer served, and start an
   // extra or a change on the first item of its meal, so the common case is one tap fewer.
@@ -352,7 +361,7 @@ export function LogDialog({
     const message = editing
       ? "Entry changed."
       : intent === "skip"
-        ? `${who}${meals} skipped ${day}.`
+        ? `${who}Skipped ${meals} ${day}.`
         : intent === "extra"
           ? `${who}${v.qty} ${itemName(boot, v.itemId)} added ${day}.`
           : intent === "switch"
@@ -413,6 +422,8 @@ export function LogDialog({
                     type="button"
                     variant={f.value === c.iso ? "default" : "outline"}
                     aria-pressed={f.value === c.iso}
+                    disabled={f.value !== c.iso && closedReason(c.iso) !== null}
+                    title={f.value !== c.iso ? (closedReason(c.iso) ?? undefined) : undefined}
                     onClick={() => f.onChange(c.iso)}
                   >
                     {c.label}
@@ -444,9 +455,12 @@ export function LogDialog({
         ) : nothing ? (
           <Alert>
             <AlertDescription>
-              {intent === "off"
-                ? "The menu does not serve anyone on this day."
-                : `Nothing can be logged for ${person?.id === boot.me.personId ? "you" : (person?.name ?? "this person")} on this day: not eating, or the menu does not serve it.`}
+              {closedReason(date as IsoDate) ??
+                (intent === "off"
+                  ? "The menu does not serve anyone on this day."
+                  : notEatingWords(
+                      person?.id === boot.me.personId ? "you" : (person?.name ?? "This person"),
+                    ))}
             </AlertDescription>
           </Alert>
         ) : null}

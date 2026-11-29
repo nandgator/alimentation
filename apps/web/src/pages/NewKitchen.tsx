@@ -9,6 +9,8 @@ import {
   EmptyState,
   FormField,
   PageHeader,
+  RegionFields,
+  regionSummary,
   SubmitButton,
   toast,
   useAppForm,
@@ -20,6 +22,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import type { Capacity } from "../api.ts";
+import { browserRegion } from "../region.ts";
 import { useSession } from "../session.tsx";
 import { applyStarter, STARTERS } from "../starters.ts";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
@@ -119,16 +122,18 @@ function AddressStatus({
           {check.suggestion ? (
             <>
               Taken. Try{" "}
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="h-auto p-0"
-                onClick={() => onUse(check.suggestion ?? "")}
-              >
-                {check.suggestion}
-              </Button>
-              .
+              <span>
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0"
+                  onClick={() => onUse(check.suggestion ?? "")}
+                >
+                  {check.suggestion}
+                </Button>
+                .
+              </span>
             </>
           ) : (
             check.reason
@@ -238,6 +243,11 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
     money: "" as never,
   });
   const slugEdited = useRef(false);
+  // The browser's guess, shown for the person to confirm or change; nothing is kept until the kitchen is made.
+  const [region, setRegion] = useState(browserRegion);
+  const [regionOpen, setRegionOpen] = useState(false);
+  const moneyChoice = form.watch("money");
+  const keepsMoney = moneyAllowed && moneyChoice !== "meals";
   const slug = form.watch("slug");
   const check = useAddressCheck(slug);
   const checkRef = useRef(check);
@@ -250,13 +260,8 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
       onSubmit={async (v) => {
         const c = checkRef.current;
         if (c.state === "taken") {
-          form.setError(
-            "slug",
-            {
-              message: c.suggestion ? `Taken. Try ${c.suggestion}.` : c.reason,
-            },
-            { shouldFocus: true },
-          );
+          // The line under the field already says it is taken; the field takes focus and does not say it again.
+          form.setFocus("slug");
           return;
         }
         const made = await postJson<{ slug: string }>("/api/workspaces", {
@@ -264,6 +269,7 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
           name: v.name,
           alsoSupplier: v.supplier,
           moneyEnabled: moneyAllowed ? v.money === "track" : false,
+          locale: region,
         });
         // The starter is set up with the same calls as by hand. If one fails the kitchen is still made.
         const chosen = STARTERS.find((x) => x.id === v.starter);
@@ -396,6 +402,27 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
           here.
         </p>
       )}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-sm font-medium">Region</h2>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            aria-expanded={regionOpen}
+            onClick={() => setRegionOpen((o) => !o)}
+          >
+            {regionOpen ? "Done" : "Change"}
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground" data-testid="region-summary">
+          {regionSummary(region, keepsMoney)}
+        </p>
+        {regionOpen ? (
+          <RegionFields value={region} onChange={setRegion} showCurrency={keepsMoney} />
+        ) : null}
+      </div>
       <SubmitButton busy="Creating…" className="w-full sm:w-auto sm:self-start" disabled={full}>
         Create kitchen
       </SubmitButton>

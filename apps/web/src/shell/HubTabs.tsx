@@ -37,7 +37,12 @@ export function HubHeader({
     const nav = strip.current;
     const here = nav?.querySelector<HTMLElement>("[aria-current=page]");
     if (!nav || !here) return;
-    nav.scrollLeft = Math.max(0, here.offsetLeft - (nav.clientWidth - here.offsetWidth) / 2);
+    // Scroll only when the tab is out of view, and then just enough: centring it pushed the first tab off the edge.
+    const left = here.offsetLeft;
+    const right = left + here.offsetWidth;
+    if (left < nav.scrollLeft) nav.scrollLeft = Math.max(0, left - 16);
+    else if (right > nav.scrollLeft + nav.clientWidth)
+      nav.scrollLeft = right - nav.clientWidth + 32;
   }, [active.key]);
   return (
     <PageHeader

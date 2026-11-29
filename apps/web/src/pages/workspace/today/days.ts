@@ -1,23 +1,19 @@
-import { addDays, dayName, type IsoDate, parseDate, weekdayOf } from "@alimentation/core";
+import { addDays, type IsoDate, parseDate } from "@alimentation/core";
+import { date, dayMonth, weekday } from "../../../format.ts";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-/** "25 Nov 2026": the one way a day is written in full. */
+/** "25 Nov 2026": the one way a day is written in full, as the kitchen writes dates. */
 export function fullDay(iso: string): string {
-  const { y, m, d } = parseDate(iso as IsoDate);
-  return `${d} ${MONTHS[m - 1]} ${y}`;
+  return date(iso);
 }
 
 /** "Wed 25 Nov": a day near today, where the year is plain. */
 export function shortDay(iso: string): string {
-  const { m, d } = parseDate(iso as IsoDate);
-  return `${dayName(weekdayOf(iso as IsoDate))} ${d} ${MONTHS[m - 1]}`;
+  return `${weekday(iso)} ${dayMonth(iso)}`;
 }
 
 /** "Wednesday, 25 Nov 2026". */
 export function longDay(iso: string): string {
-  return `${WEEKDAYS[weekdayOf(iso as IsoDate)]}, ${fullDay(iso)}`;
+  return `${weekday(iso, "long")}, ${fullDay(iso)}`;
 }
 
 /** "Today", "Tomorrow" or "Yesterday" for the days next to `today`; otherwise the day, short. */
@@ -35,7 +31,7 @@ export function dayChips(today: string, count = 8): { iso: IsoDate; label: strin
     const { d } = parseDate(iso);
     return {
       iso,
-      label: i === 0 ? "Today" : i === 1 ? "Tomorrow" : `${dayName(weekdayOf(iso))} ${d}`,
+      label: i === 0 ? "Today" : i === 1 ? "Tomorrow" : `${weekday(iso)} ${d}`,
     };
   });
 }

@@ -5,6 +5,7 @@ import {
   must,
   type PolicyView,
   type Weekday,
+  weekOrder,
 } from "@alimentation/core";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -59,7 +60,6 @@ import {
   LoadError,
   Section,
 } from "../parts.tsx";
-import { WEEK } from "../rulesForm.ts";
 import { useLoad } from "../use-load.ts";
 
 const NOT_SERVED = "";
@@ -98,7 +98,7 @@ function MenuForm({
   const initial = useRef<Grid>(gridFrom(last, services, [...meals, ...addOns]));
   const [grid, setGrid] = useState<Grid>(initial.current);
   const ids = services.map((s) => s.id);
-  const days = WEEK.filter((d) => working.includes(d));
+  const days = weekOrder(boot.workspace.locale.weekStart).filter((d) => working.includes(d));
   const unserved = unservedDays(grid, ids, days);
   const words = unservedWords(unserved);
   const cellLabel = (d: Weekday, sv: { name: string }) =>
@@ -257,7 +257,7 @@ function MenuView({ menu, working }: { menu: MenuVersion; working: readonly Week
   const narrow = useIsNarrow();
   const services = inOrder(boot.services).filter((s) => menu.days[s.id] || menu.offered[s.id]);
   const several = boot.services.length >= 2;
-  const days = WEEK.filter((d) => working.includes(d));
+  const days = weekOrder(boot.workspace.locale.weekStart).filter((d) => working.includes(d));
   const meal = (svId: string, d: Weekday) => {
     const id = menu.days[svId]?.[d];
     return id ? itemName(boot, id) : "Not served";
@@ -351,7 +351,7 @@ export function MenuTab() {
         }}
       />
       <Section
-        title="Menus"
+        title="Menu"
         description="What is served on each day the kitchen cooks. A new menu applies from its date onwards."
         actions={
           <Button

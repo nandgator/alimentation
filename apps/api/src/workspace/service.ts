@@ -42,6 +42,8 @@ import {
   type Issue,
   isValidDate,
   isValidMonth,
+  type KitchenLocale,
+  KitchenLocaleSchema,
   type KitchenTotals,
   type LedgerDto,
   type Limits,
@@ -61,6 +63,7 @@ import {
   monthRange,
   monthStart,
   must,
+  NO_CURRENCY,
   type PayMethod,
   type PersonDto,
   type PersonImportItem,
@@ -86,6 +89,7 @@ import {
   type SettlementType,
   STATUS_LABEL,
   type StatementDto,
+  sameCurrency,
   type Usage,
   whoLabel,
   withoutMoneyRules,
@@ -104,6 +108,8 @@ import {
   loadServices,
   withDueCloses,
 } from "./load.ts";
+import { loadLocale } from "./locale.ts";
+import { writeLocale } from "./setup.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: rows come back from the driver as untyped JSON
 type R = Record<string, any>;
@@ -111,7 +117,8 @@ type R = Record<string, any>;
 /** What a kitchen holds, as the meter counts it: live rows, and the bytes of our own tables and their indexes. */
 export async function measureUsage(tx: Tx, requests: number): Promise<Usage> {
   const [row] = await tx.query<R>(
-    `SELECT (SELECT count(*) FROM person)::int AS people,
+    `SELECT -- A person who is both admin and cook is two rows and one person: count the sign-ins, and a person without one by their row.
+            (SELECT count(DISTINCT coalesce(account_id::text, id::text)) FROM person)::int AS people,
             ((SELECT count(*) FROM log_entry) + (SELECT count(*) FROM claim) + (SELECT count(*) FROM settlement) + (SELECT count(*) FROM claim_decision))::int AS rows,
             -- Our own tables and their indexes: an empty Postgres database is already several
             -- megabytes of catalogs, which are not the kitchen's, and on a database the tenant owns
@@ -133,7 +140,6 @@ export interface WorkspaceInfo {
   slug: string;
   name: string;
   timeZone: string;
-  currency: string;
   /** Whether the kitchen tracks money. Fixed when it was made, so it is read once and kept. */
   moneyEnabled: boolean;
   state: "ACTIVE" | "MIGRATING" | "ARCHIVING" | "MOVED";
@@ -151,6 +157,8 @@ export interface ServiceDeps {
   now: () => Date;
   /** Requests this workspace made in the last day, from the platform's counters. */
   requestsLast24h: () => Promise<number>;
+  /** Tells the platform the kitchen's time zone changed, so its own record of the zone follows. */
+  recordTimeZone?: (timeZone: string) => Promise<void>;
   /** Records the date the workspace first went over a cap, or clears it. */
   recordOverSince: (date: string | null) => Promise<void>;
 }
@@ -278,6 +286,7 @@ export class WorkspaceService {
     const requests = actor.role === "admin" ? await this.d.requestsLast24h() : 0;
     return this.run(actor, async (tx, load) => {
       const data = await load();
+      const region = await loadLocale(tx);
       const p = prepare(data);
       const today = data.today;
       const current = monthOf(today);
@@ -329,8 +338,9 @@ export class WorkspaceService {
           id: info.id,
           slug: info.slug,
           name: info.name,
-          timeZone: info.timeZone,
-          currency: info.currency,
+          timeZone: region.locale.timeZone,
+          locale: region.locale,
+          currencyEditable: !region.currencyLocked,
           moneyEnabled: money,
           state: info.state,
           movedTo: info.movedTo,
@@ -407,7 +417,7 @@ export class WorkspaceService {
         return {
           ...counts,
           moneyEnabled: true as const,
-          currency: this.d.info.currency,
+          currency: (await loadLocale(tx)).locale.currency.code,
           meals: statements.reduce((a, x) => a + x.counts.meals, 0),
           billed: h.billed,
           paid: h.paid,
@@ -793,7 +803,7 @@ export class WorkspaceService {
       // The cap is counted before anything is written, so the answer is this sentence and not the database's refusal.
       if (plan.creates.length > 0) {
         const [c] = await tx.query<R>(
-          "SELECT (SELECT people_cap FROM workspace) AS cap, (SELECT count(*) FROM person)::int AS n",
+          "SELECT (SELECT people_cap FROM workspace) AS cap, (SELECT count(DISTINCT coalesce(account_id::text, id::text)) FROM person)::int AS n",
         );
         const cap = must(c).cap as number | null;
         const room = cap === null ? Number.POSITIVE_INFINITY : Math.max(0, cap - must(c).n);
@@ -905,6 +915,46 @@ export class WorkspaceService {
 
   private mustBeAdmin(actor: Actor): void {
     if (actor.role !== "admin") throw forbidden("Only the admin can do that.");
+  }
+
+  /**
+   * Changes the kitchen's region: the fields given, over what is there. Only the admin may. The currency is
+   * refused once an amount has been written in it (the database says so too); the time zone may change at any
+   * time, and only moves what is shown and the cut-off of a day. Answers the region as it now stands.
+   */
+  async setLocale(
+    actor: Actor,
+    patch: Omit<Partial<KitchenLocale>, "weekStart"> & { weekStart?: number },
+  ): Promise<{ locale: KitchenLocale; currencyEditable: boolean }> {
+    this.mustBeAdmin(actor);
+    this.assertWritable();
+    const out = await this.run(actor, async (tx) => {
+      const { locale: was, currencyLocked } = await loadLocale(tx);
+      const next = { ...was, ...patch };
+      const checked = KitchenLocaleSchema.safeParse(next);
+      if (!checked.success)
+        throw invalid(checked.error.issues[0]?.message ?? "That is not a region.");
+      const now = checked.data;
+      if (!sameCurrency(was.currency, now.currency) && !this.d.info.moneyEnabled)
+        throw invalid("This kitchen does not track money, so it has no currency to change.");
+      if (this.d.info.moneyEnabled && now.currency.code === NO_CURRENCY.code)
+        throw invalid("Choose the currency the kitchen counts in.");
+      if (!sameCurrency(was.currency, now.currency) && currencyLocked)
+        throw new ApiError(
+          409,
+          "currency_locked",
+          "The currency cannot change once prices, payments or bills exist in it.",
+        );
+      if (now.timeZone !== was.timeZone)
+        await tx.query("UPDATE workspace SET time_zone = $1", [now.timeZone]);
+      await writeLocale(tx, now);
+      return { locale: now, currencyEditable: !currencyLocked };
+    });
+    if (out.locale.timeZone !== this.d.info.timeZone) {
+      this.d.info.timeZone = out.locale.timeZone;
+      await this.d.recordTimeZone?.(out.locale.timeZone);
+    }
+    return out;
   }
 
   // --- prices, rules, holidays -------------------------------------------
@@ -1519,6 +1569,7 @@ export class WorkspaceService {
     return {
       viewerId: actor.personId,
       timeZone: this.tz,
+      locale: (await loadLocale(tx)).locale,
       nameOf: (id) => names.get(id),
       roleOf: (id) => roles.get(id),
       itemName: (id) => items.get(id),

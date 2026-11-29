@@ -18,6 +18,7 @@ import {
 import type { FieldCipher } from "../crypto/fields.ts";
 import type { Tx } from "../db/driver.ts";
 import { loadEngineData, menuFromRows, rateCardFromRows } from "../workspace/load.ts";
+import { loadLocale } from "../workspace/locale.ts";
 import { MAX_SPAN_ROWS, spanCounts, sumCounts } from "./span.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: rows come back from the driver as untyped JSON
@@ -52,8 +53,9 @@ export async function readBundleBody(
     slice?: { through: Month };
   },
 ): Promise<BundleBody> {
-  const [ws] = await tx.query<R>("SELECT name, time_zone, currency, money_enabled FROM workspace");
+  const [ws] = await tx.query<R>("SELECT name, money_enabled FROM workspace");
   if (!ws) throw new Error("this database holds no workspace");
+  const { locale: region } = await loadLocale(tx);
   const money = ws.money_enabled !== false;
   const none = Promise.resolve<R[]>([]);
   const [
@@ -170,8 +172,14 @@ export async function readBundleBody(
     asOf: ctx.asOf,
     workspace: {
       name: ws.name,
-      timeZone: ws.time_zone,
-      currency: ws.currency.trim(),
+      timeZone: region.timeZone,
+      locale: {
+        currency: region.currency,
+        language: region.language,
+        weekStart: region.weekStart,
+        dateFormat: region.dateFormat,
+        fyStartMonth: region.fyStartMonth,
+      },
       moneyEnabled: money,
     },
     policies: byKey(

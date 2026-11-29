@@ -1,5 +1,5 @@
 import type { CatalogueItem, IsoDate, MenuVersion, PriceLine, RateCard } from "@alimentation/core";
-import { rupeesText, toPaise } from "./format.ts";
+import { minorText, toMinor } from "./format.ts";
 
 /**
  * The items a new rate card from `from` has to price: everything offered by the menu in force on that date and
@@ -39,7 +39,7 @@ export function servicesOffering(
   ];
 }
 
-/** What the price form holds: rupees as typed, for an item everywhere, and for an item in one service. */
+/** What the price form holds: amounts as typed, for an item everywhere, and for an item in one service. */
 export interface PriceFields {
   base: Record<string, string>;
   /** `override[itemId][serviceId]` */
@@ -52,14 +52,14 @@ export function fieldsFrom(last: RateCard | null): PriceFields {
   const base: PriceFields["base"] = {};
   const override: PriceFields["override"] = {};
   for (const l of last?.prices ?? []) {
-    if (l.serviceId === null) base[l.itemId] = rupeesText(l.amount);
+    if (l.serviceId === null) base[l.itemId] = minorText(l.amount);
     else {
       const here = override[l.itemId] ?? {};
-      here[l.serviceId] = rupeesText(l.amount);
+      here[l.serviceId] = minorText(l.amount);
       override[l.itemId] = here;
     }
   }
-  return { base, override, fee: last ? rupeesText(last.monthlyFee) : "0" };
+  return { base, override, fee: last ? minorText(last.monthlyFee) : "0" };
 }
 
 export type PriceBody =
@@ -75,22 +75,24 @@ export function priceBody(
 ): PriceBody {
   const prices: PriceLine[] = [];
   for (const it of items) {
-    const base = toPaise(fields.base[it.id] ?? "");
-    if (base === null) return { ok: false, message: `${it.name}: enter a price in rupees.` };
+    const base = toMinor(fields.base[it.id] ?? "");
+    if (base === null)
+      return { ok: false, message: `${it.name}: enter a price, like 450 or 450.50.` };
     prices.push({ itemId: it.id, serviceId: null, amount: base });
     for (const [sv, text] of Object.entries(fields.override[it.id] ?? {})) {
       if (text.trim() === "") continue;
-      const amount = toPaise(text);
+      const amount = toMinor(text);
       if (amount === null)
         return {
           ok: false,
-          message: `${nameOf(it.id)} in ${serviceName(sv)}: enter a price in rupees.`,
+          message: `${nameOf(it.id)} in ${serviceName(sv)}: enter a price, like 450 or 450.50.`,
         };
       prices.push({ itemId: it.id, serviceId: sv, amount });
     }
   }
-  const fee = toPaise(fields.fee === "" ? "0" : fields.fee);
-  if (fee === null) return { ok: false, message: "Monthly fee: enter an amount in rupees." };
+  const fee = toMinor(fields.fee === "" ? "0" : fields.fee);
+  if (fee === null)
+    return { ok: false, message: "Monthly fee: enter an amount, like 450 or 450.50." };
   return { ok: true, prices, monthlyFee: fee };
 }
 
@@ -100,7 +102,7 @@ export interface PriceProblem {
   message: string;
 }
 
-export const PRICE_HINT = "Enter a price in rupees, like 450 or 450.50.";
+export const PRICE_HINT = "Enter a price, like 450 or 450.50.";
 
 /**
  * Every field of the price form that is not an amount, so each can be marked where it is (FRM-02). A price is asked
@@ -112,14 +114,14 @@ export function priceProblems(
 ): PriceProblem[] {
   const out: PriceProblem[] = [];
   for (const it of items) {
-    if (toPaise(fields.base[it.id] ?? "") === null)
+    if (toMinor(fields.base[it.id] ?? "") === null)
       out.push({ path: `base.${it.id}`, message: PRICE_HINT });
     for (const [sv, text] of Object.entries(fields.override[it.id] ?? {}))
-      if (text.trim() !== "" && toPaise(text) === null)
+      if (text.trim() !== "" && toMinor(text) === null)
         out.push({ path: `override.${it.id}.${sv}`, message: PRICE_HINT });
   }
-  if (fields.fee.trim() !== "" && toPaise(fields.fee) === null)
-    out.push({ path: "fee", message: "Enter an amount in rupees, or 0 for none." });
+  if (fields.fee.trim() !== "" && toMinor(fields.fee) === null)
+    out.push({ path: "fee", message: "Enter an amount, or 0 for none." });
   return out;
 }
 

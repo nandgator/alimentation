@@ -5,6 +5,7 @@ import {
   buildStatements,
   canAdmit,
   capacityPlan,
+  DEFAULT_LOCALE,
   dayName,
   dueAutoCloses,
   EngineError,
@@ -119,7 +120,7 @@ describe("dates and money, at the edges", () => {
     expect([5, 0, -3].map(isPaise)).toEqual([true, true, true]);
     for (const bad of [1.5, "1", Number.NaN, 2 ** 53, null, undefined])
       expect(isPaise(bad), String(bad)).toBe(false);
-    expect(formatMoney(15005)).toBe("₹150.05");
+    expect(formatMoney(15005, DEFAULT_LOCALE)).toBe("₹150.05");
   });
 });
 

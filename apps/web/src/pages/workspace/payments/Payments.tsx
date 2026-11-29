@@ -1,6 +1,7 @@
 import type { ClaimDto } from "@alimentation/core";
-import { AlertCircleIcon, IndianRupeeIcon } from "lucide-react";
+import { AlertCircleIcon, BanknoteIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Link } from "wouter";
 import { api, postJson } from "@/api";
 import {
   ConfirmAction,
@@ -27,12 +28,20 @@ import { DecideDialog, type DecideMode } from "./DecideDialog.tsx";
 import { PayDialog } from "./PayDialog.tsx";
 import { useClaims } from "./useClaims.ts";
 
+/** What an empty tab says: each one its own sentence. */
+const EMPTY_NOTE: Record<TabValue, string> = {
+  "to-confirm": "Every payment has been looked at.",
+  confirmed: "Payments you confirm are listed here.",
+  disputed: "Payments you dispute are listed here.",
+  all: "Payments appear here once someone says they paid.",
+};
+
 /** The page's one primary action: in the header on a wide screen, above the bottom bar on a phone. */
 function PrimaryAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   const wide = useMediaQuery("(min-width: 1024px)");
   const button = (
     <Button type="button" onClick={onClick} className={wide ? undefined : "w-full"}>
-      <IndianRupeeIcon aria-hidden="true" data-icon="inline-start" />
+      <BanknoteIcon aria-hidden="true" data-icon="inline-start" />
       {children}
     </Button>
   );
@@ -217,7 +226,7 @@ function PaymentsScreen() {
               canDecide={false}
               empty={
                 <EmptyState
-                  icon={IndianRupeeIcon}
+                  icon={BanknoteIcon}
                   title="No payments yet"
                   description="When you pay, tell the kitchen here. It shows as pending until the cook confirms it."
                   action={
@@ -290,7 +299,7 @@ function PaymentsScreen() {
                 canDecide={decider}
                 empty={
                   <EmptyState
-                    icon={IndianRupeeIcon}
+                    icon={BanknoteIcon}
                     title={
                       t.value === "to-confirm"
                         ? "Nothing waiting"
@@ -299,9 +308,19 @@ function PaymentsScreen() {
                           : `No ${t.label.toLowerCase()} payments`
                     }
                     description={
-                      t.value === "all"
-                        ? "Payments appear here once someone says they paid."
-                        : "Nothing is in this list."
+                      !ws.boot.rateCard
+                        ? "There is nothing to pay until the kitchen has prices. Add them under Prices, and bills and payments start here."
+                        : EMPTY_NOTE[t.value]
+                    }
+                    action={
+                      !ws.boot.rateCard && ws.role === "admin" ? (
+                        <Button
+                          nativeButton={false}
+                          render={<Link href={`${ws.base}/setup/prices`} />}
+                        >
+                          Go to Prices
+                        </Button>
+                      ) : undefined
                     }
                   />
                 }

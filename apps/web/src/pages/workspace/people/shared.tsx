@@ -10,6 +10,13 @@ import { isDisabled, type Member } from "./model.ts";
 export const accountStatus = (m: Member): Status =>
   isDisabled(m) ? "disabled" : m.rows.some((r) => r.linked) ? "active" : "invited";
 
+/**
+ * What the badge says: a person nobody has signed in as is "Not signed in yet", not "Invited" (an invitation may
+ * never have been made; the people list does not know whether one was).
+ */
+export const accountLabel = (m: Member): string | undefined =>
+  accountStatus(m) === "invited" ? "Not signed in yet" : undefined;
+
 /** What a person eats today, in words: the services they take, or "None". Empty for the people who do not eat. */
 export function useEats() {
   const ws = useWorkspace();

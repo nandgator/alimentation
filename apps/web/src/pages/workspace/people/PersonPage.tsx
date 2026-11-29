@@ -31,7 +31,7 @@ import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
 import { canInvite, detailLine, groupPeople, isDisabled, type Member } from "./model.ts";
 import { usePersonDialogs } from "./PersonDialogs.tsx";
-import { accountStatus, RoleBadges, useEats } from "./shared.tsx";
+import { accountLabel, accountStatus, RoleBadges, useEats } from "./shared.tsx";
 import { useFetch } from "./useFetch.ts";
 
 const isMoney = (s: StatementDto | MealStatementDto): s is StatementDto => "liveTotal" in s;
@@ -101,7 +101,10 @@ function Overview({ member }: { member: Member }) {
           <Details
             rows={[
               ["Roles", <RoleBadges key="r" roles={member.roles} />],
-              ["Account", <StatusBadge key="a" status={accountStatus(member)} />],
+              [
+                "Account",
+                <StatusBadge key="a" status={accountStatus(member)} label={accountLabel(member)} />,
+              ],
               ["Key", member.rows.find((r) => r.externalKey)?.externalKey ?? dash],
               ["Contact", p.contact ?? dash],
               ...(row
@@ -181,7 +184,7 @@ function Meals({ personId }: { personId: string }) {
       id: "what",
       header: "Entry",
       search: (e) => describeEntry(ws.boot, e),
-      cell: (e) => describeEntry(ws.boot, e).replace(/^Leave\b/, "Skip"),
+      cell: (e) => describeEntry(ws.boot, e),
     },
     { id: "note", header: "Note", search: (e) => e.note, cell: (e) => e.note ?? dash },
     {
@@ -228,7 +231,7 @@ function Meals({ personId }: { personId: string }) {
           />
         }
         mobile={{
-          title: (e) => `${date(e.date)}: ${describeEntry(ws.boot, e).replace(/^Leave\b/, "Skip")}`,
+          title: (e) => `${date(e.date)}: ${describeEntry(ws.boot, e)}`,
           description: (e) => e.note ?? e.by,
         }}
       />
@@ -414,7 +417,7 @@ export function PersonPage({ id }: { id: string }) {
           ...(ws.money
             ? [
                 { value: "payments", label: "Payments" },
-                { value: "bill", label: "Bill" },
+                { value: "bill", label: "Bills" },
               ]
             : []),
         ]

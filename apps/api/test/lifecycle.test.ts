@@ -2,12 +2,9 @@ import { randomUUID } from "node:crypto";
 import {
   assembleBundle,
   type Bundle,
-  buildStatements,
   canonicalJson,
   parseBundle,
-  prepare,
   rupees,
-  unpricedItems,
 } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FieldCipher } from "../src/crypto/fields.ts";
@@ -15,7 +12,6 @@ import { Keyring, loadWorkspaceKeys, newWorkspaceKeys } from "../src/crypto/keys
 import { nodeDb } from "../src/db/node.ts";
 import { exportWorkspace, readBundleBody } from "../src/lifecycle/bundleio.ts";
 import { importBundle } from "../src/lifecycle/import.ts";
-import { loadEngineData } from "../src/workspace/load.ts";
 import { WorkspaceService } from "../src/workspace/service.ts";
 import { enrolEveryone } from "./support/catalogue.ts";
 import { type Fixture, makeFixture, moneyStatements } from "./support/fixture.ts";
@@ -240,7 +236,6 @@ describe("[P3] a workspace can be exported and imported without losing a paisa",
         slug: "t",
         name: "Target",
         timeZone: "Asia/Kolkata",
-        currency: "INR",
         moneyEnabled: true,
         state: "ACTIVE",
         movedTo: null,
@@ -420,12 +415,12 @@ describe("[P3] a large workspace moves in reasonable time", () => {
   }, 60_000);
 });
 
-describe("[P3] a kitchen without money moves into one with money, and not the other way", () => {
-  it("brings its catalogue, services, enrolments and menu, with no prices; then bills once they are priced", async () => {
+describe("[P3] a kitchen without money moves into one without money, and into none that tracks it", () => {
+  it("brings its catalogue, services, enrolments and menu, with no prices", async () => {
     const fx = await makeFixture({ moneyEnabled: false });
     const t = await freshTarget();
     try {
-      const { ids, jovial, smruti } = await seedSpec(fx);
+      const { ids, jovial } = await seedSpec(fx);
       const owner = nodeDb(fx.ws.ownerUrl, { max: 2 });
       const bundle = await exportWorkspace(owner, fx.cipher, {
         exportedAt: when,
@@ -440,10 +435,17 @@ describe("[P3] a kitchen without money moves into one with money, and not the ot
         bundle.expected.find((e) => e.personId === jovial.personId && e.month === "2026-10")?.items,
       ).toEqual({ [ids.veg]: 12, [ids.nonVeg]: 8 });
 
-      const r = await importBundle(t.owner, t.cipher, bundle, {
+      // A kitchen keeps the money mode it was made with: it is refused by one that tracks money.
+      const refused = await importBundle(t.owner, t.cipher, bundle, {
         dryRun: false,
         moneyEnabled: true,
       });
+      expect(refused).toMatchObject({ ok: false, code: "meals_bundle_into_money" });
+      expect(Number((await t.ws.owner.query("SELECT count(*) AS n FROM person")).rows[0]!.n)).toBe(
+        0,
+      );
+
+      const r = await importBundle(t.owner, t.cipher, bundle, { dryRun: false });
       expect(r, r.problems.join("; ")).toMatchObject({ ok: true, problems: [], mismatches: [] });
 
       const count = async (table: string) =>
@@ -457,41 +459,7 @@ describe("[P3] a kitchen without money moves into one with money, and not the ot
       expect(await count("rate_price")).toBe(0);
       expect(
         (await t.ws.owner.query("SELECT money_enabled FROM workspace")).rows[0]!.money_enabled,
-      ).toBe(true);
-
-      // Setup says which items to price, and names exactly the four.
-      const read = () => t.owner.tx((tx) => loadEngineData(tx, t.cipher, "2026-11-15"));
-      const before = await read();
-      expect(
-        unpricedItems(before)
-          .map((i) => i.name)
-          .sort(),
-      ).toEqual(["Bhakri", "Chapati", "Non Veg", "Veg"].sort());
-
-      // Price them as the admin would, in the way a card is written, and the figures are the spec's.
-      await t.ws.owner.query(
-        `INSERT INTO rate_card (id, effective_from, monthly_fee) VALUES ($1, '2026-04-01', 4000)`,
-        [randomUUID()],
-      );
-      const card = (await t.ws.owner.query("SELECT id FROM rate_card")).rows[0]!.id;
-      for (const [name, amount] of [
-        ["Veg", 15000],
-        ["Non Veg", 17000],
-        ["Chapati", 1500],
-        ["Bhakri", 3000],
-      ] as const)
-        await t.ws.owner.query(
-          `INSERT INTO rate_price (card_id, item_id, amount) SELECT $1, id, $3 FROM catalogue_item WHERE name = $2`,
-          [card, name, amount],
-        );
-      const after = await read();
-      expect(unpricedItems(after)).toEqual([]);
-      const money = buildStatements(
-        prepare(after),
-        [jovial.personId, smruti.personId],
-        ["2026-10"],
-      );
-      expect(money.map((s) => s.liveTotal).sort()).toEqual([rupees(3030), rupees(3260)].sort());
+      ).toBe(false);
     } finally {
       await t.owner.close();
       await t.ws.destroy();

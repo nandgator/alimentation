@@ -1,4 +1,11 @@
-import { FREE_LIMITS, localNow, type Role, type StatementDto } from "@alimentation/core";
+import {
+  DEFAULT_LOCALE,
+  FREE_LIMITS,
+  type KitchenLocale,
+  localNow,
+  type Role,
+  type StatementDto,
+} from "@alimentation/core";
 import { FieldCipher } from "../../src/crypto/fields.ts";
 import { Keyring, loadWorkspaceKeys, newWorkspaceKeys } from "../../src/crypto/keys.ts";
 import type { Db } from "../../src/db/driver.ts";
@@ -37,8 +44,11 @@ export async function makeFixture(
     start?: string;
     /** Whether the kitchen tracks money. It does unless a test says it does not. */
     moneyEnabled?: boolean;
+    /** The kitchen's region. It is a kitchen in India unless a test says otherwise. */
+    locale?: KitchenLocale;
   } = {},
 ): Promise<Fixture> {
+  const locale = opts.locale ?? DEFAULT_LOCALE;
   const ws = await newWorkspace();
   const { keyring } = await Keyring.generate();
   const workspaceId = ws.id;
@@ -51,7 +61,7 @@ export async function makeFixture(
   const ownerDb = nodeDb(ws.ownerUrl);
   const ids = await initializeWorkspace(ownerDb, cipher, {
     name: "Test kitchen",
-    timeZone: "Asia/Kolkata",
+    locale,
     adminName: "Owner",
     alsoSupplier: true,
     caps: { people: opts.limits?.people ?? null, rows: opts.limits?.rows ?? null },
@@ -72,8 +82,7 @@ export async function makeFixture(
     id: workspaceId,
     slug: "test-kitchen",
     name: "Test kitchen",
-    timeZone: "Asia/Kolkata",
-    currency: "INR",
+    timeZone: locale.timeZone,
     moneyEnabled: opts.moneyEnabled ?? true,
     state: opts.state ?? "ACTIVE",
     movedTo: null,
@@ -85,7 +94,7 @@ export async function makeFixture(
     tx: (fn, o) =>
       real.tx(async (tx) => {
         await tx.query(`SELECT set_config('alimentation.test_today', $1, true)`, [
-          localNow(clock.now, "Asia/Kolkata").date,
+          localNow(clock.now, locale.timeZone).date,
         ]);
         return fn(tx);
       }, o),
@@ -98,6 +107,7 @@ export async function makeFixture(
     info,
     now: () => clock.now,
     requestsLast24h: async () => requests.value,
+    recordTimeZone: async () => undefined,
     recordOverSince: async (d) => {
       overSince.value = d;
       info.overSince = d;

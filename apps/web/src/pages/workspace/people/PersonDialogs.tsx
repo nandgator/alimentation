@@ -25,7 +25,12 @@ function InviteDialog({ member, onClose }: { member: Member; onClose: () => void
   const ws = useWorkspace();
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const form = useAppForm(inviteSchema, { email: "" });
+  const form = useAppForm(inviteSchema, {
+    // A contact that is an email address is the likely one to invite; a phone number is not.
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member.main.contact ?? "")
+      ? (member.main.contact ?? "")
+      : "",
+  });
   // The row nobody has signed in as yet.
   const row = member.rows.find((r) => !r.linked) ?? member.main;
   const title = `Invite ${member.main.name}`;

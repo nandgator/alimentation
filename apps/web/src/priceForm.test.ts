@@ -85,14 +85,17 @@ describe("the prices form", () => {
     const items = [cat("a"), cat("b")];
     const name = (i: string) => i.toUpperCase();
     const bad = priceBody(items, { base: { a: "10" }, override: {}, fee: "0" }, name, name);
-    expect(bad).toEqual({ ok: false, message: "B: enter a price in rupees." });
+    expect(bad).toEqual({ ok: false, message: "B: enter a price, like 450 or 450.50." });
     const badOverride = priceBody(
       [cat("a")],
       { base: { a: "10" }, override: { a: { dinner: "ten" } }, fee: "0" },
       name,
       (s) => s,
     );
-    expect(badOverride).toEqual({ ok: false, message: "A in dinner: enter a price in rupees." });
+    expect(badOverride).toEqual({
+      ok: false,
+      message: "A in dinner: enter a price, like 450 or 450.50.",
+    });
     const empty = priceBody(
       [cat("a")],
       { base: { a: "10" }, override: { a: { dinner: " " } }, fee: "" },
@@ -108,7 +111,7 @@ describe("the prices form", () => {
       priceBody([cat("a")], { base: { a: "10" }, override: {}, fee: "x" }, name, name),
     ).toEqual({
       ok: false,
-      message: "Monthly fee: enter an amount in rupees.",
+      message: "Monthly fee: enter an amount, like 450 or 450.50.",
     });
   });
 });

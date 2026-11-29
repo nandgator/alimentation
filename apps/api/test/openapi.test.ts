@@ -43,7 +43,18 @@ describe("the API reference", () => {
       for (const m of text.matchAll(/ApiError\(\s*(\d{3}),\s*["']([a-z_]+)["']/g))
         sent.add(`${m[1]} ${m[2]}`);
     // Sent through helpers (forbidden, invalid), or chosen when the answer is given.
-    for (const s of ["403 forbidden", "422 invalid", "429 rate_limited", "429 budget_reached"])
+    for (const s of [
+      "403 forbidden",
+      "422 invalid",
+      "429 rate_limited",
+      "429 budget_reached",
+      // A refusal from the receiving instance is passed on under its own code (move.ts, targetRefusal).
+      "422 money_bundle_into_meals_only",
+      "422 meals_bundle_into_money",
+      "422 currency_mismatch",
+      "422 drop_not_confirmed",
+      "422 money_cannot_be_dropped",
+    ])
       sent.add(s);
     expect(sent.size).toBeGreaterThan(20);
     expect([...sent].filter((s) => !documented.has(s))).toEqual([]);
@@ -147,7 +158,11 @@ describe("the API reference", () => {
     };
     expect(body.required.sort()).toEqual(["name", "slug"]);
     expect(body.properties.slug).toMatchObject({ minLength: 3, maxLength: 40 });
-    expect(body.properties.timeZone).toMatchObject({ default: "Asia/Kolkata" });
+    expect(body.properties.locale).toMatchObject({ type: "object" });
+    const locale = body.properties.locale as unknown as {
+      properties: { currency: { required: string[] } };
+    };
+    expect(locale.properties.currency.required.sort()).toEqual(["code", "minorDigits", "symbol"]);
     // A path that takes a query shows it as parameters, with what is required marked.
     const params = (
       doc.paths["/api/w/{slug}/ledger"]!.get as unknown as {

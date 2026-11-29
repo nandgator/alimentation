@@ -1,6 +1,6 @@
-import { describeCut } from "@alimentation/core";
+import { describeCut, financialYearLabel, financialYearOf } from "@alimentation/core";
 import { ArchiveIcon, CircleCheckIcon, LockIcon } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { z } from "zod";
 import { getJson, postFile, postForFile, postJson } from "@/api";
 import {
@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { plural } from "@/format";
+import { count, formatLocale, plural } from "@/format";
 import {
   blockerWords,
   bytesWords,
@@ -44,8 +44,6 @@ interface Applied {
   counts: Record<string, number>;
   compacted: boolean;
 }
-
-const nf = new Intl.NumberFormat("en-IN");
 
 /** The sentence every step repeats: what the file is, and what happens to the records. */
 const KEEP_THIS =
@@ -64,7 +62,7 @@ function Done({ done, arrears }: { done: Applied; arrears: number }) {
         <AlertDescription>
           Everything through {monthWords(done.throughMonth)} has been removed from this kitchen.
           {ws.money
-            ? " Every later bill was worked out again and came out the same, to the paisa."
+            ? " Every later bill was worked out again and came out the same, exactly."
             : " Every later month was counted again and came out the same, meal for meal."}
         </AlertDescription>
       </Alert>
@@ -129,6 +127,7 @@ function Months({ status }: { status: Status }) {
   const ws = useWorkspace();
   const blocked = new Set(status.blockers.map((b) => b.month as string));
   const held = [...ws.boot.months].reverse();
+  const fyStart = ws.boot.workspace.locale.fyStartMonth;
   const stateOf = (m: string) =>
     status.eligibleThrough && m <= status.eligibleThrough
       ? { icon: ArchiveIcon, text: "Can be handed over" }
@@ -144,17 +143,29 @@ function Months({ status }: { status: Status }) {
         tabIndex={0}
         aria-label="Months"
       >
-        {held.map((m) => {
+        {held.map((m, i) => {
           const s = stateOf(m);
           const Icon = s.icon;
+          const fy = financialYearOf(m, fyStart);
+          const newYear = i === 0 || fy !== financialYearOf(held[i - 1] ?? m, fyStart);
           return (
-            <li key={m} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-              <span className="font-medium tabular-nums">{monthWords(m)}</span>
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <Icon aria-hidden="true" className="size-4" />
-                {s.text}
-              </span>
-            </li>
+            <Fragment key={m}>
+              {newYear ? (
+                <li
+                  className="bg-muted/50 px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  Financial year {financialYearLabel(fy, fyStart)}
+                </li>
+              ) : null}
+              <li className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                <span className="font-medium tabular-nums">{monthWords(m)}</span>
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <Icon aria-hidden="true" className="size-4" />
+                  {s.text}
+                </span>
+              </li>
+            </Fragment>
           );
         })}
       </ul>
@@ -189,7 +200,7 @@ function Choose({ status, reload }: { status: Status; reload: () => void }) {
           {ws.money ? (
             <p className="text-muted-foreground">
               {status.peopleWithArrears > 0
-                ? `${plural(status.peopleWithArrears, "person", "people")} owe${status.peopleWithArrears === 1 ? "s" : ""} something for those months. That balance is carried to the first live month, to the paisa, so nobody’s bill changes.`
+                ? `${plural(status.peopleWithArrears, "person", "people")} owe${status.peopleWithArrears === 1 ? "s" : ""} something for those months. That balance is carried to the first live month, exactly, so nobody’s bill changes.`
                 : "Nobody owes anything for those months, so nothing needs carrying forward. Bills after them do not change."}
             </p>
           ) : (
@@ -200,7 +211,7 @@ function Choose({ status, reload }: { status: Status; reload: () => void }) {
           {status.span?.tooLarge ? (
             <Alert role="status">
               <AlertDescription>
-                Those months hold more than one hand-over takes ({nf.format(status.span.maxRows)}{" "}
+                Those months hold more than one hand-over takes ({count(status.span.maxRows)}{" "}
                 records). Choose an earlier month and hand them over in steps.
               </AlertDescription>
             </Alert>
@@ -321,7 +332,7 @@ function Upload({ status, reload }: { status: Status; reload: () => void }) {
       </p>
       <p className="text-sm text-muted-foreground">
         The offer ends on{" "}
-        {new Intl.DateTimeFormat("en-GB", {
+        {new Intl.DateTimeFormat(formatLocale().language, {
           timeZone: ws.boot.workspace.timeZone,
           day: "numeric",
           month: "short",
@@ -420,7 +431,7 @@ function Apply({
           description={
             <>
               {KEEP_THIS} First every later month is worked out again with what is removed gone. If
-              anything differs by a paisa, nothing is removed.
+              anything differs at all, nothing is removed.
             </>
           }
           phrase={through}
@@ -466,7 +477,7 @@ export function Retention() {
         title="Older months"
         description={
           ws.money
-            ? "Months older than the window can be handed over to you as a file, then removed from here. Balances carry over to the paisa."
+            ? "Months older than the window can be handed over to you as a file, then removed from here. Balances carry over exactly."
             : "Months older than the window can be handed over to you as a file, then removed from here."
         }
       />

@@ -69,20 +69,20 @@ function Totals({ kitchens }: { kitchens: OrganisationKitchenDto[] }) {
         {sum.money ? (
           <>
             <StatCard label="Billed">
-              <Money paise={sum.money.billed} />
+              <Money paise={sum.money.billed} currency={sum.money.currency} />
             </StatCard>
             <StatCard label="Paid">
-              <Money paise={sum.money.paid} />
+              <Money paise={sum.money.paid} currency={sum.money.currency} />
             </StatCard>
             <StatCard label="Owed">
-              <Money paise={sum.money.owed} />
+              <Money paise={sum.money.owed} currency={sum.money.currency} />
             </StatCard>
             <StatCard label="To confirm">{sum.money.toConfirm || "-"}</StatCard>
           </>
         ) : null}
         <StatCard label="People fed">{sum.consumers}</StatCard>
         <StatCard label="Meals">{sum.meals}</StatCard>
-        <StatCard label="Not set up">{sum.setup || "-"}</StatCard>
+        <StatCard label="Setup steps left">{sum.setup || "-"}</StatCard>
       </div>
       {sum.mealsOnly > 0 ? (
         <p className="text-sm text-muted-foreground">
@@ -181,7 +181,11 @@ function KitchensTable({ data, onChange }: { data: OrganisationDto; onChange: ()
                   align: "end" as const,
                   sort: (k: OrganisationKitchenDto) => moneyOf(k)?.billed,
                   cell: (k: OrganisationKitchenDto) =>
-                    moneyOf(k) ? <Money paise={moneyOf(k)?.billed ?? 0} /> : never,
+                    moneyOf(k) ? (
+                      <Money paise={moneyOf(k)?.billed ?? 0} currency={moneyOf(k)?.currency} />
+                    ) : (
+                      never
+                    ),
                 },
                 {
                   id: "paid",
@@ -189,7 +193,11 @@ function KitchensTable({ data, onChange }: { data: OrganisationDto; onChange: ()
                   align: "end" as const,
                   sort: (k: OrganisationKitchenDto) => moneyOf(k)?.paid,
                   cell: (k: OrganisationKitchenDto) =>
-                    moneyOf(k) ? <Money paise={moneyOf(k)?.paid ?? 0} /> : never,
+                    moneyOf(k) ? (
+                      <Money paise={moneyOf(k)?.paid ?? 0} currency={moneyOf(k)?.currency} />
+                    ) : (
+                      never
+                    ),
                 },
                 {
                   id: "owed",
@@ -197,7 +205,11 @@ function KitchensTable({ data, onChange }: { data: OrganisationDto; onChange: ()
                   align: "end" as const,
                   sort: (k: OrganisationKitchenDto) => moneyOf(k)?.owed,
                   cell: (k: OrganisationKitchenDto) =>
-                    moneyOf(k) ? <Money paise={moneyOf(k)?.owed ?? 0} /> : never,
+                    moneyOf(k) ? (
+                      <Money paise={moneyOf(k)?.owed ?? 0} currency={moneyOf(k)?.currency} />
+                    ) : (
+                      never
+                    ),
                 },
                 {
                   id: "toConfirm",
@@ -216,7 +228,10 @@ function KitchensTable({ data, onChange }: { data: OrganisationDto; onChange: ()
               : k.unavailable
                 ? WHY[k.unavailable]
                 : "",
-          trailing: (k) => (moneyOf(k) ? <Money paise={moneyOf(k)?.owed ?? 0} /> : null),
+          trailing: (k) =>
+            moneyOf(k) ? (
+              <Money paise={moneyOf(k)?.owed ?? 0} currency={moneyOf(k)?.currency} />
+            ) : null,
         }}
         rowLabel={(k) => k.name}
         rowActions={(k) => (
@@ -484,9 +499,14 @@ export function Organisation() {
                       </TabsTrigger>
                     </TabsList>
                     <TabsContent value="kitchens" className="flex flex-col gap-6 pt-4">
-                      <Totals kitchens={org.data.kitchens} />
+                      {/* On a phone the kitchens come first and the figures after, so the list is not below the fold. */}
+                      <div className="max-lg:order-2">
+                        <Totals kitchens={org.data.kitchens} />
+                      </div>
                       {org.data.kitchens.length > 0 ? (
-                        <KitchensTable data={org.data} onChange={org.reload} />
+                        <div className="max-lg:order-1">
+                          <KitchensTable data={org.data} onChange={org.reload} />
+                        </div>
                       ) : null}
                       <AddKitchen data={org.data} onChange={org.reload} />
                     </TabsContent>

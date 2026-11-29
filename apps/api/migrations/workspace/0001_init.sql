@@ -51,7 +51,6 @@ CREATE TABLE workspace (
   id         boolean PRIMARY KEY DEFAULT true CHECK (id),
   name       text NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
   time_zone  text NOT NULL DEFAULT 'Asia/Kolkata',
-  currency   char(3) NOT NULL DEFAULT 'INR',
   -- Null means no cap (a dedicated workspace). The platform sets these on free ones.
   -- Set while the workspace is being moved. Enforced here, in the database, so no
   -- instance holding a stale idea of the workspace can write after the snapshot.
@@ -75,6 +74,41 @@ BEGIN
 END $$;
 CREATE TRIGGER workspace_time_zone_known BEFORE INSERT OR UPDATE ON workspace
   FOR EACH ROW EXECUTE FUNCTION workspace_time_zone_known();
+
+-- The kitchen's region, one row. It is made with the workspace (with the defaults of a kitchen in India) and set to
+-- what the person confirmed at first run. The time zone stays on the workspace row, where it already was, since the
+-- database's idea of today reads it there. Money is whole units of the smallest denomination: `minor_digits` says how
+-- many of them make one of the major ones (100 paise to a rupee, 1 yen to a yen). The currency cannot change once an
+-- amount has been written in it (see keep_currency below); the other fields only change how things are shown.
+CREATE TABLE kitchen_locale (
+  id             boolean PRIMARY KEY DEFAULT true CHECK (id),
+  currency_code  char(3) NOT NULL DEFAULT 'INR' CHECK (currency_code ~ '^[A-Z]{3}$'),
+  currency_symbol text NOT NULL DEFAULT '₹' CHECK (length(currency_symbol) BETWEEN 1 AND 5),
+  minor_digits   smallint NOT NULL DEFAULT 2 CHECK (minor_digits BETWEEN 0 AND 3),
+  -- A BCP 47 tag. English is the only language written so far; the tag also says how numbers and months read.
+  language       text NOT NULL DEFAULT 'en-IN' CHECK (length(language) BETWEEN 2 AND 35),
+  -- 0 is Sunday, 6 is Saturday.
+  week_start     smallint NOT NULL DEFAULT 1 CHECK (week_start BETWEEN 0 AND 6),
+  date_format    text NOT NULL DEFAULT 'dmy' CHECK (date_format IN ('dmy', 'mdy', 'ymd')),
+  -- The first month of the financial year, 1 to 12.
+  fy_start_month smallint NOT NULL DEFAULT 4 CHECK (fy_start_month BETWEEN 1 AND 12)
+);
+
+CREATE FUNCTION workspace_makes_locale() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  -- A kitchen that keeps no money has no currency (ISO 4217's XXX, "no currency"), so no amount's symbol is ever
+  -- written anywhere in it, the audit trail included.
+  IF NEW.money_enabled THEN
+    INSERT INTO kitchen_locale DEFAULT VALUES ON CONFLICT DO NOTHING;
+  ELSE
+    INSERT INTO kitchen_locale (currency_code, currency_symbol, minor_digits) VALUES ('XXX', '¤', 0)
+      ON CONFLICT DO NOTHING;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER workspace_makes_locale AFTER INSERT ON workspace
+  FOR EACH ROW EXECUTE FUNCTION workspace_makes_locale();
 
 CREATE FUNCTION workspace_today() RETURNS date
   LANGUAGE sql STABLE
@@ -729,6 +763,8 @@ END $$;
 
 CREATE TRIGGER workspace_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON workspace
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER kitchen_locale_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON kitchen_locale
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER person_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON person
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER policy_version_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON policy_version
@@ -773,7 +809,11 @@ DECLARE
   cap integer;
 BEGIN
   SELECT people_cap INTO cap FROM workspace;
-  IF cap IS NOT NULL AND (SELECT count(*) FROM person) >= cap THEN
+  -- People are counted as the meter counts them: a person who is both admin and cook is two rows and one
+  -- sign-in, so a second row for a sign-in already here takes no room.
+  IF cap IS NOT NULL
+     AND NOT (NEW.account_id IS NOT NULL AND EXISTS (SELECT 1 FROM person WHERE account_id = NEW.account_id))
+     AND (SELECT count(DISTINCT coalesce(account_id::text, id::text)) FROM person) >= cap THEN
     RAISE EXCEPTION 'ALIMENTATION_QUOTA: this workspace is at its limit of % people', cap USING ERRCODE = 'P0001';
   END IF;
   RETURN NEW;
@@ -820,6 +860,8 @@ BEGIN
 END $$;
 
 CREATE TRIGGER workspace_audit AFTER INSERT OR UPDATE OR DELETE ON workspace
+  FOR EACH ROW EXECUTE FUNCTION audit_row('id');
+CREATE TRIGGER kitchen_locale_audit AFTER INSERT OR UPDATE OR DELETE ON kitchen_locale
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
 CREATE TRIGGER person_audit AFTER INSERT OR UPDATE OR DELETE ON person
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
@@ -906,6 +948,7 @@ END $$;
 -- Row-level security. With no role set, nothing matches.
 
 ALTER TABLE workspace ENABLE ROW LEVEL SECURITY;
+ALTER TABLE kitchen_locale ENABLE ROW LEVEL SECURITY;
 ALTER TABLE person ENABLE ROW LEVEL SECURITY;
 ALTER TABLE policy_version ENABLE ROW LEVEL SECURITY;
 ALTER TABLE service ENABLE ROW LEVEL SECURITY;
@@ -927,6 +970,10 @@ ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY workspace_read ON workspace FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY workspace_admin_update ON workspace FOR UPDATE
+  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+
+CREATE POLICY kitchen_locale_read ON kitchen_locale FOR SELECT USING (app_role() IS NOT NULL);
+CREATE POLICY kitchen_locale_admin_update ON kitchen_locale FOR UPDATE
   USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
 
 CREATE POLICY person_read ON person FOR SELECT USING (
@@ -1050,6 +1097,7 @@ END $$;
 
 SELECT grant_to_app('SELECT', 'meta');
 SELECT grant_to_app('SELECT, UPDATE', 'workspace');
+SELECT grant_to_app('SELECT, UPDATE', 'kitchen_locale');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'person');
 SELECT grant_to_app('SELECT, INSERT', 'policy_version');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'service');
@@ -1156,6 +1204,29 @@ BEGIN
 END $$;
 CREATE TRIGGER month_close_guard_close BEFORE INSERT OR UPDATE ON month_close
   FOR EACH ROW EXECUTE FUNCTION guard_close();
+
+-- The currency is locked once an amount has been written in it. A rate card, a claim, a settlement, a close that
+-- froze an amount, or a balance carried over from handed-over months each has money in the currency, and a changed
+-- code or symbol or number of places would read every one of them wrongly. A kitchen without money has none of these,
+-- so it may still change its mind. Everything else in the region only changes how things are shown.
+CREATE FUNCTION currency_in_use() RETURNS boolean
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  RETURN EXISTS (SELECT 1 FROM rate_card) OR EXISTS (SELECT 1 FROM claim) OR EXISTS (SELECT 1 FROM settlement)
+      OR EXISTS (SELECT 1 FROM month_close WHERE billed IS NOT NULL) OR EXISTS (SELECT 1 FROM opening_balance);
+END $$;
+
+CREATE FUNCTION keep_currency() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF (NEW.currency_code, NEW.currency_symbol, NEW.minor_digits)
+       IS DISTINCT FROM (OLD.currency_code, OLD.currency_symbol, OLD.minor_digits) AND currency_in_use() THEN
+    RAISE EXCEPTION 'ALIMENTATION_LOCKED: the currency cannot change once prices, payments or bills exist in it' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER kitchen_locale_keep_currency BEFORE UPDATE ON kitchen_locale
+  FOR EACH ROW EXECUTE FUNCTION keep_currency();
 
 -- ---------------------------------------------------------------------------
 -- Months that were handed over and removed. A cut records that every month up to its through_month left, in
@@ -1398,5 +1469,5 @@ DO $$
 DECLARE
   app text := (SELECT value FROM meta WHERE key = 'app_role');
 BEGIN
-  EXECUTE format('GRANT EXECUTE ON FUNCTION money_enabled() TO %I', app);
+  EXECUTE format('GRANT EXECUTE ON FUNCTION money_enabled(), currency_in_use() TO %I', app);
 END $$;

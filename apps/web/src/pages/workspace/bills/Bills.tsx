@@ -43,9 +43,9 @@ import {
   validMonth,
 } from "./figures.ts";
 import { MonthlyChart } from "./MonthlyChart.tsx";
-import { StatCard } from "./StatCard.tsx";
 import { StatementActions, StatementBadges, StatementBody } from "./StatementCard.tsx";
 import { useApi } from "./useApi.ts";
+import { YearToDate } from "./YearToDate.tsx";
 
 /** The balance of a person as the table shows it: what they owe, or the credit they hold. */
 function Balance({ s, big }: { s: StatementDto; big?: boolean }) {
@@ -60,6 +60,8 @@ function Balance({ s, big }: { s: StatementDto; big?: boolean }) {
 function StatusOf({ s }: { s: StatementDto }) {
   const { boot } = useWorkspace();
   const st = statusFor(s, boot.currentMonth);
+  // The page says "Projected" once, in its header: a row of a projected month does not say it again.
+  if (st?.status === "projected") return null;
   return st ? (
     <StatusBadge status={st.status} label={st.label} />
   ) : (
@@ -175,53 +177,31 @@ function BillsPage() {
         />
       ) : (
         <div className="flex flex-col gap-6">
-          <section aria-label="This month" className="grid gap-3 sm:grid-cols-3">
-            <StatCard label="Billed" caption={projected ? "Projected to month end" : undefined}>
-              <Money paise={totals.billed} />
-            </StatCard>
-            <StatCard label="Collected" caption="Confirmed payments">
-              <Money paise={totals.paid} />
-            </StatCard>
-            <StatCard
-              label="Owed"
-              caption={projected ? "Projected to month end" : "Including earlier months"}
-              href={undefined}
-            >
-              <Money paise={totals.owed} />
-            </StatCard>
+          <section
+            aria-label="This month"
+            className="flex flex-wrap gap-x-8 gap-y-2 rounded-xl border bg-card px-4 py-3"
+          >
+            <p className="flex flex-col">
+              <span className="text-sm text-muted-foreground">Billed</span>
+              <span className="text-xl font-[650] tabular-nums">
+                <Money paise={totals.billed} />
+              </span>
+            </p>
+            <p className="flex flex-col">
+              <span className="text-sm text-muted-foreground">Collected</span>
+              <span className="text-xl font-[650] tabular-nums">
+                <Money paise={totals.paid} />
+              </span>
+            </p>
+            <p className="flex flex-col">
+              <span className="text-sm text-muted-foreground">Owed</span>
+              <span className="text-xl font-[650] tabular-nums">
+                <Money paise={totals.owed} />
+              </span>
+            </p>
           </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Billed and collected</CardTitle>
-              <CardDescription>
-                The last {range.length === 1 ? "month" : `${range.length} months`}.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <MonthlyChart
-                testId="bills-chart"
-                months={range}
-                projected={monthly.map((m) => m.projected)}
-                series={[
-                  {
-                    key: "billed",
-                    label: "Billed",
-                    color: "var(--chart-1)",
-                    values: monthly.map((m) => m.billed),
-                  },
-                  {
-                    key: "collected",
-                    label: "Collected",
-                    color: "var(--chart-2)",
-                    values: monthly.map((m) => m.collected),
-                  },
-                ]}
-                format={(n) => money(n)}
-                label="Billed and collected in each of the last months"
-              />
-            </CardContent>
-          </Card>
+          <YearToDate />
 
           <section aria-label="People" className="flex flex-col gap-3">
             <h2 className="text-lg font-semibold">Who owes what</h2>
@@ -229,6 +209,7 @@ function BillsPage() {
               data={mine}
               getRowId={(s) => s.personId}
               caption={`Bills for ${monthShort(month)}`}
+              noun={{ one: "bill", other: "bills" }}
               searchLabel="Search people"
               initialSort={{ id: "balance", desc: true }}
               onRowClick={openOne}
@@ -277,6 +258,38 @@ function BillsPage() {
               empty={<EmptyState title="No bills yet" />}
             />
           </section>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Billed and collected</CardTitle>
+              <CardDescription>
+                The last {range.length === 1 ? "month" : `${range.length} months`}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <MonthlyChart
+                testId="bills-chart"
+                months={range}
+                projected={monthly.map((m) => m.projected)}
+                series={[
+                  {
+                    key: "billed",
+                    label: "Billed",
+                    color: "var(--chart-1)",
+                    values: monthly.map((m) => m.billed),
+                  },
+                  {
+                    key: "collected",
+                    label: "Collected",
+                    color: "var(--chart-2)",
+                    values: monthly.map((m) => m.collected),
+                  },
+                ]}
+                format={(n) => money(n)}
+                label="Billed and collected in each of the last months"
+              />
+            </CardContent>
+          </Card>
         </div>
       )}
 

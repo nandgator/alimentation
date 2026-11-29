@@ -1,4 +1,4 @@
-import { CompassIcon } from "lucide-react";
+import { CompassIcon, type LucideIcon } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +21,7 @@ export function Unavailable({
   homeLabel = "Go to your home",
   showKitchens = true,
   onRetry,
+  icon: Icon = CompassIcon,
 }: {
   title: string;
   reason: string;
@@ -29,12 +30,14 @@ export function Unavailable({
   showKitchens?: boolean;
   /** For a fault that may pass: a way to ask again. */
   onRetry?: () => void;
+  /** A lock for a screen of another role. */
+  icon?: LucideIcon;
 }) {
   return (
     <Empty className="mx-auto max-w-lg py-16">
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <CompassIcon />
+          <Icon />
         </EmptyMedia>
         <h1
           tabIndex={-1}

@@ -30,6 +30,10 @@ export default defineConfig({
     trace: "retain-on-failure",
     launchOptions,
     reducedMotion: "reduce",
+    // A new kitchen starts from what the browser says (WP-L). The specs are written for a kitchen in India, so the
+    // browser is one; a spec for another region says so with `test.use({ locale, timezoneId })`.
+    locale: "en-IN",
+    timezoneId: "Asia/Kolkata",
   },
   projects: [
     {

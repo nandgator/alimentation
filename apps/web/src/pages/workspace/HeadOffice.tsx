@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import { api, postJson } from "@/api";
@@ -66,9 +67,13 @@ export function HeadOffice() {
         <CardHeader>
           <CollapsibleTrigger
             render={<button type="button" />}
-            className="text-left text-sm font-medium underline-offset-4 hover:underline"
+            className="group/trigger flex min-h-11 w-full items-center justify-between gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             Share this kitchen's totals with a head office
+            <ChevronDownIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 transition-transform group-data-[panel-open]/trigger:rotate-180"
+            />
           </CollapsibleTrigger>
         </CardHeader>
         <CollapsibleContent>

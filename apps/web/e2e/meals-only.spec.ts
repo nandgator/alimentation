@@ -107,7 +107,7 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
 
   await test.step("the Home counts meals, leave and extras, and who ate", async () => {
     const stats = page.getByRole("region", { name: "This month" });
-    for (const label of ["Meals this month", "Leave days", "Eating today"])
+    for (const label of ["Meals this month", "Skipped days", "Eating today"])
       await expect(stats.getByText(label, { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
@@ -146,7 +146,7 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
   });
 });
 
-test("a kitchen that tracks money asks for prices on its Home, and then has Payments and Bills", async ({
+test("a kitchen that tracks money has Payments and Bills from the start, asks for prices on its Home, and points to them", async ({
   page,
 }, info) => {
   test.setTimeout(Number(process.env.E2E_TIMEOUT ?? 180_000));
@@ -161,15 +161,23 @@ test("a kitchen that tracks money asks for prices on its Home, and then has Paym
   });
   expect(made.status()).toBe(201);
 
-  await test.step("the checklist has four steps and the last is Prices; Payments and Bills wait for it", async () => {
+  await test.step("the checklist has four steps and the last is Prices; Payments and Bills are there already and point to it", async () => {
     await page.goto(`/w/${slug}`);
     await expect(page.getByRole("heading", { name: "Set up your kitchen" })).toBeVisible();
     await expect(page.getByText("3 of 4 done")).toBeVisible();
     await expect(page.getByRole("link", { name: /^Prices/ })).toBeVisible();
     const names = await menuNames(page);
-    for (const later of ["Payments", "Bills"]) expect(has(names, later), later).toBe(false);
-    for (const kept of ["Home", "Today", "People", "Setup", "Books"])
+    for (const kept of ["Home", "Today", "People", "Payments", "Bills", "Setup", "Books"])
       expect(has(names, kept), kept).toBe(true);
+    for (const path of ["payments", "bills"]) {
+      await page.goto(`/w/${slug}/${path}`);
+      await expect(
+        page
+          .getByRole("main")
+          .getByText(/prices/i)
+          .first(),
+      ).toBeVisible();
+    }
     await shot(page, info, "m5-money-checklist");
   });
 
@@ -234,7 +242,7 @@ test("a kitchen that tracks money asks for prices on its Home, and then has Paym
 const OTHER = `http://localhost:${process.env.E2E_OTHER_PORT ?? 18901}`;
 const OTHER_TOKEN = "e2e-migration-token-0123456789abcdef";
 
-test("a kitchen that counts meals moves to an instance that tracks money: the same meals, then prices to add", async ({
+test("a kitchen with money moves to another instance as one without: what is left behind is listed, the name is typed, the same meals arrive", async ({
   page,
   browser,
 }, info) => {
@@ -244,10 +252,10 @@ test("a kitchen that counts meals moves to an instance that tracks money: the sa
   const email = `move-${slug}@example.org`;
   await signIn(page, email, "Owner");
   const made = await page.request.post("/api/workspaces", {
-    data: { slug, name: "Willow", alsoSupplier: true, moneyEnabled: false },
+    data: { slug, name: "Willow", alsoSupplier: true, moneyEnabled: true },
   });
   expect(made.status()).toBe(201);
-  const seeded = await seedHome(page.request, slug, { prices: false });
+  const seeded = await seedHome(page.request, slug);
   const person = await page.request.post(`${w}/people`, {
     data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
   });
@@ -275,7 +283,7 @@ test("a kitchen that counts meals moves to an instance that tracks money: the sa
   const before = await counts(page.request, w);
   expect(before[0]?.addOns[seeded.chapati]).toBe(3);
 
-  await test.step("the old kitchen is moved to the other instance, and asked to track money there", async () => {
+  await test.step("the money kitchen is moved to the other instance, leaving its money behind", async () => {
     await page.goto(`/w/${slug}/books/data`);
     await page
       .getByRole("group", { name: "Where to" })
@@ -283,17 +291,22 @@ test("a kitchen that counts meals moves to an instance that tracks money: the sa
       .click();
     await page.getByLabel("Address of your instance").fill(OTHER);
     await page.getByLabel("Token").fill(OTHER_TOKEN);
-    await page.getByRole("checkbox", { name: /Track money in the new kitchen/ }).check();
+    await page.getByRole("checkbox", { name: /Leave the money behind/ }).check();
     await page.getByRole("button", { name: "Check it first" }).click();
     await expect(page.getByText("It will work. Nothing has been changed.")).toBeVisible();
+    // It says what stays behind, with counts, before anything is asked.
+    await expect(
+      page.getByText("This is left behind and is not in the new kitchen:"),
+    ).toBeVisible();
+    await expect(page.getByText(/Price lists: 1/)).toBeVisible();
     await expectAccessible(page, "move preview");
     await page
       .getByRole("region", { name: "Move" })
       .getByRole("button", { name: "Move now" })
       .click();
-    // Moving cannot be taken back, so it asks for the kitchen's address to be typed.
+    // Leaving money behind cannot be taken back, so it asks for the kitchen's name to be typed.
     const sure = page.getByRole("alertdialog", { name: "Move this kitchen?" });
-    await sure.getByLabel(`Type ${slug} to confirm`).fill(slug);
+    await sure.getByLabel("Type Willow to confirm").fill("Willow");
     await sure.getByRole("button", { name: "Move now" }).click();
     // The old copy is now read-only and says where the kitchen went.
     await expect(page.getByText(/This kitchen has moved/)).toBeVisible();
@@ -301,7 +314,7 @@ test("a kitchen that counts meals moves to an instance that tracks money: the sa
     await shot(page, info, "mm1-moved");
   });
 
-  await test.step("there it tracks money, has the same meals and the same food, and asks only for prices", async () => {
+  await test.step("there it tracks no money, has the same meals and the same food", async () => {
     const there = await browser.newContext({ ...info.project.use, baseURL: OTHER });
     const p2 = await there.newPage();
     try {
@@ -311,40 +324,16 @@ test("a kitchen that counts meals moves to an instance that tracks money: the sa
       const b = (await boot.json()) as {
         workspace: { moneyEnabled: boolean };
         catalogue: { id: string; name: string }[];
-        setup: { message: string }[];
       };
-      expect(b.workspace.moneyEnabled).toBe(true);
+      expect(b.workspace.moneyEnabled).toBe(false);
       expect(b.catalogue.map((i) => i.name)).toEqual(["Veg", "Non Veg", "Chapati", "Bhakri"]);
-      expect(b.setup.map((s) => s.message)).toContain(
-        "Price 4 items to start billing: Veg, Non Veg, Chapati, Bhakri.",
-      );
-
-      // The Home asks for the one step left, Prices; everything before it is done.
-      await p2.goto(`/w/${slug}?as=admin`);
-      await expect(p2.getByRole("heading", { name: "Set up your kitchen" })).toBeVisible();
-      await expect(p2.getByText("3 of 4 done")).toBeVisible();
-      await expect(p2.getByRole("link", { name: /^Prices/ })).toBeVisible();
-
-      const card = await p2.request.post(`${w}/rate-cards`, {
-        data: {
-          effectiveFrom: firstOfMonth(),
-          monthlyFee: 0,
-          prices: [
-            { itemId: b.catalogue[0]?.id, serviceId: null, amount: 15000 },
-            { itemId: b.catalogue[1]?.id, serviceId: null, amount: 17000 },
-            { itemId: b.catalogue[2]?.id, serviceId: null, amount: 1500 },
-            { itemId: b.catalogue[3]?.id, serviceId: null, amount: 3000 },
-          ],
-        },
-      });
-      expect(card.status()).toBe(201);
+      expect(await counts(p2.request, w)).toEqual(before);
+      const rates = await p2.request.get(`${w}/rate-cards`);
+      expect(rates.status()).toBe(404);
       await p2.goto(`/w/${slug}?as=admin`);
       await expect(p2.getByRole("heading", { name: "Set up your kitchen" })).toHaveCount(0);
-      await expect(
-        p2.getByRole("region", { name: "This month" }).getByText("Owed to the kitchen"),
-      ).toBeVisible();
       await expectAccessible(p2, "home after the move");
-      await shot(p2, info, "mm2-priced");
+      await shot(p2, info, "mm2-meals-only");
     } finally {
       await there.close();
     }

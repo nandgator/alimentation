@@ -7,6 +7,7 @@ import type {
   Service,
 } from "@alimentation/core";
 import { weekdayOf } from "@alimentation/core";
+import { headcountWords } from "../../../words.ts";
 
 /** What the roll needs of the kitchen: all of it comes with the bootstrap. */
 export type RollKitchen = Pick<
@@ -155,16 +156,27 @@ export function buildRoll(
   };
 }
 
-/** "18 eating · 2 on leave · 4 extras": the head count of one service, leaving out what is nil. */
+/** "18 eating · 2 skipping · 4 extras": the head count of one service, leaving out what is nil. */
 export function headcount(
   s: Pick<RollService, "eating" | "onLeave" | "extras" | "kitchenOff">,
 ): string {
-  if (s.kitchenOff) return "The kitchen is off";
-  return [
-    `${s.eating} eating`,
-    s.onLeave > 0 ? `${s.onLeave} on leave` : null,
-    s.extras > 0 ? `${s.extras} ${s.extras === 1 ? "extra" : "extras"}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return headcountWords({ ...s, skipping: s.onLeave });
+}
+
+/** What to cook for one service: plates by meal (who is eating it, after changes) and add-ons by item. Nil rows are left out. */
+export function prepTotals(s: Pick<RollService, "rows">): {
+  meals: { mealId: string; n: number }[];
+  extras: { itemId: string; qty: number }[];
+} {
+  const meals = new Map<string, number>();
+  const extras = new Map<string, number>();
+  for (const r of s.rows) {
+    if (r.state !== "eating") continue;
+    meals.set(r.mealId, (meals.get(r.mealId) ?? 0) + 1);
+    for (const x of r.extras) extras.set(x.itemId, (extras.get(x.itemId) ?? 0) + x.qty);
+  }
+  return {
+    meals: [...meals].map(([mealId, n]) => ({ mealId, n })),
+    extras: [...extras].map(([itemId, qty]) => ({ itemId, qty })),
+  };
 }

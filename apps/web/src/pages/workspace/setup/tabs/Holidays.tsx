@@ -402,6 +402,7 @@ export function HolidaysTab() {
           columns={columns}
           getRowId={(h) => h.id}
           caption="Holidays"
+          noun={{ one: "holiday", other: "holidays" }}
           searchLabel="Search holidays"
           initialSort={{ id: "date", desc: true }}
           rowLabel={(h) => h.name}

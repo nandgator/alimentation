@@ -798,8 +798,7 @@ describe("the MCP server", () => {
       })
     ).json.result;
     const text = ok.messages[0].content.text as string;
-    expect(text).toContain("250000 paise");
-    expect(text).toContain("2500.00 rupees");
+    expect(text).toContain("250000 in the currency's smallest unit");
     expect(text).toContain("post_claims");
     for (const args of [
       { amount: "12.5", method: "UPI" },

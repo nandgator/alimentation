@@ -146,7 +146,6 @@ export class Directory {
       slug: row.slug,
       name: row.displayName,
       timeZone: row.timeZone,
-      currency: "INR",
       moneyEnabled,
       state: row.state === "WIPING" ? "MOVED" : row.state,
       movedTo: row.movedToUrl,
@@ -158,6 +157,7 @@ export class Directory {
           : null,
     };
     const { control, now, requestsLast24h } = this.d;
+    const cache = this.cache;
     let service: WorkspaceService | undefined;
     const handle: WorkspaceHandle = {
       row,
@@ -175,6 +175,12 @@ export class Directory {
           info,
           now,
           requestsLast24h: () => requestsLast24h(row.id),
+          recordTimeZone: async (timeZone) => {
+            info.timeZone = timeZone;
+            await control.setTimeZone(row.id, timeZone);
+            // The next request builds the kitchen again from the row, so every part of it agrees.
+            cache.delete(row.slug);
+          },
           recordOverSince: async (date) => {
             info.overSince = date;
             await control.setOverSince(row.id, date);

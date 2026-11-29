@@ -1,7 +1,7 @@
 ---
 title: Running the books as the admin
 description:
-  People, the menu, prices, holidays, rules, settlements and closing, and what each screen is for.
+  People, the menu, prices, holidays, rules, corrections and closing, and what each screen is for.
 ---
 
 # Running the books as the admin
@@ -112,16 +112,16 @@ counted. Every holiday added or removed is in the audit trail.
 
 The admin can add an entry for a member, for example when they phone to say they are away. It is
 stored with your name as the author, and the member sees it in their **History** as _"The admin
-logged Leave on 14-Oct-2026 for you."_ If it is after the day, it is marked late.
+logged Skip on 14 Oct 2026 for you."_ If it is after the day, it is marked late.
 
-## Settlements
+## Corrections
 
-**Settlements** are your own entries on a member's bill: **Payment** (money taken outside the app),
-**Query** and **Query Resolved**. They are **added and never changed**. The member and the supplier
-can both see them.
+**Corrections** (the **Corrections** tab in Books) are your own entries on a member's bill:
+**Payment** (money taken outside the app), **Query** and **Query Resolved**. They are **added and
+never changed**. The member and the supplier can both see them.
 
 > [!TIP] Record a payment **once**. Either the member claims it and the supplier confirms it, or you
-> record a settlement. If both happen, the bill counts two payments; the way to put that right is to
+> record a correction. If both happen, the bill counts two payments; the way to put that right is to
 > reverse the confirmed claim, with a reason.
 
 ## Reversing a decision

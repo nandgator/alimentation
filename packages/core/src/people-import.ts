@@ -145,12 +145,16 @@ export interface PersonUpdate {
   services?: string[];
 }
 
+/** What a file may call a role. The screens say consumer, cook and admin; `supplier` (the data's word) and `member` stay as aliases. */
 const ROLE_WORDS: Record<string, Role> = {
   admin: "admin",
+  cook: "supplier",
   supplier: "supplier",
   consumer: "consumer",
   member: "consumer",
 };
+
+const ROLE_NAME: Record<Role, string> = { admin: "admin", supplier: "cook", consumer: "consumer" };
 
 const clean = (v: string | null | undefined): string => (v ?? "").trim();
 
@@ -227,8 +231,8 @@ export function planPeopleImport(
     if (!role) {
       refuse(
         roleWord
-          ? `"${clean(item.role)}" is not a role. Use member, supplier or admin.`
-          : "Give a role: member, supplier or admin.",
+          ? `"${clean(item.role)}" is not a role. Use consumer, cook or admin.`
+          : "Give a role: consumer, cook or admin.",
       );
       continue;
     }
@@ -237,7 +241,7 @@ export function planPeopleImport(
     const named = serviceCell(item.services);
     if (named.length > 0) {
       if (role !== "consumer") {
-        refuse("Only members take services.");
+        refuse("Only consumers take services.");
         continue;
       }
       const spelled: string[] = [];
@@ -296,9 +300,7 @@ export function planPeopleImport(
 
     result.id = found.id;
     if (found.role !== role) {
-      refuse(
-        `This key belongs to a ${found.role === "consumer" ? "member" : found.role}, and a role cannot be changed here.`,
-      );
+      refuse(`This key belongs to a ${ROLE_NAME[found.role]}, and a role cannot be changed here.`);
       continue;
     }
     // `merge` sets what the row gives and leaves blank cells alone; `overwrite` sets everything the row gives.
@@ -463,6 +465,6 @@ export function peopleToCsv(
 export const peopleCsvTemplate = (): string =>
   toCsv([
     [...PEOPLE_CSV_COLUMNS],
-    ["A-101", "Example Member", "consumer", "", "2026-04-01", ""],
-    ["S-1", "Example Supplier", "supplier", "", "", ""],
+    ["A-101", "Example Consumer", "consumer", "", "2026-04-01", ""],
+    ["S-1", "Example Cook", "cook", "", "", ""],
   ]);

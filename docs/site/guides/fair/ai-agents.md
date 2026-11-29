@@ -47,7 +47,7 @@ bills.
 What a helper does is written in the kitchen's own history, in the same place as everything else,
 and it says so:
 
-> You, through the agent “Lunch bot”, logged Leave on 28-Oct-2026.
+> You, through the agent “Lunch bot”, logged Skip on 28 Oct 2026.
 
 Everyone a change is about can read that line, just as they can read changes anyone else made. If it
 was done in your name and you did not expect it, tell the admin: they can end the key.

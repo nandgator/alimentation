@@ -8,6 +8,7 @@ export * from "./headline.ts";
 export * from "./history.ts";
 export * from "./holidays.ts";
 export * from "./limits.ts";
+export * from "./locale.ts";
 export * from "./messages.ts";
 export * from "./money.ts";
 export { must } from "./must.ts";

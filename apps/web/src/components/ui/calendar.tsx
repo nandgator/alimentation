@@ -5,6 +5,7 @@ import * as React from "react";
 import { type DayButton, DayPicker, getDefaultClassNames, type Locale } from "react-day-picker";
 
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useLocale } from "@/format";
 import { cn } from "@/lib/utils";
 
 function Calendar({
@@ -21,9 +22,12 @@ function Calendar({
   buttonVariant?: React.ComponentProps<typeof Button>["variant"];
 }) {
   const defaultClassNames = getDefaultClassNames();
+  // The first column is the day the kitchen's weeks start on (WP-L), unless a caller says otherwise.
+  const { weekStart } = useLocale();
 
   return (
     <DayPicker
+      weekStartsOn={weekStart}
       showOutsideDays={showOutsideDays}
       className={cn(
         "group/calendar bg-background p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",

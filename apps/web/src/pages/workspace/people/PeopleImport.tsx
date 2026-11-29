@@ -279,7 +279,7 @@ function ImportBody({ onOpenChange }: { onOpenChange: (open: boolean) => void })
                   <code className="block rounded-md bg-muted p-2 text-xs break-all whitespace-pre-wrap">
                     {COLUMNS}
                   </code>
-                  Only name and role are needed. Role is consumer, supplier (a cook) or admin.
+                  Only name and role are needed. Role is consumer, cook or admin.
                   {several
                     ? " To say which services a consumer takes, add a services column with their names between | and the first date."
                     : ""}

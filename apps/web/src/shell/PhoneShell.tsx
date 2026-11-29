@@ -155,7 +155,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
               <span className="relative">
                 <sec.icon />
                 {badge ? (
-                  <span className="absolute -top-1.5 left-3 min-w-4 rounded-full whitespace-nowrap bg-primary px-1 text-center text-xs leading-4 text-primary-foreground tabular-nums">
+                  <span className="absolute -top-2 -right-4 min-w-4 rounded-full whitespace-nowrap bg-primary px-1 text-center text-xs leading-4 text-primary-foreground tabular-nums">
                     {badge.text}
                     {badge.sr ? <span className="sr-only"> {badge.sr}</span> : null}
                   </span>

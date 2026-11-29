@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { type Capacity, getJson } from "../api.ts";
+import { count } from "../format.ts";
 import { Defs, HeroScene } from "../home/art.tsx";
 import { Dock } from "../home/Dock.tsx";
 import { Month } from "../home/Month.tsx";
@@ -35,7 +36,7 @@ const PROMISES: { title: string; how: string; limit: string }[] = [
   },
   {
     title: "Outgrow it, move in one click, lose nothing.",
-    how: "We practise the move, copy everything, work out every bill again from the raw entries and compare to the paisa, then switch. The old copy stays readable for seven days.",
+    how: "We practise the move, copy everything, work out every bill again from the raw entries and compare to the last unit, then switch. The old copy stays readable for seven days.",
     limit:
       "It needs somewhere to go: empty storage from any database provider, or your own copy of Alimentation.",
   },
@@ -64,13 +65,11 @@ const PROMISES: { title: string; how: string; limit: string }[] = [
   },
   {
     title: "Older years leave only after you hold the backup.",
-    how: "By default your last 24 months stay (13 to 60, as you choose). Before older closed months leave the book, we hand them to you as a file, and they go only once you upload that same file back. Every later bill is worked out again before the change is kept, and it must match to the paisa.",
+    how: "By default your last 24 months stay (13 to 60, as you choose). Before older closed months leave the book, we hand them to you as a file, and they go only once you upload that same file back. Every later bill is worked out again before the change is kept, and it must match exactly.",
     limit:
       "We keep no copy of those months, so if you lose the file they are gone. Records in them can no longer be edited, and payments for them are recorded on the first live month.",
   },
 ];
-
-const fmt = new Intl.NumberFormat("en-IN");
 
 /** The sections the bar names, in page order. */
 const CHAPTERS = ["try", "free", "moving", "leaving", "promises"] as const;
@@ -148,7 +147,7 @@ export function Home() {
                     <>This is a private copy of Alimentation, with no free-tier limits.</>
                   ) : cap.open ? (
                     <>
-                      {fmt.format(cap.used)} of {fmt.format(cap.capacity)} free kitchens taken
+                      {count(cap.used)} of {count(cap.capacity)} free kitchens taken
                     </>
                   ) : (
                     <>
@@ -184,12 +183,12 @@ export function Home() {
                 each payment, and the cook’s answer to it. The meals nobody changes cost nothing.
                 Everything is counted for the kitchen as a whole, not per person:{" "}
                 {FREE_LIMITS.people} people who each log three changes a month and pay monthly use
-                about {fmt.format(FREE_LIMITS.people * 60)} entries a year, so{" "}
-                {fmt.format(FREE_LIMITS.rows)} lasts over three years.
+                about {count(FREE_LIMITS.people * 60)} entries a year, so {count(FREE_LIMITS.rows)}{" "}
+                lasts over three years.
               </p>
               <p className="statement-note" data-reveal>
-                {fmt.format(FREE_LIMITS.rows)} entries live. Older months are handed to you as a
-                backup before they leave. A rolling window of 24 months by default.
+                {count(FREE_LIMITS.rows)} entries live. Older months are handed to you as a backup
+                before they leave. A rolling window of 24 months by default.
               </p>
               <p className="statement-note" data-reveal>
                 A kitchen does not have to handle money. When you start one you can choose meals
@@ -205,19 +204,19 @@ export function Home() {
               <div>
                 <dt>people</dt>
                 <dd>
-                  <Figure value={fmt.format(FREE_LIMITS.people)} />
+                  <Figure value={count(FREE_LIMITS.people)} />
                 </dd>
               </div>
               <div>
                 <dt>live entries</dt>
                 <dd>
-                  <Figure value={fmt.format(FREE_LIMITS.rows)} />
+                  <Figure value={count(FREE_LIMITS.rows)} />
                 </dd>
               </div>
               <div>
                 <dt>actions a day, all together</dt>
                 <dd>
-                  <Figure value={fmt.format(FREE_LIMITS.requestsPerDay)} />
+                  <Figure value={count(FREE_LIMITS.requestsPerDay)} />
                 </dd>
               </div>
               <div>

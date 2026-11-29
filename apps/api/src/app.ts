@@ -119,6 +119,7 @@ import {
   ROLE_ORDER,
   SetEnrolments,
   SetLimits,
+  SetLocale,
   StatementsQuery,
   UpdateHoliday,
   UpdateItem,
@@ -1145,6 +1146,11 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return saved(c, undefined, 204);
   });
 
+  w.patch("/locale", async (c) => {
+    const b = await parse(c, SetLocale);
+    return saved(c, await svc(c).setLocale(who(c), b));
+  });
+
   w.get("/history", async (c) => {
     const q = PageQuery.parse(c.req.query());
     return c.json(await svc(c).history(who(c), q));
@@ -1251,7 +1257,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     const out =
       b.target.kind === "database"
         ? await moveToDatabase(deps.platform, handle, asRow(a), b.target.url)
-        : await moveToInstance(deps.platform, handle, asRow(a), b.target);
+        : await moveToInstance(deps.platform, handle, asRow(a), b.target, b.confirmName);
     actorCache.clear();
     accountSeen.clear();
     return c.json(out);

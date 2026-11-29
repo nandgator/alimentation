@@ -1,4 +1,14 @@
-import { DEFAULT_POLICY, dayName, must, type PolicyView, type Weekday } from "@alimentation/core";
+import {
+  addMonths,
+  DEFAULT_POLICY,
+  dayName,
+  type Month,
+  monthStart,
+  must,
+  type PolicyView,
+  type Weekday,
+  weekOrder,
+} from "@alimentation/core";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { getJson, postJson } from "@/api";
@@ -24,14 +34,8 @@ import {
   Section,
   Segmented,
 } from "../parts.tsx";
-import {
-  type RulesFields,
-  ruleCards,
-  rulesDoc,
-  rulesFields,
-  rulesProblems,
-  WEEK,
-} from "../rulesForm.ts";
+import { RegionSection } from "../RegionSection.tsx";
+import { type RulesFields, ruleCards, rulesDoc, rulesFields, rulesProblems } from "../rulesForm.ts";
 import { useLoad } from "../use-load.ts";
 
 const rulesSchema = (money: boolean) =>
@@ -71,7 +75,10 @@ function RulesForm({
   const ws = useWorkspace();
   const money = ws.money;
   const schema = useMemo(() => rulesSchema(money), [money]);
-  const form = useAppForm(schema, rulesFields(current, ws.boot.today));
+  const form = useAppForm(
+    schema,
+    rulesFields(current, monthStart(addMonths(ws.boot.currentMonth as Month, 1))),
+  );
   const v = form.watch();
   const set = <K extends keyof RulesFields>(key: K, value: RulesFields[K]) =>
     form.setValue(key, value as never, {
@@ -83,7 +90,7 @@ function RulesForm({
     <FormModal
       form={form}
       title="Change the rules"
-      description={`These rules apply to months starting on or after the date below. Earlier months keep the rules they were ${money ? "billed" : "counted"} under.`}
+      description={`Rules work a whole month at a time, from its first day: a date in the middle of a month starts with the next month. Earlier months keep the rules they were ${money ? "billed" : "counted"} under.`}
       submitLabel="Save rules"
       busyLabel="Saving…"
       onClose={onClose}
@@ -102,7 +109,11 @@ function RulesForm({
         onDone();
       }}
     >
-      <FormField name="from" label="Applies from">
+      <FormField
+        name="from"
+        label="Applies from"
+        description="The first of next month unless you choose another."
+      >
         {(f) => (
           <DateField
             id={f.id}
@@ -129,7 +140,7 @@ function RulesForm({
             onValueChange={(next) => set("workingDays", next.map(Number))}
             className="grid w-full grid-cols-7"
           >
-            {WEEK.map((d) => (
+            {weekOrder(ws.boot.workspace.locale.weekStart).map((d) => (
               <ToggleGroupItem
                 key={d}
                 value={String(d)}
@@ -292,7 +303,7 @@ export function RulesTab() {
     <div className="flex flex-col gap-4">
       <LoadError error={pols.error} onRetry={pols.reload} />
       <Section
-        title="Rules for this kitchen"
+        title="Rules"
         description={
           latest
             ? `In force from ${date(latest)}. A change applies from the date you choose.`
@@ -316,6 +327,7 @@ export function RulesTab() {
           ))}
         </div>
       </Section>
+      <RegionSection />
       {open ? (
         <RulesForm
           current={current}

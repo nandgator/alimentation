@@ -1,3 +1,4 @@
+import { LockIcon } from "lucide-react";
 import { Redirect, Route, Switch, useLocation, useParams } from "wouter";
 import { InsideHub } from "@/components/app";
 import { useWorkspace } from "../pages/workspace/context.tsx";
@@ -19,7 +20,10 @@ export function NothingHere() {
   const [location] = useLocation();
   const admin = ws.boot.people.find((p) => p.role === "admin")?.name;
   const d = denial(ws.base, location, ws.role, admin);
-  return <Unavailable {...d} home={homeOf(ws.base, ws.role)} />;
+  const { denied, ...words } = d;
+  return (
+    <Unavailable {...words} icon={denied ? LockIcon : undefined} home={homeOf(ws.base, ws.role)} />
+  );
 }
 
 function HubPage({ hub }: { hub: HubKey }) {

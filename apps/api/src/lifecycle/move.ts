@@ -2,6 +2,7 @@ import {
   type Bundle,
   type Limits,
   localNow,
+  type MoneyDrop,
   must,
   UNLIMITED,
   unsupportedRules,
@@ -25,7 +26,13 @@ import { UNDO_DAYS } from "./wipe.ts";
 
 export type MoveTarget =
   | { kind: "database"; url: string }
-  | { kind: "instance"; url: string; token: string; moneyEnabled?: boolean };
+  | {
+      kind: "instance";
+      url: string;
+      token: string;
+      moneyEnabled?: boolean;
+      dropMoney?: boolean;
+    };
 
 export interface MovePreview {
   ok: boolean;
@@ -33,6 +40,8 @@ export interface MovePreview {
   problems: string[];
   counts: Record<string, number>;
   digest: string | null;
+  /** What leaving the money behind loses; empty unless the kitchen tracks money and is going to one that does not. */
+  dropped: MoneyDrop[];
   /** What will happen, in the order it happens, in words for the person deciding. */
   steps: string[];
 }
@@ -83,6 +92,10 @@ export interface PushPayload {
   dryRun: boolean;
   /** Whether the kitchen that is made at the other end tracks money. Left out, as this one does. */
   moneyEnabled?: boolean;
+  /** Leave the money behind: the kitchen made at the other end keeps none. */
+  dropMoney?: boolean;
+  /** The kitchen's name, as typed to agree to that. */
+  confirmName?: string;
 }
 
 export interface PushReply {
@@ -94,10 +107,19 @@ export interface PushReply {
   url: string | null;
   /** The other side's reason, when it is one the caller can act on. */
   code: string | null;
+  /** What leaving the money behind loses, as the other side counted it. */
+  dropped: MoneyDrop[];
 }
 
 /** Reasons the other side may give that are about money, passed on as they are. */
-const MONEY_CODES = new Set(["money_not_allowed", "money_bundle_into_meals_only"]);
+const MONEY_CODES = new Set([
+  "money_not_allowed",
+  "money_bundle_into_meals_only",
+  "meals_bundle_into_money",
+  "currency_mismatch",
+  "drop_not_confirmed",
+  "money_cannot_be_dropped",
+]);
 
 const clean = (v: unknown): string[] =>
   (Array.isArray(v) ? v : [v])
@@ -127,6 +149,7 @@ export async function push(
       digest: null,
       url: null,
       code: null,
+      dropped: [],
     };
   }
   let json: Record<string, unknown> = {};
@@ -153,6 +176,18 @@ export async function push(
     digest: typeof json.digest === "string" ? json.digest : null,
     url: typeof json.url === "string" ? json.url : null,
     code: typeof json.code === "string" && MONEY_CODES.has(json.code) ? json.code : null,
+    dropped: Array.isArray(json.dropped)
+      ? (json.dropped as unknown[])
+          .filter(
+            (d): d is MoneyDrop =>
+              !!d &&
+              typeof (d as MoneyDrop).key === "string" &&
+              typeof (d as MoneyDrop).label === "string" &&
+              Number.isInteger((d as MoneyDrop).count),
+          )
+          .slice(0, 20)
+          .map((d) => ({ key: d.key.slice(0, 40), label: d.label.slice(0, 80), count: d.count }))
+      : [],
   };
 }
 
@@ -160,8 +195,8 @@ export async function push(
 const targetRefusal = (r: PushReply, message: string): ApiError =>
   r.code === "money_not_allowed"
     ? new ApiError(403, "money_not_allowed", message)
-    : r.code === "money_bundle_into_meals_only"
-      ? new ApiError(422, "money_bundle_into_meals_only", message)
+    : r.code !== null
+      ? new ApiError(422, r.code, message)
       : new ApiError(422, "target_refused", message);
 
 // --- looking before moving -----------------------------------------------------
@@ -195,6 +230,7 @@ export async function previewMove(
     problems: [],
     counts: {},
     digest: null,
+    dropped: [],
     steps: steps(target.kind),
   };
   const bad = targetProblem(target.url, target.kind, p.config.production);
@@ -224,7 +260,15 @@ export async function previewMove(
         bundle,
         dryRun: true,
         moneyEnabled: target.moneyEnabled,
+        // Looking is not agreeing: the name is typed again to move. The other side still lists what would go.
+        ...(target.dropMoney ? { dropMoney: true, confirmName: bundle.workspace.name } : {}),
       });
+      out.dropped = reply.dropped;
+      if (target.dropMoney && reply.ok)
+        out.steps = [
+          `The money is left behind: ${reply.dropped.map((d) => `${d.label.toLowerCase()} ${d.count}`).join(", ") || "its money settings"}. The new kitchen keeps no money. Everything else is copied.`,
+          ...out.steps.map((x) => x.replace(/, to the paisa\./, ", meal for meal.")),
+        ];
       if (!reply.ok) out.problems.push(...reply.problems);
     }
   } finally {
@@ -364,6 +408,8 @@ export async function moveToInstance(
   handle: WorkspaceHandle,
   _by: AccountRow,
   target: Extract<MoveTarget, { kind: "instance" }>,
+  /** The kitchen's name, typed, to agree to leave its money behind. */
+  confirmName?: string,
 ): Promise<MoveResult> {
   const bad = targetProblem(target.url, "instance", p.config.production);
   if (bad) throw invalid(bad);
@@ -385,6 +431,8 @@ export async function moveToInstance(
       bundle: await bundleOf(p, handle, owner),
       dryRun: true,
       moneyEnabled: target.moneyEnabled,
+      ...(target.dropMoney ? { dropMoney: true } : {}),
+      ...(confirmName === undefined ? {} : { confirmName }),
     });
     if (!trial.ok)
       throw targetRefusal(
@@ -402,6 +450,8 @@ export async function moveToInstance(
       bundle,
       dryRun: false,
       moneyEnabled: target.moneyEnabled,
+      ...(target.dropMoney ? { dropMoney: true } : {}),
+      ...(confirmName === undefined ? {} : { confirmName }),
     });
     if (reply.definite && !reply.ok) {
       outcome = "none";

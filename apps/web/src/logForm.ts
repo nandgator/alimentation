@@ -1,5 +1,36 @@
-import type { LogAction, LogChoice } from "@alimentation/core";
+import type { LogAction, LogChoice, MenuVersion, Weekday } from "@alimentation/core";
 import { LOG_ACTIONS } from "@alimentation/core";
+
+const WEEKDAY_NAMES = [
+  "Sundays",
+  "Mondays",
+  "Tuesdays",
+  "Wednesdays",
+  "Thursdays",
+  "Fridays",
+  "Saturdays",
+];
+
+/**
+ * Why no meal can be logged on a day because of the kitchen itself, or null when the kitchen serves it: not a working
+ * day, or a menu that serves no meal that weekday. `weekday` is 0 (Sunday) to 6.
+ */
+export function unservedReason(
+  weekday: Weekday,
+  workingDays: readonly number[],
+  menu: { days: MenuVersion["days"] } | null,
+  serviceIds: readonly string[],
+): string | null {
+  const day = WEEKDAY_NAMES[weekday] ?? "that day";
+  if (!workingDays.includes(weekday)) return `Meals are not served on ${day}.`;
+  if (!menu || !serviceIds.some((id) => menu.days[id]?.[weekday] !== undefined))
+    return `The menu serves nothing on ${day}.`;
+  return null;
+}
+
+/** Why nothing can be logged for a person on a day the kitchen does serve: the one cause left. */
+export const notEatingWords = (who: string): string =>
+  who === "you" ? "You are not eating that day." : `${who} is not eating that day.`;
 
 /** What the person has picked so far. Anything that is no longer a legal choice is replaced by a default. */
 export interface Pick {

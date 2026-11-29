@@ -1,6 +1,6 @@
 import type { LogEntryDto, MenuVersion } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
-import { buildRoll, headcount, type RollKitchen } from "./roll.ts";
+import { buildRoll, headcount, prepTotals, type RollKitchen } from "./roll.ts";
 
 // 2026-11-25 is a Wednesday.
 const DAY = "2026-11-25";
@@ -166,10 +166,33 @@ describe("the roll for a day", () => {
   });
 });
 
+describe("what to cook", () => {
+  it("adds up plates by meal and add-ons by item, for those who are eating", () => {
+    const row = (
+      state: "eating" | "leave",
+      mealId: string,
+      extras: { itemId: string; qty: number }[],
+    ) => ({ state, mealId, extras }) as never;
+    const t = prepTotals({
+      rows: [
+        row("eating", "veg", [{ itemId: "chapati", qty: 2 }]),
+        row("eating", "veg", [{ itemId: "chapati", qty: 1 }]),
+        row("eating", "nonveg", []),
+        row("leave", "veg", [{ itemId: "chapati", qty: 5 }]),
+      ],
+    });
+    expect(t.meals).toEqual([
+      { mealId: "veg", n: 2 },
+      { mealId: "nonveg", n: 1 },
+    ]);
+    expect(t.extras).toEqual([{ itemId: "chapati", qty: 3 }]);
+  });
+});
+
 describe("the head count in words", () => {
   it("leaves out what is nil", () => {
     expect(headcount({ eating: 18, onLeave: 2, extras: 0, kitchenOff: false })).toBe(
-      "18 eating · 2 on leave",
+      "18 eating · 2 skipping",
     );
     expect(headcount({ eating: 3, onLeave: 0, extras: 1, kitchenOff: false })).toBe(
       "3 eating · 1 extra",

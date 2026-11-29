@@ -33,7 +33,7 @@ export function figuresOf(boot: BootstrapDto, fromDevice = false): KitchenFigure
   return {
     role: boot.me.role,
     moneyEnabled: money,
-    currency: boot.workspace.currency,
+    currency: boot.workspace.locale.currency.code,
     meals: boot.statements.reduce((a, x) => a + x.counts.meals, 0),
     headline: headline(
       money ? boot.statements.filter(isMoneyStatement) : [],

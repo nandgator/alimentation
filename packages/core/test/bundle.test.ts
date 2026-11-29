@@ -5,14 +5,17 @@ import {
   BUNDLE_FORMAT,
   type BundleBody,
   canonicalJson,
+  checkMoneyImport,
   compareTotals,
   countsOf,
   DEFAULT_POLICY,
   digestOf,
   dropBefore,
+  dropMoney,
   type EngineData,
   expectedTotals,
   moneyBundleProblem,
+  moneyDrops,
   noArchive,
   openingsAt,
   parseBundle,
@@ -130,7 +133,18 @@ function october() {
     format: BUNDLE_FORMAT,
     exportedAt: "2026-11-15T06:00:00.000Z",
     asOf: data.today,
-    workspace: { name: "Willow", timeZone: "Asia/Kolkata", currency: "INR", moneyEnabled: true },
+    workspace: {
+      name: "Willow",
+      timeZone: "Asia/Kolkata",
+      locale: {
+        currency: { code: "INR", symbol: "₹", minorDigits: 2 },
+        language: "en-IN",
+        weekStart: 1,
+        dateFormat: "dmy",
+        fyStartMonth: 4,
+      },
+      moneyEnabled: true,
+    },
     policies: [],
     catalogue: catalogue.map((i) => ({ ...i, createdBy: null })),
     services: services.map((x) => ({ ...x, createdBy: null })),
@@ -396,12 +410,128 @@ describe("a bundle of a kitchen without money", () => {
     expect((await parseBundle(JSON.parse(JSON.stringify(frozen)))).ok).toBe(false);
   });
 
-  it("goes into a kitchen that tracks money, and a money bundle never into one that does not", () => {
+  it("goes into a kitchen that does not track money, and into none that does", () => {
     const { body } = meals();
-    expect(moneyBundleProblem(body, true)).toBeNull();
     expect(moneyBundleProblem(body, false)).toBeNull();
+    expect(moneyBundleProblem(body, true)).toMatch(/keeps the money mode/);
     expect(moneyBundleProblem(october().body, true)).toBeNull();
     expect(moneyBundleProblem(october().body, false)).toMatch(/tracks money/);
+  });
+
+  it("never turns money from one currency into another", () => {
+    const { body } = october();
+    expect(moneyBundleProblem(body, true, "INR")).toBeNull();
+    expect(moneyBundleProblem(body, true, "USD")).toMatch(/INR.*USD/);
+    expect(checkMoneyImport(body, { moneyEnabled: true, currency: "USD" }).refusal?.code).toBe(
+      "currency_mismatch",
+    );
+  });
+
+  describe("leaving the money behind", () => {
+    const named = () => {
+      const { body } = october();
+      return body;
+    };
+
+    it("is refused by default, and the refusal lists what would go, with counts", () => {
+      const body = named();
+      const c = checkMoneyImport(body, { moneyEnabled: false });
+      expect(c.refusal?.code).toBe("money_bundle_into_meals_only");
+      expect(c.drops.find((d) => d.key === "rateCards")?.count).toBe(body.rateCards.length);
+      expect(c.drops.every((d) => d.count > 0)).toBe(true);
+      expect(c.refusal?.message).toContain("Price lists");
+      expect(c.dropping).toBe(false);
+    });
+
+    it("needs the kitchen's name typed exactly", () => {
+      const body = named();
+      const ask = (confirmName?: string) =>
+        checkMoneyImport(body, {
+          moneyEnabled: false,
+          dropMoney: true,
+          ...(confirmName === undefined ? {} : { confirmName }),
+        });
+      expect(ask().refusal?.code).toBe("drop_not_confirmed");
+      expect(ask("not the name").refusal?.code).toBe("drop_not_confirmed");
+      const ok = ask(` ${body.workspace.name} `);
+      expect(ok.refusal).toBeNull();
+      expect(ok.dropping).toBe(true);
+    });
+
+    it("leaves a sealed kitchen without money that holds every meal, and nothing of money", async () => {
+      const body = named();
+      const dropped = await dropMoney(body);
+      expect(dropped).not.toBeNull();
+      if (!dropped) return;
+      const again = await parseBundle(JSON.parse(JSON.stringify(dropped)));
+      expect(again.ok).toBe(true);
+      expect(dropped.workspace.moneyEnabled).toBe(false);
+      expect(dropped.workspace.locale.currency.code).toBe("XXX");
+      for (const t of ["rateCards", "claims", "decisions", "reversals", "settlements"] as const)
+        expect(dropped[t]).toEqual([]);
+      expect(dropped.closes.every((c) => c.billed === null)).toBe(true);
+      expect(dropped.expected.every((e) => e.money === null)).toBe(true);
+      expect(
+        dropped.audit.some((a) => ["rate_card", "claim", "settlement"].includes(a.table)),
+      ).toBe(false);
+      // Everything that is not money is as it was, and every month's meals count the same.
+      expect(dropped.log).toEqual(body.log);
+      expect(dropped.people).toEqual(body.people);
+      expect(dropped.catalogue).toEqual(body.catalogue);
+      expect(dropped.menus).toEqual(body.menus);
+      expect(
+        compareTotals(
+          body.expected.map((e) => ({ ...e, money: null })),
+          dropped.expected,
+        ),
+      ).toEqual([]);
+      expect(JSON.stringify(dropped)).not.toContain("₹");
+    });
+
+    it("cannot be done once older months were handed over, which carry balances", async () => {
+      const body = named();
+      const withOpening = {
+        ...body,
+        archive: {
+          ...body.archive,
+          openingIn: [
+            {
+              personId: body.people[2]?.id ?? "",
+              asOfMonth: "2026-04",
+              balance: 100,
+              billedTotal: 100,
+              paidTotal: 0,
+            },
+          ],
+        },
+      };
+      const c = checkMoneyImport(withOpening, {
+        moneyEnabled: false,
+        dropMoney: true,
+        confirmName: body.workspace.name,
+      });
+      expect(c.refusal?.code).toBe("money_cannot_be_dropped");
+      expect(await dropMoney(withOpening)).toBeNull();
+    });
+
+    it("lists nothing for a kitchen that has no money", () => {
+      expect(moneyDrops(meals().body)).toEqual([]);
+    });
+  });
+
+  it("carries the kitchen's region, and refuses one that is not whole", async () => {
+    const { body } = october();
+    const sealed = await assembleBundle(body);
+    const parsed = await parseBundle(JSON.parse(JSON.stringify(sealed)));
+    expect(parsed.ok && parsed.bundle.workspace.locale).toEqual(body.workspace.locale);
+    const noSymbol = structuredClone(body);
+    noSymbol.workspace.locale.currency.symbol = "";
+    expect((await parseBundle(JSON.parse(JSON.stringify(await assembleBundle(noSymbol))))).ok).toBe(
+      false,
+    );
+    const noLocale = JSON.parse(JSON.stringify(sealed));
+    delete noLocale.workspace.locale;
+    expect((await parseBundle(noLocale)).ok).toBe(false);
   });
 
   it("is checked by its meals when the copy has money but no prices yet", () => {
@@ -693,7 +823,7 @@ describe("a kitchen without money and a kitchen with it", () => {
     const sealed = await parseBundle(JSON.parse(JSON.stringify(await assembleBundle(body))));
     expect(sealed.ok).toBe(true);
     if (!sealed.ok) return;
-    expect(moneyBundleProblem(sealed.bundle, true)).toBeNull();
+    expect(moneyBundleProblem(sealed.bundle, false)).toBeNull();
     // As the money kitchen it becomes: same data, money on, no prices yet. The counts, by meal, are the same.
     const becomes: EngineData = { ...data, moneyEnabled: true };
     expect(compareTotals(sealed.bundle.expected, expectedTotals(becomes))).toEqual([]);
@@ -764,7 +894,7 @@ describe("a kitchen without money and a kitchen with it", () => {
     expect(unpricedItems(replaced).map((i) => i.id)).toEqual([ids.veg]);
   });
 
-  it("never goes the other way: a bundle with money is refused by a kitchen without it", () => {
+  it("is refused by a kitchen that tracks money, and a bundle with money by one without it", () => {
     const { body } = october();
     expect(moneyBundleProblem(body, false)).toMatch(/tracks money/);
     expect(moneyBundleProblem(body, true)).toBeNull();

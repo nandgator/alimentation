@@ -23,6 +23,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlState } from "@/hooks";
+import { count } from "../format.ts";
 import { useSession } from "../session.tsx";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
 import { LoadProblem, useLoad } from "./outside/parts.tsx";
@@ -110,7 +111,7 @@ function CapacityFigures({ c }: { c: CapacityDetail }) {
       ],
       [
         "By the host's daily requests",
-        `${c.byRequests} (${i.accountRequestsPerDay.toLocaleString("en-IN")} a day, ${i.headroom * 100}% kept for the system, over ${i.perWorkspaceRequestsPerDay} a kitchen)`,
+        `${c.byRequests} (${count(i.accountRequestsPerDay)} a day, ${i.headroom * 100}% kept for the system, over ${i.perWorkspaceRequestsPerDay} a kitchen)`,
       ],
       [
         "The per-kitchen figure comes from",
@@ -290,10 +291,7 @@ const limit = (max: number) =>
     .string()
     .trim()
     .regex(/^\d+$/, "Enter a whole number")
-    .refine(
-      (n) => Number(n) >= 1 && Number(n) <= max,
-      `Enter a number from 1 to ${max.toLocaleString("en-IN")}`,
-    );
+    .refine((n) => Number(n) >= 1 && Number(n) <= max, `Enter a number from 1 to ${count(max)}`);
 
 /** Changes what one kitchen may use. Lowering a limit below what it holds deletes nothing. */
 function LimitsDialog({
@@ -330,12 +328,7 @@ function LimitsDialog({
     max: number,
     fixed: boolean,
   ) => (
-    <FormField
-      name={name}
-      label={label}
-      required
-      description={`Up to ${max.toLocaleString("en-IN")}`}
-    >
+    <FormField name={name} label={label} required description={`Up to ${count(max)}`}>
       {(f) => <CountInput {...f} disabled={fixed} />}
     </FormField>
   );

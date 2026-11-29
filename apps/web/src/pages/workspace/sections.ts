@@ -1,10 +1,10 @@
 import type { Role } from "@alimentation/core";
 import {
+  Banknote,
   BookOpen,
   CalendarCheck,
   History,
   House,
-  IndianRupee,
   type LucideIcon,
   ReceiptText,
   SlidersHorizontal,
@@ -42,7 +42,10 @@ export interface Section {
   roles: readonly Role[];
   /** About money: a kitchen that does not track it has no such screen. */
   money?: true;
-  /** Only worth opening once the kitchen has prices: before that there is nothing to pay or bill. */
+  /**
+   * Held back until the kitchen has prices. No screen uses it now: Payments, Bills and Corrections show from the
+   * start (U22) and say, when empty, that prices come first.
+   */
   needsPrices?: true;
 }
 
@@ -85,10 +88,9 @@ export const SECTIONS: readonly Section[] = [
     key: "payments",
     path: "/payments",
     label: "Payments",
-    icon: IndianRupee,
+    icon: Banknote,
     roles: EVERYONE,
     money: true,
-    needsPrices: true,
   },
   {
     key: "history",
@@ -105,7 +107,6 @@ export const SECTIONS: readonly Section[] = [
     icon: ReceiptText,
     roles: ADMIN,
     money: true,
-    needsPrices: true,
   },
   { key: "setup", path: "/setup", label: "Setup", icon: SlidersHorizontal, roles: ADMIN },
   { key: "books", path: "/books", label: "Books", icon: BookOpen, roles: ADMIN },
@@ -122,9 +123,8 @@ export const TABS: readonly Tab[] = [
     key: "settlements",
     hub: "books",
     path: "/settlements",
-    label: "Settlements",
+    label: "Corrections",
     money: true,
-    needsPrices: true,
   },
   { key: "older", hub: "books", path: "/older", label: "Older months" },
   { key: "audit", hub: "books", path: "/audit", label: "Audit" },
@@ -229,6 +229,8 @@ const WHO = (roles: readonly Role[]) =>
 export interface Denial {
   title: string;
   reason: string;
+  /** The screen exists but is another role's: drawn with a lock, not a compass. */
+  denied?: true;
 }
 
 /**
@@ -241,11 +243,12 @@ export function denial(base: string, location: string, role: Role, adminName?: s
   if (other && !other.roles.includes(role)) {
     const who = WHO(other.roles);
     return {
+      denied: true,
       title: `This is for ${who}`,
       reason:
         role === "admin"
-          ? `${other.label} is open to ${who}. Switch to that view to see it.`
-          : `${other.label} is open to ${who}. Ask ${adminName ?? "your admin"} if you need it.`,
+          ? `Only ${who} can open ${other.label}. Switch to that view to see it.`
+          : `Only ${who} can open ${other.label}. Ask ${adminName ?? "your admin"} if you need it.`,
     };
   }
   return {

@@ -52,7 +52,8 @@ const NAME_FIELD = { [ABOUT_NAME]: "name" } as const;
 /** What a row's badge says, in words and not in colour alone. */
 function Standing({ row, today }: { row: { archivedOn: string | null }; today: string }) {
   const s = standing({ archivedOn: row.archivedOn }, today);
-  if (s.state === "inUse") return <StatusBadge status="active" label="In use" />;
+  // In use is the usual state and needs no badge; only retiring and retired things are marked.
+  if (s.state === "inUse") return null;
   if (s.state === "retiring")
     return <StatusBadge status="pending" label={`Retires ${date(s.on)}`} />;
   return <StatusBadge status="disabled" label={`Retired ${date(s.on)}`} />;
@@ -403,7 +404,7 @@ export function ItemsTab() {
     <div className="flex flex-col gap-8">
       <LoadError error={items.error} onRetry={items.reload} />
       <Section
-        title="Meals and add-ons"
+        title="What you serve"
         description={
           ws.money
             ? "What the kitchen serves. The menu puts meals on days; prices come after."
@@ -421,6 +422,7 @@ export function ItemsTab() {
           columns={itemColumns}
           getRowId={(i) => i.id}
           caption="Meals and add-ons"
+          noun={{ one: "item", other: "items" }}
           searchLabel="Search items"
           rowLabel={(i) => i.name}
           rowActions={actions(
@@ -466,6 +468,7 @@ export function ItemsTab() {
           columns={serviceColumns}
           getRowId={(s) => s.id}
           caption="Services"
+          noun={{ one: "service", other: "services" }}
           searchable={false}
           rowLabel={(s) => s.name}
           rowActions={actions(

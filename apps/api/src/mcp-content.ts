@@ -123,7 +123,7 @@ const RULES_OF_THE_ROAD = [
 ];
 
 const MONEY_RULE =
-  "Money in this kitchen is in paise (hundredths of a rupee, so 100 paise is 1 rupee). Tools take and give paise; show the person rupees.";
+  "Money in this kitchen is in minor units of its currency: paise for rupees (100 paise is 1 rupee), cents for dollars. Tools take and give whole minor units, which these prompts call paise; the currency, its symbol and its places after the point are `workspace.locale.currency` in get_bootstrap. Show the person amounts in the currency's own units.";
 
 /** The money line sits with the other rules for a prompt that is about money, and is not said to one that is not. */
 const preface = (task: string, steps: string[], money = false): string => {
@@ -234,7 +234,7 @@ const PROMPTS: PromptDef[] = [
     name: "whats-my-balance",
     title: "What is my balance?",
     description: () =>
-      "Say what the person owes or is owed for a month, in rupees, and how it is made up.",
+      "Say what the person owes or is owed for a month, in the kitchen's currency, and how it is made up.",
     arguments: () => [
       {
         name: "month",
@@ -250,7 +250,7 @@ const PROMPTS: PromptDef[] = [
         [
           "Call get_bootstrap to learn who they are (`me.personId`) and the current month.",
           `Call get_statements for ${a.month ?? "the current month"} (months), for that person.`,
-          `Say what they owe or are owed, in rupees, and the parts it is made up of: ${billParts(k)}, anything paid, anything carried over. The statement's \`lines\` give each item with how many and what it came to; \`catalogue\` names the items.`,
+          `Say what they owe or are owed, in the kitchen's currency, and the parts it is made up of: ${billParts(k)}, anything paid, anything carried over. The statement's \`lines\` give each item with how many and what it came to; \`catalogue\` names the items.`,
           "You are only reading, so there is nothing to confirm; do not write anything.",
         ],
         true,
@@ -272,7 +272,7 @@ const PROMPTS: PromptDef[] = [
           `Call get_statements for ${a.month} for the totals.`,
           `Call get_ledger for ${a.month} and that person to see the days behind the totals: one row for each date and service, with leaves, switches and extras.`,
           "Call get_claims to see which payments have been claimed or confirmed for the month.",
-          `Write the summary in plain words and in rupees: ${countParts(k)}, the charge, what was paid, what is left. Point out anything that looks odd, and say so rather than guess.`,
+          `Write the summary in plain words and in the kitchen's currency: ${countParts(k)}, the charge, what was paid, what is left. Point out anything that looks odd, and say so rather than guess.`,
           "You are only reading, so there is nothing to confirm; do not write anything.",
         ],
         true,
@@ -293,7 +293,7 @@ const PROMPTS: PromptDef[] = [
           "Call get_bootstrap to learn who they are (`me.personId`).",
           `Call get_statements for ${a.month} for what is owed.`,
           "Call get_claims and get_settlements to see what has been paid, claimed but not yet confirmed, or queried.",
-          "Answer plainly: square, or not, and by how much in rupees. Say separately what is claimed but waiting for someone to confirm, because that is not yet counted as paid.",
+          "Answer plainly: square, or not, and by how much in the kitchen's currency. Say separately what is claimed but waiting for someone to confirm, because that is not yet counted as paid.",
           "You are only reading, so there is nothing to confirm; do not write anything.",
         ],
         true,
@@ -307,7 +307,7 @@ const PROMPTS: PromptDef[] = [
     arguments: () => [
       {
         name: "amount",
-        description: "The amount in paise, a whole number (100 paise is 1 rupee).",
+        description: "The amount in the currency's smallest unit (paise, cents), a whole number.",
         required: true,
       },
       {
@@ -325,23 +325,18 @@ const PROMPTS: PromptDef[] = [
     money: true,
     text: (a) =>
       preface(
-        `Help the person tell the kitchen that they paid ${a.amount} paise (${rupees(a.amount ?? "0")} rupees) by ${a.method} for ${monthOrCurrent(a)}.`,
+        `Help the person tell the kitchen that they paid ${a.amount} in the currency's smallest unit by ${a.method} for ${monthOrCurrent(a)}.`,
         [
           "Call get_bootstrap to learn who they are (`me.personId`), today’s date (the day paid, unless they say another) and the current month.",
           `Call get_statements for the month to see what is owed, and get_claims to see whether this payment has been claimed already. If it looks like a repeat, say so and stop.`,
-          "Tell the person exactly what you will say: the amount in rupees and in paise, the method, the month and the date paid. Ask whether to go ahead, and whether they want a reference note on it.",
-          "Only if they say yes, call post_claims (consumerId is their `me.personId`, paidAt the date, forMonth the month, amount in paise, method, and refNote if given).",
+          "Tell the person exactly what you will say: the amount in the currency's own units (for example 12.50, using the places after the point that `workspace.locale.currency` gives) and in smallest units, the method, the month and the date paid. Ask whether to go ahead, and whether they want a reference note on it.",
+          "Only if they say yes, call post_claims (consumerId is their `me.personId`, paidAt the date, forMonth the month, amount in smallest units, method, and refNote if given).",
           "Tell them that this is a claim: a person who takes payment still has to confirm it, and you cannot do that.",
         ],
         true,
       ),
   },
 ];
-
-const rupees = (paise: string): string => {
-  const n = Number(paise);
-  return Number.isInteger(n) ? (n / 100).toFixed(2) : paise;
-};
 
 const offered = (p: PromptDef, have: Set<string>, moneyEnabled: boolean) =>
   (moneyEnabled || !p.money) && p.needs.every((n) => have.has(n));
@@ -420,7 +415,7 @@ export function getPrompt(
   if (a.method !== undefined && !(PAY_METHODS as readonly string[]).includes(a.method))
     return bad(`method must be one of: ${PAY_METHODS.join(", ")}.`);
   if (a.amount !== undefined && !/^[1-9][0-9]{0,11}$/.test(a.amount))
-    return bad("amount must be a whole number of paise, more than 0 (100 paise is 1 rupee).");
+    return bad("amount must be a whole number of the currency's smallest unit, more than 0.");
   return {
     ok: true,
     description: def.description(kitchen),
@@ -482,7 +477,7 @@ const RESOURCES: ResourceDef[] = [
     name: "prices",
     title: "Rate cards",
     description:
-      "Every rate card, oldest first: a price in paise for each item (and, where one differs, for a service), and the monthly fee, from the date each starts.",
+      "Every rate card, oldest first: a price in the currency's smallest unit for each item (and, where one differs, for a service), and the monthly fee, from the date each starts.",
     mimeType: "application/json",
     kind: "prices",
   },
@@ -639,7 +634,7 @@ A kitchen cooks for its members on working days. ${
 } You are acting for one person, in one role, with the scopes your key has. You can do what that person could do with the scopes you were given, and nothing else; what the kitchen's rules or database refuse that person they refuse you.
 
 Units
-${moneyEnabled ? "- Money is in paise, hundredths of a rupee: 100 paise is 1 rupee. Tools take and give paise as whole numbers. Show people rupees.\n" : ""}- A date is YYYY-MM-DD, in the kitchen's own time zone. A month is YYYY-MM.
+${moneyEnabled ? "- Money is in minor units of the kitchen's currency, called paise here (100 paise is 1 rupee, 100 cents is 1 dollar; paise means the smallest unit of whatever the currency is). Tools take and give them as whole numbers; `workspace.locale.currency` in get_bootstrap names the currency, its symbol and its places after the point. Show people amounts in the currency's own units.\n" : ""}- A date is YYYY-MM-DD, in the kitchen's own time zone. A month is YYYY-MM.
 
 What it serves
 ${servesGuide(k).join("\n")}

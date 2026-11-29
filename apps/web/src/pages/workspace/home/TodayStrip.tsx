@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { PageSkeleton } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { headcountWords } from "../../../words.ts";
 import { weekdayDay } from "../bills/figures.ts";
 import { CardHeading } from "../bills/StatCard.tsx";
 import type { Fetched } from "../bills/useApi.ts";
@@ -22,7 +23,12 @@ function SlotLine({ slot }: { slot: DaySlot }) {
       </span>
       <span className="text-sm text-muted-foreground tabular-nums">
         {slot.state === "served"
-          ? `${slot.eating} eating${slot.onLeave > 0 ? ` · ${slot.onLeave} on leave` : ""}`
+          ? headcountWords({
+              eating: slot.eating,
+              skipping: slot.onLeave,
+              extras: 0,
+              kitchenOff: false,
+            })
           : slot.state === "holiday"
             ? `Holiday: ${slot.holiday}`
             : slot.state === "off"

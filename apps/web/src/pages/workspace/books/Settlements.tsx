@@ -1,6 +1,7 @@
 import { SETTLEMENT_TYPES, type SettlementDto } from "@alimentation/core";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { Link } from "wouter";
 import { z } from "zod";
 import { getJson, postJson } from "@/api";
 import {
@@ -20,7 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { date, money, month as monthLabel, toPaise } from "@/format";
+import { currencyCode, date, money, month as monthLabel, toMinor } from "@/format";
 import { useWorkspace } from "../context.tsx";
 import { LoadProblem, useLoad } from "./parts.tsx";
 
@@ -33,11 +34,11 @@ const schema = z
     note: z.string().max(500, "Keep the note under 500 characters"),
   })
   .superRefine((v, ctx) => {
-    if (v.type !== "Query" && toPaise(v.amount) === null)
+    if (v.type !== "Query" && toMinor(v.amount) === null)
       ctx.addIssue({
         code: "custom",
         path: ["amount"],
-        message: "Enter the amount in rupees, like 3200 or 12.50",
+        message: `Enter the amount in ${currencyCode()}, like 3200 or 12.50`,
       });
   });
 
@@ -71,7 +72,7 @@ function RecordSettlement({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Record a settlement"
+      title="Record a correction"
       description="Payments taken outside the app, queries raised and queries resolved. They are added, never changed."
       formId="settlement-form"
       submitLabel="Record"
@@ -89,10 +90,10 @@ function RecordSettlement({
             consumerId: v.consumerId,
             forMonth: v.forMonth,
             type: v.type,
-            amount: v.type === "Query" ? null : toPaise(v.amount),
+            amount: v.type === "Query" ? null : toMinor(v.amount),
             note: v.note.trim() || null,
           });
-          toast.success("Settlement recorded.");
+          toast.success("Correction recorded.");
           form.reset();
           onOpenChange(false);
           onDone();
@@ -152,7 +153,7 @@ export function Settlements() {
   const record = (
     <Button type="button" disabled={!ws.writable || !hasConsumers} onClick={() => setOpen(true)}>
       <PlusIcon aria-hidden="true" data-icon="inline-start" />
-      Record a settlement
+      Record a correction
     </Button>
   );
   const columns: DataColumn<SettlementDto>[] = [
@@ -200,9 +201,10 @@ export function Settlements() {
   return (
     <>
       <PageHeader
-        title="Settlements"
-        description="An admin’s own entries: payments taken outside the app, queries raised, queries resolved. They are added, never changed."
-        actions={record}
+        title="Corrections"
+        description="Money the app did not see, for example cash handed over: a payment taken outside the app, a query raised, a query resolved. Added, never changed."
+        // One primary button: while the list is empty it is in the empty state, not in the header too.
+        actions={(list.data?.length ?? 0) > 0 ? record : undefined}
       />
       <LoadProblem error={list.error} onRetry={list.reload} />
       <PageSkeleton loading={list.loading && !list.data} variant="table">
@@ -210,14 +212,27 @@ export function Settlements() {
           data={list.data ?? []}
           columns={columns}
           getRowId={(s) => s.id}
-          caption="Settlements"
-          searchLabel="Search settlements"
+          caption="Corrections"
+          noun={{ one: "record", other: "records" }}
+          searchLabel="Search corrections"
           initialSort={{ id: "date", desc: true }}
           empty={
             <EmptyState
-              title="No settlements yet"
-              description="Payments taken outside the app and queries raised about a payment are recorded here."
-              action={record}
+              title="No corrections yet"
+              description={
+                ws.boot.rateCard
+                  ? "Payments taken outside the app and queries raised about a payment are recorded here."
+                  : "There is nothing to correct until the kitchen has prices. Add them under Prices first."
+              }
+              action={
+                ws.boot.rateCard ? (
+                  record
+                ) : (
+                  <Button nativeButton={false} render={<Link href={`${ws.base}/setup/prices`} />}>
+                    Go to Prices
+                  </Button>
+                )
+              }
             />
           }
           mobile={{

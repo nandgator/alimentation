@@ -23,9 +23,8 @@ const nameSchema = z.object({
 type Step = { at: "email" } | { at: "name"; email: string };
 
 /** The sign-in used while developing: any email, no password. Asks for a name only when the account has none. */
-function DevSignIn() {
+function DevSignIn({ step, setStep }: { step: Step; setStep: (s: Step) => void }) {
   const { refresh } = useSession();
-  const [step, setStep] = useState<Step>({ at: "email" });
   const emailForm = useAppForm(emailSchema, { email: "" });
   const nameForm = useAppForm(nameSchema, { name: "" });
 
@@ -39,7 +38,7 @@ function DevSignIn() {
         }}
       >
         <p className="text-sm text-muted-foreground">
-          This is a new account for {step.email}. What should people in your kitchen call you?
+          There is no account for {step.email} yet, so this makes one. What should people call you?
         </p>
         <FormField name="name" label="Your name" required>
           {(f) => <Input {...f} autoComplete="name" autoFocus maxLength={120} />}
@@ -47,6 +46,14 @@ function DevSignIn() {
         <SubmitButton busy="Signing in…" className="w-full">
           Continue
         </SubmitButton>
+        <Button
+          type="button"
+          variant="link"
+          className="self-center"
+          onClick={() => setStep({ at: "email" })}
+        >
+          Use a different email
+        </Button>
       </AppForm>
     );
 
@@ -91,6 +98,7 @@ export function SignIn() {
   const [, go] = useLocation();
   const next = safeNext(new URLSearchParams(useSearch()).get("next"));
   const signedIn = !!me?.account;
+  const [step, setStep] = useState<Step>({ at: "email" });
   useEffect(() => {
     if (signedIn) go(next, { replace: true });
   }, [signedIn, next, go]);
@@ -102,8 +110,12 @@ export function SignIn() {
           <Mark size={40} />
         </div>
         <PageHeader
-          title="Sign in"
-          description="Use the email your kitchen knows you by."
+          title={step.at === "name" ? "Create your account" : "Sign in"}
+          description={
+            step.at === "name"
+              ? "Just a name, and you are in."
+              : "Use the email your kitchen knows you by."
+          }
           centred
           className="mb-0"
         />
@@ -118,7 +130,7 @@ export function SignIn() {
                 Continue with your account
               </Button>
             ) : null}
-            {me?.authDev ? <DevSignIn /> : null}
+            {me?.authDev ? <DevSignIn step={step} setStep={setStep} /> : null}
             {me && !me.signInWithProvider && !me.authDev ? (
               <Alert variant="destructive">
                 <AlertDescription>Sign-in is not set up on this server yet.</AlertDescription>

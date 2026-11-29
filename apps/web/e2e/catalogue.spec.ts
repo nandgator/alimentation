@@ -345,7 +345,11 @@ test("a rename shows everywhere and an item in use cannot be retired out from un
   // While the dialog is open the page behind it is hidden from assistive technology; closed, it is read again.
   await page.keyboard.press("Escape");
   await expect(retire).toBeHidden();
-  await expect(page.getByRole("main").getByText("In use", { exact: true }).first()).toBeVisible();
+  // A refused retire leaves the item as it was: listed, with no "Retiring" or "Retired" mark, and no "In use" badge.
+  await expect(
+    page.getByRole("main").getByText("Dal thali", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("main").getByText(/^(Retiring|Retired)$/)).toHaveCount(0);
 });
 
 test("the rules dialog opens with its footer in view", async ({ page }, info) => {

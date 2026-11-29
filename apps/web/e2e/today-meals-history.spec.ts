@@ -51,13 +51,13 @@ test.describe("Today", () => {
       "aria-pressed",
       "true",
     );
-    await jovial.getByRole("button", { name: "Leave" }).click();
-    await expect(jovial.getByRole("button", { name: "Leave" })).toHaveAttribute(
+    await jovial.getByRole("button", { name: "Skip" }).click();
+    await expect(jovial.getByRole("button", { name: "Skip" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await expect(page.getByText("1 on leave")).toBeVisible();
-    await expect(page.getByText(/Jovial is on leave/)).toBeVisible();
+    await expect(page.getByText("1 skipping")).toBeVisible();
+    await expect(page.getByText(/Jovial is skipping/)).toBeVisible();
 
     // Undo takes the leave away again.
     await page.getByRole("button", { name: "Undo" }).click();
@@ -77,12 +77,49 @@ test.describe("Today", () => {
           })
         : route.continue(),
     );
-    await jovial.getByRole("button", { name: "Leave" }).click();
+    await jovial.getByRole("button", { name: "Skip" }).click();
     await expect(page.getByText("That day is closed.")).toBeVisible();
     await expect(jovial.getByRole("button", { name: "Eating" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    await member.close();
+  });
+
+  test("a day the kitchen is off says so once, drops the menu line, and can be turned back on", async ({
+    page,
+    browser,
+  }, info) => {
+    test.setTimeout(240_000);
+    const member: BrowserContext = await browser.newContext({ ...info.project.use });
+    const { slug, w } = await seed(page, await member.newPage(), "off");
+    const day = aWorkingDayThisMonth();
+    await page.goto(`/w/${slug}/today?date=${day}`);
+    // The prep line says what to cook: the meal and the number eating it.
+    await expect(page.getByText("To cook:")).toBeVisible();
+    await expect(page.getByText("On the menu:")).toBeVisible();
+
+    const off = await page.request.post(`${w}/log`, {
+      data: {
+        date: day,
+        personId: null,
+        allConsumers: true,
+        action: "Supplier Off",
+        serviceId: null,
+        itemId: null,
+        qty: null,
+      },
+    });
+    expect(off.ok()).toBe(true);
+    await page.reload();
+    await expect(page.getByText("The kitchen is off today")).toBeVisible();
+    await expect(page.getByText("On the menu:")).toHaveCount(0);
+    await expect(page.getByText(/for this meal/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Mark the kitchen off" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Turn the kitchen back on" }).click();
+    await expect(page.getByText("The kitchen is back on.")).toBeVisible();
+    await expect(page.getByText("1 eating")).toBeVisible();
     await member.close();
   });
 
@@ -123,7 +160,7 @@ test.describe("Meals", () => {
     // The footer is in view as soon as the form opens, on a phone too.
     await expect(dialog.getByRole("button", { name: "Skip", exact: true })).toBeInViewport();
     await dialog.getByRole("button", { name: "Skip", exact: true }).click();
-    await expect(mp.getByText(/skipped/)).toBeVisible();
+    await expect(mp.getByText(/Skipped/)).toBeVisible();
     await expect(dialog).toBeHidden();
 
     // It is listed under its day, with a menu to change or remove it.
@@ -199,15 +236,15 @@ test.describe("History", () => {
     const filters = mp.getByRole("group", { name: "Show" });
     for (const name of ["All", "Bills", "Payments", "Meals"])
       await expect(filters.getByRole("button", { name })).toBeVisible();
-    await expect(mp.getByRole("listitem").filter({ hasText: "logged Leave" })).toBeVisible();
+    await expect(mp.getByRole("listitem").filter({ hasText: "logged Skip" })).toBeVisible();
     await expectAccessible(mp, "history");
     await expectNoSidewaysScroll(mp, "history");
 
     await filters.getByRole("button", { name: "Payments" }).click();
     await expect(mp).toHaveURL(/type=payments/);
-    await expect(mp.getByRole("listitem").filter({ hasText: "logged Leave" })).toHaveCount(0);
+    await expect(mp.getByRole("listitem").filter({ hasText: "logged Skip" })).toHaveCount(0);
     await filters.getByRole("button", { name: "Meals" }).click();
-    await expect(mp.getByRole("listitem").filter({ hasText: "logged Leave" })).toBeVisible();
+    await expect(mp.getByRole("listitem").filter({ hasText: "logged Skip" })).toBeVisible();
     await member.close();
   });
 });

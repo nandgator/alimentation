@@ -1,4 +1,12 @@
-import { addMonths, formatMoney, monthOf, must, parseDate, weekdayOf } from "@alimentation/core";
+import {
+  addMonths,
+  DEFAULT_LOCALE,
+  formatMoney,
+  monthOf,
+  must,
+  parseDate,
+  weekdayOf,
+} from "@alimentation/core";
 import { useMemo, useState } from "react";
 import {
   board,
@@ -18,7 +26,8 @@ import {
 } from "./month.ts";
 import { Lines } from "./motion.tsx";
 
-const rupee = (p: number) => formatMoney(p).replace(/^-$/, "₹0");
+// The sample kitchen is made up and keeps its books in rupees, whatever region the visitor is in.
+const rupee = (p: number) => formatMoney(p, DEFAULT_LOCALE);
 const monthName = (label: string) => label.split(" ")[0];
 
 function Lock() {
@@ -123,7 +132,7 @@ export function Month({ now }: { now?: Date }) {
               const meal = itemLabel(day.mealId) === "Veg" ? "Veg" : "Non veg";
               const what =
                 mark === "leave"
-                  ? "Leave, no meal, ₹0"
+                  ? `Leave, no meal, ${rupee(0)}`
                   : `${meal}, ${rupee(day.rowTotal)}${
                       mark === "switch"
                         ? ", switched"

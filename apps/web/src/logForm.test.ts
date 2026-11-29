@@ -6,8 +6,10 @@ import {
   intentOptions,
   intentsFor,
   type LogFormValues,
+  notEatingWords,
   resolveForm,
   unionChoices,
+  unservedReason,
   WHOLE_DAY,
 } from "./logForm.ts";
 
@@ -220,5 +222,21 @@ describe("the entries a form stands for", () => {
     ]);
     expect(bodiesFor("extra", { ...e, qty: "" }, intentOptions(three, "extra"))[0]?.qty).toBe(1);
     expect(bodiesFor("switch", e, intentOptions(three, "switch"))[0]?.qty).toBeNull();
+  });
+});
+
+describe("why a day cannot be logged", () => {
+  const menu = { days: { lunch: { 1: "thali", 2: "thali" } } } as never;
+  it("says the kitchen's reason apart from the person's", () => {
+    // Saturday is not a working day; Wednesday is, but the menu serves nothing on it.
+    expect(unservedReason(6, [1, 2, 3], menu, ["lunch"])).toBe(
+      "Meals are not served on Saturdays.",
+    );
+    expect(unservedReason(3, [1, 2, 3], menu, ["lunch"])).toBe(
+      "The menu serves nothing on Wednesdays.",
+    );
+    expect(unservedReason(1, [1, 2, 3], menu, ["lunch"])).toBeNull();
+    expect(notEatingWords("you")).toBe("You are not eating that day.");
+    expect(notEatingWords("Asha")).toBe("Asha is not eating that day.");
   });
 });

@@ -17,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { compactMoney } from "@/format";
 import { monthShort } from "./figures.ts";
 
 export interface ChartSeries {
@@ -28,13 +29,8 @@ export interface ChartSeries {
   values: readonly number[];
 }
 
-/** A rupee figure for an axis: ₹5k, ₹1.2L. */
-function compact(paise: number): string {
-  const r = paise / 100;
-  if (r >= 100000) return `₹${+(r / 100000).toFixed(1)}L`;
-  if (r >= 1000) return `₹${+(r / 1000).toFixed(1)}k`;
-  return `₹${r}`;
-}
+/** An amount for an axis, short, in the kitchen's own style: ₹5K, ₹1.2L in India, $5K, $1.2M in the United States. */
+const compact = (minor: number): string => compactMoney(minor);
 
 /**
  * Months of one or two series as bars (DAT-07): a tooltip on hover and on keyboard focus, a key, "* projected"

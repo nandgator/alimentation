@@ -57,8 +57,20 @@ describe("two kitchens on one platform", () => {
       422,
     );
     expect(
-      (await willow.post("/api/workspaces", { slug: "ok-name", name: "x", timeZone: "Mars/Base" }))
-        .status,
+      (
+        await willow.post("/api/workspaces", {
+          slug: "ok-name",
+          name: "x",
+          locale: {
+            currency: { code: "INR", symbol: "₹", minorDigits: 2 },
+            language: "en-IN",
+            timeZone: "Mars/Base",
+            weekStart: 1,
+            dateFormat: "dmy",
+            fyStartMonth: 4,
+          },
+        })
+      ).status,
     ).toBe(422);
     expect(
       (await p.anonymous().post("/api/workspaces", { slug: "anon-ws", name: "x" })).status,

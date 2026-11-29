@@ -31,7 +31,10 @@ const boot = (
   } = {},
 ) =>
   ({
-    workspace: { currency: extra.currency ?? "INR", moneyEnabled: extra.moneyEnabled ?? true },
+    workspace: {
+      locale: { currency: { code: extra.currency ?? "INR" } },
+      moneyEnabled: extra.moneyEnabled ?? true,
+    },
     me: { role },
     statements,
     pendingClaims: extra.pendingClaims ?? 0,

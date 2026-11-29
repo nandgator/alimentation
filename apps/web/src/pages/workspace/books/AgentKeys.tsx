@@ -246,6 +246,7 @@ export function AgentKeys() {
         columns={columns}
         getRowId={(k) => k.id}
         caption="Keys for AI agents"
+        noun={{ one: "key", other: "keys" }}
         searchLabel="Search keys"
         searchable={keys.length > 8}
         loading={list.loading && !list.data}

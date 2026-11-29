@@ -6,6 +6,7 @@ import {
   monthOf,
   parseDate,
 } from "./dates.ts";
+import type { MoneyLocale } from "./locale.ts";
 import { formatMoney } from "./money.ts";
 import type { Role } from "./types.ts";
 
@@ -37,6 +38,8 @@ export interface HistoryContext {
   /** The person reading. */
   viewerId: string;
   timeZone: string;
+  /** The kitchen's currency and language: amounts in a sentence are written the way the app writes them. */
+  locale: MoneyLocale;
   /** A name the reader is allowed to know, if any. A member knows no one's but their own. */
   nameOf(personId: string): string | undefined;
   roleOf(personId: string): Role | undefined;
@@ -126,7 +129,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
     }
     case "claim": {
       const consumer = str(rec.consumer_id);
-      const money = formatMoney(num(rec.amount));
+      const money = formatMoney(num(rec.amount), c.locale);
       const month = monthName(str(rec.for_month));
       if (row.action === "DELETE")
         return `${by} withdrew ${whose(consumer, c)} claim of ${money} for ${month}.`;
@@ -138,7 +141,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
     case "claim_reversal": {
       const claim = c.claimOf(row.rowId);
       const about = claim
-        ? `${whose(claim.consumerId, c)} claim of ${formatMoney(claim.amount)} for ${monthName(claim.forMonth)}`
+        ? `${whose(claim.consumerId, c)} claim of ${formatMoney(claim.amount, c.locale)} for ${monthName(claim.forMonth)}`
         : "a claim";
       if (row.table === "claim_reversal")
         return `${by} reversed the decision on ${about}. It no longer counts.`;
@@ -148,7 +151,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
       const bill = `${whose(str(now.consumer_id), c)} ${monthName(str(now.for_month))} bill`;
       const type = str(now.type);
       if (type === "Payment")
-        return `${by} recorded a payment of ${formatMoney(num(now.amount))} on ${bill}.`;
+        return `${by} recorded a payment of ${formatMoney(num(now.amount), c.locale)} on ${bill}.`;
       if (type === "Query Resolved") return `${by} resolved the query on ${bill}.`;
       return `${by} raised a query on ${bill}.`;
     }
@@ -161,7 +164,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
         ? `${by} reopened ${bill}.`
         : noAmount
           ? `${by} closed ${bill}.`
-          : `${by} closed ${bill} at ${formatMoney(num(rec.billed))}.`;
+          : `${by} closed ${bill} at ${formatMoney(num(rec.billed), c.locale)}.`;
     }
     case "person": {
       const subject = row.rowId;
@@ -189,7 +192,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
     }
     case "rate_card": {
       if (row.action !== "INSERT") return null;
-      return `${by} added prices from ${formatDisplayDate(str(now.effective_from))}, with ${formatMoney(num(now.monthly_fee))} a month as the monthly fee.`;
+      return `${by} added prices from ${formatDisplayDate(str(now.effective_from))}, with ${formatMoney(num(now.monthly_fee), c.locale)} a month as the monthly fee.`;
     }
     case "catalogue_item":
     case "service": {
@@ -240,6 +243,21 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
       if (row.action === "DELETE") return `${by} removed the holiday ${name}.`;
       if (row.action === "UPDATE") return `${by} changed the holiday ${name}.`;
       return `${by} added the holiday ${name}${now.confirmed === false ? " (not yet confirmed)" : ""}.`;
+    }
+    case "workspace": {
+      if (row.action !== "UPDATE" || was.time_zone === now.time_zone) return null;
+      return `${by} changed the kitchen’s time zone to ${str(now.time_zone)}.`;
+    }
+    case "kitchen_locale": {
+      if (row.action !== "UPDATE") return null;
+      const parts: string[] = [];
+      if (was.currency_code !== now.currency_code || was.currency_symbol !== now.currency_symbol)
+        parts.push(`the currency to ${str(now.currency_code)} (${str(now.currency_symbol)})`);
+      if (was.language !== now.language) parts.push(`the language to ${str(now.language)}`);
+      if (was.week_start !== now.week_start) parts.push("the first day of the week");
+      if (was.date_format !== now.date_format) parts.push("how dates are written");
+      if (was.fy_start_month !== now.fy_start_month) parts.push("when the financial year starts");
+      return parts.length ? `${by} changed ${parts.join(", ")}.` : null;
     }
     case "person_import": {
       if (row.action !== "IMPORT") return null;

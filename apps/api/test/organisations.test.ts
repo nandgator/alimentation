@@ -132,7 +132,7 @@ describe("a head office over several kitchens", () => {
       expect(k.totals).toEqual({
         moneyEnabled: true,
         month: own.currentMonth,
-        currency: own.workspace.currency,
+        currency: own.workspace.locale.currency.code,
         consumers: own.statements.length,
         meals: own.statements.reduce(
           (a: number, s: { counts: { meals: number } }) => a + s.counts.meals,

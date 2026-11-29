@@ -18,11 +18,13 @@ import { useIsNarrow } from "@/hooks/use-media-query";
 import { ApiFailure, api } from "../../../api.ts";
 import { everSeveral } from "../../../catalogue.ts";
 import { ago, monthLong, plural } from "../../../format.ts";
+import { sentence } from "../../../words.ts";
 import { dueOf, statusFor, weekdayDay } from "../bills/figures.ts";
 import { CardHeading } from "../bills/StatCard.tsx";
 import { StatementBody } from "../bills/StatementCard.tsx";
 import { useApi } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
+import { kindOf, pieces } from "../history/feed.ts";
 import { PayDialog } from "../payments/PayDialog.tsx";
 import { SharesTotals } from "./SharesTotals.tsx";
 import { type DaySlot, daySlots } from "./today.ts";
@@ -142,7 +144,7 @@ function MealsHero({ statement: s }: { statement: MealStatementDto | undefined }
       {s ? (
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            {plural(s.counts.leave, "leave day")} · {plural(extras, "extra")}
+            {plural(s.counts.leave, "skipped day")} · {plural(extras, "extra")}
             {s.basis === "Projected" ? ". Projected to month end." : "."}
           </p>
         </CardContent>
@@ -183,7 +185,7 @@ function NextMeals() {
         qty: null,
       });
       log.reload();
-      toast.undo(`Skipped ${slot.serviceName} ${label.toLowerCase()}`, async () => {
+      toast.undo(sentence(`skipped ${slot.serviceName} ${label.toLowerCase()}`), async () => {
         try {
           await api.del(`${ws.api}/log/${data.id}`);
           log.reload();
@@ -300,11 +302,14 @@ function NextMeals() {
   );
 }
 
-/** The last three things that happened to the person's records. */
+/** The kinds of record that are about the person (U21): their meals, payments and bills, not the kitchen's own edits. */
+const ABOUT_ME = new Set(["meal", "payment", "bill"]);
+
+/** The last three things that happened to the person's own meals, payments and bills, worded as History words them. */
 function Recent() {
   const ws = useWorkspace();
-  const res = useApi<{ events: HistoryEventDto[] }>(`${ws.api}/history?limit=3`);
-  const events = (res.data?.events ?? []).slice(0, 3);
+  const res = useApi<{ events: HistoryEventDto[] }>(`${ws.api}/history?limit=30`);
+  const events = (res.data?.events ?? []).filter((e) => ABOUT_ME.has(kindOf(e.text))).slice(0, 3);
   return (
     <Card aria-labelledby="recent-title">
       <CardHeader>
@@ -321,7 +326,18 @@ function Recent() {
           <ul className="divide-y">
             {events.map((e) => (
               <li key={e.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
-                <span className="min-w-0">{e.text}</span>
+                <span className="min-w-0">
+                  {pieces(e.text).map((p, i) =>
+                    p.bold ? (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence never reorder
+                      <strong key={i} className="font-semibold">
+                        {p.text}
+                      </strong>
+                    ) : (
+                      p.text
+                    ),
+                  )}
+                </span>
                 <span className="shrink-0 text-muted-foreground">{ago(e.at)}</span>
               </li>
             ))}
@@ -392,7 +408,6 @@ export function ConsumerHome() {
         description={`Hello, ${boot.me.name}. ${weekdayDay(boot.today)}`}
       />
       <div className="flex flex-col gap-4">
-        <SharesTotals />
         {ws.money ? (
           <Hero statement={money} />
         ) : (
@@ -402,6 +417,7 @@ export function ConsumerHome() {
           <NextMeals />
           <div className="flex flex-col gap-4">
             {ws.money && money ? <ThisMonth statement={money} /> : null}
+            <SharesTotals />
             <Recent />
           </div>
         </div>

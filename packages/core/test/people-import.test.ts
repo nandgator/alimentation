@@ -230,7 +230,7 @@ describe("what would happen to each row", () => {
       there({ externalKey: "A1" }),
     );
     expect(plan.rows[0]?.action).toBe("error");
-    expect(plan.rows[0]?.message).toMatch(/belongs to a member.*role cannot be changed/);
+    expect(plan.rows[0]?.message).toMatch(/belongs to a consumer.*role cannot be changed/);
     expect(plan.updates).toEqual([]);
   });
 
@@ -252,7 +252,7 @@ describe("what would happen to each row", () => {
     const plan = planPeopleImport(
       entries(
         { externalKey: "a b", name: "A", role: "consumer" },
-        { name: "A", role: "cook" },
+        { name: "A", role: "chef" },
         { name: "A" },
         { name: " ", role: "consumer" },
         { name: "A", role: "consumer", activeFrom: "soon" },
@@ -271,7 +271,7 @@ describe("what would happen to each row", () => {
       "error",
       "create",
     ]);
-    expect(plan.rows[1]?.message).toMatch(/"cook" is not a role/);
+    expect(plan.rows[1]?.message).toMatch(/"chef" is not a role/);
     expect(plan.rows[2]?.message).toMatch(/Give a role/);
   });
 
@@ -354,6 +354,19 @@ describe("a file of people that can be put back", () => {
     expect(plan.rows.map((r) => r.action)).toEqual(["unchanged", "create", "error"]);
     // The third is refused only because the key "@x" is not a valid one; the first is unchanged.
     expect(plan.rows[2]?.message).toMatch(/letters, digits/);
+  });
+
+  it("reads cook, and the data's own words supplier and member, as the same roles", () => {
+    const plan = planPeopleImport(
+      entries(
+        { name: "A", role: "cook" },
+        { name: "B", role: "supplier" },
+        { name: "C", role: "member" },
+      ),
+      "merge",
+      there(),
+    );
+    expect(plan.creates.map((r) => r.role)).toEqual(["supplier", "supplier", "consumer"]);
   });
 
   it("has a template that reads without problems", () => {
@@ -441,7 +454,7 @@ describe("the services a row names", () => {
     expect(out.rows[0]?.message).toBe(
       'No service called "Supper". This kitchen has: Lunch, Dinner.',
     );
-    expect(out.rows[1]?.message).toBe("Only members take services.");
+    expect(out.rows[1]?.message).toBe("Only consumers take services.");
     expect(out.rows[2]?.message).toMatch(/Give the first date/);
     expect(out.creates).toEqual([]);
     expect(

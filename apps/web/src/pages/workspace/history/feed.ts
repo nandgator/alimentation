@@ -1,4 +1,6 @@
-import type { HistoryEventDto } from "@alimentation/core";
+import { type HistoryEventDto, symbolPrefix } from "@alimentation/core";
+import { date, formatLocale, month } from "../../../format.ts";
+import { inWords } from "../../../words.ts";
 
 export type Kind = "bill" | "payment" | "meal" | "menu" | "people" | "other";
 
@@ -27,27 +29,54 @@ export interface Piece {
   bold: boolean;
 }
 
-const MONTHS = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
-// An amount, a day ("22-Nov-2026"), or a month ("Nov-26"): the figures a person looks for in a sentence.
-const FIGURES = new RegExp(
-  `(₹[\\d,]+(?:\\.\\d{1,2})?|\\d{1,2}-${MONTHS}-\\d{4}|${MONTHS}-\\d{2}(?!\\d))`,
-  "g",
-);
+const MONTH_ABBR = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const MONTHS = `(?:${MONTH_ABBR.join("|")})`;
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * An amount in the kitchen's currency (the server words it with the same formatter as `money`), a day
+ * ("22-Nov-2026"), or a month ("Nov-26"): the figures a person looks for in a sentence.
+ */
+function figures(): RegExp {
+  const { currency } = formatLocale();
+  const amount = `\\u2212?${escapeRe(symbolPrefix(currency))}\\d(?:[\\d.,\\u00a0\\u202f\\u2019']*\\d)?`;
+  return new RegExp(`(${amount}|\\d{1,2}-${MONTHS}-\\d{4}|${MONTHS}-\\d{2}(?!\\d))`, "g");
+}
+
+const monthNumber = (abbr: string) => String(MONTH_ABBR.indexOf(abbr) + 1).padStart(2, "0");
 
 /**
  * A sentence split so the amounts and dates can be drawn in bold (DAT-11), and written the way the rest of the app
- * writes them: "22 Nov 2026" and "Nov 2026", not "22-Nov-2026" and "Nov-26".
+ * writes them, in the kitchen's own date format (U19): "22 Nov 2026" or "Nov 22, 2026", and "Nov 2026", not
+ * "22-Nov-2026" and "Nov-26". Meal words go through `words.ts`. History and Home's Recent both use this.
  */
 export function pieces(text: string): Piece[] {
   // Splitting on a capturing group puts the figures at the odd places, empty strings and all.
-  return text
-    .split(FIGURES)
+  return inWords(text)
+    .split(figures())
     .map((t, i): Piece => {
       if (i % 2 === 0) return { text: t, bold: false };
       const day = t.match(new RegExp(`^(\\d{1,2})-(${MONTHS})-(\\d{4})$`));
-      if (day) return { text: `${day[1]} ${day[2]} ${day[3]}`, bold: true };
-      const month = t.match(new RegExp(`^(${MONTHS})-(\\d{2})$`));
-      if (month) return { text: `${month[1]} 20${month[2]}`, bold: true };
+      if (day)
+        return {
+          text: date(`${day[3]}-${monthNumber(day[2] ?? "")}-${(day[1] ?? "").padStart(2, "0")}`),
+          bold: true,
+        };
+      const mon = t.match(new RegExp(`^(${MONTHS})-(\\d{2})$`));
+      if (mon) return { text: month(`20${mon[2]}-${monthNumber(mon[1] ?? "")}`), bold: true };
       return { text: t, bold: true };
     })
     .filter((p) => p.text !== "");
