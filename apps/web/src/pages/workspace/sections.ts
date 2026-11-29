@@ -253,3 +253,31 @@ export function denial(base: string, location: string, role: Role, adminName?: s
     reason: "That address does not lead anywhere in this kitchen.",
   };
 }
+
+/**
+ * Where a role switch lands: the screen the person is on, with its query, when the new role has that screen in
+ * this kitchen; otherwise the new role's home. The `as` in the query always names the new role.
+ */
+export function switchTarget(
+  base: string,
+  location: string,
+  search: string,
+  role: Role,
+  moneyEnabled: boolean,
+  priced: boolean,
+): string {
+  const at = whereIs(base, location);
+  const keeps =
+    at !== null &&
+    at.section.path !== "" &&
+    at.section.roles.includes(role) &&
+    shown(at.section, moneyEnabled, priced) &&
+    (!at.tab || shown(at.tab, moneyEnabled, priced));
+  const query = new URLSearchParams(search);
+  query.set("as", role);
+  if (!keeps) {
+    // The home screens differ by role, and a query that belonged to the old screen means nothing there.
+    return `${homeOf(base, role)}?as=${role}`;
+  }
+  return `${location}?${query.toString()}`;
+}

@@ -254,4 +254,34 @@ describe("the same routes in a kitchen without money", () => {
     expect(boot.setup.map((h: { code: string }) => h.code)).toEqual(["consumers"]);
     expect(boot).not.toHaveProperty("rateCard");
   });
+
+  it("answers a save with the kitchen as it now stands only to a page that asks, and to no one else", async () => {
+    const plain = await owner.post(`${w}/services`, { name: "Supper" });
+    expect(plain.status).toBe(201);
+    expect(plain.json).toEqual({ id: expect.any(String) });
+    const asked = await owner.post(`${w}/services`, { name: "Brunch" }, { "x-want-patch": "1" });
+    expect(asked.status).toBe(201);
+    expect(asked.json.id).toEqual(expect.any(String));
+    expect(asked.json.patch.services.map((s: { name: string }) => s.name)).toEqual(
+      expect.arrayContaining(["Supper", "Brunch"]),
+    );
+    expect(asked.json.patchAt).toEqual(expect.any(Number));
+    // A save with nothing to say says only the kitchen, and the same save asked for by no one is still empty.
+    const rename = (headers: Record<string, string>) =>
+      owner.req("PATCH", `${w}/services/${asked.json.id}`, { name: "Late brunch" }, headers);
+    expect((await rename({})).status).toBe(204);
+    const patched = await rename({ "x-want-patch": "1" });
+    expect(patched.status).toBe(200);
+    expect(
+      patched.json.patch.services.find((s: { id: string }) => s.id === asked.json.id)?.name,
+    ).toBe("Late brunch");
+    // The role the page shows decides what is in it, not the role a save was made in the name of.
+    const viewed = await owner.req(
+      "PATCH",
+      `${w}/services/${asked.json.id}`,
+      { name: "Brunch" },
+      { "x-want-patch": "1", "x-acting-as": "admin", "x-patch-as": "admin" },
+    );
+    expect(viewed.json.patch.me.role).toBe("admin");
+  });
 });

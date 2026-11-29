@@ -2,6 +2,7 @@ import type { ClaimDto, ClaimStatus } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   badgeOf,
+  coveredByClaims,
   dueOf,
   inTab,
   rememberedMethod,
@@ -68,12 +69,29 @@ describe("waited", () => {
 
 describe("dueOf", () => {
   const st = (personId: string, balance: number, earlierUnpaid: number, claimedPending = 0) =>
-    ({ personId, billed: 1, balance, earlierUnpaid, claimedPending }) as never;
+    ({ personId, billed: 1, balance, earlierUnpaid, claimedPending, basis: "Actual" }) as never;
   it("adds this month's balance to what was unpaid before", () => {
     expect(dueOf([st("p1", 1000, 500, 300), st("p2", 9, 9)], "p1")).toEqual({
       due: 1500,
       claimed: 300,
+      projected: false,
     });
+  });
+  it("says when the figure is a projection", () => {
+    const projected = {
+      personId: "p1",
+      billed: 1,
+      balance: 5,
+      earlierUnpaid: 0,
+      claimedPending: 0,
+    };
+    expect(dueOf([{ ...projected, basis: "Projected" } as never], "p1")?.projected).toBe(true);
+  });
+  it("knows when claims cover the debt", () => {
+    expect(coveredByClaims({ due: 1000, claimed: 1000 })).toBe(true);
+    expect(coveredByClaims({ due: 1000, claimed: 400 })).toBe(false);
+    expect(coveredByClaims({ due: 0, claimed: 400 })).toBe(false);
+    expect(coveredByClaims({ due: -5, claimed: 0 })).toBe(false);
   });
   it("is negative when the kitchen holds credit", () => {
     expect(dueOf([st("p1", -800, 200)], "p1")?.due).toBe(-600);

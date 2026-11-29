@@ -69,18 +69,6 @@ async function kitchenToday(p: Page, slug: string): Promise<string> {
   const boot = await (await p.request.get(`/api/w/${slug}/bootstrap`)).json();
   return boot.today as string;
 }
-/** Switches the person's view of the kitchen in the account menu: a menu on a wide screen, a sheet on a phone. */
-async function viewAs(p: Page, role: "Admin" | "Cook") {
-  const phone = (p.viewportSize()?.width ?? 0) < 1024;
-  if (phone) {
-    await p.getByRole("button", { name: /^Account/ }).click();
-    await p.getByRole("dialog", { name: "Account" }).getByRole("radio", { name: role }).click();
-  } else {
-    await p.getByRole("button", { name: /Owner/ }).click();
-    await p.getByRole("menuitemradio", { name: role }).click();
-  }
-  await expect(p.getByText(`Now viewing as ${role}`)).toBeVisible();
-}
 /** Opens the folded bill of the month on a phone (it is open on a wide screen). */
 async function openThisMonth(p: Page) {
   const fold = p.getByRole("button", { name: /^This month/ });
@@ -101,6 +89,17 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
   let inviteLink = "";
   const seen = [watchPage(page), watchPage(jovial)];
   const wide = () => (page.viewportSize()?.width ?? 0) >= 1024;
+  // Full /bootstrap bodies the admin's own page fetched: the request budget counts these, so a save must patch
+  // what it knows and not fetch the whole kitchen again.
+  const boots: string[] = [];
+  page.on("response", (r) => {
+    if (
+      r.request().method() === "GET" &&
+      /\/api\/w\/[^/]+\/bootstrap$/.test(r.url()) &&
+      r.status() === 200
+    )
+      boots.push(r.url());
+  });
 
   try {
     await test.step("the owner starts a kitchen", async () => {
@@ -308,7 +307,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await shot(jovial, info, "5-member-payments");
       await go(jovial, "Home");
       await expect(
-        jovial.getByText(/You have claimed ₹1,000, waiting to be confirmed\./).first(),
+        jovial.getByText(/(Waiting for the cook to confirm|You have claimed) ₹1,000/).first(),
       ).toBeVisible();
     });
 
@@ -316,22 +315,14 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await go(page, /^Payments/);
       await expect(page.getByRole("tab", { name: /^To confirm\s*1/ })).toBeVisible();
       await expect(page.getByText("UPI-REF-1")).toBeVisible();
-      // The admin can see the queue but only the supplier decides: the owner is both, so switches role.
-      await expect(
-        page.getByText(/^Only the cook confirms a payment\. View as Cook/),
-      ).toBeVisible();
-      await page.getByRole("button", { name: /^Actions for Jovial/ }).click();
-      await expect(page.getByRole("menuitem", { name: "Confirm", exact: true })).toHaveCount(0);
-      await page.keyboard.press("Escape");
-      await viewAs(page, "Cook");
-      await go(page, /^Payments/);
-      await page.getByRole("button", { name: /^Actions for Jovial/ }).click();
-      await page.getByRole("menuitem", { name: "Confirm", exact: true }).click();
+      // The owner is the admin and the cook, so the admin view confirms in one tap, right on the row.
+      await expect(page.getByText(/Only the cook confirms a payment/)).toHaveCount(0);
+      await page.getByRole("button", { name: /^Confirm Jovial/ }).click();
+      await expect(page.getByText(/Confirmed ₹1,000 from Jovial/)).toBeVisible();
       // The claim leaves the "To confirm" tab (no count left on it) and is on the "Confirmed" one.
       await expect(page.getByRole("tab", { name: /^To confirm$/ })).toBeVisible();
       await page.getByRole("tab", { name: "Confirmed", exact: true }).click();
       await expect(entry(page, /Jovial.*Confirmed/)).toBeVisible();
-      await viewAs(page, "Admin");
       await go(page, "Home");
       await expect(page.getByRole("region", { name: "This month" })).toContainText(
         /Collected this month\s*₹1,000/,
@@ -422,6 +413,10 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       const left = await admin.query(`SELECT rolname FROM pg_roles WHERE rolname LIKE 'ws\\_%'`);
       expect(left.rowCount).toBeGreaterThan(0); // the old copy is kept for a week, as promised
     });
+
+    // Counted here, before the deletion, which reads the kitchen one last time.
+    console.log(`bootstraps: ${boots.length}`);
+    expect(boots.length, "full /bootstrap responses in the admin's journey").toBeLessThanOrEqual(5);
 
     await test.step("the owner deletes everything, and gets a receipt that names no one", async () => {
       await go(page, "Books");

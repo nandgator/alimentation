@@ -331,7 +331,6 @@ export function ItemsTab() {
   const liveServices = services.filter((s) => !retiredBy(s, boot.today));
   const done = () => {
     items.reload();
-    ws.reload();
   };
 
   const priceOf = (i: CatalogueItemDto) => {

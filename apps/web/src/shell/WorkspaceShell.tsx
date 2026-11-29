@@ -1,13 +1,13 @@
 import type { BootstrapDto, Role } from "@alimentation/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation, useParams, useSearch } from "wouter";
-import { api, setActingAs } from "../api.ts";
+import { api, onKitchenPatch, setActingAs } from "../api.ts";
 import { useMedia } from "../home/motion.tsx";
 import { useLoad } from "../hooks/use-load.ts";
 import { KitchenTitle } from "../hooks/use-page-title.ts";
 import { type Workspace, WorkspaceProvider } from "../pages/workspace/context.tsx";
-import { homeOf, ROLE_LABEL } from "../pages/workspace/sections.ts";
+import { homeOf, ROLE_LABEL, switchTarget } from "../pages/workspace/sections.ts";
 import { DesktopShell } from "./DesktopShell.tsx";
 import { PageBoundary } from "./PageBoundary.tsx";
 import { PhoneShell } from "./PhoneShell.tsx";
@@ -74,7 +74,8 @@ function Loaded({
   reload: () => void;
   setAs: (r: Role) => void;
 }) {
-  const [, go] = useLocation();
+  const [location, go] = useLocation();
+  const search = useSearch();
   const base = `/w/${slug}`;
   const people = useMemo(() => new Map(boot.people.map((p) => [p.id, p.name])), [boot.people]);
   const switchRole = useCallback(
@@ -85,10 +86,19 @@ function Loaded({
       } catch {
         // The choice then lasts only until the page is closed.
       }
-      go(`${homeOf(base, role)}?as=${role}`);
+      go(
+        switchTarget(
+          base,
+          location,
+          search,
+          role,
+          boot.workspace.moneyEnabled,
+          Boolean(boot.rateCard),
+        ),
+      );
       toast(`Now viewing as ${ROLE_LABEL[role]}`);
     },
-    [base, go, setAs, slug],
+    [base, boot.rateCard, boot.workspace.moneyEnabled, go, location, search, setAs, slug],
   );
   const ws: Workspace = {
     slug,
@@ -121,6 +131,35 @@ function Kitchen({ slug }: { slug: string }) {
     return { ...r, as };
   }, [slug, as]);
   const reload = res.reload;
+
+  // A save answers with the kitchen as it now stands (see `onKitchenPatch`): it is laid over what was loaded, and
+  // dropped when a fresh load replaces that. A load already on its way may have started before the save landed, so
+  // it is followed by one more.
+  const [patched, setPatched] = useState<{ base: unknown; boot: BootstrapDto; at: number } | null>(
+    null,
+  );
+  const loaded = useRef(res.data);
+  loaded.current = res.data;
+  const loading = useRef(res.loading);
+  loading.current = res.loading;
+  useEffect(
+    () =>
+      onKitchenPatch(
+        `/api/w/${slug}/`,
+        (patch, at) => {
+          const base = loaded.current;
+          if (!patch || typeof patch !== "object" || !base) return reload();
+          setPatched((prev) => {
+            const cur = prev && prev.base === base ? prev : { base, boot: base.data, at: 0 };
+            return at < cur.at ? prev : { base, boot: { ...cur.boot, ...patch }, at };
+          });
+          if (loading.current) reload();
+        },
+        () => loaded.current?.data.me.role,
+      ),
+    [slug, reload],
+  );
+  const boot = patched && patched.base === res.data ? patched.boot : res.data?.data;
 
   if (res.error && !res.data) {
     const status = res.error.status;
@@ -155,7 +194,7 @@ function Kitchen({ slug }: { slug: string }) {
   return (
     <Loaded
       slug={slug}
-      boot={res.data.data}
+      boot={boot ?? res.data.data}
       fromDevice={res.data.fromDevice}
       refreshing={res.loading}
       reload={reload}

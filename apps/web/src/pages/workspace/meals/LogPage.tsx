@@ -69,12 +69,10 @@ export function LogPage() {
     mutate((l) => l.filter((x) => x.id !== e.id));
     try {
       await api.del(`${ws.api}/log/${e.id}`);
-      ws.reload();
       toast.undo("Entry removed.", () => {
         postJson(`${ws.api}/log`, bodyOf(e)).then(
           () => {
             reload();
-            ws.reload();
           },
           (err: Error) => toast.error(err.message),
         );

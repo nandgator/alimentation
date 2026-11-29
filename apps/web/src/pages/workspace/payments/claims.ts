@@ -62,7 +62,7 @@ export function waited(createdAt: string, today: string, timeZone: string): stri
 export function dueOf(
   statements: readonly { personId: string }[],
   personId: string,
-): { due: number; claimed: number } | null {
+): { due: number; claimed: number; projected: boolean } | null {
   const mine = statements.filter(
     (s): s is StatementDto => s.personId === personId && isMoneyStatement(s as StatementDto),
   );
@@ -70,8 +70,13 @@ export function dueOf(
   return {
     due: mine.reduce((n, s) => n + s.balance + s.earlierUnpaid, 0),
     claimed: mine.reduce((n, s) => n + s.claimedPending, 0),
+    projected: mine.some((s) => s.basis === "Projected"),
   };
 }
+
+/** Whether what a person has claimed already covers what they owe, so only the cook's confirmation is left. */
+export const coveredByClaims = (o: { due: number; claimed: number }): boolean =>
+  o.due > 0 && o.claimed >= o.due;
 
 const KEY = (slug: string) => `alimentation.payMethod.${slug}`;
 

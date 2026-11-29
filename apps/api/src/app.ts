@@ -157,6 +157,8 @@ type Vars = {
   handle: WorkspaceHandle;
   actor: Actor;
   roles: Role[];
+  /** The role the page is showing (`x-patch-as`), when a save is made in another role's name. */
+  viewer: Actor | null;
   /** Set when the request came with an agent's key. */
   agent: AgentKeyRow | null;
 };
@@ -872,11 +874,34 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     c.set("handle", handle);
     c.set("actor", actor);
     c.set("roles", roles);
+    const viewing = c.req.header("x-patch-as");
+    c.set("viewer", key || !viewing ? null : (hit.actors.find((x) => x.role === viewing) ?? null));
     await next();
   });
 
   const svc = (c: Context<{ Variables: Vars }>) => c.get("handle").service;
   const who = (c: Context<{ Variables: Vars }>) => c.get("actor");
+
+  /**
+   * The answer to a save. A page that sends `x-want-patch: 1` is given, beside the save's own result, the kitchen as
+   * it now stands (`patch`, what `GET /bootstrap` would say), so that it need not ask again: a save is one request
+   * and not two. A save that has nothing to say (204) says `{ patch }` then. Anyone else, an agent or a script,
+   * is answered as before.
+   */
+  const saved = async (
+    c: Context<{ Variables: Vars }>,
+    result: object | undefined,
+    status: 200 | 201 | 204 = 200,
+  ) => {
+    if (c.req.header("x-want-patch") !== "1")
+      return result === undefined ? c.body(null, status as 204) : c.json(result, status as 200);
+    // The save is done: if the kitchen cannot be read just now, `patch: null` tells the page to ask again.
+    const patchAt = Date.now();
+    const patch = await svc(c)
+      .bootstrap(c.get("viewer") ?? who(c), c.get("roles"))
+      .catch(() => null);
+    return c.json({ ...(result ?? {}), patch, patchAt }, status === 204 ? 200 : (status as 200));
+  };
 
   w.get("/bootstrap", async (c) => {
     const boot = await svc(c).bootstrap(who(c), c.get("roles"));
@@ -1016,12 +1041,12 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   );
   w.post("/people", async (c) => {
     const b = await parse(c, CreatePerson);
-    return c.json(await svc(c).createPerson(who(c), b), 201);
+    return saved(c, await svc(c).createPerson(who(c), b), 201);
   });
   w.patch("/people/:id", async (c) => {
     const b = await parse(c, UpdatePerson);
     await svc(c).updatePerson(who(c), c.req.param("id"), b);
-    return c.body(null, 204);
+    return saved(c, undefined, 204);
   });
   // Many people at once: JSON rows, or a text/csv body with the mode and dryRun in the query. Both are read up to
   // a megabyte, and both pass the same gate as any other request of the kitchen.
@@ -1062,62 +1087,62 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   w.put("/people/:id/services", async (c) => {
     const b = await parse(c, SetEnrolments);
     await svc(c).setEnrolments(who(c), c.req.param("id"), b.services);
-    return c.body(null, 204);
+    return saved(c, undefined, 204);
   });
 
   w.get("/catalogue", async (c) => c.json(await svc(c).listCatalogue(who(c))));
   w.post("/catalogue", async (c) => {
     const b = await parse(c, CreateItem);
-    return c.json(await svc(c).addItem(who(c), b), 201);
+    return saved(c, await svc(c).addItem(who(c), b), 201);
   });
   w.patch("/catalogue/:id", async (c) => {
     const b = await parse(c, UpdateItem);
     await svc(c).updateItem(who(c), c.req.param("id"), b);
-    return c.body(null, 204);
+    return saved(c, undefined, 204);
   });
   w.get("/services", async (c) => c.json(await svc(c).listServices(who(c))));
   w.post("/services", async (c) => {
     const b = await parse(c, CreateService);
-    return c.json(await svc(c).addService(who(c), b), 201);
+    return saved(c, await svc(c).addService(who(c), b), 201);
   });
   w.patch("/services/:id", async (c) => {
     const b = await parse(c, UpdateService);
     await svc(c).updateService(who(c), c.req.param("id"), b);
-    return c.body(null, 204);
+    return saved(c, undefined, 204);
   });
 
   w.get("/menus", async (c) => c.json(await svc(c).listMenus(who(c))));
   w.post("/menus", async (c) =>
-    c.json(await svc(c).addMenu(who(c), await parse(c, CreateMenu)), 201),
+    saved(c, await svc(c).addMenu(who(c), await parse(c, CreateMenu)), 201),
   );
   w.get("/rate-cards", async (c) => c.json(await svc(c).listRateCards(who(c))));
   w.post("/rate-cards", async (c) => {
     const b = await parse(c, CreateRateCard);
-    return c.json(await svc(c).addRateCard(who(c), b), 201);
+    return saved(c, await svc(c).addRateCard(who(c), b), 201);
   });
   w.get("/policies", async (c) => c.json(await svc(c).listPolicies(who(c))));
   w.post("/policies", async (c) => {
     const b = await parse(c, CreatePolicy);
     await svc(c).addPolicy(who(c), b.effectiveFrom, b.doc);
-    return c.body(null, 201);
+    return saved(c, undefined, 201);
   });
 
   w.post("/holidays", async (c) => {
     const b = await parse(c, CreateHoliday);
-    return c.json(await svc(c).addHoliday(who(c), b), 201);
+    return saved(c, await svc(c).addHoliday(who(c), b), 201);
   });
   w.post("/holidays/bulk", async (c) => {
     const b = await parse(c, ImportHolidays);
-    return c.json(await svc(c).importHolidays(who(c), b));
+    return saved(c, await svc(c).importHolidays(who(c), b));
   });
   w.patch("/holidays/:id", async (c) => {
     const b = await parse(c, UpdateHoliday);
     await svc(c).updateHoliday(who(c), c.req.param("id"), b);
-    return c.body(null, 204);
+    return saved(c, undefined, 204);
   });
   w.delete("/holidays/:id", async (c) => {
     await svc(c).deleteHoliday(who(c), c.req.param("id"));
-    return c.body(null, 204);
+    return saved(c, undefined, 204);
   });
 
   w.get("/history", async (c) => {
@@ -1131,10 +1156,10 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   w.post("/log/check", async (c) =>
     c.json({ issues: await svc(c).checkLog(who(c), await parse(c, LogBody)) }),
   );
-  w.post("/log", async (c) => c.json(await svc(c).addLog(who(c), await parse(c, LogBody)), 201));
+  w.post("/log", async (c) => saved(c, await svc(c).addLog(who(c), await parse(c, LogBody)), 201));
   w.delete("/log/:id", async (c) => {
     await svc(c).removeLog(who(c), c.req.param("id"));
-    return c.body(null, 204);
+    return saved(c, undefined, 204);
   });
 
   w.get("/statements", async (c) => {
@@ -1151,27 +1176,27 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   w.get("/claims", async (c) => c.json(await svc(c).listClaims(who(c))));
   w.post("/claims", async (c) => {
     const b = await parse(c, CreateClaim);
-    return c.json(await svc(c).addClaim(who(c), b), 201);
+    return saved(c, await svc(c).addClaim(who(c), b), 201);
   });
   w.delete("/claims/:id", async (c) => {
     await svc(c).withdrawClaim(who(c), c.req.param("id"));
-    return c.body(null, 204);
+    return saved(c, undefined, 204);
   });
   w.post("/claims/:id/decision", async (c) => {
     const b = await parse(c, DecideClaim);
     await svc(c).decide(who(c), c.req.param("id"), b.decision, b.note ?? null);
-    return c.body(null, 201);
+    return saved(c, undefined, 201);
   });
   w.post("/claims/:id/reversal", async (c) => {
     const b = await parse(c, ReverseClaim);
     await svc(c).reverse(who(c), c.req.param("id"), b.reason);
-    return c.body(null, 201);
+    return saved(c, undefined, 201);
   });
 
   w.get("/settlements", async (c) => c.json(await svc(c).listSettlements(who(c))));
   w.post("/settlements", async (c) => {
     const b = await parse(c, CreateSettlement);
-    return c.json(await svc(c).addSettlement(who(c), b), 201);
+    return saved(c, await svc(c).addSettlement(who(c), b), 201);
   });
 
   w.post("/closes", async (c) => {

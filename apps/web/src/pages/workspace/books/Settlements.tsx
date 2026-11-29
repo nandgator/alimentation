@@ -96,7 +96,6 @@ function RecordSettlement({
           form.reset();
           onOpenChange(false);
           onDone();
-          ws.reload();
         }}
       >
         <FormField name="consumerId" label="Who" required>

@@ -322,7 +322,6 @@ export function RulesTab() {
           onClose={() => setOpen(false)}
           onDone={() => {
             pols.reload();
-            ws.reload();
           }}
         />
       ) : null}

@@ -130,7 +130,6 @@ export function usePersonDialogs(): {
     void Promise.all(m.rows.map((r) => api.patch(`${ws.api}/people/${r.id}`, { status: "ACTIVE" })))
       .then(() => {
         toast.success(`${m.main.name} is enabled.`);
-        ws.reload();
       })
       .catch((e: unknown) =>
         toast.error(e instanceof Error ? e.message : "That did not work. Try again."),
@@ -159,7 +158,6 @@ export function usePersonDialogs(): {
               m.rows.map((r) => api.patch(`${ws.api}/people/${r.id}`, { status: "DISABLED" })),
             );
             toast.success(`${m.main.name} is disabled.`);
-            ws.reload();
           }}
         />
       ) : null}

@@ -361,7 +361,6 @@ export function PricesTab() {
           onClose={() => setOpen(false)}
           onDone={() => {
             cards.reload();
-            ws.reload();
           }}
         />
       ) : null}

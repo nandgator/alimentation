@@ -19,10 +19,10 @@ export interface Badge {
   sr: string;
 }
 
-/** The count beside an entry: claims to confirm for the admin, what a consumer owes as "1 due". */
+/** The count beside an entry: claims to confirm for the admin and the cook, what a consumer owes as "1 due". */
 export function badgeFor(section: Section, ws: Workspace): Badge | null {
   if (section.key !== "payments") return null;
-  if (ws.role === "admin") {
+  if (ws.role === "admin" || ws.role === "supplier") {
     const n = ws.boot.pendingClaims ?? 0;
     return n > 0 ? { text: String(n), sr: "to confirm" } : null;
   }

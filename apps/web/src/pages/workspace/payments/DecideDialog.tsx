@@ -73,10 +73,11 @@ export function DecideDialog({
         onSubmit={async ({ reason }) => {
           if (!claim) return;
           if (dispute)
-            await postJson(`${ws.api}/claims/${claim.id}/decision`, {
-              decision: "Disputed",
-              note: reason,
-            });
+            await postJson(
+              `${ws.api}/claims/${claim.id}/decision`,
+              { decision: "Disputed", note: reason },
+              "supplier",
+            );
           else await postJson(`${ws.api}/claims/${claim.id}/reversal`, { reason });
           toast.success(dispute ? `Disputed ${what}.` : `Reversed ${what}.`);
           onDone();

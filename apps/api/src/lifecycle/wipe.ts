@@ -36,7 +36,17 @@ export async function destroyDatabase(
   const placement = p.placementFor(ref.kind);
   const dsns = await readDsns(p.keyring, workspaceId, dsnEnc);
   const creds = { ownerUrl: dsns.owner, appUrl: dsns.app };
-  await placement.destroy(ref, creds);
+  // A page still reading the kitchen when its keys go can deadlock the drop against that read: the read ends in
+  // moments, so the drop is tried again.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await placement.destroy(ref, creds);
+      break;
+    } catch (e) {
+      if ((e as { code?: string }).code !== "40P01" || attempt >= 5) throw e;
+      await new Promise((r) => setTimeout(r, 200 * attempt));
+    }
+  }
   if (await placement.exists(ref, creds)) throw new Error("the database is still there");
 }
 

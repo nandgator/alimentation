@@ -26,6 +26,30 @@ export const setActingAs = (role: string | null) => {
 };
 
 /**
+ * Where a save's answer about the kitchen goes. A save made to this kitchen asks (`x-want-patch`) for the kitchen
+ * as it now stands, and the answer is handed to `apply` and taken out of what the caller sees, so a screen
+ * need not fetch `/bootstrap` again after every change. `patch` is null when the server could not work it out
+ * (then `apply` should ask again); `at` orders answers that cross, so that an older one never replaces a newer.
+ */
+let patcher: {
+  prefix: string;
+  apply: (patch: unknown, at: number) => void;
+  role: () => string | undefined;
+} | null = null;
+export function onKitchenPatch(
+  prefix: string,
+  apply: (patch: unknown, at: number) => void,
+  /** The role the page is showing. */
+  role: () => string | undefined,
+) {
+  const mine = { prefix, apply, role };
+  patcher = mine;
+  return () => {
+    if (patcher === mine) patcher = null;
+  };
+}
+
+/**
  * A kitchen that is asked too quickly says "slow down" and how long to wait. A refused request was
  * not counted and changed nothing, so a read waits that long (a few seconds at most) and asks again,
  * and the person sees a pause rather than an error. Only reads: anything that writes is the person's to repeat.
@@ -55,20 +79,28 @@ async function call<T>(
   body?: unknown,
   /** Sent as it is, with this content type, instead of the body as JSON. */
   raw?: { type: string; value: string },
+  /** Acts as this role for this one request, in place of the role the person is viewing as. */
+  as?: string,
 ): Promise<Reply<T>> {
   let res: Response;
+  const wantsPatch = method !== "GET" && patcher !== null && path.startsWith(patcher.prefix);
   for (let tried = 0; ; tried++) {
     try {
       res = await fetch(path, {
         method,
         credentials: "same-origin",
         headers: {
+          ...(wantsPatch ? { "x-want-patch": "1" } : {}),
+          // A save made in another role's name (the admin who is also the cook) still tells the page's own role.
+          ...(wantsPatch && as && patcher?.role() && as !== patcher.role()
+            ? { "x-patch-as": patcher.role() }
+            : {}),
           ...(raw
             ? { "content-type": raw.type }
             : body === undefined
               ? {}
               : { "content-type": "application/json" }),
-          ...(actingAs ? { "x-acting-as": actingAs } : {}),
+          ...(as || actingAs ? { "x-acting-as": as ?? actingAs ?? "" } : {}),
         },
         body: raw ? raw.value : body === undefined ? undefined : JSON.stringify(body),
       });
@@ -89,12 +121,18 @@ async function call<T>(
     json = null;
   }
   if (!res.ok) throw failureOf(res.status, json);
+  if (wantsPatch && json && typeof json === "object" && "patch" in json) {
+    const { patch, patchAt, ...rest } = json as { patch: unknown; patchAt?: number };
+    patcher?.apply(patch, patchAt ?? 0);
+    json = Object.keys(rest).length > 0 ? rest : null;
+  }
   return { data: json as T, fromDevice: res.headers.get("x-from-device") === "1" };
 }
 
 export const api = {
   get: <T>(path: string) => call<T>("GET", path),
-  post: <T>(path: string, body?: unknown) => call<T>("POST", path, body ?? {}),
+  post: <T>(path: string, body?: unknown, as?: string) =>
+    call<T>("POST", path, body ?? {}, undefined, as),
   patch: <T>(path: string, body: unknown) => call<T>("PATCH", path, body),
   put: <T>(path: string, body: unknown) => call<T>("PUT", path, body),
   del: <T>(path: string) => call<T>("DELETE", path),
@@ -153,8 +191,8 @@ export const postCsv = async <T>(path: string, csv: string): Promise<T> =>
 
 /** The same, when only the data is wanted. */
 export const getJson = async <T>(path: string) => (await api.get<T>(path)).data;
-export const postJson = async <T>(path: string, body?: unknown) =>
-  (await api.post<T>(path, body)).data;
+export const postJson = async <T>(path: string, body?: unknown, as?: string) =>
+  (await api.post<T>(path, body, as)).data;
 
 export interface Me {
   account: { id: string; email: string; name: string | null } | null;

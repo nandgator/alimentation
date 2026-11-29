@@ -23,6 +23,7 @@ import { CardHeading } from "../bills/StatCard.tsx";
 import { StatementBody } from "../bills/StatementCard.tsx";
 import { useApi } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
+import { PayDialog } from "../payments/PayDialog.tsx";
 import { SharesTotals } from "./SharesTotals.tsx";
 import { type DaySlot, daySlots } from "./today.ts";
 
@@ -31,6 +32,7 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
   const ws = useWorkspace();
   const { boot } = ws;
   const month = monthLong(boot.currentMonth);
+  const [paying, setPaying] = useState(false);
   if (!s)
     return (
       <Card>
@@ -45,7 +47,10 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
       </Card>
     );
   const due = dueOf(s);
-  const st = statusFor(s, boot.currentMonth);
+  const covered = due > 0 && s.claimedPending >= due;
+  const direct = boot.policy.payments === "direct";
+  const canPay = ws.writable && !direct;
+  const st = covered ? null : statusFor(s, boot.currentMonth);
   return (
     <Card aria-labelledby="hero-title">
       <CardHeader>
@@ -58,7 +63,11 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
         </CardDescription>
         <CardTitle>
           <h2 id="hero-title" className="text-2xl font-[650] tracking-tight">
-            {due > 0 ? (
+            {covered ? (
+              <>
+                Waiting for the cook to confirm <Money paise={s.claimedPending} />
+              </>
+            ) : due > 0 ? (
               <>
                 You owe <Money paise={due} />
                 {s.earlierUnpaid <= 0 ? ` for ${month}` : ""}
@@ -80,7 +89,7 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
               Includes <Money paise={s.earlierUnpaid} /> from earlier months.{" "}
             </>
           ) : null}
-          {s.claimedPending > 0 ? (
+          {s.claimedPending > 0 && !covered ? (
             <>
               You have claimed <Money paise={s.claimedPending} />, waiting to be confirmed.{" "}
             </>
@@ -88,15 +97,28 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
           {s.basis === "Projected" ? "Projected to month end. " : null}
           {due < 0 ? "You have paid ahead. " : null}
         </p>
-        <Button
-          size="lg"
-          variant={due > 0 ? "default" : "outline"}
-          className="w-full sm:w-auto sm:self-start"
-          render={<Link href={`${ws.base}/payments`} />}
-          nativeButton={false}
-        >
-          Pay
-        </Button>
+        {covered ? null : canPay ? (
+          <Button
+            type="button"
+            size="lg"
+            variant={due > 0 ? "default" : "outline"}
+            className="w-full sm:w-auto sm:self-start"
+            onClick={() => setPaying(true)}
+          >
+            I paid
+          </Button>
+        ) : (
+          <Button
+            size="lg"
+            variant={due > 0 ? "default" : "outline"}
+            className="w-full sm:w-auto sm:self-start"
+            render={<Link href={`${ws.base}/payments`} />}
+            nativeButton={false}
+          >
+            Pay
+          </Button>
+        )}
+        {canPay ? <PayDialog open={paying} onOpenChange={setPaying} /> : null}
       </CardContent>
     </Card>
   );

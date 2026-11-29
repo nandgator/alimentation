@@ -9,6 +9,7 @@ import {
   ROLE_LABEL,
   SECTIONS,
   sectionsFor,
+  switchTarget,
   TABS,
   tabsFor,
   titleFor,
@@ -188,5 +189,36 @@ describe("what is said at an address with no screen for the role", () => {
     expect(denial("/w/maple", "/w/maple/nowhere", "admin").title).toBe("Page not found");
     // A screen the role has, but the kitchen does not show, is not a matter of role.
     expect(denial("/w/maple", "/w/maple/payments", "admin").title).toBe("Page not found");
+  });
+});
+
+describe("switchTarget", () => {
+  const base = "/w/k";
+  it("keeps the screen and its query when the new role has it", () => {
+    expect(switchTarget(base, `${base}/payments`, "", "supplier", true, true)).toBe(
+      `${base}/payments?as=supplier`,
+    );
+    expect(
+      switchTarget(base, `${base}/today`, "date=2026-11-02&as=admin", "supplier", true, true),
+    ).toBe(`${base}/today?date=2026-11-02&as=supplier`);
+  });
+  it("goes to the new role's home when it has no such screen", () => {
+    expect(switchTarget(base, `${base}/people/p1`, "as=admin", "supplier", true, true)).toBe(
+      `${base}/today?as=supplier`,
+    );
+    expect(switchTarget(base, `${base}/setup/menu`, "", "consumer", true, true)).toBe(
+      `${base}?as=consumer`,
+    );
+  });
+  it("goes home from Home, whose address differs by role", () => {
+    expect(switchTarget(base, base, "as=admin", "supplier", true, true)).toBe(
+      `${base}/today?as=supplier`,
+    );
+    expect(switchTarget(base, base, "", "consumer", true, true)).toBe(`${base}?as=consumer`);
+  });
+  it("goes home from a screen this kitchen does not have", () => {
+    expect(switchTarget(base, `${base}/payments`, "", "supplier", false, true)).toBe(
+      `${base}/today?as=supplier`,
+    );
   });
 });

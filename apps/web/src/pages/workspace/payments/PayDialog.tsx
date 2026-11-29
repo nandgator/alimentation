@@ -43,7 +43,7 @@ export function PayDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDone: () => void;
+  onDone?: () => void;
 }) {
   const ws = useWorkspace();
   const { today, currentMonth } = ws.boot;
@@ -80,7 +80,8 @@ export function PayDialog({
   );
 
   const defaults = () => {
-    const who = forSelf ? ws.boot.me.personId : (consumers[0]?.id ?? "");
+    // The admin starts with nobody chosen, so a Record pressed without looking cannot book the wrong person.
+    const who = forSelf ? ws.boot.me.personId : "";
     const owing = forSelf ? dueOf(ws.boot.statements, who) : null;
     return {
       consumerId: who,
@@ -100,6 +101,8 @@ export function PayDialog({
   }, [open]);
 
   const note = form.watch("refNote") ?? "";
+  const owing = forSelf ? dueOf(ws.boot.statements, ws.boot.me.personId) : null;
+  const projected = Boolean(owing?.projected && owing.due > 0);
 
   return (
     <FormDialog
@@ -108,8 +111,10 @@ export function PayDialog({
       title={forSelf ? "I paid" : "Record a payment"}
       description={
         forSelf
-          ? "It shows as pending until the cook confirms it."
-          : "It is pending until the cook confirms it."
+          ? `${projected ? "The amount is your projected bill to the end of the month: change it to what you paid. " : ""}It shows as pending until the cook confirms it.`
+          : ws.boot.roles.includes("supplier")
+            ? "It is pending until you confirm it as the cook."
+            : "It is pending until the cook confirms it."
       }
       formId="pay-form"
       submitLabel={forSelf ? "Send claim" : "Record payment"}
@@ -140,13 +145,14 @@ export function PayDialog({
               : `Recorded ${money(paise)} from ${ws.nameOf(v.consumerId)}. It is pending until it is confirmed.`,
           );
           onOpenChange(false);
-          onDone();
+          onDone?.();
         }}
       >
         {forSelf ? null : (
           <FormField name="consumerId" label="Who paid" required>
             {(f) => (
               <NativeSelect className="w-full" {...f}>
+                <NativeSelectOption value="">Choose a person</NativeSelectOption>
                 {consumers.map((c) => (
                   <NativeSelectOption key={c.id} value={c.id}>
                     {c.name}

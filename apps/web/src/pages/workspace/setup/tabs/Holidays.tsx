@@ -42,7 +42,7 @@ const holidaySchema = z
   });
 
 /** One holiday, or a run of days in a row (one holiday is made for each, weekends too). */
-function AddHoliday({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function AddHoliday({ onClose }: { onClose: () => void }) {
   const ws = useWorkspace();
   const form = useAppForm(holidaySchema, {
     name: "",
@@ -72,7 +72,6 @@ function AddHoliday({ onClose, onDone }: { onClose: () => void; onDone: () => vo
         toast.success(
           made.ids.length > 1 ? `${made.ids.length} holidays added.` : `${v.name} added.`,
         );
-        onDone();
       }}
     >
       <FormField name="name" label="Name">
@@ -165,7 +164,7 @@ const MODES: { value: HolidayImportMode; title: string; hint: string; warn?: str
 ];
 
 /** Holidays pasted or read from a file, checked row by row before anything is written (FRM-08). */
-function ImportHolidays({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function ImportHolidays({ onClose }: { onClose: () => void }) {
   const ws = useWorkspace();
   const form = useAppForm(
     z.object({
@@ -221,7 +220,6 @@ function ImportHolidays({ onClose, onDone }: { onClose: () => void; onDone: () =
           throw new Error("Nothing was added, because some rows were refused.");
         }
         toast.success(`${done.summary.create + done.summary.replace} holidays added.`);
-        onDone();
       }}
     >
       <div
@@ -370,7 +368,6 @@ export function HolidaysTab() {
 
   const flip = async (h: Holiday, confirmed: boolean) => {
     await api.patch(`${ws.api}/holidays/${h.id}`, { confirmed });
-    ws.reload();
   };
 
   return (
@@ -429,7 +426,6 @@ export function HolidaysTab() {
                   message={`${h.name} removed.`}
                   onConfirm={async () => {
                     await api.del(`${ws.api}/holidays/${h.id}`);
-                    ws.reload();
                   }}
                   onUndo={async () => {
                     await postJson(`${ws.api}/holidays`, {
@@ -438,7 +434,6 @@ export function HolidaysTab() {
                       location: h.location,
                       confirmed: h.confirmed,
                     });
-                    ws.reload();
                   }}
                   trigger={
                     <DropdownMenuItem variant="destructive" disabled={!ws.writable}>
@@ -472,10 +467,8 @@ export function HolidaysTab() {
           }
         />
       </Section>
-      {dialog === "add" ? <AddHoliday onClose={() => setDialog(null)} onDone={ws.reload} /> : null}
-      {dialog === "import" ? (
-        <ImportHolidays onClose={() => setDialog(null)} onDone={ws.reload} />
-      ) : null}
+      {dialog === "add" ? <AddHoliday onClose={() => setDialog(null)} /> : null}
+      {dialog === "import" ? <ImportHolidays onClose={() => setDialog(null)} /> : null}
     </div>
   );
 }

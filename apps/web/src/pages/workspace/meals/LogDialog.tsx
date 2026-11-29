@@ -321,7 +321,6 @@ export function LogDialog({
       for (const id of made) await api.del(`${ws.api}/log/${id}`);
       if (old) await postJson(`${ws.api}/log`, old);
       onLogged?.();
-      ws.reload();
     };
     try {
       if (editing) await api.del(`${ws.api}/log/${editing.id}`);
@@ -342,7 +341,6 @@ export function LogDialog({
     }
     onOpenChange(false);
     onLogged?.();
-    ws.reload();
     const when = relativeDay(v.date, today);
     const day = when === "Today" || when === "Tomorrow" ? when.toLowerCase() : `on ${when}`;
     const meals = (

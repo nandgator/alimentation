@@ -107,6 +107,100 @@ test.describe("moving between screens", () => {
     await member.close();
   });
 
+  test("a role switch keeps the page, and the cook confirms a payment from it in one tap", async ({
+    page,
+    browser,
+  }, info) => {
+    test.setTimeout(240_000);
+    const member: BrowserContext = await browser.newContext({ ...info.project.use });
+    const mp = await member.newPage();
+    const { slug } = await seed(page, mp, "keeps");
+    const claim = await mp.request.post(`/api/w/${slug}/claims`, {
+      data: {
+        consumerId: (await (await mp.request.get(`/api/w/${slug}/bootstrap`)).json()).me.personId,
+        paidAt: firstOfMonth(),
+        forMonth: firstOfMonth().slice(0, 7),
+        amount: 10_000,
+        method: "UPI",
+      },
+    });
+    expect(claim.status()).toBe(201);
+
+    await page.goto(`/w/${slug}/payments?tab=all`);
+    // The owner is the admin and the cook: Confirm is on the row in the admin view too.
+    await expect(page.getByRole("button", { name: /^Confirm Jovial/ })).toBeVisible();
+    // Recording a payment starts with nobody chosen, so it cannot book the wrong person unattended.
+    await page.getByRole("button", { name: "Record a payment" }).click();
+    const record = page.getByRole("dialog", { name: "Record a payment" });
+    await record.getByLabel("Amount").fill("50");
+    await record.getByRole("button", { name: "Record payment" }).click();
+    await expect(record.getByText("Choose who paid.", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: "Discard" })
+      .click({ timeout: 2000 })
+      .catch(() => {});
+    await expect(record).toBeHidden();
+    if (info.project.name === "phone") {
+      await page.getByRole("button", { name: /^Account/ }).click();
+      await page
+        .getByRole("dialog", { name: "Account" })
+        .getByRole("radio", { name: "Cook" })
+        .click();
+    } else {
+      await page.getByRole("button", { name: /Owner/ }).click();
+      await page.getByRole("menuitemradio", { name: "Cook" }).click();
+    }
+    await expect(page).toHaveURL(/\/payments\?tab=all&as=supplier/);
+    const nav = page.getByRole("navigation", { name: "Sections", exact: true });
+    await expect(nav.getByRole("link", { name: /Payments/ })).toContainText("1");
+    await page.getByRole("button", { name: /^Confirm Jovial/ }).click();
+    await expect(page.getByText(/Confirmed ₹100 from Jovial/)).toBeVisible();
+    // A confirmed row has nothing for the cook to do, so it has no menu.
+    await expect(page.getByRole("button", { name: /^Actions for Jovial/ })).toHaveCount(0);
+    await expect(page.getByText("Nothing to do here")).toHaveCount(0);
+    await member.close();
+  });
+
+  test("a consumer's projected bill is labelled, I paid opens the dialog from Home, and a full claim leaves nothing to pay", async ({
+    page,
+    browser,
+  }, info) => {
+    test.setTimeout(240_000);
+    const member: BrowserContext = await browser.newContext({ ...info.project.use });
+    const mp = await member.newPage();
+    const { slug } = await seed(page, mp, "covered");
+
+    // Pay: the figure says it is projected, and there is something to claim.
+    await mp.goto(`/w/${slug}/payments`);
+    await expect(mp.getByText(/Projected: you owe ₹/)).toBeVisible();
+    await expect(mp.getByText("Projected", { exact: true }).first()).toBeVisible();
+    await expect(mp.getByRole("button", { name: "I paid" }).first()).toBeVisible();
+
+    // Home: I paid opens the claim dialog right there, which says the amount is projected.
+    await mp.goto(`/w/${slug}`);
+    await mp.getByRole("button", { name: "I paid" }).first().click();
+    const claim = mp.getByRole("dialog", { name: "I paid" });
+    await expect(claim).toBeVisible();
+    await expect(mp).toHaveURL(new RegExp(`/w/${slug}$`));
+    await expect(claim.getByText(/your projected bill to the end of the month/)).toBeVisible();
+
+    // One tap claims the whole prefilled amount.
+    await claim.getByRole("button", { name: "Send claim" }).click();
+    await expect(claim).toBeHidden();
+
+    // Covered: both screens wait for the cook and offer no I paid.
+    await expect(mp.getByText(/Waiting for the cook to confirm ₹/).first()).toBeVisible();
+    await expect(mp.getByRole("button", { name: "I paid" })).toHaveCount(0);
+    await expect(mp.getByText(/You owe ₹/)).toHaveCount(0);
+    await mp.goto(`/w/${slug}/payments`);
+    await expect(mp.getByText(/Waiting for the cook to confirm ₹/).first()).toBeVisible();
+    await expect(mp.getByText("Waiting for the cook", { exact: true })).toBeVisible();
+    await expect(mp.getByRole("button", { name: "I paid" })).toHaveCount(0);
+    await expect(mp.getByText(/Projected: you owe/)).toHaveCount(0);
+    await member.close();
+  });
+
   test("Back and Forward work between screens", async ({ page, browser }, info) => {
     const member: BrowserContext = await browser.newContext({ ...info.project.use });
     const mp = await member.newPage();

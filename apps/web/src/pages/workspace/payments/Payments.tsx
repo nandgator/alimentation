@@ -22,7 +22,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
 import { ClaimsTable } from "./ClaimsTable.tsx";
-import { dueOf, inTab, isTab, TABS, type TabValue } from "./claims.ts";
+import { coveredByClaims, dueOf, inTab, isTab, TABS, type TabValue } from "./claims.ts";
 import { DecideDialog, type DecideMode } from "./DecideDialog.tsx";
 import { PayDialog } from "./PayDialog.tsx";
 import { useClaims } from "./useClaims.ts";
@@ -59,7 +59,10 @@ function PaymentsScreen() {
   const ws = useWorkspace();
   const claims = useClaims(ws.api);
   const consumer = ws.role === "consumer";
-  const decider = ws.role === "supplier"; // only the cook decides; the admin can reverse a decision
+  // Only the cook decides, and the admin can reverse a decision. An admin who is also the cook decides here too:
+  // the server wants the cook's hat for it, which each decision request puts on.
+  const decider =
+    ws.role === "supplier" || (ws.role === "admin" && ws.boot.roles.includes("supplier"));
   const [tabParam, setTab] = useUrlState("tab", "to-confirm");
   const tab: TabValue = isTab(tabParam) ? tabParam : "to-confirm";
 
@@ -75,12 +78,15 @@ function PaymentsScreen() {
 
   const refresh = () => {
     claims.reload();
-    ws.reload();
   };
 
   const actions = {
     confirm: (c: ClaimDto) =>
-      void postJson(`${ws.api}/claims/${c.id}/decision`, { decision: "Confirmed" }).then(
+      void postJson(
+        `${ws.api}/claims/${c.id}/decision`,
+        { decision: "Confirmed" },
+        "supplier",
+      ).then(
         () => {
           toast.success(`Confirmed ${money(c.amount)} from ${ws.nameOf(c.consumerId)}.`);
           refresh();
@@ -145,28 +151,43 @@ function PaymentsScreen() {
   if (consumer) {
     const owing = dueOf(ws.boot.statements, ws.boot.me.personId);
     const due = owing?.due ?? 0;
+    const covered = owing ? coveredByClaims(owing) : false;
     return (
       <>
         <PageHeader
           title="Pay"
           description="What you owe the kitchen, and the payments you have told it about."
           actions={
-            canPay ? <PrimaryAction onClick={() => setPaying(true)}>I paid</PrimaryAction> : null
+            canPay && !covered ? (
+              <PrimaryAction onClick={() => setPaying(true)}>I paid</PrimaryAction>
+            ) : null
           }
         />
         {failed}
         <Card className="mb-6">
           <CardContent className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              {due > 0 ? <StatusBadge status="owed" /> : <StatusBadge status="paid" />}
+              {covered ? (
+                <StatusBadge status="pending" label="Waiting for the cook" />
+              ) : due > 0 ? (
+                <StatusBadge status="owed" />
+              ) : (
+                <StatusBadge status="paid" />
+              )}
+              {due > 0 && owing?.projected ? <StatusBadge status="projected" /> : null}
               <span className="text-sm text-muted-foreground">
                 {monthLong(ws.boot.currentMonth)} and earlier
               </span>
             </div>
             <p className="text-3xl font-[650] tabular-nums">
-              {due > 0 ? (
+              {covered && owing ? (
                 <>
-                  You owe <Money paise={due} />
+                  Waiting for the cook to confirm <Money paise={owing.claimed} />
+                </>
+              ) : due > 0 ? (
+                <>
+                  {owing?.projected ? "Projected: you owe " : "You owe "}
+                  <Money paise={due} />
                 </>
               ) : due < 0 ? (
                 <Money paise={-due} credit />
@@ -174,7 +195,7 @@ function PaymentsScreen() {
                 "You're all paid up"
               )}
             </p>
-            {owing && owing.claimed > 0 ? (
+            {owing && owing.claimed > 0 && !covered ? (
               <p className="text-sm text-muted-foreground">
                 <Money paise={owing.claimed} /> claimed and waiting for the cook to confirm.
               </p>
@@ -256,23 +277,7 @@ function PaymentsScreen() {
       />
       {failed}
       {!decider && waiting.length > 0 && tab === "to-confirm" ? (
-        <p className="text-sm text-muted-foreground">
-          Only the cook confirms a payment.
-          {ws.boot.roles.includes("supplier") ? (
-            <>
-              {" "}
-              <Button
-                type="button"
-                variant="link"
-                className="h-auto p-0"
-                onClick={() => ws.switchRole("supplier")}
-              >
-                View as Cook
-              </Button>{" "}
-              to do it yourself.
-            </>
-          ) : null}
-        </p>
+        <p className="text-sm text-muted-foreground">Only the cook confirms a payment.</p>
       ) : null}
       {TABS.map((t) => (
         <TabsContent key={t.value} value={t.value} className="flex flex-col gap-3">

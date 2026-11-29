@@ -1,13 +1,14 @@
 import type { ClaimDto } from "@alimentation/core";
 import type { ReactNode } from "react";
 import { type DataColumn, DataTable, Money, StatusBadge } from "@/components/app";
+import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { date, month } from "@/format";
 import { useWorkspace } from "../context.tsx";
 import { badgeOf, totalOf, waited } from "./claims.ts";
 
 export interface ClaimActions {
-  /** The cook decides; nobody else can. */
+  /** The cook decides (an admin who is also the cook, as the cook); nobody else can. */
   confirm(c: ClaimDto): void;
   dispute(c: ClaimDto): void;
   withdraw(c: ClaimDto): void;
@@ -31,7 +32,7 @@ function Notes({ c }: { c: ClaimDto }) {
 }
 
 /**
- * One table of claims, one row per claim (DAT-10). The actions are in each row's menu: what a role may do to a claim
+ * One table of claims, one row per claim (DAT-10). Confirm is on the row, the rest are in its menu: what a role may do to a claim
  * is the server's rule, so only those are offered. The footer is the total for the rows shown.
  */
 export function ClaimsTable({
@@ -52,6 +53,21 @@ export function ClaimsTable({
 }) {
   const ws = useWorkspace();
   const name = (c: ClaimDto) => ws.nameOf(c.consumerId);
+
+  const canDecideThis = (c: ClaimDto) => canDecide && c.status === "Pending" && ws.writable;
+  /** The cook's main job, one tap on the row; Dispute stays in the row's menu. */
+  const confirmButton = (c: ClaimDto) =>
+    canDecideThis(c) ? (
+      <Button
+        type="button"
+        size="sm"
+        className="mt-1"
+        aria-label={`Confirm ${name(c)}'s ${month(c.forMonth)} payment`}
+        onClick={() => actions.confirm(c)}
+      >
+        Confirm
+      </Button>
+    ) : null;
 
   const columns: DataColumn<ClaimDto>[] = [
     ...(showPerson
@@ -103,6 +119,7 @@ export function ClaimsTable({
           <>
             <StatusBadge status={b.status} label={b.label} />
             <Notes c={c} />
+            {confirmButton(c)}
           </>
         );
       },
@@ -112,7 +129,6 @@ export function ClaimsTable({
   const canWithdraw = (c: ClaimDto) => c.status === "Pending" && ws.role !== "supplier";
   const canReverse = (c: ClaimDto) =>
     ws.role === "admin" && (c.status === "Confirmed" || c.status === "Disputed");
-  const canDecideThis = (c: ClaimDto) => canDecide && c.status === "Pending";
 
   return (
     <div className="flex flex-col gap-3">
@@ -139,6 +155,7 @@ export function ClaimsTable({
             <span className="flex flex-col items-end gap-1">
               <Money paise={c.amount} fraction className="font-medium" />
               <StatusBadge {...badgeOf(c)} />
+              {confirmButton(c)}
             </span>
           ),
         }}
@@ -146,11 +163,6 @@ export function ClaimsTable({
           ws.writable
             ? (c) => {
                 const items = [
-                  canDecideThis(c) ? (
-                    <DropdownMenuItem key="confirm" onClick={() => actions.confirm(c)}>
-                      Confirm
-                    </DropdownMenuItem>
-                  ) : null,
                   canDecideThis(c) ? (
                     <DropdownMenuItem key="dispute" onClick={() => actions.dispute(c)}>
                       Dispute
@@ -171,11 +183,7 @@ export function ClaimsTable({
                     </DropdownMenuItem>
                   ) : null,
                 ].filter(Boolean);
-                return items.length > 0 ? (
-                  items
-                ) : (
-                  <DropdownMenuItem disabled>Nothing to do here</DropdownMenuItem>
-                );
+                return items;
               }
             : undefined
         }

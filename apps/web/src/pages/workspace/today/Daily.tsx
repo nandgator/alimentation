@@ -14,7 +14,7 @@ import {
   UsersIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "wouter";
 import { api, getJson, postJson } from "@/api";
 import { DateField, EmptyState, PageHeader, PageSkeleton, toast } from "@/components/app";
@@ -33,8 +33,6 @@ import { longDay, relativeDay } from "./days.ts";
 import { LoadError } from "./LoadError.tsx";
 import { buildRoll, type DayState, headcount, type RollRow, type RollService } from "./roll.ts";
 import { useFetch } from "./useFetch.ts";
-
-const LATER = 800;
 
 /** A change that was refused moves its chip 2px and back, over 150ms, unless the person asks for no motion. */
 function shake(el: HTMLElement | undefined) {
@@ -89,14 +87,6 @@ export function Daily() {
   const roll = known && log.data ? buildRoll(boot, menu, log.data, date) : null;
   const several = roll ? roll.services.length > 1 || severalServices(boot, date) : false;
 
-  // One sync of the statements after a burst of toggles, not one for each.
-  const later = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const softReload = useCallback(() => {
-    clearTimeout(later.current);
-    later.current = setTimeout(ws.reload, LATER);
-  }, [ws.reload]);
-  useEffect(() => () => clearTimeout(later.current), []);
-
   const chips = useRef(new Map<string, HTMLElement>());
   const busy = useRef(new Set<string>());
   const temp = useRef(0);
@@ -110,17 +100,15 @@ export function Daily() {
     async (id: string) => {
       await api.del(`${ws.api}/log/${id}`);
       mutate((l) => l.filter((e) => e.id !== id));
-      softReload();
     },
-    [ws.api, mutate, softReload],
+    [ws.api, mutate],
   );
   const redo = useCallback(
     async (body: LogBody) => {
       await postJson(`${ws.api}/log`, body);
       reload();
-      softReload();
     },
-    [ws.api, reload, softReload],
+    [ws.api, reload],
   );
   const attempt = (f: () => Promise<void>) => () => {
     void f().catch((e) =>
@@ -167,7 +155,6 @@ export function Daily() {
         try {
           const { id } = await postJson<{ id: string }>(`${ws.api}/log`, body);
           mutate((l) => l.map((e) => (e.id === tmp.id ? { ...e, id } : e)));
-          softReload();
           toast.undo(
             `${name} is on leave${where}.`,
             attempt(() => drop(id)),
@@ -181,7 +168,6 @@ export function Daily() {
         mutate((l) => l.filter((e) => e.id !== old.id));
         try {
           await api.del(`${ws.api}/log/${old.id}`);
-          softReload();
           const whole = old.serviceId === null && several;
           toast.undo(
             whole
@@ -219,7 +205,6 @@ export function Daily() {
     mutate((l) => l.filter((e) => !ids.has(e.id)));
     try {
       for (const e of x.entries) await api.del(`${ws.api}/log/${e.id}`);
-      softReload();
       toast.undo(
         `${x.qty} ${itemName(boot, itemId)} taken off for ${row.person.name}.`,
         attempt(async () => {
@@ -235,7 +220,6 @@ export function Daily() {
               note: e.note,
             } satisfies LogBody);
           reload();
-          softReload();
         }),
       );
     } catch (e) {

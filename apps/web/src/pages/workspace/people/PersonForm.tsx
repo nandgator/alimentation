@@ -194,7 +194,6 @@ function PersonDialogBody({
       toast.success(`${v.name} added.`);
     }
     onOpenChange(false);
-    ws.reload();
   };
 
   return (

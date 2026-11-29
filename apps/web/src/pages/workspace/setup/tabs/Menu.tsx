@@ -416,7 +416,6 @@ export function MenuTab() {
           onClose={() => setOpen(false)}
           onDone={() => {
             menus.reload();
-            ws.reload();
           }}
         />
       ) : null}

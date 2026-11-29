@@ -211,8 +211,12 @@ export function DataTable<T extends RowData>({
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure again when the shape changes
   useEffect(measure, [rows.length, narrow, loading, columns]);
 
-  const actionsFor = (r: T) =>
-    rowActions ? (
+  const actionsFor = (r: T) => {
+    const items = rowActions?.(r);
+    // A row with nothing to offer gets no menu at all.
+    if (items == null || items === false || (Array.isArray(items) && items.length === 0))
+      return null;
+    return (
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -225,9 +229,10 @@ export function DataTable<T extends RowData>({
         >
           <MoreHorizontalIcon aria-hidden="true" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">{rowActions(r)}</DropdownMenuContent>
+        <DropdownMenuContent align="end">{items}</DropdownMenuContent>
       </DropdownMenu>
-    ) : null;
+    );
+  };
 
   const anyFilter = !!globalFilter || Object.values(facets).some(Boolean);
   const hasSearch = searchable && columns.some((c) => c.search);
