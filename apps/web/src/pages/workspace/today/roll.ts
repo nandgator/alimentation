@@ -4,16 +4,21 @@ import type {
   LogEntryDto,
   MenuVersion,
   PersonDto,
+  PrepService,
   Service,
+  Special,
 } from "@alimentation/core";
 import { weekdayOf } from "@alimentation/core";
+import { itemName, type Words } from "../../../catalogue.ts";
+import { plural } from "../../../format.ts";
 import { headcountWords } from "../../../words.ts";
 
 /** What the roll needs of the kitchen: all of it comes with the bootstrap. */
 export type RollKitchen = Pick<
   BootstrapDto,
   "people" | "services" | "enrolments" | "holidays" | "policy" | "catalogue"
->;
+> &
+  Partial<Pick<BootstrapDto, "specials">>;
 
 export type DayState =
   | { open: true }
@@ -33,16 +38,21 @@ export interface RollRow {
   state: Eating;
   /** The leave that put the person on leave: for the service, or for the whole day. */
   leave: LogEntryDto | null;
-  /** The meal served to this person: the menu's, unless they switched. */
-  mealId: string;
-  switched: boolean;
   extras: Extra[];
+  /** The sign-ups to opt-in specials the person has made for this service today. */
+  joins: LogEntryDto[];
+  /** The changes made to the person's plate for this service today. */
+  changes: LogEntryDto[];
 }
 
 export interface RollService {
   service: Service;
   /** What the menu serves in this service today. */
   mealId: string;
+  /** The special served instead of it, when there is one. */
+  replace: Special | null;
+  /** The specials people may sign up to. */
+  optIns: Special[];
   /** The whole kitchen is off for this service today. */
   kitchenOff: boolean;
   rows: RollRow[];
@@ -50,6 +60,8 @@ export interface RollService {
   onLeave: number;
   /** Add-on plates asked for, all kinds together. */
   extras: number;
+  /** Sign-ups to opt-in specials, all together. */
+  joined: number;
 }
 
 export interface Roll {
@@ -63,9 +75,9 @@ const activeOn = (p: PersonDto, date: string) =>
   p.activeFrom !== null && date >= p.activeFrom && (p.activeTo === null || date <= p.activeTo);
 
 /**
- * Who eats what on one day, worked out the way the books work it out: a holiday beats everything, then a day the
- * kitchen is off, then a leave; otherwise a person eats the menu's meal (or the one they switched to, the latest
- * switch winning) and extras add up. Only the people the kitchen serves that day appear: active on the date, taking
+ * Who is served on one day, worked out the way the books work it out: a holiday beats everything, then a day the
+ * kitchen is off, then a leave; otherwise a person eats the plate (the menu's meal, or a special's, with changes laid
+ * over it: see `plateChoices`) and extras and sign-ups add up. Only the people the kitchen serves that day appear: active on the date, taking
  * the service, with the menu serving it on that weekday.
  */
 export function buildRoll(
@@ -91,6 +103,7 @@ export function buildRoll(
       const mealId = menu.days[service.id]?.[weekday];
       return mealId === undefined ? [] : [{ service, mealId }];
     });
+  const specials = kitchen.specials ?? [];
 
   const off = (serviceId: string) =>
     entries.some(
@@ -104,6 +117,7 @@ export function buildRoll(
     day: { open: true },
     services: services.map(({ service, mealId }): RollService => {
       const kitchenOff = off(service.id);
+      const here = specials.filter((x) => x.date === date && x.serviceId === service.id);
       const rows = consumers
         .filter((p) =>
           kitchen.enrolments.some(
@@ -121,10 +135,6 @@ export function buildRoll(
             mine.find(
               (e) => e.action === "Leave" && (e.serviceId === null || e.serviceId === service.id),
             ) ?? null;
-          const switches = mine
-            .filter((e) => e.action === "Switch" && e.serviceId === service.id && e.itemId)
-            .sort((a, b) => a.loggedAt.localeCompare(b.loggedAt));
-          const switchedTo = switches[switches.length - 1]?.itemId ?? null;
           const extras = new Map<string, Extra>();
           for (const e of mine) {
             if (e.action !== "Extra" || e.serviceId !== service.id || !e.itemId) continue;
@@ -137,20 +147,23 @@ export function buildRoll(
             person,
             state: kitchenOff ? "off" : leave ? "leave" : "eating",
             leave,
-            mealId: switchedTo ?? mealId,
-            switched: switchedTo !== null,
             extras: [...extras.values()],
+            joins: mine.filter((e) => e.action === "Join" && e.serviceId === service.id),
+            changes: mine.filter((e) => e.action === "Plate" && e.serviceId === service.id),
           };
         });
       const eating = rows.filter((r) => r.state === "eating");
       return {
         service,
         mealId,
+        replace: here.find((x) => x.mode === "replace") ?? null,
+        optIns: here.filter((x) => x.mode === "optin"),
         kitchenOff,
         rows,
         eating: eating.length,
         onLeave: rows.filter((r) => r.state === "leave").length,
         extras: eating.reduce((n, r) => n + r.extras.reduce((m, x) => m + x.qty, 0), 0),
+        joined: eating.reduce((n, r) => n + r.joins.length, 0),
       };
     }),
   };
@@ -163,20 +176,53 @@ export function headcount(
   return headcountWords({ ...s, skipping: s.onLeave });
 }
 
-/** What to cook for one service: plates by meal (who is eating it, after changes) and add-ons by item. Nil rows are left out. */
-export function prepTotals(s: Pick<RollService, "rows">): {
-  meals: { mealId: string; n: number }[];
-  extras: { itemId: string; qty: number }[];
-} {
-  const meals = new Map<string, number>();
-  const extras = new Map<string, number>();
-  for (const r of s.rows) {
-    if (r.state !== "eating") continue;
-    meals.set(r.mealId, (meals.get(r.mealId) ?? 0) + 1);
-    for (const x of r.extras) extras.set(x.itemId, (extras.get(x.itemId) ?? 0) + x.qty);
-  }
-  return {
-    meals: [...meals].map(([mealId, n]) => ({ mealId, n })),
-    extras: [...extras].map(([itemId, qty]) => ({ itemId, qty })),
+/** One kind of thing to cook, with its lines: "Dishes", "Changes", "Joined", "Extras". */
+export interface PrepGroup {
+  title: string;
+  lines: { text: string; n: number }[];
+}
+
+const byCount = (a: { n: number; text: string }, b: { n: number; text: string }) =>
+  b.n - a.n || a.text.localeCompare(b.text, "en");
+
+/**
+ * What to cook for one service, from the server's `/prep`, as groups for a list: the dishes in units (all plates added
+ * up), the swaps ("Egg curry instead of Curry"), who joined each special, and the extras. Nil lines are left out.
+ */
+export function prepGroups(p: PrepService, w: Words): PrepGroup[] {
+  const list = (r: Record<string, number>, text: (k: string) => string) =>
+    Object.entries(r)
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => ({ text: text(k), n }))
+      .sort(byCount);
+  const swap = (k: string) => {
+    const [from, to] = k.split(">");
+    return `${itemName(w, to ?? null)} instead of ${itemName(w, from ?? null)}`;
   };
+  const groups: PrepGroup[] = [
+    { title: "Dishes", lines: list(p.dishes, (k) => itemName(w, k)) },
+    { title: "Changed", lines: list(p.swaps, swap) },
+    {
+      title: "Joined",
+      lines: list(p.optIns, (k) => {
+        const s = w.specials?.find((x) => x.id === k);
+        return s ? itemName(w, s.mealId) : "A special";
+      }),
+    },
+    { title: "Extras", lines: list(p.extras, (k) => itemName(w, k)) },
+  ];
+  return groups.filter((g) => g.lines.length > 0);
+}
+
+/** The prep in one line: "31 plates · Roti 97 · Chicken curry 8 · Biryani joins 6 · Curd extra 4"; the rest is in the groups. */
+export function prepSummary(p: PrepService, w: Words, most = 6): string {
+  const g = prepGroups(p, w);
+  const part = (title: string, suffix: string) =>
+    (g.find((x) => x.title === title)?.lines ?? []).map((l) => `${l.text}${suffix} ${l.n}`);
+  const parts = [...part("Dishes", ""), ...part("Joined", " joins"), ...part("Extras", " extra")];
+  const shown = parts.slice(0, most);
+  const rest = parts.length - shown.length;
+  return [plural(p.plates, "plate"), ...shown, ...(rest > 0 ? [`and ${rest} more`] : [])].join(
+    " · ",
+  );
 }

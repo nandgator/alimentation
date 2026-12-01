@@ -32,12 +32,12 @@ Everything about who eats and when:
 
 - people and their roles, and the invitations that bring them in;
 - holidays, working days, the **catalogue** of what you serve, your services and the **menu**;
-- leave, switches, and the days the supplier is off, with the cut-off you set;
-- add-ons, as **counts**: how many of each were asked for, never what they cost;
-- the Dashboard and Daily screens, as numbers of meals (by item), leave days and add-ons;
+- leave, plate changes, joins, and the days the cook is off, with the cut-off you set;
+- extras, as **counts**: how many of each were asked for, never what they cost;
+- the Dashboard and Daily screens, as numbers of meals (by item), leave days and extras;
 - the history of what was done, the audit trail, your data, moving and deleting;
 - keys for helpers that read and log;
-- closing a month, as a **lock**: after it, nobody changes that month's meals, leave and add-ons. It
+- closing a month, as a **lock**: after it, nobody changes that month's meals, leave and extras. It
   freezes no amount, because there is none.
 
 ## What it leaves out
@@ -53,7 +53,7 @@ so it cannot appear by mistake.
 
 ## What you serve is its own thing
 
-Every kitchen has a **catalogue** (the meals and add-ons it serves), its **services**, and a
+Every kitchen has a **catalogue** (the meals, dishes and extras it serves), its **services**, and a
 **menu**: which meal each service serves on each working day, from a date. None of them carries a
 price. The menu is added, never edited, like the rules. A kitchen that tracks money needs a menu and
 a price for every item on it before it can bill; a kitchen without money needs only the menu. The

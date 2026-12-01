@@ -3,18 +3,20 @@ import {
   type IsoDate,
   isValidDate,
   type LogEntryDto,
-  logChoices,
-  type MenuVersion,
+  type PrepDto,
+  type Special,
 } from "@alimentation/core";
 import {
+  BellIcon,
   CalendarOffIcon,
-  CheckCircle2Icon,
+  CheckSquareIcon,
   PlusIcon,
   SearchIcon,
+  SparklesIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { api, getJson, postJson } from "@/api";
 import { DateField, EmptyState, PageHeader, PageSkeleton, toast } from "@/components/app";
@@ -24,22 +26,27 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
-import { itemName, menuIn, serviceName, severalServices } from "../../../catalogue.ts";
+import { itemName, menuIn, serviceName, severalServices, type Words } from "../../../catalogue.ts";
+import { plural } from "../../../format.ts";
 import { INTENT_ACTION, type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
-import { ACTION_WORD, eatingAgainToast, STATE_WORD, skippingToast } from "../../../words.ts";
+import { PLATE_ROUTES, type PlateRule } from "../../../plates.ts";
+import { eatingAgainToast, skippingToast } from "../../../words.ts";
 import { useWorkspace } from "../context.tsx";
-import { LogDialog, nextWorkingDay } from "../meals/LogDialog.tsx";
+import { BatchDialog, type BatchKind } from "../meals/BatchDialog.tsx";
+import { useChoiceData } from "../meals/choiceData.ts";
+import { nextWorkingDay } from "../meals/dates.ts";
+import { asksFor, leaveScope, plateOf } from "../meals/dayPlate.ts";
+import { LogDialog } from "../meals/LogDialog.tsx";
 import { LogMenu } from "../meals/LogMenu.tsx";
+import { PlateDialog } from "../meals/PlateDialog.tsx";
+import { SpecialDialog } from "../meals/SpecialForm.tsx";
+import { useAsks } from "../meals/useAsks.ts";
+import { AsksSheet } from "./AsksSheet.tsx";
 import { longDay, relativeDay, shortDay } from "./days.ts";
 import { LoadError } from "./LoadError.tsx";
-import {
-  buildRoll,
-  type DayState,
-  headcount,
-  prepTotals,
-  type RollRow,
-  type RollService,
-} from "./roll.ts";
+import { Prep } from "./Prep.tsx";
+import { RollRowView, type RowMay } from "./RollRowView.tsx";
+import { buildRoll, type DayState, headcount, type RollRow, type RollService } from "./roll.ts";
 import { useFetch } from "./useFetch.ts";
 
 /** A change that was refused moves its chip 2px and back, over 150ms, unless the person asks for no motion. */
@@ -51,24 +58,39 @@ function shake(el: HTMLElement | undefined) {
   );
 }
 
-const wordsFor = (d: Exclude<DayState, { open: true }>, day: string, next: string | null) =>
-  d.why === "weekend"
+/**
+ * Why a day is closed, in words, with what can be done about it: an admin may change the working days or set the menu;
+ * the cook is told the next working day instead of a rule they cannot open.
+ */
+export function closedWords(
+  d: Exclude<DayState, { open: true }>,
+  day: string,
+  next: string | null,
+): { title: string; description: string } {
+  const after = next ? ` Next working day: ${next}.` : "";
+  return d.why === "weekend"
     ? {
         title: "Not a working day",
-        description: `Meals are not served on ${day.split(",")[0]}s.${next ? ` Next working day: ${next}.` : ""}`,
+        description: `Meals are not served on ${day.split(",")[0]}s.${after}`,
       }
     : d.why === "holiday"
-      ? { title: `Holiday: ${d.name}`, description: "No meals are served on this day." }
+      ? { title: `Holiday: ${d.name}`, description: `No meals are served on this day.${after}` }
       : {
           title: "There is no menu for this day",
-          description: "Set what the kitchen serves, and on which days, under Menu.",
+          description: "Nothing is served until the menu says what.",
         };
+}
+
+/** What to say of a kitchen that is off: "today", or the day. */
+const whenWords = (date: IsoDate, today: IsoDate) =>
+  date === today ? "today" : `on ${relativeDay(date, today).toLowerCase()}`;
 
 /**
- * Today: who eats which meal on a day (the cook's home, and the admin's day sheet). A day, then a tab for each
- * meal, and in it the menu, the head count and every person with toggles for eating, leave and extras. An admin's
- * toggle takes effect on screen at once, is sent in the background, offers Undo, and rolls back with a message when
- * the server refuses it. A cook sees the same roll and can mark the kitchen off.
+ * Today: who eats which meal on a day (the cook's home, and the admin's day sheet). A day, then a tab for each meal,
+ * and in it what is served (the menu's meal, a special), what to cook, and every person with what they have. Each
+ * row can change its plate, take an extra, join a special or skip, and a person's ask can be answered from it. "Select"
+ * turns the roll into checkboxes and the same changes go to everyone selected. A change takes effect on screen at once
+ * where it can, is sent in the background, offers Undo, and rolls back with a message when the server refuses it.
  */
 export function Daily() {
   const ws = useWorkspace();
@@ -78,21 +100,57 @@ export function Daily() {
   const date = (isValidDate(dateParam) ? dateParam : today) as IsoDate;
   const [mealParam, setMeal] = useUrlState("meal", "");
   const [query, setQuery] = useState("");
+  const [onlyChanged, setOnlyChanged] = useState(false);
   const [dialog, setDialog] = useState<{
     intent: Intent;
     defaults?: { personId?: string; date?: string; serviceIds?: string[] };
   } | null>(null);
+  const [plateFor, setPlateFor] = useState<{ personId: string; serviceId: string } | null>(null);
+  const [specialFor, setSpecialFor] = useState<string | null>(null);
+  const [batch, setBatch] = useState<BatchKind | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [asksOpen, setAsksOpen] = useState(false);
 
-  const menus = useFetch("menus", () => getJson<MenuVersion[]>(`${ws.api}/menus`));
-  const log = useFetch(`log:${date}`, () =>
-    getJson<LogEntryDto[]>(`${ws.api}/log?from=${date}&to=${date}`),
-  );
-  const known = menus.data ?? (menus.error && boot.menu ? [boot.menu] : null);
+  const src = useChoiceData(date, date);
+  const { menus, log, data } = src;
+  const known = src.known;
   const menu = known ? menuIn(known, date) : null;
+  const prep = useFetch(
+    `prep:${date}`,
+    () => getJson<PrepDto>(`${ws.api}${PLATE_ROUTES.prep}?date=${date}`),
+    known !== null,
+  );
+  const afterWrite = useCallback(() => {
+    src.refresh();
+    prep.reload();
+  }, [src.refresh, prep.reload]);
+  const asks = useAsks(afterWrite);
 
-  const edits = ws.role === "admin" && ws.writable;
-  const intents = intentsFor(ws.role);
-  const roll = known && log.data ? buildRoll(boot, menu, log.data, date) : null;
+  const rule: PlateRule = boot.policy.plateChanges?.who ?? "direct";
+  const intents = intentsFor(ws.role, rule);
+  const may: RowMay = {
+    skip: ws.writable && intents.includes("skip"),
+    plate: ws.writable && intents.includes("plate"),
+    extra: ws.writable && intents.includes("extra"),
+    join: ws.writable && intents.includes("join"),
+  };
+  const mayOff = ws.writable && intents.includes("off");
+  const maySpecial = ws.writable && ws.role !== "consumer";
+  const canSelect = may.skip || may.plate || may.extra || may.join;
+
+  const specials = useMemo(
+    () => [...(data?.specials ?? boot.specials)],
+    [data?.specials, boot.specials],
+  );
+  const words: Words = useMemo(
+    () => ({ catalogue: boot.catalogue, services: boot.services, specials }),
+    [boot.catalogue, boot.services, specials],
+  );
+  const roll = known && log.data ? buildRoll({ ...boot, specials }, menu, log.data, date) : null;
+  // With every meal off, the header's button turns the kitchen back on, so the message does not offer it again.
+  const allOff =
+    roll?.day.open === true && roll.services.length > 0 && roll.services.every((s) => s.kitchenOff);
   const offWhole = (e: LogEntryDto) =>
     e.action === INTENT_ACTION.off && e.date === date && e.serviceId === null;
   const several = roll ? roll.services.length > 1 || severalServices(boot, date) : false;
@@ -100,7 +158,7 @@ export function Daily() {
   const chips = useRef(new Map<string, HTMLElement>());
   const busy = useRef(new Set<string>());
   const temp = useRef(0);
-  const { mutate, reload } = log;
+  const { mutate } = log;
 
   const fail = (key: string, e: unknown) => {
     shake(chips.current.get(key));
@@ -110,61 +168,59 @@ export function Daily() {
     async (id: string) => {
       await api.del(`${ws.api}/log/${id}`);
       mutate((l) => l.filter((e) => e.id !== id));
+      prep.reload();
     },
-    [ws.api, mutate],
+    [ws.api, mutate, prep.reload],
   );
   const redo = useCallback(
     async (body: LogBody) => {
       await postJson(`${ws.api}/log`, body);
-      reload();
+      afterWrite();
     },
-    [ws.api, reload],
+    [ws.api, afterWrite],
   );
   const attempt = (f: () => Promise<void>) => () => {
     void f().catch((e) =>
       toast.error(e instanceof Error ? e.message : "That did not work. Try again."),
     );
   };
+  const tmpEntry = (body: LogBody, by: string): LogEntryDto => ({
+    swapTo: null,
+    specialId: null,
+    requestId: null,
+    ...body,
+    id: `tmp-${++temp.current}`,
+    loggedBy: boot.me.personId,
+    loggedAt: new Date().toISOString(),
+    by,
+    lateByDays: 0,
+  });
 
   /** Puts one person on leave for one meal, or takes them off it. */
   const setLeave = async (row: RollRow, s: RollService, on: boolean) => {
     const key = `${row.person.id}|${s.service.id}`;
-    if (busy.current.has(key)) return;
+    if (busy.current.has(key) || !data) return;
     busy.current.add(key);
     const name = row.person.name;
     const where = several ? ` for ${serviceName(boot, s.service.id)}` : "";
     try {
       if (on) {
-        const scoped = logChoices(
-          menu,
-          boot.catalogue,
-          boot.services,
-          row.person,
-          date,
-          boot.enrolments,
-        ).some((c) => c.action === "Leave" && c.serviceId === s.service.id);
         const body: LogBody = {
           date,
           personId: row.person.id,
           allConsumers: false,
           action: "Leave",
-          serviceId: scoped ? s.service.id : null,
+          serviceId: leaveScope(data, row.person, date, s.service.id),
           itemId: null,
           qty: null,
           note: null,
         };
-        const tmp: LogEntryDto = {
-          ...body,
-          id: `tmp-${++temp.current}`,
-          loggedBy: boot.me.personId,
-          loggedAt: new Date().toISOString(),
-          by: "You",
-          lateByDays: 0,
-        };
+        const tmp = tmpEntry(body, "You");
         mutate((l) => [...l, tmp]);
         try {
           const { id } = await postJson<{ id: string }>(`${ws.api}/log`, body);
           mutate((l) => l.map((e) => (e.id === tmp.id ? { ...e, id } : e)));
+          prep.reload();
           toast.undo(
             skippingToast(name, where),
             attempt(() => drop(id)),
@@ -178,6 +234,7 @@ export function Daily() {
         mutate((l) => l.filter((e) => e.id !== old.id));
         try {
           await api.del(`${ws.api}/log/${old.id}`);
+          prep.reload();
           const whole = old.serviceId === null && several;
           toast.undo(
             whole ? eatingAgainToast(name, " for the whole day") : eatingAgainToast(name, where),
@@ -204,6 +261,73 @@ export function Daily() {
     }
   };
 
+  /** Signs a person up to an opt-in special, or takes them off it. */
+  const setJoin = async (row: RollRow, s: RollService, special: Special, on: boolean) => {
+    const key = `${row.person.id}|${s.service.id}|${special.id}`;
+    if (busy.current.has(key)) return;
+    busy.current.add(key);
+    const meal = itemName(boot, special.mealId);
+    const name = row.person.name;
+    try {
+      if (on) {
+        const body: LogBody = {
+          date,
+          personId: row.person.id,
+          allConsumers: false,
+          action: "Join",
+          serviceId: s.service.id,
+          itemId: null,
+          specialId: special.id,
+          qty: null,
+          note: null,
+        };
+        const tmp = tmpEntry(body, "You");
+        mutate((l) => [...l, tmp]);
+        try {
+          const { id } = await postJson<{ id: string }>(`${ws.api}/log`, body);
+          mutate((l) => l.map((e) => (e.id === tmp.id ? { ...e, id } : e)));
+          prep.reload();
+          toast.undo(
+            `${name} is signed up for ${meal}.`,
+            attempt(() => drop(id)),
+          );
+        } catch (e) {
+          mutate((l) => l.filter((x) => x.id !== tmp.id));
+          fail(key, e);
+        }
+      } else {
+        const old = row.joins.find((e) => e.specialId === special.id);
+        if (!old) return;
+        mutate((l) => l.filter((e) => e.id !== old.id));
+        try {
+          await api.del(`${ws.api}/log/${old.id}`);
+          prep.reload();
+          toast.undo(
+            `${name} is off ${meal}.`,
+            attempt(() =>
+              redo({
+                date: old.date,
+                personId: old.personId,
+                allConsumers: false,
+                action: "Join",
+                serviceId: old.serviceId,
+                itemId: null,
+                specialId: old.specialId,
+                qty: null,
+                note: old.note,
+              }),
+            ),
+          );
+        } catch (e) {
+          mutate((l) => [...l, old]);
+          fail(key, e);
+        }
+      }
+    } finally {
+      busy.current.delete(key);
+    }
+  };
+
   /** Takes an extra away: every entry behind it, with Undo. */
   const removeExtra = async (row: RollRow, s: RollService, itemId: string) => {
     const x = row.extras.find((e) => e.itemId === itemId);
@@ -213,6 +337,7 @@ export function Daily() {
     mutate((l) => l.filter((e) => !ids.has(e.id)));
     try {
       for (const e of x.entries) await api.del(`${ws.api}/log/${e.id}`);
+      prep.reload();
       toast.undo(
         `${x.qty} ${itemName(boot, itemId)} taken off for ${row.person.name}.`,
         attempt(async () => {
@@ -227,28 +352,29 @@ export function Daily() {
               qty: e.qty,
               note: e.note,
             } satisfies LogBody);
-          reload();
+          afterWrite();
         }),
       );
     } catch (e) {
-      reload();
+      afterWrite();
       fail(key, e);
     }
   };
 
-  /** Takes a kitchen-off day away: the entries behind it, with Undo. */
-  const turnOn = async (s: RollService) => {
+  /** Takes a kitchen-off day away: the entries behind it, with Undo. `only` limits it to one meal. */
+  const turnOn = async (only?: RollService) => {
     const mine = (log.data ?? []).filter(
       (e) =>
         e.action === INTENT_ACTION.off &&
         e.date === date &&
-        (e.serviceId === null || e.serviceId === s.service.id),
+        (only === undefined || e.serviceId === null || e.serviceId === only.service.id),
     );
     if (mine.length === 0) return;
     const ids = new Set(mine.map((e) => e.id));
     mutate((l) => l.filter((e) => !ids.has(e.id)));
     try {
       for (const e of mine) await api.del(`${ws.api}/log/${e.id}`);
+      prep.reload();
       toast.undo(
         "The kitchen is back on.",
         attempt(async () => {
@@ -263,11 +389,67 @@ export function Daily() {
               qty: null,
               note: e.note,
             } satisfies LogBody);
-          reload();
+          afterWrite();
         }),
       );
     } catch (e) {
-      reload();
+      afterWrite();
+      toast.error(e instanceof Error ? e.message : "That did not work. Try again.");
+    }
+  };
+
+  /** Takes a special off the day, with Undo (it is served again as it was). */
+  const removeSpecial = async (sp: Special) => {
+    try {
+      await api.del(`${ws.api}${PLATE_ROUTES.special(sp.id)}`);
+      afterWrite();
+      toast.undo(
+        `${itemName(boot, sp.mealId)} is off the day.`,
+        attempt(async () => {
+          await postJson(`${ws.api}${PLATE_ROUTES.specials}`, {
+            serviceId: sp.serviceId,
+            mealId: sp.mealId,
+            mode: sp.mode,
+            ...(sp.amount !== null ? { amount: sp.amount } : {}),
+            note: sp.note,
+            dates: [sp.date],
+          });
+          afterWrite();
+        }),
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That did not work. Try again.");
+    }
+  };
+
+  /** Skips every selected person who is eating, in one batch, with Undo. */
+  const skipPicked = async (s: RollService) => {
+    if (!data) return;
+    const rows = s.rows.filter((r) => picked.has(r.person.id) && r.state === "eating");
+    if (rows.length === 0) return;
+    try {
+      const { data: made } = await api.post<{ ids: string[] }>(`${ws.api}${PLATE_ROUTES.batch}`, {
+        entries: rows.map((r) => ({
+          date,
+          personId: r.person.id,
+          allConsumers: false,
+          action: "Leave",
+          serviceId: leaveScope(data, r.person, date, s.service.id),
+          itemId: null,
+          qty: null,
+          note: null,
+        })),
+      });
+      afterWrite();
+      toast.undo(
+        `${plural(rows.length, "person", "people")} skipping${several ? ` ${serviceName(boot, s.service.id)}` : ""}.`,
+        attempt(async () => {
+          for (const id of made.ids) await api.del(`${ws.api}/log/${id}`);
+          afterWrite();
+        }),
+      );
+      setPicked(new Set());
+    } catch (e) {
       toast.error(e instanceof Error ? e.message : "That did not work. Try again.");
     }
   };
@@ -275,22 +457,99 @@ export function Daily() {
   const open = (intent: Intent, defaults?: { personId?: string; serviceIds?: string[] }) =>
     setDialog({ intent, defaults: { date, ...defaults } });
 
+  const endSelect = () => {
+    setSelecting(false);
+    setPicked(new Set());
+  };
+
+  const pending = boot.requests.filter((r) => r.status === "pending");
   const q = query.trim().toLowerCase();
+  const prepOf = (s: RollService) => prep.data?.services.find((p) => p.serviceId === s.service.id);
+
   const panel = (s: RollService) => {
-    const rows = q ? s.rows.filter((r) => r.person.name.toLowerCase().includes(q)) : s.rows;
-    const totals = prepTotals(s);
-    const prep = [
-      ...totals.meals.map((m) => `${itemName(boot, m.mealId)} ${m.n}`),
-      ...totals.extras.map((x) => `${itemName(boot, x.itemId)} ${x.qty}`),
-    ].join(" · ");
+    const plateAt = (r: RollRow) => (data ? plateOf(data, r.person, date, s.service.id) : null);
+    const asksOf = (r: RollRow) => asksFor(boot.requests, r.person.id, date);
+    const changed = (r: RollRow) => {
+      const p = plateAt(r);
+      return (
+        r.changes.length > 0 ||
+        r.joins.length > 0 ||
+        r.extras.length > 0 ||
+        asksOf(r).length > 0 ||
+        (p !== null && (p.special !== null || p.lines.some((l) => l.source !== "menu")))
+      );
+    };
+    const withChange = s.rows.filter(changed).length;
+    const rows = s.rows
+      .filter((r) => !q || r.person.name.toLowerCase().includes(q))
+      .filter((r) => !onlyChanged || changed(r));
+    const p = prepOf(s);
+    const people = s.rows.filter((r) => r.state === "eating").length;
     return (
       <div className="flex flex-col gap-4">
         {s.kitchenOff ? null : (
-          <div className="flex flex-col gap-1">
-            <p className="text-sm text-muted-foreground">
-              On the menu:{" "}
-              <span className="font-medium text-foreground">{itemName(boot, s.mealId)}</span>
-            </p>
+          <div className="flex flex-col gap-2">
+            {s.replace ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span>
+                  Special: <span className="font-medium">{itemName(boot, s.replace.mealId)}</span>{" "}
+                  instead of {itemName(boot, s.mealId)}
+                </span>
+                {s.replace.late ? <Badge variant="outline">Everyone may skip free</Badge> : null}
+                {maySpecial ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Take ${itemName(boot, s.replace.mealId)} off the day`}
+                    onClick={() => s.replace && void removeSpecial(s.replace)}
+                  >
+                    <XIcon aria-hidden="true" data-icon="inline-start" />
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                On the menu:{" "}
+                <span className="font-medium text-foreground">{itemName(boot, s.mealId)}</span>
+              </p>
+            )}
+            {s.optIns.map((sp) => (
+              <div key={sp.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span>
+                  <span className="font-medium">{itemName(boot, sp.mealId)}</span> for those who
+                  sign up
+                  {p?.optIns[sp.id] ? ` · ${p.optIns[sp.id]} joined` : ""}
+                </span>
+                {maySpecial ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Take ${itemName(boot, sp.mealId)} off the day`}
+                    onClick={() => void removeSpecial(sp)}
+                  >
+                    <XIcon aria-hidden="true" data-icon="inline-start" />
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+            {maySpecial ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start"
+                onClick={() => setSpecialFor(s.service.id)}
+              >
+                <PlusIcon aria-hidden="true" data-icon="inline-start" />
+                Add a special
+              </Button>
+            ) : null}
             <p
               className="flex items-center gap-2 text-lg font-semibold tabular-nums"
               aria-live="polite"
@@ -298,12 +557,7 @@ export function Daily() {
               <UsersIcon aria-hidden="true" className="size-5 text-muted-foreground" />
               {headcount(s)}
             </p>
-            {prep ? (
-              <p className="text-sm text-muted-foreground tabular-nums">
-                <span className="sr-only">To cook: </span>
-                {prep}
-              </p>
-            ) : null}
+            {p ? <Prep prep={p} words={words} /> : null}
           </div>
         )}
         {s.kitchenOff ? (
@@ -311,12 +565,12 @@ export function Daily() {
             icon={CalendarOffIcon}
             title={
               several && !(log.data ?? []).some(offWhole)
-                ? `The kitchen is off for ${serviceName(boot, s.service.id)}`
-                : "The kitchen is off today"
+                ? `The kitchen is off for ${serviceName(boot, s.service.id)} ${whenWords(date, today)}`
+                : `The kitchen is off ${whenWords(date, today)}`
             }
             description="No one is served, so no one is counted. The day's entries stay as they are."
             action={
-              intents.includes("off") && ws.writable ? (
+              mayOff && !allOff ? (
                 <Button type="button" variant="outline" onClick={() => void turnOn(s)}>
                   Turn the kitchen back on
                 </Button>
@@ -326,7 +580,7 @@ export function Daily() {
         ) : s.rows.length === 0 ? (
           <EmptyState
             icon={UsersIcon}
-            title={`No one takes this meal ${date === today ? "today" : `on ${relativeDay(date, today)}`}`}
+            title={`No one takes this meal ${whenWords(date, today)}`}
             description={
               ws.role === "admin"
                 ? "People are added to a meal on their own page."
@@ -342,66 +596,138 @@ export function Daily() {
           />
         ) : (
           <>
-            <InputGroup className="w-full sm:max-w-xs">
-              <InputGroupAddon>
-                <SearchIcon aria-hidden="true" />
-              </InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                aria-label="Search people"
-                placeholder="Search people…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </InputGroup>
+            <div className="flex flex-wrap items-center gap-2">
+              <InputGroup className="w-full sm:max-w-xs">
+                <InputGroupAddon>
+                  <SearchIcon aria-hidden="true" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  aria-label="Search people"
+                  placeholder="Search people…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </InputGroup>
+              {withChange > 0 ? (
+                <Button
+                  type="button"
+                  variant={onlyChanged ? "secondary" : "outline"}
+                  aria-pressed={onlyChanged}
+                  onClick={() => setOnlyChanged((v) => !v)}
+                >
+                  With changes ({withChange})
+                </Button>
+              ) : null}
+              {canSelect ? (
+                <Button
+                  type="button"
+                  variant={selecting ? "secondary" : "outline"}
+                  aria-pressed={selecting}
+                  onClick={() => (selecting ? endSelect() : setSelecting(true))}
+                >
+                  <CheckSquareIcon aria-hidden="true" data-icon="inline-start" />
+                  {selecting ? "Done selecting" : "Select"}
+                </Button>
+              ) : null}
+            </div>
             {rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                No one matches “{query}”.
+                {onlyChanged && !q ? "No one has a change." : `No one matches “${query}”.`}
               </p>
             ) : (
               <ul className="divide-y rounded-xl border bg-card">
                 {rows.map((r) => (
-                  <PersonRow
+                  <RollRowView
                     key={r.person.id}
                     row={r}
-                    edits={edits && !s.kitchenOff}
-                    meal={itemName(boot, r.mealId)}
+                    service={s}
+                    plate={plateAt(r)}
+                    words={words}
+                    today={today}
+                    may={may}
+                    asks={asksOf(r)}
+                    canDecide={ws.role !== "consumer" && ws.writable}
+                    select={
+                      selecting
+                        ? {
+                            checked: picked.has(r.person.id),
+                            onChange: (on) =>
+                              setPicked((cur) => {
+                                const next = new Set(cur);
+                                if (on) next.add(r.person.id);
+                                else next.delete(r.person.id);
+                                return next;
+                              }),
+                          }
+                        : null
+                    }
                     register={(el) => {
                       const k = `${r.person.id}|${s.service.id}`;
                       if (el) chips.current.set(k, el);
                       else chips.current.delete(k);
                     }}
                     onLeave={(on) => void setLeave(r, s, on)}
+                    onPlate={() => setPlateFor({ personId: r.person.id, serviceId: s.service.id })}
                     onExtra={() =>
                       open("extra", { personId: r.person.id, serviceIds: [s.service.id] })
                     }
                     onRemoveExtra={(itemId) => void removeExtra(r, s, itemId)}
-                    itemName={(id) => itemName(boot, id)}
+                    onJoin={(spId, on) => {
+                      const sp = s.optIns.find((x) => x.id === spId);
+                      if (sp) void setJoin(r, s, sp, on);
+                    }}
+                    onAccept={(id) => void asks.accept(id)}
+                    onDecline={(id) => void asks.decline(id, null)}
                   />
                 ))}
               </ul>
             )}
           </>
         )}
+        {people === 0 && !s.kitchenOff && s.rows.length > 0 ? (
+          <p className="text-sm text-muted-foreground">No one is eating this meal.</p>
+        ) : null}
       </div>
     );
   };
 
   const current = roll?.services.find((s) => s.service.id === mealParam) ?? roll?.services[0];
   const near = [-1, 0, 1].map((n) => addDays(today, n));
-  // The cook's one action is a day the kitchen is off: offered on a day that serves, and not once every meal is off.
-  const cookOnly = intents.length === 1 && intents[0] === "off";
-  const servesToday = roll?.day.open === true && roll.services.some((s) => !s.kitchenOff);
-  const action =
-    intents.length > 0 && (!cookOnly || servesToday) ? (
-      <LogMenu
-        intents={intents}
-        onPick={(i) => open(i)}
-        disabled={!ws.writable}
-        {...(cookOnly ? { variant: "outline" as const } : {})}
-      />
-    ) : null;
+  const dayOpen = roll?.day.open === true;
+  const serving = dayOpen && roll.services.some((s) => !s.kitchenOff);
   const nextDay = nextWorkingDay(addDays(date, 1), boot.policy.workingDays);
+  const action = !dayOpen ? null : allOff && mayOff ? (
+    <Button type="button" variant="outline" onClick={() => void turnOn()}>
+      Turn the kitchen back on
+    </Button>
+  ) : serving && intents.length > 0 ? (
+    <LogMenu
+      intents={intents}
+      onPick={(i) => open(i)}
+      disabled={!ws.writable}
+      label="Log a change"
+      variant="outline"
+    />
+  ) : null;
+  const asksButton =
+    ws.role !== "consumer" && pending.length > 0 ? (
+      <Button type="button" variant="outline" onClick={() => setAsksOpen(true)}>
+        <BellIcon aria-hidden="true" data-icon="inline-start" />
+        {pending.length === 1 ? "1 ask" : `${pending.length} asks`}
+      </Button>
+    ) : null;
+  const headerActions =
+    action || asksButton ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {asksButton}
+        {action}
+      </div>
+    ) : undefined;
+
+  const pickedRows = current ? current.rows.filter((r) => picked.has(r.person.id)) : [];
+  const eatingPicked = pickedRows.filter((r) => r.state === "eating");
+  const pickable = current ? current.rows.filter((r) => r.state === "eating") : [];
 
   return (
     <div className="flex flex-col">
@@ -409,13 +735,7 @@ export function Daily() {
         title={date === today ? "Today" : relativeDay(date, today)}
         documentTitle="Today"
         description={longDay(date)}
-        actions={
-          cookOnly ? (
-            (action ?? undefined)
-          ) : action ? (
-            <div className="hidden lg:block">{action}</div>
-          ) : undefined
-        }
+        actions={headerActions}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -457,37 +777,58 @@ export function Daily() {
           !roll.day.open ? (
             <EmptyState
               icon={CalendarOffIcon}
-              {...wordsFor(roll.day, longDay(date), nextDay === date ? null : shortDay(nextDay))}
+              {...closedWords(roll.day, longDay(date), nextDay === date ? null : shortDay(nextDay))}
               action={
-                roll.day.why === "no-menu" && ws.role === "admin" ? (
-                  <Button nativeButton={false} render={<Link href={`${ws.base}/setup/menu`} />}>
-                    Set the menu
-                  </Button>
-                ) : roll.day.why === "weekend" && ws.role === "admin" ? (
-                  <Button
-                    variant="outline"
-                    nativeButton={false}
-                    render={<Link href={`${ws.base}/setup/rules`} />}
-                  >
-                    Change working days
-                  </Button>
-                ) : nextDay !== date ? (
-                  <Button variant="outline" onClick={() => setDate(nextDay)}>
-                    Go to {shortDay(nextDay)}
-                  </Button>
-                ) : undefined
+                <div className="flex flex-wrap justify-center gap-2">
+                  {roll.day.why === "no-menu" && ws.role === "admin" ? (
+                    <Button nativeButton={false} render={<Link href={`${ws.base}/setup/menu`} />}>
+                      Set the menu
+                    </Button>
+                  ) : null}
+                  {roll.day.why === "weekend" && ws.role === "admin" ? (
+                    <Button
+                      variant="outline"
+                      nativeButton={false}
+                      render={<Link href={`${ws.base}/setup/rules`} />}
+                    >
+                      Change working days
+                    </Button>
+                  ) : null}
+                  {nextDay !== date && roll.day.why !== "no-menu" ? (
+                    <Button variant="outline" onClick={() => setDate(nextDay)}>
+                      Go to {shortDay(nextDay)}
+                    </Button>
+                  ) : null}
+                </div>
               }
             />
           ) : roll.services.length === 0 ? (
             <EmptyState
               icon={CalendarOffIcon}
               title="The menu serves nothing on this day"
-              description="Set what the kitchen serves, and on which days, under Menu."
+              description={
+                ws.role === "admin"
+                  ? "Set what the kitchen serves, and on which days, under Menu."
+                  : "The menu has no meal for this day."
+              }
+              action={
+                ws.role === "admin" ? (
+                  <Button nativeButton={false} render={<Link href={`${ws.base}/setup/menu`} />}>
+                    Set the menu
+                  </Button>
+                ) : undefined
+              }
             />
           ) : roll.services.length === 1 && current ? (
             panel(current)
           ) : (
-            <Tabs value={current?.service.id} onValueChange={(v) => setMeal(String(v))}>
+            <Tabs
+              value={current?.service.id}
+              onValueChange={(v) => {
+                setMeal(String(v));
+                setPicked(new Set());
+              }}
+            >
               <TabsList
                 variant="line"
                 aria-label="Meals"
@@ -509,16 +850,74 @@ export function Daily() {
         ) : null}
       </PageSkeleton>
 
-      {action && !cookOnly ? (
-        // design: the phone's sticky action sits just above the bottom bar, whose height the shell publishes as --bottom-bar
-        <div className="sticky bottom-[calc(var(--bottom-bar,0px)+0.75rem)] z-10 mt-6 lg:hidden [&_button]:w-full">
-          <LogMenu
-            intents={intents}
-            onPick={(i) => open(i)}
-            disabled={!ws.writable}
-            size="lg"
-            className="w-full shadow-md"
-          />
+      {selecting && current ? (
+        <div
+          role="toolbar"
+          aria-label="Selected people"
+          // design: the action bar replaces the tab bar, so it sits just above where the bottom bar is
+          className="sticky bottom-[calc(var(--bottom-bar,0px)+0.75rem)] z-10 mt-6 flex flex-wrap items-center gap-2 rounded-xl border bg-popover p-3 shadow-md"
+        >
+          <span className="mr-auto text-sm font-medium tabular-nums">
+            {plural(eatingPicked.length, "person", "people")} selected
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              setPicked(
+                picked.size >= pickable.length
+                  ? new Set()
+                  : new Set(pickable.map((r) => r.person.id)),
+              )
+            }
+          >
+            {picked.size >= pickable.length && pickable.length > 0 ? "Select none" : "Select all"}
+          </Button>
+          {may.plate ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={eatingPicked.length === 0}
+              onClick={() => setBatch("plate")}
+            >
+              Change plate
+            </Button>
+          ) : null}
+          {may.skip ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={eatingPicked.length === 0}
+              onClick={() => void skipPicked(current)}
+            >
+              Skip
+            </Button>
+          ) : null}
+          {may.extra ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={eatingPicked.length === 0}
+              onClick={() => setBatch("extra")}
+            >
+              Extra
+            </Button>
+          ) : null}
+          {may.join && current.optIns.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={eatingPicked.length === 0}
+              onClick={() => setBatch("join")}
+            >
+              Join
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -528,105 +927,66 @@ export function Daily() {
           onOpenChange={(o) => !o && setDialog(null)}
           intent={dialog.intent}
           defaults={dialog.defaults}
-          onLogged={() => {
-            reload();
+          onLogged={afterWrite}
+        />
+      ) : null}
+      {plateFor && data ? (
+        <PlateDialog
+          open
+          onOpenChange={(o) => !o && setPlateFor(null)}
+          data={data}
+          person={
+            boot.people
+              .filter((x) => x.id === plateFor.personId)
+              .map((x) => ({
+                id: x.id,
+                name: x.name,
+                activeFrom: x.activeFrom,
+                activeTo: x.activeTo,
+              }))[0] ?? null
+          }
+          date={date}
+          serviceId={plateFor.serviceId}
+          onChanged={afterWrite}
+        />
+      ) : null}
+      {specialFor && roll ? (
+        <SpecialDialog
+          open
+          onOpenChange={(o) => !o && setSpecialFor(null)}
+          date={date}
+          serviceId={specialFor}
+          usualMeal={itemName(
+            boot,
+            roll.services.find((s) => s.service.id === specialFor)?.mealId ?? null,
+          )}
+          people={roll.services.find((s) => s.service.id === specialFor)?.eating ?? 0}
+          onSaved={afterWrite}
+        />
+      ) : null}
+      {batch && data && current ? (
+        <BatchDialog
+          kind={batch}
+          open
+          onOpenChange={(o) => {
+            if (!o) setBatch(null);
+          }}
+          data={data}
+          date={date}
+          serviceId={current.service.id}
+          people={eatingPicked.map((r) => ({
+            id: r.person.id,
+            name: r.person.name,
+            activeFrom: r.person.activeFrom,
+            activeTo: r.person.activeTo,
+          }))}
+          onDone={() => {
+            afterWrite();
+            setPicked(new Set());
           }}
         />
       ) : null}
+      <AsksSheet open={asksOpen} onOpenChange={setAsksOpen} onDone={afterWrite} />
     </div>
-  );
-}
-
-function PersonRow({
-  row,
-  edits,
-  meal,
-  register,
-  onLeave,
-  onExtra,
-  onRemoveExtra,
-  itemName: nameOf,
-}: {
-  row: RollRow;
-  edits: boolean;
-  meal: string;
-  register: (el: HTMLElement | null) => void;
-  onLeave: (on: boolean) => void;
-  onExtra: () => void;
-  onRemoveExtra: (itemId: string) => void;
-  itemName: (id: string) => string;
-}) {
-  const { person, state } = row;
-  return (
-    <li className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="truncate font-medium">{person.name}</p>
-        {row.switched ? <p className="text-sm text-muted-foreground">Having {meal}</p> : null}
-        {row.extras.length > 0 ? (
-          <ul className="mt-1 flex flex-wrap gap-1.5" aria-label={`Extras for ${person.name}`}>
-            {row.extras.map((x) => (
-              <li key={x.itemId}>
-                {edits && state === "eating" ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    aria-label={`Take off ${x.qty} ${nameOf(x.itemId)} for ${person.name}`}
-                    onClick={() => onRemoveExtra(x.itemId)}
-                  >
-                    {x.qty} {nameOf(x.itemId)}
-                    <XIcon aria-hidden="true" data-icon="inline-end" />
-                  </Button>
-                ) : (
-                  <Badge variant="secondary">
-                    {x.qty} {nameOf(x.itemId)}
-                  </Badge>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-      <div ref={register} className="flex flex-wrap items-center gap-2">
-        {edits ? (
-          <>
-            <ToggleGroup
-              variant="outline"
-              aria-label={person.name}
-              value={[state]}
-              onValueChange={(v: string[]) => {
-                const next = v[0];
-                if (next && next !== state) onLeave(next === "leave");
-              }}
-            >
-              <ToggleGroupItem value="eating">{STATE_WORD.eating}</ToggleGroupItem>
-              <ToggleGroupItem value="leave">{ACTION_WORD.Leave}</ToggleGroupItem>
-            </ToggleGroup>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={state !== "eating"}
-              aria-label={`Add an extra for ${person.name}`}
-              onClick={onExtra}
-            >
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
-              Extra
-            </Button>
-          </>
-        ) : state === "leave" ? (
-          <Badge variant="outline">
-            <CalendarOffIcon aria-hidden="true" data-icon="inline-start" />
-            {STATE_WORD.skipping}
-          </Badge>
-        ) : state === "off" ? (
-          <Badge variant="outline">{STATE_WORD.off}</Badge>
-        ) : (
-          <Badge variant="secondary">
-            <CheckCircle2Icon aria-hidden="true" data-icon="inline-start" />
-            Eating
-          </Badge>
-        )}
-      </div>
-    </li>
   );
 }

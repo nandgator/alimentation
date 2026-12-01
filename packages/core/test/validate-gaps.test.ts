@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkLogChange, checkLogEntry, type Issue, type NewLogEntry } from "../src/index.ts";
-import { entry, LUNCH, NON_VEG, policyWith, prep } from "./fixtures.ts";
+import { CHOICE, DISH_NON_VEG, DISH_VEG, entry, LUNCH, policyWith, prep } from "./fixtures.ts";
 
 describe("validation, last details", () => {
   const NOW = { date: "2026-10-13", time: "12:00" };
@@ -29,22 +29,24 @@ describe("validation, last details", () => {
     expect(issues[0]!.message.length).toBeGreaterThan(0);
   });
 
-  it("spots a duplicate Switch to Non Veg as well as Switch to Veg", () => {
+  it("spots a second change to the same slot of the same plate, whichever way it is changed", () => {
     const p = prep({
+      ...CHOICE,
       log: [
         entry({
           date: "2026-10-14",
           personId: "jovial",
-          action: "Switch",
+          action: "Plate",
           serviceId: LUNCH,
-          itemId: NON_VEG,
+          itemId: DISH_NON_VEG,
+          swapTo: DISH_VEG,
         }),
       ],
     });
     const e = checkLogEntry(
       p,
       { personId: "admin", role: "admin" },
-      leave({ action: "Switch", serviceId: LUNCH, itemId: NON_VEG }),
+      leave({ action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG, swapTo: DISH_VEG }),
       NOW,
     );
     expect(codes(e, "error")).toContain("DUPLICATE");

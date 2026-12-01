@@ -27,7 +27,7 @@ describe("configuration cannot be dated into handed-over months", () => {
   });
   it("refuses a menu dated in a handed-over month when nothing live is closed", () => {
     const p = prep({ ...cut, closes: [] });
-    const m = { effectiveFrom: "2026-09-01", days: MENU_APR.days, offered: MENU_APR.offered };
+    const m = { effectiveFrom: "2026-09-01", days: MENU_APR.days, extras: MENU_APR.extras };
     expect(codes(checkMenu(p, m))).toContain("BACKDATED_MENU");
   });
   it("refuses an enrolment that changes who took what in a handed-over month", () => {

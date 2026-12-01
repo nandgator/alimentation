@@ -9,6 +9,7 @@ import {
   ledgerMonth,
   type MenuVersion,
   type Person,
+  type PlateVersion,
   type PriceLine,
   prepare,
   type RateCard,
@@ -49,6 +50,8 @@ const EVENING = "s-evening";
 const POHA = "i-poha";
 const DOSA = "i-dosa";
 const KHICHDI = "i-khichdi";
+// A switch to another meal is a swap on a plate of one dish, each dish costing what its meal does.
+const dish = (meal: string) => `d-${meal.slice(2)}`;
 const KHEER = "i-kheer";
 const LASSI = "i-lassi";
 
@@ -71,20 +74,46 @@ const MENU: MenuVersion = {
     [MORNING]: { 1: POHA, 2: POHA, 3: DOSA, 4: DOSA, 5: POHA },
     [EVENING]: { 1: DOSA, 2: DOSA, 3: POHA, 4: POHA },
   },
-  offered: {
-    [MORNING]: [POHA, DOSA, KHICHDI, KHEER, LASSI],
-    [EVENING]: [POHA, DOSA, KHICHDI, KHEER, LASSI],
+  extras: {
+    [MORNING]: [KHEER, LASSI],
+    [EVENING]: [KHEER, LASSI],
   },
   note: null,
 };
+const PLATES: PlateVersion[] = [POHA, DOSA].map((meal) => ({
+  id: `p-${meal}`,
+  mealId: meal,
+  effectiveFrom: "2026-11-01",
+  pricing: "plate",
+  lessCredits: true,
+  lines: [
+    {
+      dishId: dish(meal),
+      qty: 1,
+      portion: false,
+      swaps: [POHA, DOSA, KHICHDI].filter((m) => m !== meal).map(dish),
+    },
+  ],
+  note: null,
+}));
 const prices = (poha: number): PriceLine[] => [
   { itemId: POHA, serviceId: null, amount: poha },
   { itemId: DOSA, serviceId: null, amount: 4100 },
   { itemId: KHICHDI, serviceId: null, amount: 2900 },
+  { itemId: dish(POHA), serviceId: null, amount: poha },
+  { itemId: dish(DOSA), serviceId: null, amount: 4100 },
+  { itemId: dish(KHICHDI), serviceId: null, amount: 2900 },
   { itemId: KHEER, serviceId: null, amount: 1900 },
   { itemId: LASSI, serviceId: null, amount: 3300 },
   { itemId: LASSI, serviceId: EVENING, amount: 3900 },
 ];
+/** What the old Switch did: swap the dish of the meal the menu serves for the dish of another meal. */
+const swapTo = (serviceId: string, menuMeal: string, meal: string) => ({
+  action: "Plate" as const,
+  serviceId,
+  itemId: dish(menuMeal),
+  swapTo: dish(meal),
+});
 const CARDS: RateCard[] = [
   { id: "c1", effectiveFrom: "2026-11-01", prices: prices(2500), monthlyFee: 5000, note: null },
   { id: "c2", effectiveFrom: "2026-11-04", prices: prices(2600), monthlyFee: 7000, note: null },
@@ -103,12 +132,12 @@ const log = (e: Partial<LogEntry> & Pick<LogEntry, "date" | "action">, n: number
   entry({ personId: "asha", ...e, loggedAt: at(n) });
 // Listed latest first on purpose: the engine orders by when each was logged.
 const LOG: LogEntry[] = [
-  log({ date: "2026-11-06", action: "Switch", serviceId: EVENING, itemId: DOSA }, 30),
+  log({ date: "2026-11-06", ...swapTo(EVENING, POHA, DOSA) }, 30),
   log({ date: "2026-11-06", action: "Extra", serviceId: EVENING, itemId: KHEER, qty: 4 }, 31),
   log({ date: "2026-11-05", action: "Extra", serviceId: EVENING, itemId: LASSI, qty: 1 }, 29),
   log({ date: "2026-11-05", action: "Extra", serviceId: EVENING, itemId: KHEER, qty: 3 }, 28),
-  log({ date: "2026-11-05", action: "Switch", serviceId: EVENING, itemId: KHICHDI }, 27),
-  log({ date: "2026-11-05", action: "Switch", serviceId: EVENING, itemId: DOSA }, 26),
+  log({ date: "2026-11-05", ...swapTo(EVENING, POHA, KHICHDI) }, 27),
+  log({ date: "2026-11-05", ...swapTo(EVENING, POHA, DOSA) }, 26),
   entry({
     date: "2026-11-04",
     allConsumers: true,
@@ -119,7 +148,7 @@ const LOG: LogEntry[] = [
   log({ date: "2026-11-04", action: "Leave" }, 24),
   log({ date: "2026-11-03", action: "Extra", serviceId: EVENING, itemId: LASSI, qty: 2 }, 23),
   log({ date: "2026-11-03", action: "Extra", serviceId: MORNING, itemId: LASSI, qty: 1 }, 22),
-  log({ date: "2026-11-03", action: "Switch", serviceId: MORNING, itemId: DOSA }, 21),
+  log({ date: "2026-11-03", ...swapTo(MORNING, POHA, DOSA) }, 21),
   log({ date: "2026-11-03", action: "Leave", serviceId: EVENING }, 20),
   log({ date: "2026-11-02", action: "Extra", serviceId: MORNING, itemId: KHEER, qty: 1 }, 19),
   log({ date: "2026-11-02", action: "Leave" }, 18),
@@ -132,6 +161,9 @@ const kitchen = (over: Partial<EngineData> = {}): EngineData => ({
     item(POHA, "meal"),
     item(DOSA, "meal"),
     item(KHICHDI, "meal"),
+    item(dish(POHA), "dish"),
+    item(dish(DOSA), "dish"),
+    item(dish(KHICHDI), "dish"),
     item(KHEER, "addon"),
     item(LASSI, "addon"),
   ],
@@ -142,6 +174,9 @@ const kitchen = (over: Partial<EngineData> = {}): EngineData => ({
     { personId: "quin", serviceId: EVENING, activeFrom: "2026-11-04", activeTo: "2026-11-05" },
   ],
   menus: [MENU],
+  plates: PLATES,
+  specials: [],
+  standing: [],
   rateCards: CARDS,
   holidays: [],
   people: [ASHA, QUIN],
@@ -166,19 +201,40 @@ describe("a two-service month worked out by hand", () => {
     expect(s.feeAmount).toBe(5000);
     expect(s.liveTotal).toBe(39000);
     expect(s.actualToDate).toBe(39000);
+    // The meals served are the menu's; what people had instead is counted as dishes and swaps.
     expect(s.counts).toEqual({
       meals: 4,
       leave: 4,
-      items: { [DOSA]: 2, [KHICHDI]: 1, [POHA]: 1 },
+      items: { [DOSA]: 1, [POHA]: 3 },
+      dishes: { [dish(DOSA)]: 2, [dish(KHICHDI)]: 1, [dish(POHA)]: 1 },
+      swaps: { [`${dish(POHA)}>${dish(DOSA)}`]: 1, [`${dish(POHA)}>${dish(KHICHDI)}`]: 1 },
+      optIns: {},
       addOns: { [KHEER]: 3, [LASSI]: 2 },
     });
+    const line = (
+      kind: "meal" | "swap" | "extra",
+      itemId: string,
+      qty: number,
+      amount: number,
+      more: { fromItemId?: string; groupId?: string } = {},
+    ) => ({
+      kind,
+      itemId,
+      fromItemId: more.fromItemId ?? null,
+      groupId: more.groupId ?? null,
+      pricing: kind === "extra" ? null : "plate",
+      qty,
+      amount,
+    });
     expect(s.lines).toEqual([
-      { itemId: DOSA, qty: 2, amount: 8200 },
-      { itemId: KHICHDI, qty: 1, amount: 2900 },
-      { itemId: POHA, qty: 1, amount: 2600 },
-      { itemId: KHEER, qty: 3, amount: 5700 },
-      { itemId: LASSI, qty: 2, amount: 7200 },
+      line("meal", DOSA, 1, 4100),
+      line("meal", POHA, 3, 7700),
+      line("swap", dish(DOSA), 1, 1600, { fromItemId: dish(POHA), groupId: POHA }),
+      line("swap", dish(KHICHDI), 1, 300, { fromItemId: dish(POHA), groupId: POHA }),
+      line("extra", KHEER, 3, 5700),
+      line("extra", LASSI, 2, 7200),
     ]);
+    expect(s.lines.reduce((a, l) => a + l.amount, 0)).toBe(s.mealsAmount + s.addOnAmount);
   });
 
   it("gives each day the rows and totals worked out above", () => {
@@ -217,7 +273,15 @@ describe("a two-service month worked out by hand", () => {
 
   it("bills quin only for the enrolled days, with the kitchen off on the Wednesday", () => {
     const s = stmt("quin");
-    expect(s.counts).toEqual({ meals: 1, leave: 0, items: { [POHA]: 1 }, addOns: {} });
+    expect(s.counts).toEqual({
+      meals: 1,
+      leave: 0,
+      items: { [POHA]: 1 },
+      dishes: { [dish(POHA)]: 1 },
+      swaps: {},
+      optIns: {},
+      addOns: {},
+    });
     expect(s.mealsAmount).toBe(2600);
     expect(s.feeAmount).toBe(0);
     expect(s.liveTotal).toBe(2600);

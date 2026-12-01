@@ -1,15 +1,15 @@
 ---
 title: Month end and catching up
 description:
-  How a month closes, how long people have to catch up, and what to do when the supplier or a member
-  was away.
+  How a month closes, how long people have to catch up, and what to do when the cook or a member was
+  away.
 ---
 
 # Month end and catching up
 
-A kitchen runs on people who are sometimes unavailable. A supplier is ill, a member is away for a
-week, someone forgets to log a leave. Alimentation gives everyone **until the month is closed** to
-put that right, and then freezes what is billed.
+A kitchen runs on people who are sometimes unavailable. A cook is ill, a member is away for a week,
+someone forgets to log a leave. Alimentation gives everyone **until the month is closed** to put
+that right, and then freezes what is billed.
 
 The aim is two things at once: nobody can quietly change a bill, and nobody is locked out for being
 busy.
@@ -20,14 +20,14 @@ busy.
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **During the month**    | Members log exceptions. Claims are made and decided. Days that have already passed can still be added, marked late. |
 | **The month ends**      | The bill stops being a projection and becomes **actual**. Nothing is frozen yet.                                    |
-| **The catch-up window** | Until the month is closed, anyone can still add a late entry, and the supplier can still decide claims.             |
-| **The close**           | The admin closes the month (or the kitchen's rules close it by themselves). **Meals, leave and add-ons freeze.**    |
+| **The catch-up window** | Until the month is closed, anyone can still add a late entry, and the cook can still decide claims.                 |
+| **The close**           | The admin closes the month (or the kitchen's rules close it by themselves). **Meals, leave and extras freeze.**     |
 | **After the close**     | Claims, decisions and settlements carry on. A change to a meal needs the admin and is flagged.                      |
 
 ## How long is the catch-up window?
 
 In a kitchen without money, closing is only a lock: it stops changes to a month's meals, leave and
-add-ons, and freezes no amount.
+extras, and freezes no amount.
 
 It is up to your kitchen, in **Rates & rules**, under **Month close**:
 
@@ -37,31 +37,30 @@ It is up to your kitchen, in **Rates & rules**, under **Month close**:
 | **Closes by itself**    | A fixed number of days after the month ends, say five, so everyone knows the deadline.                |
 | **Never closed**        | There is no freeze at all: any month can change at any time. Suits a kitchen that is happy with that. |
 
-A fixed window is kinder to everyone. The member knows the date, the supplier knows the date, and
-the admin never has to chase.
+A fixed window is kinder to everyone. The member knows the date, the cook knows the date, and the
+admin never has to chase.
 
 ## What each person does
 
 **Members.** Before the month is closed, add anything you forgot. It is allowed after the day; it
 will show as late. After the close, ask the admin.
 
-**The supplier.** Decide the claims waiting for you. If you were away, decide them now: it works at
-any time.
+**The cook.** Decide the claims waiting for you. If you were away, decide them now: it works at any
+time.
 
 **The admin.** Open **Month close** and read **Still waiting**:
 
-- **Claimed, not decided**: a member says they paid and the supplier has not answered yet. Closing
-  does not touch it.
+- **Claimed, not decided**: a member says they paid and the cook has not answered yet. Closing does
+  not touch it.
 - **Query open**: a payment was disputed. Resolve it with a settlement.
 
 Then press **Close**, for one person or for everyone.
 
 ## When someone was away
 
-**The supplier was unavailable.** Claims stay pending. They never count as paid until the supplier
-confirms, and they never count _against_ the member. Nothing is charged for waiting, and it all
-still works after the close. If the supplier cannot come back, the admin can add someone else as a
-supplier.
+**The cook was unavailable.** Claims stay pending. They never count as paid until the cook confirms,
+and they never count _against_ the member. Nothing is charged for waiting, and it all still works
+after the close. If the cook cannot come back, the admin can add someone else as a cook.
 
 **A member was away and did not log.** They add the days before the close, marked late. After the
 close they ask the admin, who adds them. That change is flagged as made after the close, and shows

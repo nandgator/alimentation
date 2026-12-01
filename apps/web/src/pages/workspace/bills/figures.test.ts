@@ -1,12 +1,14 @@
-import type { StatementDto } from "@alimentation/core";
+import type { StatementDto, StatementLine } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
+  billRows,
   chartMonths,
   dayLong,
   dueOf,
   monthShort,
   monthTotals,
   rateOf,
+  servedRows,
   statusFor,
   validMonth,
   weekdayDay,
@@ -102,5 +104,102 @@ describe("the month in the address", () => {
     expect(validMonth("2026-10", "2026-11")).toBe("2026-10");
     expect(validMonth("2026-13", "2026-11")).toBe("2026-11");
     expect(validMonth("soon", "2026-11")).toBe("2026-11");
+  });
+});
+
+describe("the lines of a bill", () => {
+  const item = (id: string, name: string, kind: "meal" | "dish" | "addon") => ({
+    id,
+    name,
+    kind,
+    unit: "plate",
+    maxQty: 5,
+    archivedOn: null,
+  });
+  const w = {
+    catalogue: [
+      item("veg", "Veg", "meal"),
+      item("curry", "Curry", "dish"),
+      item("egg", "Egg curry", "dish"),
+      item("roti", "Roti", "addon"),
+    ],
+    services: [],
+  } as unknown as Parameters<typeof billRows>[0];
+  const line = (over: Partial<StatementLine>): StatementLine => ({
+    kind: "meal",
+    itemId: "veg",
+    fromItemId: null,
+    groupId: null,
+    pricing: "plate",
+    qty: 1,
+    amount: 0,
+    ...over,
+  });
+
+  it("puts what changed a meal under that meal, then the extras", () => {
+    const rows = billRows(w, [
+      line({ kind: "meal", qty: 20, amount: 2400 }),
+      line({
+        kind: "swap",
+        itemId: "egg",
+        fromItemId: "curry",
+        groupId: "veg",
+        qty: 3,
+        amount: 90,
+      }),
+      line({ kind: "extra", itemId: "roti", pricing: null, qty: 4, amount: 40 }),
+    ]);
+    expect(rows.map((r) => [r.label, r.child, r.amount])).toEqual([
+      ["Veg", false, 2400],
+      ["Egg curry instead of Curry", true, 90],
+      ["Roti", false, 40],
+    ]);
+  });
+
+  it("shows a meal priced two ways in the month as two rows that say how", () => {
+    const rows = billRows(w, [
+      line({ kind: "meal", pricing: "plate", qty: 10, amount: 1200 }),
+      line({ kind: "meal", pricing: "sum", qty: 5, amount: 0 }),
+      line({ kind: "dish", itemId: "curry", groupId: "veg", pricing: "sum", qty: 5, amount: 400 }),
+    ]);
+    expect(rows.map((r) => r.label)).toEqual(["Veg (one price)", "Veg (priced by dish)", "Curry"]);
+    // The dish belongs under the sum-priced meal, not the one-price one.
+    expect(rows[2]?.child).toBe(true);
+    expect(rows.reduce((n, r) => n + r.amount, 0)).toBe(1600);
+  });
+
+  it("says a month that needs a price is waiting for it", () => {
+    expect(statusFor({ ...st({ status: "DUE" }), unpriced: ["roti"] }, "2026-11")).toEqual({
+      status: "pending",
+      label: "Waiting for prices",
+    });
+  });
+});
+
+describe("what a kitchen without money served", () => {
+  it("adds the people up by meal, dish swap, special and extra", () => {
+    const counts = (over: object) =>
+      ({
+        meals: 0,
+        leave: 0,
+        items: {},
+        dishes: {},
+        swaps: {},
+        optIns: {},
+        addOns: {},
+        ...over,
+      }) as never;
+    const w = { catalogue: [], services: [] } as unknown as Parameters<typeof servedRows>[0];
+    const rows = servedRows(w, [
+      { counts: counts({ items: { a: 3 }, swaps: { "c>e": 1 }, addOns: { r: 2 } }) },
+      { counts: counts({ items: { a: 2, b: 1 }, swaps: { "c>e": 2 }, optIns: { s: 1 } }) },
+    ]);
+    expect(rows.map((r) => [r.group, r.count])).toEqual([
+      ["Meals", 5],
+      ["Meals", 1],
+      ["Changed dishes", 3],
+      ["Specials joined", 1],
+      ["Extras", 2],
+    ]);
   });
 });

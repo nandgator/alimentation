@@ -1,5 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
-import { type BrowserContext, expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  type BrowserContext,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 
 export async function signIn(page: Page, email: string, name: string) {
   await page.goto("/signin");
@@ -22,6 +28,12 @@ export async function expectAccessible(page: Page, where: string) {
   // A colour that has just changed (a theme, a role) is still its old one until a frame has been drawn.
   await page.evaluate(
     () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  // Colours fade between themes: read them once every transition has finished.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => !(a instanceof CSSTransition) || a.playState !== "running"),
   );
   const result = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -106,4 +118,23 @@ export function watchPage(page: Page): string[] {
   });
   page.on("pageerror", (e) => seen.push(`script error: ${e.message}`.slice(0, 200)));
   return seen;
+}
+
+/**
+ * Picks an option in a combobox (a menu-grid cell, an extras list): open it, and if the list does not open by itself
+ * type the name, then take the option of that name.
+ */
+export async function choose(scope: Locator, label: string, name: string) {
+  const input = scope.getByLabel(label, { exact: true });
+  const option = scope.page().getByRole("option", { name, exact: true });
+  await input.click();
+  const open = await option.waitFor({ state: "visible", timeout: 1000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!open) await input.fill(name);
+  await option.click();
+  // A list that picks several stays open after a pick, and while it is open the rest of the page is hidden from
+  // assistive technology and out of reach: close it.
+  if ((await input.getAttribute("aria-expanded")) === "true") await input.press("Escape");
 }

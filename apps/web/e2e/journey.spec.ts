@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import pg from "pg";
 import {
   aWorkingDayThisMonth,
+  choose,
   expectAccessible,
   firstOfMonth,
   shot,
@@ -56,6 +57,9 @@ const entry = (p: Page, name: string | RegExp) =>
 async function pickDay(p: Page, field: Locator, iso: string) {
   const [y = 0, m = 1, d = 1] = iso.split("-").map(Number);
   const month = new Date(y, m - 1, 1).toLocaleString("en-US", { month: "long" });
+  // A field that already shows the day (the form starts on today) needs no pick: choosing the same day leaves the calendar open.
+  const short = new Date(y, m - 1, 1).toLocaleString("en-US", { month: "short" });
+  if ((await field.innerText().catch(() => "")).trim() === `${d} ${short} ${y}`) return;
   await field.click();
   const day = p.getByRole("button", { name: new RegExp(`${month} ${d}(st|nd|rd|th), ${y}`) });
   for (let back = 0; back < 3; back++) {
@@ -124,7 +128,9 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
         await expect(
           page.getByRole("main").getByRole("link", { name: new RegExp(`^${step}`) }),
         ).toBeVisible();
-      await expect(page.getByText("Add the meals and extras you cook.")).toBeVisible();
+      await expect(
+        page.getByText("Add the meals, the dishes on them and the extras you cook."),
+      ).toBeVisible();
       await expectAccessible(page, "new kitchen");
       // One menu: a column beside the page on a wide screen, and a bar at the bottom on a phone, with the rest
       // behind More. Payments and Bills are there from day one, and their empty state points to Prices.
@@ -165,8 +171,8 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       for (const [kind, name, unit] of [
         ["Meal", "Veg", "plate"],
         ["Meal", "Non Veg", "plate"],
-        ["Add-on", "Chapati", "piece"],
-        ["Add-on", "Bhakri", "piece"],
+        ["Extra", "Chapati", "piece"],
+        ["Extra", "Bhakri", "piece"],
       ] as const) {
         await page.getByRole("button", { name: "Add an item" }).first().click();
         const add = page.getByRole("dialog", { name: "Add an item" });
@@ -191,11 +197,10 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
         ["Thu", "Veg"],
         ["Fri", "Non Veg"],
       ])
-        await menuDlg.getByLabel(`Menu on ${d}`).selectOption({ label: m! });
+        await choose(menuDlg, `Menu on ${d}`, m!);
       // One service: no service anywhere in the form.
       await expect(menuDlg.getByText("Offered in")).toHaveCount(0);
-      for (const item of ["Chapati", "Bhakri"])
-        await menuDlg.getByRole("checkbox", { name: item }).check();
+      for (const item of ["Chapati", "Bhakri"]) await choose(menuDlg, "Extras", item);
       await expectAccessible(page, "menu dialog");
       await menuDlg.getByRole("button", { name: "Add menu" }).click();
       await expect(page.getByRole("main").getByText("Non Veg").first()).toBeVisible();
@@ -267,7 +272,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(entry(page, "Jovial")).toBeVisible();
       await expect(entry(page, "Jovial").getByText("Disabled", { exact: true })).toHaveCount(0);
       await page.getByRole("button", { name: "Actions for Jovial" }).click();
-      await expect(page.getByRole("menuitem", { name: "Invite" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /^(Invite|New link)/ })).toBeVisible();
       await page.keyboard.press("Escape");
     });
 

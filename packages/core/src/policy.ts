@@ -52,6 +52,19 @@ export const PolicySchema = z
       .nullable(),
     payments: z.enum(["claim_confirm", "direct"]),
     rateCards: z.object({ backdating: z.enum(["none", "current_month", "unrestricted"]) }).strict(),
+    /**
+     * Who may change a plate (a swap or a portion, for one day or from a date): `staff` (only the cook or admin
+     * records it), `request` (the person asks and the cook accepts) or `direct` (the person sets it). It is not
+     * about money, so every kitchen has it.
+     */
+    plateChanges: z.object({ who: z.enum(["staff", "request", "direct"]) }).strict(),
+    /**
+     * A replace special must be made this many hours before its day, or it is `late` and everyone on it may skip
+     * with no leave charge. Null: the exception cut-off, or 24 hours when there is none.
+     */
+    specials: z.object({ leadHours: z.number().int().min(0).max(720).nullable() }).strict(),
+    /** Whether the cook may add dishes and swap options to a plate (prices stay with the admin). */
+    cookEdits: z.object({ plates: z.boolean() }).strict(),
   })
   .strict();
 
@@ -67,11 +80,47 @@ export const DEFAULT_POLICY: Policy = {
   exceptionCutoff: null,
   payments: "claim_confirm",
   rateCards: { backdating: "current_month" },
+  plateChanges: { who: "direct" },
+  specials: { leadHours: null },
+  cookEdits: { plates: false },
 };
 
 export interface PolicyVersion {
   effectiveFrom: IsoDate;
   doc: Policy;
+}
+
+/**
+ * The date and time by which a replace special for `date` must be made to be on time: the lead time before the
+ * start of its day (`specials.leadHours`), else the exception cut-off, else 24 hours. A special made at or after
+ * this moment is late.
+ */
+export function specialDeadline(
+  policy: Pick<Policy, "exceptionCutoff" | "specials">,
+  date: IsoDate,
+): { date: IsoDate; time: string } {
+  const hours = policy.specials.leadHours;
+  if (hours === null) {
+    const c = policy.exceptionCutoff;
+    return c
+      ? { date: addDays(date, -c.daysBefore), time: c.time }
+      : { date: addDays(date, -1), time: "00:00" };
+  }
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  return rest === 0
+    ? { date: addDays(date, -days), time: "00:00" }
+    : { date: addDays(date, -days - 1), time: `${String(24 - rest).padStart(2, "0")}:00` };
+}
+
+/** Whether a replace special made at `now` for `date` is late under the policy. */
+export function isLateSpecial(
+  policy: Pick<Policy, "exceptionCutoff" | "specials">,
+  date: IsoDate,
+  now: { date: IsoDate; time: string },
+): boolean {
+  const d = specialDeadline(policy, date);
+  return `${now.date} ${now.time}` >= `${d.date} ${d.time}`;
 }
 
 /**

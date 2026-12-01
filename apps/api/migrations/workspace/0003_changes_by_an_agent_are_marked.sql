@@ -24,6 +24,11 @@ BEGIN
   IF TG_OP = 'DELETE' AND NOT is_app_session() AND archive_delete_allowed(TG_TABLE_NAME, to_jsonb(OLD)) THEN
     RETURN NULL;
   END IF;
+  -- Letting go of the ask a regular change came from, when its month is handed over, is the cut's doing and the
+  -- cut says it happened.
+  IF TG_OP = 'UPDATE' AND NOT is_app_session() AND nullif(current_setting('alimentation.archiving', true), '') IS NOT NULL THEN
+    RETURN NULL;
+  END IF;
   SELECT string_agg(src ->> k, '|' ORDER BY ord) INTO rid
     FROM unnest(string_to_array(TG_ARGV[0], ',')) WITH ORDINALITY AS t(k, ord);
   INSERT INTO audit_log (table_name, row_id, action, actor, via, before, after)

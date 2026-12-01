@@ -1,3 +1,4 @@
+import { weekdayOf } from "../../src/dates.ts";
 import {
   buildMealStatements,
   buildStatements,
@@ -9,7 +10,7 @@ import {
   prepare,
 } from "../../src/engine.ts";
 import { DEFAULT_POLICY, type Policy, withoutMoneyRules } from "../../src/policy.ts";
-import type { LogEntry } from "../../src/types.ts";
+import type { CatalogueItem, LogEntry, PlateVersion } from "../../src/types.ts";
 import { homeKitchenSeed } from "../seed.ts";
 import { digestOf, errorCode, rowString } from "./canon.ts";
 import type {
@@ -29,8 +30,36 @@ const ITEM: Record<FoodKey, string> = {
   chapati: seed.ids.chapati,
   bhakri: seed.ids.bhakri,
 };
+/**
+ * The old engine's Switch is a swap on a plate of one dish: each of the two meals has a plate holding its own
+ * dish, which may be swapped for the other's. The dishes are priced as the meals were, so a swap costs exactly
+ * what switching did.
+ */
+const DISH: Record<MealKey, string> = { veg: "dish-veg", nonVeg: "dish-non-veg" };
+const DISHES: CatalogueItem[] = [
+  { id: DISH.veg, kind: "dish", name: "Veg dish", unit: "plate", maxQty: 1, archivedOn: null },
+  {
+    id: DISH.nonVeg,
+    kind: "dish",
+    name: "Non Veg dish",
+    unit: "plate",
+    maxQty: 1,
+    archivedOn: null,
+  },
+];
+const PLATES: PlateVersion[] = (["veg", "nonVeg"] as const).map((k) => ({
+  id: `plate-${k}`,
+  mealId: ITEM[k],
+  effectiveFrom: "2000-01-01",
+  pricing: "plate",
+  lessCredits: true,
+  lines: [
+    { dishId: DISH[k], qty: 1, portion: false, swaps: [DISH[k === "veg" ? "nonVeg" : "veg"]] },
+  ],
+  note: null,
+}));
 const mealKey = (id: string | null): MealKey | null =>
-  id === null ? null : id === ITEM.veg ? "veg" : "nonVeg";
+  id === null ? null : id === DISH.veg ? "veg" : "nonVeg";
 
 function policyOf(p: GoldenPolicy, moneyEnabled: boolean): { effectiveFrom: string; doc: Policy } {
   const monthClose: Policy["monthClose"] =
@@ -50,28 +79,48 @@ function policyOf(p: GoldenPolicy, moneyEnabled: boolean): { effectiveFrom: stri
   return { effectiveFrom: p.effectiveFrom, doc: moneyEnabled ? doc : withoutMoneyRules(doc) };
 }
 
-function entryOf(l: GoldenLog): Pick<LogEntry, "action" | "serviceId" | "itemId" | "qty"> {
+type Shape = Pick<LogEntry, "action" | "serviceId" | "itemId" | "swapTo" | "qty">;
+
+function entryOf(l: GoldenLog, s: GoldenScenario): Shape {
   switch (l.kind) {
     case "leave":
-      return { action: "Leave", serviceId: null, itemId: null, qty: null };
+      return { action: "Leave", serviceId: null, itemId: null, swapTo: null, qty: null };
     case "off":
-      return { action: "Supplier Off", serviceId: null, itemId: null, qty: null };
-    case "switch":
-      return { action: "Switch", serviceId: seed.ids.lunch, itemId: ITEM[l.meal], qty: null };
+      return { action: "Supplier Off", serviceId: null, itemId: null, swapTo: null, qty: null };
+    case "switch": {
+      // The slot is the dish of the meal the menu serves that day; switching to that meal is "as on the menu".
+      const menu = [...s.menus]
+        .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1))
+        .filter((m) => m.effectiveFrom <= l.date)
+        .at(-1);
+      const served = menu?.days[weekdayOf(l.date) as keyof typeof menu.days] ?? "veg";
+      return {
+        action: "Plate",
+        serviceId: seed.ids.lunch,
+        itemId: DISH[served as MealKey],
+        swapTo: DISH[l.meal],
+        qty: null,
+      };
+    }
     case "extra":
-      return { action: "Extra", serviceId: seed.ids.lunch, itemId: ITEM[l.addOn], qty: l.qty };
+      return {
+        action: "Extra",
+        serviceId: seed.ids.lunch,
+        itemId: ITEM[l.addOn],
+        swapTo: null,
+        qty: l.qty,
+      };
   }
 }
 
 /** The scenario as this engine takes it: the seed's one service and four items stand for the neutral keys. */
 function dataOf(s: GoldenScenario): EngineData {
   const lunch = seed.ids.lunch;
-  const offered = [ITEM.veg, ITEM.nonVeg, ITEM.chapati, ITEM.bhakri];
   return {
     today: s.today,
     moneyEnabled: s.moneyEnabled,
     policies: s.policies.map((p) => policyOf(p, s.moneyEnabled)),
-    catalogue: seed.catalogue,
+    catalogue: [...seed.catalogue, ...DISHES],
     services: seed.services,
     enrolments: s.people
       .filter((p) => p.role === "consumer" && p.activeFrom !== null)
@@ -87,17 +136,24 @@ function dataOf(s: GoldenScenario): EngineData {
       days: {
         [lunch]: Object.fromEntries(Object.entries(m.days).map(([w, k]) => [w, ITEM[k]])),
       },
-      offered: { [lunch]: offered },
+      extras: { [lunch]: [ITEM.chapati, ITEM.bhakri] },
       note: null,
     })),
+    plates: PLATES,
+    specials: [],
+    standing: [],
     rateCards: s.cards.map((c, i) => ({
       id: `card-${i}`,
       effectiveFrom: c.effectiveFrom,
-      prices: (Object.keys(ITEM) as FoodKey[]).map((k) => ({
-        itemId: ITEM[k],
-        serviceId: null,
-        amount: c.prices[k],
-      })),
+      prices: [
+        ...(Object.keys(ITEM) as FoodKey[]).map((k) => ({
+          itemId: ITEM[k],
+          serviceId: null,
+          amount: c.prices[k],
+        })),
+        { itemId: DISH.veg, serviceId: null, amount: c.prices.veg },
+        { itemId: DISH.nonVeg, serviceId: null, amount: c.prices.nonVeg },
+      ],
       monthlyFee: c.fee,
       note: null,
     })),
@@ -114,7 +170,9 @@ function dataOf(s: GoldenScenario): EngineData {
       date: l.date,
       personId: l.personId,
       allConsumers: l.all,
-      ...entryOf(l),
+      ...entryOf(l, s),
+      specialId: null,
+      requestId: null,
       note: null,
       loggedBy: "admin",
       loggedAt: l.loggedAt,
@@ -190,8 +248,8 @@ export function runScenario(s: GoldenScenario): GoldenExpected {
             basis: st.basis,
             meals: st.counts.meals,
             leave: st.counts.leave,
-            veg: n(st.counts.items[ITEM.veg]),
-            nonVeg: n(st.counts.items[ITEM.nonVeg]),
+            veg: n(st.counts.dishes[DISH.veg]),
+            nonVeg: n(st.counts.dishes[DISH.nonVeg]),
             chapati: n(st.counts.addOns[ITEM.chapati]),
             bhakri: n(st.counts.addOns[ITEM.bhakri]),
             mealsAmount: st.mealsAmount,
@@ -222,8 +280,8 @@ export function runScenario(s: GoldenScenario): GoldenExpected {
         basis: ms.basis,
         meals: ms.counts.meals,
         leave: ms.counts.leave,
-        veg: n(ms.counts.items[ITEM.veg]),
-        nonVeg: n(ms.counts.items[ITEM.nonVeg]),
+        veg: n(ms.counts.dishes[DISH.veg]),
+        nonVeg: n(ms.counts.dishes[DISH.nonVeg]),
         chapati: n(ms.counts.addOns[ITEM.chapati]),
         bhakri: n(ms.counts.addOns[ITEM.bhakri]),
         closed: ms.closed,
@@ -233,7 +291,7 @@ export function runScenario(s: GoldenScenario): GoldenExpected {
         const rows: GoldenRow[] = ledgerMonth(p, person, month).map((d) => ({
           date: d.date,
           status: d.status,
-          meal: mealKey(d.mealId),
+          meal: mealKey(d.plate[0]?.dishId ?? null),
           chapati: n(d.addOns.find((a) => a.itemId === ITEM.chapati)?.qty),
           bhakri: n(d.addOns.find((a) => a.itemId === ITEM.bhakri)?.qty),
           mealPrice: d.mealPrice,

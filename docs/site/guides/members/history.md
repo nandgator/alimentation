@@ -13,13 +13,13 @@ description:
 by whom:
 
 - _You claimed ₹1,000 for Oct-26 (UPI)._
-- _The supplier confirmed your claim of ₹1,000 for Oct-26._
+- _The cook confirmed your claim of ₹1,000 for Oct-26._
 - _The admin removed your Leave entry for 14-Oct-2026._
 - _It was added 3 days after the day itself._
 
 It shows only your own records. It names you, and the roles of the people who acted ("The admin",
-"The supplier"), never another member. It cannot be changed or cleared. This is how you can tell
-that nobody has quietly changed your bill.
+"The cook"), never another member. It cannot be changed or cleared. This is how you can tell that
+nobody has quietly changed your bill.
 
 ## No signal
 

@@ -65,17 +65,41 @@ const LOG_TOOL_PROPERTIES: Record<string, Record<string, unknown>> = {
     type: "string",
     enum: [...LOG_ACTIONS],
     description:
-      "Leave, Switch (to another meal), Extra (more of an add-on, with qty) or Supplier Off (the kitchen is closed for everyone; only the supplier or an admin).",
+      "Leave (skip), Plate (swap a dish or change its portion), Extra (more of an add-on, with qty), Join (an opt-in special) or Supplier Off (the kitchen is closed for everyone; only the supplier or an admin).",
   },
   service: {
     type: "string",
     description:
-      "The service, by name (any case) or id; see get_services. Needed for Switch and Extra when the kitchen has more than one; left out, a Leave or Supplier Off is for the whole day.",
+      "The service, by name (any case) or id; see get_services. Needed for Plate, Extra and Join when the kitchen has more than one; left out, a Leave or Supplier Off is for the whole day.",
   },
   item: {
     type: "string",
     description:
-      "For Switch the meal to eat instead, for Extra the add-on, by name (any case) or id; see get_catalogue. Not for Leave or Supplier Off.",
+      "For Extra the add-on, by name (any case) or id; see get_catalogue. Not for Leave, Join or Supplier Off.",
+  },
+  kind: {
+    type: "string",
+    enum: ["dish", "addon"],
+    description: "Which kind of item `item` names, when a name could be more than one.",
+  },
+  dish: {
+    type: "string",
+    description:
+      "Plate: the dish on the plate to change, by name or id; get_plate lists them for a day.",
+  },
+  swap_to: {
+    type: "string",
+    description: "Plate: the dish served instead, by name or id. It must be one the plate offers.",
+  },
+  portion: {
+    type: "integer",
+    description:
+      "Plate: how many of the dish, from 0 (none) to its largest, where the plate lets one choose.",
+  },
+  special: {
+    type: "string",
+    description:
+      "Join: the name of the special's meal, among the opt-in specials of that day and service.",
   },
   qty: {
     type: "integer",
@@ -144,7 +168,7 @@ export function toolsFor(
     out.push({
       name,
       description: LOG_TOOLS.has(name)
-        ? `${m.op.summary}. Say the service and the item by name (any case) or by id: a name that is not the kitchen’s, or could mean more than one, is answered with the names to choose from. Leave and Supplier Off with no service are for the whole day; Switch and Extra need a service when the kitchen has more than one. See get_services and get_catalogue.`
+        ? `${m.op.summary}. Say the service and the item by name (any case) or by id: a name that is not the kitchen’s, or could mean more than one, is answered with the names to choose from. Leave and Supplier Off with no service are for the whole day; Plate, Extra and Join need a service when the kitchen has more than one. Say a plate change as “dish”, “swap_to” and “portion”, and a join as “special”. In a kitchen where the cook records changes to a plate (policy.plateChanges.who is “staff”), do not retry a refused plate change: tell the person to tell the cook. See get_services, get_catalogue and get_plate.`
         : `${m.op.summary}. ${m.op.description ?? ""}`.trim().slice(0, 1200),
       inputSchema: {
         type: "object",

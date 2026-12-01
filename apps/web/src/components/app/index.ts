@@ -6,10 +6,19 @@
  *   DataTable, FormDialog, ConfirmAction
  *   useAppForm, AppForm, FormField, SubmitButton, mapServerError
  *   toast
+ *   CreatableCombobox, InlineCreate, PlateEditor, PlateSheet, SpecialFields, PlateSummary, RequestList (the plate kit;
+ *   the logic is in "@/plates")
  * Hooks are in "@/hooks": usePageTitle, useUrlState, useMonthParam, useDelayedLoading, useIsNarrow, useMediaQuery.
  */
 export { ConfirmAction, type ConfirmActionProps } from "./ConfirmAction";
 export { CountInput } from "./CountInput";
+export {
+  type ComboOption,
+  type ComboRow,
+  CreatableCombobox,
+  CreatableMultiCombobox,
+  comboRows,
+} from "./CreatableCombobox";
 export { type DataColumn, DataTable, type DataTableProps, type MobileRow } from "./DataTable";
 export { DateField, dateOf, isoOf } from "./DateField";
 export { EmptyState } from "./EmptyState";
@@ -22,12 +31,18 @@ export {
   SubmitButton,
   useAppForm,
 } from "./form";
+export { InlineCreate } from "./InlineCreate";
 export { Money } from "./Money";
 export { MoneyInput, moneyInputPaise } from "./MoneyInput";
 export { MonthPicker, shiftMonth, UrlMonthPicker } from "./MonthPicker";
 export { NotAvailable } from "./NotAvailable";
 export { InsideHub, PageHeader } from "./PageHeader";
+export { PlateEditor } from "./PlateEditor";
+export { PlateSheet } from "./PlateSheet";
+export { PlateSummary } from "./PlateSummary";
 export { RegionFields, regionParts, regionSummary } from "./RegionFields";
+export { RequestList } from "./RequestList";
+export { SpecialFields } from "./SpecialFields";
 export { type Status, StatusBadge } from "./StatusBadge";
 export {
   FormSkeleton,

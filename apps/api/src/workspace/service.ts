@@ -1,23 +1,34 @@
 import {
   type AuditRow,
+  addDays,
+  addMonths,
   type BootstrapDto,
   buildMealStatements,
   buildStatements,
   type CatalogueItemDto,
   type ClaimDto,
+  changeFitsLine,
   checkCatalogueItem,
   checkClaim,
   checkClaimWithdrawal,
   checkDecision,
   checkEnrolment,
   checkExternalKey,
+  checkLogBatch,
   checkLogChange,
   checkLogEntry,
   checkMenu,
   checkPersonFields,
+  checkPlate,
+  checkPlateDecision,
   checkRateCard,
+  checkRequest,
   checkReversal,
   checkService,
+  checkSpecial,
+  checkSpecialDelete,
+  checkStanding,
+  checkStandingEnd,
   closeSnapshot,
   meter as computeMeter,
   consumers,
@@ -40,6 +51,7 @@ import {
   headline,
   holidayKey,
   type Issue,
+  isLateSpecial,
   isValidDate,
   isValidMonth,
   type KitchenLocale,
@@ -70,27 +82,38 @@ import {
   type PersonImportMode,
   type PersonImportResult,
   type PersonImportRow,
+  type PlateRequest,
+  type PlateVersion,
   type Policy,
   PolicySchema,
   type PolicyView,
   type Prepared,
+  type PrepDto,
   type PriceLine,
   parseHolidayCsv,
   parsePeopleCsv,
   planPeopleImport,
+  plateChoices,
   policyForMonth,
+  policyOn,
   policyView,
   prepare,
+  prepFor,
   type RateCard,
   type Role,
   type RowProblem,
   type Service,
   type SettlementDto,
   type SettlementType,
+  type Special,
+  type SpecialMode,
   STATUS_LABEL,
+  type StandingChange,
   type StatementDto,
   sameCurrency,
+  standingToEnd,
   type Usage,
+  weekdayOf,
   whoLabel,
   withoutMoneyRules,
 } from "@alimentation/core";
@@ -104,22 +127,53 @@ import {
   loadCatalogue,
   loadEngineData,
   loadMenus,
+  loadPlates,
   loadRateCards,
+  loadRequests,
   loadServices,
+  noter,
   withDueCloses,
 } from "./load.ts";
 import { loadLocale } from "./locale.ts";
+import {
+  appendPrices,
+  type Created,
+  createInlineItems,
+  type NewItemInput,
+  type PriceInput,
+  refuse,
+  resolveRef,
+  resolveRefs,
+  writePlate,
+} from "./meals.ts";
 import { writeLocale } from "./setup.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: rows come back from the driver as untyped JSON
 type R = Record<string, any>;
+
+/** One log entry as it is asked for. */
+export interface LogInput {
+  date: string;
+  personId: string | null;
+  allConsumers: boolean;
+  action: LogAction;
+  serviceId: string | null;
+  itemId: string | null;
+  swapTo?: string | null | undefined;
+  qty: number | null;
+  specialId?: string | null | undefined;
+  /** Set by an accepted ask, never by a caller. */
+  requestId?: string | null | undefined;
+  note?: string | null | undefined;
+}
 
 /** What a kitchen holds, as the meter counts it: live rows, and the bytes of our own tables and their indexes. */
 export async function measureUsage(tx: Tx, requests: number): Promise<Usage> {
   const [row] = await tx.query<R>(
     `SELECT -- A person who is both admin and cook is two rows and one person: count the sign-ins, and a person without one by their row.
             (SELECT count(DISTINCT coalesce(account_id::text, id::text)) FROM person)::int AS people,
-            ((SELECT count(*) FROM log_entry) + (SELECT count(*) FROM claim) + (SELECT count(*) FROM settlement) + (SELECT count(*) FROM claim_decision))::int AS rows,
+            ((SELECT count(*) FROM log_entry) + (SELECT count(*) FROM claim) + (SELECT count(*) FROM settlement) + (SELECT count(*) FROM claim_decision)
+              + (SELECT count(*) FROM special) + (SELECT count(*) FROM standing_change) + (SELECT count(*) FROM plate_request))::int AS rows,
             -- Our own tables and their indexes: an empty Postgres database is already several
             -- megabytes of catalogs, which are not the kitchen's, and on a database the tenant owns
             -- the rest of it is not ours to count.
@@ -327,6 +381,27 @@ export class WorkspaceService {
         meterOut = { ...m, usage };
       }
 
+      // Specials from the start of last month to the end of the month after next; a price only for staff and for
+      // those the special is served to. Asks: all that wait, and those decided in the last 30 days.
+      const specialsFrom = monthStart(addMonths(current, -1));
+      const specialsTo = monthEnd(addMonths(current, 2));
+      const staff = actor.role !== "consumer";
+      const takes = (serviceId: string, date: string) =>
+        data.enrolments.some(
+          (e) =>
+            e.personId === actor.personId &&
+            e.serviceId === serviceId &&
+            e.activeFrom <= date &&
+            (e.activeTo === null || date <= e.activeTo),
+        );
+      const specials = data.specials
+        .filter((x) => x.date >= specialsFrom && x.date <= specialsTo)
+        .map((x) => (staff || takes(x.serviceId, x.date) ? x : { ...x, amount: null }));
+      const recent = addDays(today, -30);
+      const asks = (await loadRequests(tx, noter(this.d.cipher))).filter(
+        (r) => r.status === "pending" || (r.decidedAt ?? r.requestedAt).slice(0, 10) >= recent,
+      );
+
       const newestFirst = <T extends { effectiveFrom: string }>(list: readonly T[]) =>
         [...list].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
       const menu = newestFirst(data.menus).find((m) => m.effectiveFrom <= today) ?? null;
@@ -355,6 +430,10 @@ export class WorkspaceService {
         services: [...data.services],
         enrolments: [...data.enrolments],
         menu,
+        plates: [...data.plates],
+        specials,
+        standing: [...data.standing],
+        requests: asks,
         ...(rateCard !== undefined ? { rateCard } : {}),
         holidays: [...data.holidays],
         people: await this.peopleDtos(tx, actor, data),
@@ -652,7 +731,8 @@ export class WorkspaceService {
   ): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
-    await this.run(actor, async (tx) => {
+    const today = this.local().date;
+    await this.run(actor, async (tx, load) => {
       const [row] = await tx.query<R>("SELECT role, external_key FROM person WHERE id = $1", [id]);
       if (!row) throw notFound("Person");
       const sets: string[] = [];
@@ -701,6 +781,17 @@ export class WorkspaceService {
       if (sets.length === 0) return;
       const before = await tx.query<R>("SELECT active_from FROM person WHERE id = $1", [id]);
       await tx.query(`UPDATE person SET ${sets.join(", ")} WHERE id = $1`, values);
+      // Someone who stops being served stops having regular changes: they end the day they do, or go if they had
+      // not begun. Taking the person back does not revive them.
+      if (row.role === "consumer") {
+        const stopsOn =
+          input.status === "DISABLED"
+            ? (input.activeTo ?? today)
+            : input.activeTo
+              ? input.activeTo
+              : null;
+        if (stopsOn !== null) await this.endStandingFor(tx, await load(), id, stopsOn);
+      }
       // A member who is first given a day to be billed from starts by taking every service.
       if (row.role === "consumer" && input.activeFrom && before[0]?.active_from == null) {
         const [has] = await tx.query<R>("SELECT 1 AS x FROM person_service WHERE person_id = $1", [
@@ -983,7 +1074,8 @@ export class WorkspaceService {
     input: { kind: string; name: string; unit: string; maxQty: number },
   ): Promise<{ id: string }> {
     this.assertWritable();
-    this.mustBeAdmin(actor);
+    // The cook may add a dish where the kitchen lets them edit plates (the rules judge it); nothing else.
+    if (!(actor.role === "supplier" && input.kind === "dish")) this.mustBeAdmin(actor);
     const item = { ...input, name: input.name.trim(), unit: input.unit.trim() };
     return this.run(actor, async (tx, load) => {
       requireOk(checkCatalogueItem(prepare(await load()), actor, { id: null, ...item }));
@@ -1116,6 +1208,28 @@ export class WorkspaceService {
             "INSERT INTO person_service (person_id, service_id, active_from, active_to) VALUES ($1,$2,$3,$4)",
             [personId, r.serviceId, r.activeFrom, r.activeTo],
           );
+      // A service that no longer runs for them takes its regular changes with it.
+      const after = await load();
+      for (const r of rows) {
+        const o = had.get(key(r.serviceId, r.activeFrom));
+        if (r.activeTo !== null && (o === undefined || (o.active_to ?? null) !== r.activeTo))
+          await this.endStandingFor(
+            tx,
+            { ...after, enrolments: rows.map((x) => ({ personId, ...x })) },
+            personId,
+            r.activeTo,
+            r.serviceId,
+          );
+      }
+      for (const [k, o] of had)
+        if (!wanted.has(k))
+          await this.endStandingFor(
+            tx,
+            { ...after, enrolments: rows.map((x) => ({ personId, ...x })) },
+            personId,
+            addDays(o.active_from as string, -1),
+            o.service_id as string,
+          );
     });
   }
 
@@ -1165,40 +1279,178 @@ export class WorkspaceService {
     return this.run(actor, (tx) => loadMenus(tx));
   }
 
-  /** A new menu, from a date. It is dated and never edited, and it carries no price. */
+  /** What a meal is made of, every version (or one meal's). */
+  async listPlates(actor: Actor, mealId?: string): Promise<PlateVersion[]> {
+    return this.run(actor, async (tx) =>
+      (await loadPlates(tx)).filter((v) => mealId === undefined || v.mealId === mealId),
+    );
+  }
+
+  /** The plate a request describes, with every id of it a reference or an id and resolved. */
+  private plateFrom(
+    created: Created,
+    body: {
+      mealId: string;
+      effectiveFrom: string;
+      pricing: "plate" | "sum";
+      lessCredits: boolean;
+      lines: {
+        dishId: string;
+        qty: number;
+        portion: boolean;
+        swaps: string[];
+        variants?: Record<string, string> | undefined;
+      }[];
+      note?: string | null | undefined;
+    },
+  ): PlateVersion {
+    return {
+      id: crypto.randomUUID(),
+      mealId: resolveRef(created, body.mealId),
+      effectiveFrom: body.effectiveFrom,
+      pricing: body.pricing,
+      lessCredits: body.lessCredits,
+      lines: body.lines.map((l) => ({
+        dishId: resolveRef(created, l.dishId),
+        qty: l.qty,
+        portion: l.portion,
+        swaps: resolveRefs(created, l.swaps),
+        ...(l.variants
+          ? {
+              variants: Object.fromEntries(
+                Object.entries(l.variants).map(([k, v]) => [resolveRef(created, k), v]),
+              ),
+            }
+          : {}),
+      })),
+      note: body.note?.trim() || null,
+    };
+  }
+
+  /**
+   * A new version of a meal's plate, from a date, with the dishes and prices it needs made on the way. A version
+   * whose day is still ahead is replaced; one that has begun is history.
+   */
+  async addPlate(
+    actor: Actor,
+    input: {
+      mealId: string;
+      effectiveFrom: string;
+      pricing: "plate" | "sum";
+      lessCredits: boolean;
+      lines: {
+        dishId: string;
+        qty: number;
+        portion: boolean;
+        swaps: string[];
+        variants?: Record<string, string> | undefined;
+      }[];
+      note?: string | null | undefined;
+      newItems?: NewItemInput[] | undefined;
+      prices?: PriceInput[] | undefined;
+    },
+  ): Promise<{ id: string; created: Created; warnings: Issue[] }> {
+    this.assertWritable();
+    if (actor.role === "consumer") throw forbidden("Only the admin can do that.");
+    return this.run(actor, async (tx, load) => {
+      let data = await load();
+      const warnings: Issue[] = [];
+      const made = await createInlineItems(tx, data, actor, input.newItems, {
+        kinds: actor.role === "admin" ? ["meal", "dish", "addon"] : ["dish"],
+      });
+      data = made.data;
+      warnings.push(...made.issues);
+      const priced = await appendPrices(
+        tx,
+        data,
+        actor,
+        input.effectiveFrom,
+        (input.prices ?? []).map((x) => ({ ...x, itemId: resolveRef(made.created, x.itemId) })),
+        Object.values(made.created),
+      );
+      data = priced.data;
+      const plate = this.plateFrom(made.created, input);
+      warnings.push(...refuse(checkPlate(prepare(data), actor, plate)));
+      await writePlate(tx, data, actor, plate);
+      return { id: plate.id, created: made.created, warnings };
+    });
+  }
+
+  /**
+   * A new menu, from a date. It is dated and never edited, and it carries no price. The same request may make the
+   * items it serves, set the plates of its meals from the same day and add the prices they need.
+   */
   async addMenu(
     actor: Actor,
     input: {
       effectiveFrom: string;
-      /** Per service, the meal id on each weekday (0 is Sunday). */
+      /** Per service, the meal id (or reference) on each weekday (0 is Sunday). */
       days: Record<string, Record<string, string>>;
-      offered: Record<string, string[]>;
-      note?: string | null;
+      extras: Record<string, string[]>;
+      note?: string | null | undefined;
+      plates?:
+        | {
+            mealId: string;
+            pricing: "plate" | "sum";
+            lessCredits: boolean;
+            lines: {
+              dishId: string;
+              qty: number;
+              portion: boolean;
+              swaps: string[];
+              variants?: Record<string, string> | undefined;
+            }[];
+            note?: string | null | undefined;
+          }[]
+        | undefined;
+      newItems?: NewItemInput[] | undefined;
+      prices?: PriceInput[] | undefined;
     },
-  ): Promise<{ id: string; warnings: Issue[] }> {
+  ): Promise<{ id: string; created: Created; warnings: Issue[] }> {
     this.assertWritable();
     this.mustBeAdmin(actor);
-    const days = Object.fromEntries(
-      Object.entries(input.days).map(([sv, week]) => [
-        sv,
-        Object.fromEntries(Object.entries(week).map(([wd, meal]) => [Number(wd), meal])),
-      ]),
-    );
     return this.run(actor, async (tx, load) => {
-      const data = await load();
-      const warnings = requireOk(
-        checkMenu(prepare(data), {
-          effectiveFrom: input.effectiveFrom,
-          days,
-          offered: input.offered,
-        }),
+      let data = await load();
+      const warnings: Issue[] = [];
+      const made = await createInlineItems(tx, data, actor, input.newItems, {
+        kinds: ["meal", "dish", "addon"],
+      });
+      data = made.data;
+      warnings.push(...made.issues);
+      const priced = await appendPrices(
+        tx,
+        data,
+        actor,
+        input.effectiveFrom,
+        (input.prices ?? []).map((x) => ({ ...x, itemId: resolveRef(made.created, x.itemId) })),
+        Object.values(made.created),
+      );
+      data = priced.data;
+      for (const body of input.plates ?? []) {
+        const plate = this.plateFrom(made.created, { ...body, effectiveFrom: input.effectiveFrom });
+        warnings.push(...refuse(checkPlate(prepare(data), actor, plate)));
+        data = await writePlate(tx, data, actor, plate);
+      }
+      const days = Object.fromEntries(
+        Object.entries(input.days).map(([sv, week]) => [
+          sv,
+          Object.fromEntries(
+            Object.entries(week).map(([wd, meal]) => [Number(wd), resolveRef(made.created, meal)]),
+          ),
+        ]),
+      );
+      const extras = Object.fromEntries(
+        Object.entries(input.extras).map(([sv, ids]) => [sv, resolveRefs(made.created, ids)]),
+      );
+      warnings.push(
+        ...refuse(checkMenu(prepare(data), { effectiveFrom: input.effectiveFrom, days, extras })),
       );
       const id = crypto.randomUUID();
       await tx.query(
         `INSERT INTO menu (id, effective_from, note, created_by) VALUES ($1,$2,$3,$4)`,
         [id, input.effectiveFrom, input.note ?? null, actor.personId],
       );
-      const offers = Object.entries(input.offered).flatMap(([sv, ids]) =>
+      const offers = Object.entries(extras).flatMap(([sv, ids]) =>
         [...new Set(ids)].map((item) => [sv, item] as const),
       );
       if (offers.length > 0)
@@ -1216,7 +1468,7 @@ export class WorkspaceService {
            SELECT $1, s, w, m FROM unnest($2::uuid[], $3::int[], $4::uuid[]) AS t(s, w, m)`,
           [id, cells.map((c) => c[0]), cells.map((c) => c[1]), cells.map((c) => c[2])],
         );
-      return { id, warnings };
+      return { id, created: made.created, warnings };
     });
   }
 
@@ -1513,7 +1765,7 @@ export class WorkspaceService {
       if (!isValidDate(d)) throw invalid(`"${d}" is not a date`);
     return this.run(actor, async (tx, load) => {
       const rows = await tx.query<R>(
-        `SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, qty, note_enc, logged_by, logged_at
+        `SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, swap_to, qty, special_id, request_id, note_enc, logged_by, logged_at, changed_at
            FROM log_entry WHERE on_date BETWEEN $1 AND $2 ORDER BY on_date, logged_at LIMIT 2000`,
         [range.from, range.to],
       );
@@ -1533,10 +1785,14 @@ export class WorkspaceService {
             action: r.action,
             serviceId: r.service_id ?? null,
             itemId: r.item_id ?? null,
+            swapTo: r.swap_to ?? null,
             qty: r.qty,
+            specialId: r.special_id ?? null,
+            requestId: r.request_id ?? null,
             note: await this.d.cipher.dec("log_entry", "note_enc", r.id, r.note_enc),
             loggedBy: r.logged_by,
             loggedAt: r.logged_at,
+            ...(r.changed_at ? { changedAt: r.changed_at as string } : {}),
             by: whoLabel(r.logged_by, ctx),
             lateByDays: lateByDays(r.on_date, r.logged_at, this.tz),
           }),
@@ -1576,6 +1832,16 @@ export class WorkspaceService {
       serviceName: (id) => services.get(id),
       severalServices: data.services.length > 1,
       moneyEnabled: this.d.info.moneyEnabled,
+      plateOf: (id) => {
+        const v = data.plates.find((x) => x.id === id);
+        return v
+          ? {
+              pricing: v.pricing,
+              lines: v.lines.map((l) => ({ dishId: l.dishId, qty: l.qty, swaps: l.swaps })),
+            }
+          : undefined;
+      },
+      specialMeal: (id) => data.specials.find((x) => x.id === id)?.mealId,
       claimOf: (id) => claims.get(id),
     };
   }
@@ -1637,60 +1903,92 @@ export class WorkspaceService {
   }
 
   /** The same checks the app runs while the person types, run again here, which is what makes them rules. */
-  async checkLog(
-    actor: Actor,
-    entry: {
-      date: string;
-      personId: string | null;
-      allConsumers: boolean;
-      action: LogAction;
-      serviceId: string | null;
-      itemId: string | null;
-      qty: number | null;
-    },
-  ): Promise<Issue[]> {
+  async checkLog(actor: Actor, entry: LogInput): Promise<Issue[]> {
     return this.run(actor, async (_tx, load) =>
       checkLogEntry(prepare(await load()), actor, entry, this.local()),
     );
   }
 
-  async addLog(
+  /** Writes one entry, as the actor, and says what it made. The caller has checked it. */
+  private async insertLog(
+    tx: Tx,
+    data: EngineData,
     actor: Actor,
-    input: {
-      date: string;
-      personId: string | null;
-      allConsumers: boolean;
-      action: LogAction;
-      serviceId: string | null;
-      itemId: string | null;
-      qty: number | null;
-      note?: string | null;
-    },
-  ): Promise<{ id: string; warnings: Issue[] }> {
+    input: LogInput,
+    id = crypto.randomUUID(),
+  ): Promise<string> {
+    // The kind is the item's own, so the database can refuse a meal where an add-on belongs.
+    const kind = data.catalogue.find((i) => i.id === input.itemId)?.kind ?? null;
+    await tx.query(
+      `INSERT INTO log_entry (id, on_date, person_id, all_consumers, action, service_id, item_id, item_kind, swap_to, qty, special_id, special_mode, request_id, note_enc, logged_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      [
+        id,
+        input.date,
+        input.personId,
+        input.allConsumers,
+        input.action,
+        input.serviceId,
+        input.itemId,
+        kind,
+        input.swapTo ?? null,
+        input.qty,
+        input.specialId ?? null,
+        input.specialId ? "optin" : null,
+        input.requestId ?? null,
+        await this.d.cipher.enc("log_entry", "note_enc", id, input.note?.trim() || null),
+        actor.personId,
+      ],
+    );
+    return id;
+  }
+
+  /** Withdraws the pending asks a person's own direct change makes pointless: the same slot, the same day. */
+  private async withdrawMatching(
+    tx: Tx,
+    input: Pick<LogInput, "personId" | "date" | "serviceId" | "itemId">,
+  ): Promise<void> {
+    await tx.query(
+      `UPDATE plate_request SET status = 'withdrawn'
+        WHERE status = 'pending' AND kind = 'day' AND person_id = $1 AND on_date = $2
+          AND service_id = $3 AND dish_id = $4`,
+      [input.personId, input.date, input.serviceId, input.itemId],
+    );
+  }
+
+  async addLog(actor: Actor, input: LogInput): Promise<{ id: string; warnings: Issue[] }> {
     this.assertWritable();
     return this.run(actor, async (tx, load) => {
       const data = await load();
       const warnings = requireOk(checkLogEntry(prepare(data), actor, input, this.local()));
-      const id = crypto.randomUUID();
-      // The kind is the item's own, so the database can refuse a meal where an add-on belongs.
-      const kind = data.catalogue.find((i) => i.id === input.itemId)?.kind ?? null;
-      await tx.query(
-        `INSERT INTO log_entry (id, on_date, person_id, all_consumers, action, service_id, item_id, item_kind, qty, note_enc, logged_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [
-          id,
-          input.date,
-          input.personId,
-          input.allConsumers,
-          input.action,
-          input.serviceId,
-          input.itemId,
-          kind,
-          input.qty,
-          await this.d.cipher.enc("log_entry", "note_enc", id, input.note?.trim() || null),
-          actor.personId,
-        ],
-      );
+      const id = await this.insertLog(tx, data, actor, input);
+      if (input.action === "Plate" && actor.role === "consumer")
+        await this.withdrawMatching(tx, input);
       return { id, warnings };
+    });
+  }
+
+  /**
+   * Up to 200 entries as one: all of them are checked, against the log as it stands, before any is written, and a
+   * refusal of one (a closed month for one person, say) writes none. Answers every entry's issues on a refusal.
+   */
+  async addLogBatch(
+    actor: Actor,
+    entries: LogInput[],
+  ): Promise<{ ids: string[]; warnings: Issue[] }> {
+    this.assertWritable();
+    if (actor.role === "consumer") throw forbidden("Only the cook or the admin can do that.");
+    return this.run(actor, async (tx, load) => {
+      const data = await load();
+      const checked = checkLogBatch(prepare(data), actor, entries, this.local());
+      if (!checked.ok) {
+        const flat = checked.issues.flat();
+        const first = must(flat.find((i) => i.severity === "error"));
+        throw new ApiError(422, "invalid", first.message, flat, { entries: checked.issues });
+      }
+      const ids: string[] = [];
+      for (const e of entries) ids.push(await this.insertLog(tx, data, actor, e));
+      return { ids, warnings: checked.issues.flat() };
     });
   }
 
@@ -1954,6 +2252,729 @@ export class WorkspaceService {
       );
       if (gone.length === 0) throw notFound("Close");
     });
+  }
+
+  // --- specials -----------------------------------------------------------
+
+  /** Specials in a range of dates, a price shown only to staff and to those the special is served to. */
+  async listSpecials(actor: Actor, range: { from: string; to: string }): Promise<Special[]> {
+    for (const d of [range.from, range.to])
+      if (!isValidDate(d)) throw invalid(`"${d}" is not a date`);
+    return this.run(actor, async (_tx, load) => {
+      const data = await load();
+      const staff = actor.role !== "consumer";
+      const takes = (serviceId: string, date: string) =>
+        data.enrolments.some(
+          (e) =>
+            e.personId === actor.personId &&
+            e.serviceId === serviceId &&
+            e.activeFrom <= date &&
+            (e.activeTo === null || date <= e.activeTo),
+        );
+      return data.specials
+        .filter((x) => x.date >= range.from && x.date <= range.to)
+        .map((x) => (staff || takes(x.serviceId, x.date) ? x : { ...x, amount: null }));
+    });
+  }
+
+  private mustBeStaff(actor: Actor): void {
+    if (actor.role === "consumer") throw forbidden("Only the cook or the admin can do that.");
+  }
+
+  /**
+   * Removes the changes to the day's plate that a special would leave with nothing to stand on (those that name a
+   * dish, swap or portion the special's plate has not), and says whose they were.
+   */
+  private async clearOrphans(
+    tx: Tx,
+    data: EngineData,
+    special: Pick<Special, "date" | "serviceId" | "mealId">,
+  ): Promise<number> {
+    const version = [...data.plates]
+      .filter((v) => v.mealId === special.mealId && v.effectiveFrom <= special.date)
+      .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1))
+      .at(-1);
+    let n = 0;
+    for (const e of data.log) {
+      if (e.action !== "Plate" || e.date !== special.date || e.serviceId !== special.serviceId)
+        continue;
+      const line = version?.lines.find((l) => l.dishId === e.itemId);
+      if (line && changeFitsLine(line, e.swapTo, e.qty)) continue;
+      await tx.query("DELETE FROM log_entry WHERE id = $1", [e.id]);
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * One special, or one on each of up to 60 dates. Every date is judged first; one that is refused refuses them
+   * all unless `skipInvalid` says to leave out the days the kitchen does not serve. A replace special made inside
+   * the lead time is allowed and marked late. `join` signs people up to an opt-in special as it is made, and
+   * `force` clears the changes people had made to a plate the special replaces. The meal may be made on the way.
+   */
+  async addSpecials(
+    actor: Actor,
+    input: {
+      serviceId: string;
+      mealId: string;
+      mode: SpecialMode;
+      amount?: number | null | undefined;
+      note?: string | null | undefined;
+      dates?: string[] | undefined;
+      repeat?: { from: string; weekday: number; until: string } | undefined;
+      join?: string[] | undefined;
+      newItems?: NewItemInput[] | undefined;
+      force: boolean;
+      skipInvalid: boolean;
+    },
+  ): Promise<{
+    ids: string[];
+    created: Created;
+    skipped: { date: string; issues: Issue[] }[];
+    warnings: Issue[];
+  }> {
+    this.assertWritable();
+    this.mustBeStaff(actor);
+    const dates = (() => {
+      if (input.dates) return [...new Set(input.dates)].sort();
+      const r = must(input.repeat);
+      if (!isValidDate(r.from) || !isValidDate(r.until) || r.until < r.from)
+        throw invalid("Say a first day and a last day that is not before it.");
+      const out: string[] = [];
+      for (let d = r.from; d <= r.until; d = addDays(d, 1))
+        if (weekdayOf(d) === r.weekday) out.push(d);
+      if (out.length === 0 || out.length > 60)
+        throw invalid("That repeats on between 1 and 60 days.");
+      return out;
+    })();
+    for (const d of dates) if (!isValidDate(d)) throw invalid(`"${d}" is not a date`);
+    if (input.join && input.mode !== "optin")
+      throw invalid("Only an opt-in special has people who join it.");
+    return this.run(actor, async (tx, load) => {
+      let data = await load();
+      const now = this.local();
+      const made = await createInlineItems(tx, data, actor, input.newItems, {
+        kinds: ["meal"],
+        as: "admin",
+      });
+      data = made.data;
+      const mealId = resolveRef(made.created, input.mealId);
+      const amount = input.amount ?? null;
+      const verdicts = dates.map((date) => ({
+        date,
+        issues: checkSpecial(
+          prepare(data),
+          actor,
+          {
+            date,
+            serviceId: input.serviceId,
+            mealId,
+            mode: input.mode,
+            amount,
+            force: input.force,
+          },
+          now,
+        ),
+      }));
+      const skippable = new Set(["SPECIAL_NOT_SERVED"]);
+      const skipped: { date: string; issues: Issue[] }[] = [];
+      const todo: typeof verdicts = [];
+      const refused: typeof verdicts = [];
+      for (const v of verdicts) {
+        const errors = v.issues.filter((i) => i.severity === "error");
+        if (errors.length === 0) todo.push(v);
+        else if (input.skipInvalid && errors.every((i) => skippable.has(i.code)))
+          skipped.push({ date: v.date, issues: errors });
+        else refused.push(v);
+      }
+      if (refused.length > 0) {
+        const flat = refused.flatMap((v) => v.issues);
+        throw new ApiError(
+          422,
+          "invalid",
+          must(flat.find((i) => i.severity === "error")).message,
+          flat,
+          { dates: Object.fromEntries(refused.map((v) => [v.date, v.issues])) },
+        );
+      }
+      const warnings = todo.flatMap((v) => v.issues.filter((i) => i.severity === "warning"));
+      const ids: string[] = [];
+      for (const v of todo) {
+        const id = crypto.randomUUID();
+        const late =
+          input.mode === "replace" && isLateSpecial(policyOn(data.policies, v.date), v.date, now);
+        await tx.query(
+          `INSERT INTO special (id, on_date, service_id, meal_id, mode, amount, late, note_enc, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [
+            id,
+            v.date,
+            input.serviceId,
+            mealId,
+            input.mode,
+            amount,
+            late,
+            await this.d.cipher.enc("special", "note_enc", id, input.note?.trim() || null),
+            actor.personId,
+          ],
+        );
+        ids.push(id);
+        const special: Special = {
+          id,
+          date: v.date,
+          serviceId: input.serviceId,
+          mealId,
+          mode: input.mode,
+          amount,
+          late,
+          note: input.note?.trim() || null,
+          createdBy: actor.personId,
+          createdAt: new Date().toISOString(),
+        };
+        if (input.mode === "replace" && input.force) await this.clearOrphans(tx, data, special);
+        if (input.join?.length) {
+          // The cook who makes a special for a few people signs them up, in any kitchen (the plate rule is
+          // about changing a plate, not about who is served what): judged as staff.
+          const staged: EngineData = { ...data, specials: [...data.specials, special] };
+          const as = { personId: actor.personId, role: "admin" as const };
+          for (const personId of input.join) {
+            const entry: LogInput = {
+              date: v.date,
+              personId,
+              allConsumers: false,
+              action: "Join",
+              serviceId: input.serviceId,
+              itemId: null,
+              qty: null,
+              specialId: id,
+            };
+            warnings.push(...requireOk(checkLogEntry(prepare(staged), as, entry, now)));
+            await this.insertLog(tx, staged, actor, entry);
+          }
+        }
+      }
+      return { ids, created: made.created, skipped, warnings };
+    });
+  }
+
+  /** Changes a special's mode, price or note. */
+  async updateSpecial(
+    actor: Actor,
+    id: string,
+    input: {
+      mode?: SpecialMode | undefined;
+      amount?: number | null | undefined;
+      note?: string | null | undefined;
+      force: boolean;
+    },
+  ): Promise<{ warnings: Issue[] }> {
+    this.assertWritable();
+    this.mustBeStaff(actor);
+    return this.run(actor, async (tx, load) => {
+      const data = await load();
+      const sp = data.specials.find((x) => x.id === id);
+      if (!sp) throw notFound("Special");
+      const now = this.local();
+      const mode = input.mode ?? sp.mode;
+      const amount = input.amount === undefined ? sp.amount : input.amount;
+      const issues = checkSpecial(
+        prepare(data),
+        actor,
+        {
+          id,
+          date: sp.date,
+          serviceId: sp.serviceId,
+          mealId: sp.mealId,
+          mode,
+          amount,
+          force: input.force,
+        },
+        now,
+      );
+      const warnings = requireOk(issues);
+      if (mode === "replace") {
+        if (sp.mode === "optin")
+          await tx.query("DELETE FROM log_entry WHERE special_id = $1 AND action = 'Join'", [id]);
+        if (input.force) await this.clearOrphans(tx, data, sp);
+      }
+      const late =
+        mode === "replace"
+          ? sp.mode === "replace"
+            ? sp.late
+            : isLateSpecial(policyOn(data.policies, sp.date), sp.date, now)
+          : false;
+      await tx.query(
+        `UPDATE special SET mode = $2, amount = $3, late = $4,
+                note_enc = CASE WHEN $6::boolean THEN $5 ELSE note_enc END
+          WHERE id = $1`,
+        [
+          id,
+          mode,
+          amount,
+          late,
+          await this.d.cipher.enc("special", "note_enc", id, input.note?.trim() || null),
+          input.note !== undefined,
+        ],
+      );
+      return { warnings };
+    });
+  }
+
+  /** Removes a special; the people who joined it are removed with it only when `force` says so. */
+  async deleteSpecial(actor: Actor, id: string, force: boolean): Promise<void> {
+    this.assertWritable();
+    this.mustBeStaff(actor);
+    await this.run(actor, async (tx, load) => {
+      const data = await load();
+      const sp = data.specials.find((x) => x.id === id);
+      if (!sp) throw notFound("Special");
+      requireOk(checkSpecialDelete(prepare(data), actor, sp, force));
+      if (force) await tx.query("DELETE FROM log_entry WHERE special_id = $1", [id]);
+      await tx.query("DELETE FROM special WHERE id = $1", [id]);
+    });
+  }
+
+  // --- regular changes -----------------------------------------------------
+
+  /** Regular changes: a member's own, or (staff) everyone's, or one person's. */
+  async listStanding(actor: Actor, personId?: string): Promise<StandingChange[]> {
+    return this.run(actor, async (_tx, load) =>
+      (await load()).standing.filter((x) => personId === undefined || x.personId === personId),
+    );
+  }
+
+  /**
+   * Sets a regular change. A person's own pending asks for the same dish become pointless and are withdrawn. An
+   * agent may set one only with an end date, so that what it does can never run on unseen.
+   */
+  async addStanding(
+    actor: Actor,
+    input: {
+      personId: string;
+      serviceId: string | null;
+      dishId: string;
+      swapTo: string | null;
+      qty: number | null;
+      from: string;
+      to: string | null;
+      note?: string | null | undefined;
+    },
+  ): Promise<{ id: string; warnings: Issue[] }> {
+    this.assertWritable();
+    if (actor.via && input.to === null)
+      throw forbidden(
+        "An agent may set a regular change only with a last day. Ask in the kitchen's own app, or give an end date.",
+      );
+    return this.run(actor, async (tx, load) => {
+      const data = await load();
+      const warnings = requireOk(checkStanding(prepare(data), actor, input, this.local()));
+      const id = crypto.randomUUID();
+      await tx.query(
+        `INSERT INTO standing_change (id, person_id, service_id, dish_id, swap_to, qty, from_date, to_date, note_enc, set_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [
+          id,
+          input.personId,
+          input.serviceId,
+          input.dishId,
+          input.swapTo,
+          input.qty,
+          input.from,
+          input.to,
+          await this.d.cipher.enc("standing_change", "note_enc", id, input.note?.trim() || null),
+          actor.personId,
+        ],
+      );
+      if (actor.role === "consumer")
+        await tx.query(
+          `UPDATE plate_request SET status = 'withdrawn'
+            WHERE status = 'pending' AND kind = 'standing' AND person_id = $1 AND dish_id = $2`,
+          [input.personId, input.dishId],
+        );
+      return { id, warnings };
+    });
+  }
+
+  /** Ends a regular change on its last day. A person may always end their own, from tomorrow. */
+  async endStanding(actor: Actor, id: string, to: string): Promise<{ warnings: Issue[] }> {
+    this.assertWritable();
+    return this.run(actor, async (tx, load) => {
+      const data = await load();
+      const warnings = requireOk(checkStandingEnd(prepare(data), actor, id, to));
+      await tx.query("UPDATE standing_change SET to_date = $2 WHERE id = $1", [id, to]);
+      return { warnings };
+    });
+  }
+
+  /** Removes a regular change that has not begun. One that has begun is ended. */
+  async deleteStanding(actor: Actor, id: string): Promise<void> {
+    this.assertWritable();
+    await this.run(actor, async (tx, load) => {
+      const data = await load();
+      const s = data.standing.find((x) => x.id === id);
+      if (!s) throw notFound("Regular change");
+      if (actor.role === "consumer" && s.personId !== actor.personId)
+        throw notFound("Regular change");
+      if (s.from <= data.today)
+        throw new ApiError(
+          409,
+          "immutable",
+          "That change has begun, so it is ended and not removed.",
+        );
+      await tx.query("DELETE FROM standing_change WHERE id = $1", [id]);
+    });
+  }
+
+  /**
+   * Ends the regular changes a person has from `lastDay` on, in the same transaction as what ended them (they
+   * are deactivated, or take a service no longer): one that has begun is ended, one that has not is removed. The
+   * trail says each. `serviceId` limits it to the changes of that service (and those of every service, when the
+   * person takes no other).
+   */
+  private async endStandingFor(
+    tx: Tx,
+    data: EngineData,
+    personId: string,
+    lastDay: string,
+    serviceId: string | null = null,
+  ): Promise<void> {
+    const remaining =
+      serviceId === null ||
+      data.enrolments.some(
+        (e) =>
+          e.personId === personId &&
+          e.serviceId !== serviceId &&
+          (e.activeTo === null || e.activeTo > lastDay),
+      );
+    const mine = data.standing.filter(
+      (s) =>
+        s.personId === personId &&
+        (serviceId === null || s.serviceId === serviceId || (s.serviceId === null && !remaining)),
+    );
+    for (const e of standingToEnd(mine, personId, lastDay)) {
+      const was = must(mine.find((s) => s.id === e.id));
+      if (was.to !== null && was.to <= lastDay) continue;
+      await tx.query("UPDATE standing_change SET to_date = $2 WHERE id = $1", [e.id, e.to]);
+    }
+    for (const s of mine)
+      if (s.from > lastDay && s.from > data.today)
+        await tx.query("DELETE FROM standing_change WHERE id = $1", [s.id]);
+  }
+
+  // --- asks -----------------------------------------------------------------
+
+  /** Asks to change a plate: a member's own, or (staff) everyone's; the ones in a state if one is named. */
+  async listRequests(actor: Actor, status?: PlateRequest["status"]): Promise<PlateRequest[]> {
+    return this.run(actor, async (tx) =>
+      (await loadRequests(tx, noter(this.d.cipher))).filter(
+        (r) => status === undefined || r.status === status,
+      ),
+    );
+  }
+
+  /** A member asks for a change to their own plate, in a kitchen where the cook decides. */
+  async addRequest(
+    actor: Actor,
+    input: {
+      personId?: string | undefined;
+      kind: PlateRequest["kind"];
+      date: string;
+      to: string | null;
+      serviceId: string | null;
+      dishId: string | null;
+      swapTo: string | null;
+      qty: number | null;
+      endsId: string | null;
+      note?: string | null | undefined;
+    },
+  ): Promise<{ id: string; warnings: Issue[] }> {
+    this.assertWritable();
+    if (actor.role !== "consumer")
+      throw forbidden("Only a member asks for a change to their own plate.");
+    const personId = input.personId ?? actor.personId;
+    return this.run(actor, async (tx, load) => {
+      const data = await load();
+      const warnings = requireOk(
+        checkRequest(prepare(data), actor, { ...input, personId }, this.local()),
+      );
+      // A second ask for the same thing replaces the first.
+      await tx.query(
+        `UPDATE plate_request SET status = 'withdrawn'
+          WHERE status = 'pending' AND person_id = $1 AND kind = $2 AND on_date = $3
+            AND service_id IS NOT DISTINCT FROM $4 AND dish_id IS NOT DISTINCT FROM $5
+            AND ends_id IS NOT DISTINCT FROM $6`,
+        [personId, input.kind, input.date, input.serviceId, input.dishId, input.endsId],
+      );
+      const id = crypto.randomUUID();
+      await tx.query(
+        `INSERT INTO plate_request (id, person_id, kind, on_date, to_date, service_id, dish_id, swap_to, qty, ends_id, note_enc, requested_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          id,
+          personId,
+          input.kind,
+          input.date,
+          input.to,
+          input.serviceId,
+          input.dishId,
+          input.swapTo,
+          input.qty,
+          input.endsId,
+          await this.d.cipher.enc("plate_request", "note_enc", id, input.note?.trim() || null),
+          actor.personId,
+        ],
+      );
+      return { id, warnings };
+    });
+  }
+
+  private async mustFindRequest(tx: Tx, id: string): Promise<PlateRequest> {
+    const found = (await loadRequests(tx, noter(this.d.cipher))).find((r) => r.id === id);
+    if (!found) throw notFound("Ask");
+    return found;
+  }
+
+  /**
+   * The cook or the admin accepts or declines an ask. Accepting judges the change as it stands now, makes it (an
+   * entry or a regular change, carrying the ask's id) and marks the ask in one transaction, guarded by its being
+   * pending: a second accept finds it done and says what it made.
+   */
+  async decideRequest(
+    actor: Actor,
+    id: string,
+    decision: "accept" | "decline",
+    note?: string | null,
+  ): Promise<{ status: PlateRequest["status"]; resultId: string | null; warnings: Issue[] }> {
+    this.assertWritable();
+    this.mustBeStaff(actor);
+    return this.run(actor, async (tx, load) => {
+      const ask = await this.mustFindRequest(tx, id);
+      if (ask.status !== "pending") {
+        // Idempotent: the same decision again is the same answer.
+        if (ask.status === (decision === "accept" ? "accepted" : "declined"))
+          return { status: ask.status, resultId: ask.resultId, warnings: [] };
+      }
+      const data = await load();
+      const p = prepare(data);
+      const warnings = requireOk(checkPlateDecision(p, actor, ask, decision));
+      const now = this.local();
+      let resultId: string | null = null;
+      if (decision === "accept") {
+        if (ask.kind === "day" && ask.dishId !== null && ask.serviceId !== null) {
+          const entry: LogInput = {
+            date: ask.date,
+            personId: ask.personId,
+            allConsumers: false,
+            action: "Plate",
+            serviceId: ask.serviceId,
+            itemId: ask.dishId,
+            swapTo: ask.swapTo,
+            qty: ask.qty,
+            requestId: ask.id,
+          };
+          const same = (e: {
+            action: string;
+            personId: string | null;
+            date: string;
+            serviceId: string | null;
+            itemId: string | null;
+          }) =>
+            e.action === "Plate" &&
+            e.personId === ask.personId &&
+            e.date === ask.date &&
+            e.serviceId === ask.serviceId &&
+            e.itemId === ask.dishId;
+          const without = prepare({ ...data, log: data.log.filter((e) => !same(e)) });
+          const issues = checkLogEntry(without, actor, entry, now);
+          const errors = issues.filter((i) => i.severity === "error");
+          // A change that equals what the plate already is (an undo) is made by taking the old entry away.
+          const undo = errors.length > 0 && errors.every((i) => i.code === "NO_CHANGE");
+          if (errors.length > 0 && !undo) requireOk(issues);
+          for (const old of data.log.filter(same))
+            await tx.query("DELETE FROM log_entry WHERE id = $1", [old.id]);
+          if (!undo) resultId = await this.insertLog(tx, data, actor, entry);
+        } else if (ask.kind === "standing" && ask.dishId !== null) {
+          const s = {
+            personId: ask.personId,
+            serviceId: ask.serviceId,
+            dishId: ask.dishId,
+            swapTo: ask.swapTo,
+            qty: ask.qty,
+            from: ask.date,
+            to: ask.to,
+          };
+          warnings.push(...requireOk(checkStanding(p, actor, s, now)));
+          resultId = crypto.randomUUID();
+          await tx.query(
+            `INSERT INTO standing_change (id, person_id, service_id, dish_id, swap_to, qty, from_date, to_date, note_enc, set_by, request_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            [
+              resultId,
+              s.personId,
+              s.serviceId,
+              s.dishId,
+              s.swapTo,
+              s.qty,
+              s.from,
+              s.to,
+              await this.d.cipher.enc("standing_change", "note_enc", resultId, ask.note),
+              actor.personId,
+              ask.id,
+            ],
+          );
+        } else if (ask.kind === "end" && ask.endsId !== null) {
+          await tx.query("UPDATE standing_change SET to_date = $2 WHERE id = $1", [
+            ask.endsId,
+            ask.date,
+          ]);
+          resultId = ask.endsId;
+        }
+      }
+      const status = decision === "accept" ? "accepted" : "declined";
+      const done = await tx.query<R>(
+        `UPDATE plate_request SET status = $2, result_id = $3, decision_note_enc = $4
+          WHERE id = $1 AND status = 'pending' RETURNING id`,
+        [
+          id,
+          status,
+          resultId,
+          await this.d.cipher.enc("plate_request", "decision_note_enc", id, note?.trim() || null),
+        ],
+      );
+      if (done.length === 0) {
+        const again = await this.mustFindRequest(tx, id);
+        return { status: again.status, resultId: again.resultId, warnings: [] };
+      }
+      return { status, resultId, warnings };
+    });
+  }
+
+  /** The person who asked takes it back, while nobody has decided it. */
+  async withdrawRequest(actor: Actor, id: string): Promise<void> {
+    this.assertWritable();
+    await this.run(actor, async (tx) => {
+      const ask = await this.mustFindRequest(tx, id);
+      if (ask.personId !== actor.personId && actor.role !== "admin") throw forbidden();
+      if (ask.status !== "pending")
+        throw new ApiError(
+          409,
+          "conflict",
+          "That ask has been decided, so it cannot be withdrawn.",
+        );
+      await tx.query(
+        "UPDATE plate_request SET status = 'withdrawn' WHERE id = $1 AND status = 'pending'",
+        [id],
+      );
+    });
+  }
+
+  /**
+   * The admin takes a decision back: what an accepted ask made goes (a day's entry, or a regular change that has
+   * not begun) and the ask is pending again. A regular change that has begun, or one that was ended, is not
+   * reversed here: it is ended or set again by hand.
+   */
+  async voidRequest(actor: Actor, id: string): Promise<void> {
+    this.assertWritable();
+    this.mustBeAdmin(actor);
+    await this.run(actor, async (tx, load) => {
+      const ask = await this.mustFindRequest(tx, id);
+      if (ask.status !== "accepted" && ask.status !== "declined")
+        throw new ApiError(409, "conflict", "Only a decision can be voided.");
+      const data = await load();
+      if (ask.status === "accepted" && ask.resultId !== null) {
+        if (ask.kind === "day") {
+          const e = data.log.find((x) => x.id === ask.resultId);
+          if (e) requireOk(checkLogChange(prepare(data), actor, e, this.local()));
+          await tx.query("DELETE FROM log_entry WHERE id = $1", [ask.resultId]);
+        } else if (ask.kind === "standing") {
+          const s = data.standing.find((x) => x.id === ask.resultId);
+          if (s && s.from <= data.today)
+            throw new ApiError(
+              409,
+              "immutable",
+              "That change has begun, so end it instead of voiding the decision.",
+            );
+          await tx.query("DELETE FROM standing_change WHERE id = $1", [ask.resultId]);
+        } else
+          throw new ApiError(
+            409,
+            "immutable",
+            "A regular change that was ended stays ended: set it again if it should run on.",
+          );
+      }
+      await tx.query("UPDATE plate_request SET status = 'pending' WHERE id = $1", [id]);
+    });
+  }
+
+  // --- one plate, in words ------------------------------------------------------
+
+  /**
+   * One person's plate in one service on one day, with what can be done to it, and a line that says it. The
+   * service is a name or an id. A member reads only their own; the cook and the admin anyone's.
+   */
+  async plate(
+    actor: Actor,
+    q: { person?: string | undefined; date: string; service?: string | undefined },
+  ): Promise<Record<string, unknown>> {
+    if (!isValidDate(q.date)) throw invalid(`"${q.date}" is not a date`);
+    const personId = q.person ?? actor.personId;
+    if (actor.role === "consumer" && personId !== actor.personId)
+      throw forbidden("A member sees only their own plate.");
+    return this.run(actor, async (_tx, load) => {
+      const data = await load();
+      const person = data.people.find((x) => x.id === personId && x.role === "consumer");
+      if (!person) throw notFound("Person");
+      const live = data.services.filter((x) => x.archivedOn === null || x.archivedOn > q.date);
+      let service: Service | undefined;
+      if (q.service === undefined) {
+        if (live.length !== 1)
+          throw invalid(`Which service? The choices are ${live.map((x) => x.name).join(", ")}.`);
+        service = live[0];
+      } else {
+        const want = q.service.trim().toLowerCase();
+        service = data.services.find((x) => x.id === q.service || x.name.toLowerCase() === want);
+        if (!service)
+          throw invalid(
+            `No service called "${q.service}". The choices are ${live.map((x) => x.name).join(", ")}.`,
+          );
+      }
+      const choices = plateChoices(data, person, q.date, must(service).id);
+      if (choices === null) return { served: false, date: q.date, serviceId: must(service).id };
+      const name = (id: string) => data.catalogue.find((i) => i.id === id)?.name ?? "?";
+      const unit = (id: string) => data.catalogue.find((i) => i.id === id)?.unit ?? "";
+      const or = (xs: string[]) =>
+        xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`;
+      const words = choices.slots
+        .map((l) => {
+          const parts = [name(l.dishId)];
+          if (l.maxQty !== null || l.qty !== 1) parts.push(`${l.qty} ${unit(l.dishId)}`);
+          if (l.maxQty !== null) parts.push(`(0–${l.maxQty})`);
+          if (l.swaps.length > 0) parts.push(`(can swap for ${or(l.swaps.map(name))})`);
+          if (l.changed)
+            parts.push(
+              `(changed from ${name(l.slotId)}${l.qty !== l.defaultQty ? `, usually ${l.defaultQty}` : ""})`,
+            );
+          return parts.join(" ");
+        })
+        .join(", ");
+      return {
+        served: true,
+        ...choices,
+        words: choices.skipping ? `Skipping. ${words}` : words,
+      };
+    });
+  }
+
+  // --- the cook's prep --------------------------------------------------------
+
+  /** What each service needs for a day, over everyone it is served to: plates, dishes, swaps, sign-ups, extras. */
+  async prep(actor: Actor, date: string): Promise<PrepDto> {
+    if (!isValidDate(date)) throw invalid(`"${date}" is not a date`);
+    this.mustBeStaff(actor);
+    return this.run(actor, async (_tx, load) => ({
+      date,
+      services: prepFor(prepare(await load()), date),
+    }));
   }
 
   // --- trail -------------------------------------------------------------

@@ -1,5 +1,6 @@
 import type { LogAction, LogChoice, MenuVersion, Weekday } from "@alimentation/core";
 import { LOG_ACTIONS } from "@alimentation/core";
+import type { PlateRule } from "./plates.ts";
 
 const WEEKDAY_NAMES = [
   "Sundays",
@@ -47,7 +48,7 @@ export interface FormView {
   /** Leave and Supplier Off: the whole day, or one service. Only offered when there is a service to choose. */
   scopes: (string | null)[];
   showScope: boolean;
-  /** Switch and Extra: the services they can be for. Only offered when there are two or more. */
+  /** Plate, Extra and Join: the services they can be for. Only offered when there are two or more. */
   services: string[];
   showService: boolean;
   /** The selected scope or service; null is the whole day. */
@@ -114,13 +115,27 @@ export function resolveForm(
   };
 }
 
-/** Which actions a role may log from the form. The supplier marks a day the kitchen is off, and nothing else. */
-export const allowedActions = (role: "admin" | "supplier" | "consumer"): LogAction[] =>
-  role === "admin"
-    ? [...LOG_ACTIONS]
-    : role === "supplier"
-      ? ["Supplier Off"]
-      : LOG_ACTIONS.filter((a) => a !== "Supplier Off");
+/**
+ * Which actions a role may log from the form, under the kitchen's rule for who changes a plate. The admin does all of
+ * it. The cook marks the kitchen off and records plates; extras and sign-ups for someone are the person's, unless the
+ * rule is that the cook records everything (`staff`). A member skips, takes extras and joins specials for themselves,
+ * and changes a plate only where the rule lets them (`direct`) or lets them ask (`request`): under `staff` the cook does.
+ */
+export const allowedActions = (
+  role: "admin" | "supplier" | "consumer",
+  rule: PlateRule = "direct",
+): LogAction[] =>
+  LOG_ACTIONS.filter((a) => {
+    if (role === "admin") return true;
+    if (role === "supplier")
+      return (
+        a === "Supplier Off" ||
+        a === "Plate" ||
+        ((a === "Extra" || a === "Join") && rule === "staff")
+      );
+    if (a === "Supplier Off") return false;
+    return a !== "Plate" || rule !== "staff";
+  });
 
 /** Several people's choices as one list: what any of them could be logged for, each once. */
 export function unionChoices(lists: readonly (readonly LogChoice[])[]): LogChoice[] {
@@ -137,19 +152,23 @@ export function unionChoices(lists: readonly (readonly LogChoice[])[]): LogChoic
 }
 
 /** What a person means to do, in their words. Each is one legal action, so the form asks only what that action needs. */
-export type Intent = "skip" | "extra" | "switch" | "off";
+export type Intent = "skip" | "plate" | "extra" | "join" | "off";
 
 export const INTENT_ACTION: Record<Intent, LogAction> = {
   skip: "Leave",
+  plate: "Plate",
   extra: "Extra",
-  switch: "Switch",
+  join: "Join",
   off: "Supplier Off",
 };
 
-/** The intents a role is offered, in the order they are shown. The cook marks a day the kitchen is off, and nothing else. */
-export const intentsFor = (role: "admin" | "supplier" | "consumer"): Intent[] => {
-  const may = allowedActions(role);
-  return (["skip", "extra", "switch", "off"] as const).filter((i) =>
+/** The intents a role is offered, in the order they are shown. */
+export const intentsFor = (
+  role: "admin" | "supplier" | "consumer",
+  rule: PlateRule = "direct",
+): Intent[] => {
+  const may = allowedActions(role, rule);
+  return (["skip", "plate", "extra", "join", "off"] as const).filter((i) =>
     may.includes(INTENT_ACTION[i]),
   );
 };
@@ -165,8 +184,11 @@ export interface IntentOptions {
   services: string[];
   /** For a skip or a kitchen-off day: whether the whole day is one of the choices. */
   wholeDay: boolean;
-  /** For an extra or a switch: what each service offers. */
-  items: Record<string, { itemId: string; maxQty: number | null }[]>;
+  /**
+   * For an extra, a plate change or a join: what each service offers. For a join `itemId` is the special's id and
+   * `mealId` the meal it serves.
+   */
+  items: Record<string, { itemId: string; maxQty: number | null; mealId?: string }[]>;
 }
 
 export function intentOptions(choices: readonly LogChoice[], intent: Intent): IntentOptions {
@@ -174,9 +196,13 @@ export function intentOptions(choices: readonly LogChoice[], intent: Intent): In
   const services = [...new Set(mine.flatMap((c) => (c.serviceId === null ? [] : [c.serviceId])))];
   const items: IntentOptions["items"] = {};
   for (const c of mine) {
-    if ((c.action !== "Extra" && c.action !== "Switch") || c.serviceId === null) continue;
+    if (c.serviceId === null) continue;
     const list = items[c.serviceId] ?? [];
-    list.push({ itemId: c.itemId, maxQty: c.action === "Extra" ? c.maxQty : null });
+    if (c.action === "Extra") list.push({ itemId: c.itemId, maxQty: c.maxQty });
+    else if (c.action === "Plate") list.push({ itemId: c.itemId, maxQty: c.maxQty });
+    else if (c.action === "Join")
+      list.push({ itemId: c.specialId, maxQty: null, mealId: c.itemId });
+    else continue;
     items[c.serviceId] = list;
   }
   return {
@@ -193,8 +219,9 @@ export interface LogFormValues {
   date: string;
   /** For a skip or a kitchen-off day: service ids, or `WHOLE_DAY`. */
   scope: string[];
-  /** For an extra or a switch. */
+  /** For an extra or a join. */
   serviceId: string;
+  /** For an extra: the add-on. For a join: the special's id. */
   itemId: string;
   qty: string;
   note: string;
@@ -208,14 +235,16 @@ export interface LogBody {
   action: LogAction;
   serviceId: string | null;
   itemId: string | null;
+  swapTo?: string | null;
   qty: number | null;
+  specialId?: string | null;
   note: string | null;
 }
 
 /**
  * The entries a filled form stands for: a skip or a kitchen-off day is one entry for the whole day, or one for each
- * meal ticked; an extra and a switch are one entry. Kitchens with a single service have no meal to tick, so the
- * entry is for the whole day.
+ * meal ticked; an extra and a join are one entry. Kitchens with a single service have no meal to tick, so the
+ * entry is for the whole day. (A plate change is not a form of this kind: see `PlateDialog`.)
  */
 export function bodiesFor(intent: Intent, v: LogFormValues, o: IntentOptions): LogBody[] {
   const base = {
@@ -230,6 +259,8 @@ export function bodiesFor(intent: Intent, v: LogFormValues, o: IntentOptions): L
     const scopes = whole ? [null] : o.services.filter((s) => v.scope.includes(s));
     return scopes.map((serviceId) => ({ ...base, serviceId, itemId: null, qty: null }));
   }
+  if (intent === "join")
+    return [{ ...base, serviceId: v.serviceId, itemId: null, qty: null, specialId: v.itemId }];
   return [
     {
       ...base,

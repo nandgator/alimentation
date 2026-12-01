@@ -529,11 +529,11 @@ main > section.section:not(.hero) {
   background: color-mix(in srgb, var(--board) 90%, black);
   color: var(--board-dim);
 }
-.day-switch {
+.day-swap {
   background: var(--board-hi);
   color: var(--board-hi-ink);
 }
-.day-switch.is-frozen {
+.day-swap.is-frozen {
   background: color-mix(in srgb, var(--board-hi) 72%, var(--board));
 }
 .day .plus,
@@ -556,8 +556,8 @@ main > section.section:not(.hero) {
 .day .tag {
   color: var(--board-ink);
 }
-.day-switch .tag,
-.day-switch .lock {
+.day-swap .tag,
+.day-swap .lock {
   color: var(--board-hi-ink);
 }
 .day.is-today .tag {
@@ -617,27 +617,27 @@ main > section.section:not(.hero) {
 .board-key .k-leave {
   background: color-mix(in srgb, var(--board) 50%, black);
 }
-.board-key .k-switch {
+.board-key .k-swap {
   background: var(--board-hi);
 }
-.board-key .k-chapati {
+.board-key .k-extra {
   background: color-mix(in srgb, var(--board) 90%, white);
 }
-.board-key .k-chapati::after {
+.board-key .k-extra::after {
   content: "";
   position: absolute;
   inset: auto 0 0 0;
   height: 4px;
   background: var(--highlight);
 }
-.day-chapati::after {
+.day-extra::after {
   content: "";
   position: absolute;
   inset: auto 0 0 0;
   height: 5px;
   background: var(--highlight);
 }
-.day-chapati.is-frozen::after {
+.day-extra.is-frozen::after {
   background: color-mix(in srgb, var(--highlight) 72%, var(--board));
 }
 @media (hover: hover) and (pointer: fine) {
@@ -647,7 +647,7 @@ main > section.section:not(.hero) {
   .day-leave:not(:disabled):hover {
     background: color-mix(in srgb, var(--board) 80%, black);
   }
-  .day-switch:not(:disabled):hover {
+  .day-swap:not(:disabled):hover {
     background: color-mix(in srgb, var(--board-hi) 86%, white);
   }
   .board .step:not(:disabled):hover {

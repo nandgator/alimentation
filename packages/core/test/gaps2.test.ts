@@ -11,6 +11,7 @@ import {
   toEpochDay,
 } from "../src/index.ts";
 import {
+  CHOICE,
   JOVIAL,
   LUNCH,
   leaveOf,
@@ -92,23 +93,27 @@ describe("statements asked for months that start before the person did, in any o
 });
 
 describe("leave days that were switched", () => {
-  it("charges a switch to Non Veg at the Non Veg price, and a switch to Veg at the Veg price", () => {
+  it("charges a skipped day on the meal the menu serves, whatever the person had switched to", () => {
     const half = [policyWith({ leave: { chargeBps: 5000 } })];
     const at = (n: number) => `2026-10-01T10:0${n}:00Z`;
     const toNv = [
       leaveOf("2026-10-06", "jovial"), // Tuesday, Veg by default
       switchOf("2026-10-06", "jovial", NON_VEG, { loggedAt: at(1) }),
     ];
+    // Tuesday is Veg at 150: half is 75, though the person had switched to Non Veg.
     expect(
-      ledgerRows(prep({ policies: half, log: toNv }), JOVIAL, "2026-10-06")[0]!.leaveAmount,
-    ).toBe(rupees(85));
+      ledgerRows(prep({ ...CHOICE, policies: half, log: toNv }), JOVIAL, "2026-10-06")[0]!
+        .leaveAmount,
+    ).toBe(rupees(75));
     const toVeg = [
       leaveOf("2026-10-07", "jovial"), // Wednesday, Non Veg by default
       switchOf("2026-10-07", "jovial", NON_VEG, { loggedAt: at(1) }),
       switchOf("2026-10-07", "jovial", VEG, { loggedAt: at(2) }),
     ];
+    // Wednesday is Non Veg at 170: half is 85, whichever way the switches went.
     expect(
-      ledgerRows(prep({ policies: half, log: toVeg }), JOVIAL, "2026-10-07")[0]!.leaveAmount,
-    ).toBe(rupees(75));
+      ledgerRows(prep({ ...CHOICE, policies: half, log: toVeg }), JOVIAL, "2026-10-07")[0]!
+        .leaveAmount,
+    ).toBe(rupees(85));
   });
 });

@@ -233,6 +233,8 @@ async function retainedFrom(
       tx.query<{ m: string | null }>(
         `SELECT to_char(min(m), 'YYYY-MM') AS m FROM (
            SELECT min(on_date) AS m FROM log_entry
+           UNION ALL SELECT min(on_date) FROM special
+           UNION ALL SELECT min(from_date) FROM standing_change
            UNION ALL SELECT min(for_month) FROM claim
            UNION ALL SELECT min(for_month) FROM settlement) x`,
       ),

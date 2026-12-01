@@ -2,11 +2,14 @@ import type { IsoDate, Month, Weekday } from "./dates.ts";
 import type { Paise } from "./money.ts";
 
 export type Role = "admin" | "supplier" | "consumer";
-/** What an item is. Behaviour depends on this and on nothing else about it: a meal is served, an add-on is extra. */
-export type ItemKind = "meal" | "addon";
+/**
+ * What an item is. Behaviour depends on this and on nothing else about it: a meal is served by the menu or as a
+ * special, a dish is one part of a meal's plate, an add-on is extra. Names ("Thali", "Roti", "Curd") are data.
+ */
+export type ItemKind = "meal" | "dish" | "addon";
 
-/** The four things a log entry can do. Everything else about a kitchen's food is data. */
-export const LOG_ACTIONS = ["Leave", "Switch", "Extra", "Supplier Off"] as const;
+/** The five things a log entry can do. Everything else about a kitchen's food is data. */
+export const LOG_ACTIONS = ["Leave", "Plate", "Extra", "Join", "Supplier Off"] as const;
 export type LogAction = (typeof LOG_ACTIONS)[number];
 
 export const PAY_METHODS = ["UPI", "Cash", "Bank transfer", "Other"] as const;
@@ -31,7 +34,10 @@ export interface CatalogueItem {
   kind: ItemKind;
   name: string;
   unit: string;
-  /** The most of it one entry can ask for (an add-on's quantity). */
+  /**
+   * The most of it one entry can ask for: an add-on's quantity, or the most one plate may hold of a dish (its
+   * portion ceiling). For a meal it is 1.
+   */
   maxQty: number;
   /** From this date the item is not offered any more. Null while it is. */
   archivedOn: IsoDate | null;
@@ -62,9 +68,121 @@ export interface MenuVersion {
   effectiveFrom: IsoDate;
   /** Per service, the meal served on each weekday. A weekday without a cell is not served in that service. */
   days: Readonly<Record<string, Partial<Record<Weekday, string>>>>;
-  /** Per service, the items it offers: the meals a consumer may switch to and the add-ons they may ask for. */
-  offered: Readonly<Record<string, readonly string[]>>;
+  /** Per service, the add-ons a person may ask for as extras. */
+  extras: Readonly<Record<string, readonly string[]>>;
   note: string | null;
+}
+
+export type PlatePricing = "plate" | "sum";
+
+/** One dish on a meal's plate. */
+export interface PlateLine {
+  dishId: string;
+  /** How much of it the plate holds by default, in the dish's unit: 0 to the dish's `maxQty`. */
+  qty: number;
+  /** Whether a person may have more or less of it (0 to the dish's `maxQty`). */
+  portion: boolean;
+  /** Dishes a person may have instead of it. Never contains `dishId`. */
+  swaps: readonly string[];
+  /**
+   * An optional label on a swap ("Non veg"), so one tap can apply every swap that carries it. Keyed by swap
+   * dish id; the server stays slot-based.
+   */
+  variants?: Readonly<Record<string, string>>;
+}
+
+/**
+ * What a meal is made of and how it is priced, from a date. Dated and append-only like a menu. It has no
+ * amounts, so every kitchen has it. A meal with no plate version is a plate of one price and no dishes.
+ */
+export interface PlateVersion {
+  id: string;
+  mealId: string;
+  effectiveFrom: IsoDate;
+  /** Inert in a kitchen without money. */
+  pricing: PlatePricing;
+  /** "plate" pricing only: a smaller portion or a cheaper swap lowers the price. Inert for "sum" and without money. */
+  lessCredits: boolean;
+  lines: readonly PlateLine[];
+  note: string | null;
+}
+
+export type SpecialMode = "replace" | "optin";
+
+/** A meal served on one date in one service, outside the menu. */
+export interface Special {
+  id: string;
+  date: IsoDate;
+  serviceId: string;
+  /** A meal item (it may have its own plate version). */
+  mealId: string;
+  /** `replace`: everyone taking the service gets it. `optin`: it comes on top, and only those who join pay. */
+  mode: SpecialMode;
+  /** Money kitchens: the price of one special plate. Null: priced like any meal. Always null without money. */
+  amount: Paise | null;
+  /**
+   * Set when it was made inside the lead time (`specials.leadHours`): everyone on it may skip with no leave
+   * charge. Decided once, at creation, by the server, which knows the kitchen's clock.
+   */
+  late: boolean;
+  note: string | null;
+  createdBy: string;
+  /** ISO 8601 instant. */
+  createdAt: string;
+}
+
+/**
+ * A regular change: a person's own swap or portion, for every day a plate holds the dish, until it ends.
+ * Configuration, not log: it is ended by setting `to`, and never edited otherwise.
+ */
+export interface StandingChange {
+  id: string;
+  personId: string;
+  /** Null: every service the person takes. */
+  serviceId: string | null;
+  /** The dish on the plate it changes. It applies on any day the regular meal's plate has this dish. */
+  dishId: string;
+  /** The dish served instead; equal to `dishId` means "as on the menu" (back to the menu from a date). */
+  swapTo: string | null;
+  qty: number | null;
+  from: IsoDate;
+  /** Inclusive. Null while it lasts. */
+  to: IsoDate | null;
+  note: string | null;
+  setBy: string;
+  setAt: string;
+  requestId: string | null;
+}
+
+export type RequestStatus = "pending" | "accepted" | "declined" | "withdrawn";
+
+/** A person's ask to change a plate, when the kitchen's rule is that the cook decides. */
+export interface PlateRequest {
+  id: string;
+  personId: string;
+  /** A one-day change, a regular change, or the end of a regular change. */
+  kind: "day" | "standing" | "end";
+  /** day: the day. standing: from. end: the last day of the regular change. */
+  date: IsoDate;
+  /** standing only. */
+  to: IsoDate | null;
+  /** day: set; standing: null or set. */
+  serviceId: string | null;
+  /** day and standing: the slot. */
+  dishId: string | null;
+  swapTo: string | null;
+  qty: number | null;
+  /** end: the regular change to end. */
+  endsId: string | null;
+  note: string | null;
+  requestedBy: string;
+  requestedAt: string;
+  status: RequestStatus;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  /** The log entry or standing change made on acceptance. A plain id: nothing references it. */
+  resultId: string | null;
 }
 
 /** The price of one item, in every service or (when `serviceId` is set) in that service only. */
@@ -100,15 +218,28 @@ export interface LogEntry {
   personId: string | null;
   allConsumers: boolean;
   action: LogAction;
-  /** Null: the whole day (Leave and Supplier Off). Always set for Switch and Extra. */
+  /** Null: the whole day (Leave and Supplier Off). Always set for Plate, Extra and Join. */
   serviceId: string | null;
-  /** The meal switched to, or the add-on asked for. Null for Leave and Supplier Off. */
+  /** Plate: the dish on the plate being changed (the slot). Extra: the add-on. Otherwise null. */
   itemId: string | null;
+  /** Plate only: the dish served instead of the slot's. Null keeps the slot's dish. */
+  swapTo: string | null;
+  /** Plate: the portion, 0 to the dish's `maxQty`, or null to keep it. Extra: how many. */
   qty: number | null;
+  /** Join only: the opt-in special joined. */
+  specialId: string | null;
+  /** Set when the entry was made by accepting a request. */
+  requestId: string | null;
   note: string | null;
   loggedBy: string;
   /** ISO 8601 instant. */
   loggedAt: string;
+  /**
+   * ISO 8601 instant of the last time the entry was changed after it was logged, when it was (a Leave may be
+   * changed until its month closes). Left out when it never was. A skip is judged by when the person last
+   * decided it, so by `changedAt ?? loggedAt`.
+   */
+  changedAt?: string | null;
 }
 
 export interface Claim {

@@ -177,6 +177,9 @@ describe("a kitchen without money, as the service keeps it", () => {
       monthClose: { mode: "manual", afterClose: "flag" },
       leave: { chargeBps: 5000 },
       payments: "direct",
+      plateChanges: { who: "direct" },
+      specials: { leadHours: null },
+      cookEdits: { plates: false },
     });
     const stored = await fx.ws.owner.query(
       `SELECT doc FROM policy_version WHERE effective_from = '2026-11-01'`,
@@ -536,28 +539,28 @@ describe("a kitchen without money, over HTTP", () => {
     const menus = (await kitchen.jovial.get(`${w}/menus`)).json;
     expect(menus).toHaveLength(1);
     const { lunch, veg, nonVeg, chapati, bhakri } = kitchen.catalogue;
-    const offered = { [lunch]: [veg, nonVeg, chapati, bhakri] };
+    const extras = { [lunch]: [chapati, bhakri] };
     expect(menus[0]).toMatchObject({
       effectiveFrom: "2026-04-01",
       days: { [lunch]: { "1": veg } },
-      offered: { [lunch]: expect.arrayContaining([veg, bhakri]) },
+      extras: { [lunch]: expect.arrayContaining([chapati, bhakri]) },
     });
     // No price is on a menu of a kitchen without money, nor can one be sent to it.
     expect(JSON.stringify(menus)).not.toMatch(/amount|price/i);
-    const same = { effectiveFrom: "2026-04-01", days: { [lunch]: { 1: veg } }, offered };
+    const same = { effectiveFrom: "2026-04-01", days: { [lunch]: { 1: veg } }, extras };
     expect((await kitchen.jovial.post(`${w}/menus`, same)).status).toBe(403);
     expect((await kitchen.owner.post(`${w}/menus`, same)).status).toBe(422); // that date has one
     const next = await kitchen.owner.post(`${w}/menus`, {
       effectiveFrom: "2026-12-01",
       days: { [lunch]: { 1: nonVeg, 2: nonVeg, 3: nonVeg, 4: nonVeg } },
-      offered,
+      extras,
     });
     expect(next.status).toBe(422);
     expect(next.json.error.issues[0].code).toBe("SERVICE_NOT_SERVED");
     const ok = await kitchen.owner.post(`${w}/menus`, {
       effectiveFrom: "2026-12-01",
       days: { [lunch]: { 1: nonVeg, 2: nonVeg, 3: nonVeg, 4: nonVeg, 5: veg } },
-      offered,
+      extras,
     });
     expect(ok.status).toBe(201);
     const history = (await kitchen.jovial.get(`${w}/history`)).json.events.map(
@@ -579,6 +582,9 @@ describe("a kitchen without money, over HTTP", () => {
         holidays: { count: "confirmed" },
         monthClose: { mode: "manual", afterClose: "flag" },
         exceptionCutoff: { daysBefore: 1, time: "17:00" },
+        plateChanges: { who: "direct" },
+        specials: { leadHours: null },
+        cookEdits: { plates: false },
       },
     });
     expect(set.status).toBe(201);

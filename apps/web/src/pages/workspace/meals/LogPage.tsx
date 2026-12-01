@@ -1,4 +1,10 @@
-import { addMonths, type LogEntryDto, monthEnd, monthStart } from "@alimentation/core";
+import {
+  addMonths,
+  type IsoDate,
+  type LogEntryDto,
+  monthEnd,
+  monthStart,
+} from "@alimentation/core";
 import {
   CalendarOffIcon,
   ClockIcon,
@@ -8,7 +14,14 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { api, getJson, postJson } from "@/api";
-import { EmptyState, PageHeader, PageSkeleton, StatusBadge, toast } from "@/components/app";
+import {
+  EmptyState,
+  PageHeader,
+  PageSkeleton,
+  RequestList,
+  StatusBadge,
+  toast,
+} from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,15 +31,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
 import { type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
+import type { PlateRule } from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
 import { fullDay, relativeDay } from "../today/days.ts";
 import { LoadError } from "../today/LoadError.tsx";
 import { useFetch } from "../today/useFetch.ts";
 import { byDay, entryTitle, lateWords } from "./entries.ts";
-import { INTENT_COPY, intentOfEntry, LogDialog } from "./LogDialog.tsx";
+import { INTENT_COPY, intentOfEntry } from "./intents.ts";
+import { LogDialog } from "./LogDialog.tsx";
 import { intentIcon } from "./LogMenu.tsx";
+import { useAsks } from "./useAsks.ts";
 
 const bodyOf = (e: LogEntryDto): LogBody => ({
   date: e.date,
@@ -35,7 +52,9 @@ const bodyOf = (e: LogEntryDto): LogBody => ({
   action: e.action,
   serviceId: e.serviceId,
   itemId: e.itemId,
+  swapTo: e.swapTo,
   qty: e.qty,
+  specialId: e.specialId,
   note: e.note,
 });
 
@@ -48,7 +67,9 @@ export function LogPage() {
   const ws = useWorkspace();
   const { boot } = ws;
   const mine = ws.role === "consumer";
-  const intents = intentsFor(ws.role);
+  const rule: PlateRule = boot.policy.plateChanges?.who ?? "direct";
+  const intents = intentsFor(ws.role, rule);
+  const [view, setView] = useUrlState("view", "log");
   const [who, setWho] = useUrlState("who", "");
   const [dialog, setDialog] = useState<Intent | null>(null);
   const [editing, setEditing] = useState<LogEntryDto | null>(null);
@@ -59,6 +80,9 @@ export function LogPage() {
     getJson<LogEntryDto[]>(`${ws.api}/log?from=${from}&to=${to}`),
   );
   const { mutate, reload } = list;
+  const asks = useAsks(reload);
+  const waiting = boot.requests.filter((r) => r.status === "pending").length;
+  const showAsks = view === "asks" && boot.requests.length > 0;
   const consumers = boot.people.filter((p) => p.role === "consumer");
 
   const shown = (list.data ?? []).filter((e) => !who || e.allConsumers || e.personId === who);
@@ -89,7 +113,9 @@ export function LogPage() {
         title={mine ? "My meals" : "Meals"}
         description={
           mine
-            ? "Skip a meal, add an extra or change what you eat. What you have logged is below."
+            ? rule === "staff"
+              ? "Skip a meal, add an extra or join a special. Your cook records changes to your plate."
+              : "Skip a meal, add an extra, change your plate or join a special. What you have logged is below."
             : "What has been logged for the kitchen's people, and the days the kitchen is off."
         }
       />
@@ -113,7 +139,37 @@ export function LogPage() {
         </div>
       ) : null}
 
-      {!mine && (list.data?.length ?? 0) > 0 ? (
+      {boot.requests.length > 0 ? (
+        <ToggleGroup
+          variant="outline"
+          aria-label="Show"
+          className="mb-4"
+          value={[showAsks ? "asks" : "log"]}
+          onValueChange={(v: string[]) => v[0] && setView(v[0])}
+        >
+          <ToggleGroupItem value="log">Log</ToggleGroupItem>
+          <ToggleGroupItem value="asks">
+            {waiting > 0 ? `Asks (${waiting} waiting)` : "Asks"}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      ) : null}
+
+      {showAsks ? (
+        <RequestList
+          requests={boot.requests}
+          words={boot}
+          today={boot.today as IsoDate}
+          nameOf={ws.nameOf}
+          canDecide={ws.role !== "consumer" && ws.writable}
+          myId={boot.me.personId}
+          busyId={asks.busyId}
+          onAccept={(id) => void asks.accept(id)}
+          onDecline={(id, note) => void asks.decline(id, note)}
+          onWithdraw={(id) => void asks.withdraw(id)}
+        />
+      ) : null}
+
+      {!showAsks && !mine && (list.data?.length ?? 0) > 0 ? (
         <div className="mb-4">
           <NativeSelect aria-label="Person" value={who} onChange={(e) => setWho(e.target.value)}>
             <NativeSelectOption value="">Everyone</NativeSelectOption>
@@ -132,8 +188,8 @@ export function LogPage() {
         </div>
       ) : null}
 
-      <PageSkeleton loading={!list.data && !list.error} variant="list">
-        {list.data && days.length === 0 ? (
+      <PageSkeleton loading={!showAsks && !list.data && !list.error} variant="list">
+        {!showAsks && list.data && days.length === 0 ? (
           <EmptyState
             icon={CalendarOffIcon}
             title={who ? "Nothing logged for this person" : "Nothing logged yet"}
@@ -144,7 +200,7 @@ export function LogPage() {
             }
           />
         ) : null}
-        {days.map((d) => (
+        {(showAsks ? [] : days).map((d) => (
           <section key={d.date} aria-labelledby={`day-${d.date}`} className="mb-4">
             <h2
               id={`day-${d.date}`}

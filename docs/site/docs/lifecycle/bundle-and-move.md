@@ -27,11 +27,12 @@ ignored.
 | `workspace`                                       | Name, time zone, currency, and `moneyEnabled`: whether the kitchen tracks money.                                                                                                                                                  |
 | `policies`                                        | Every version of the kitchen's rules, with the date each takes effect.                                                                                                                                                            |
 | `catalogue`, `services`, `enrolments`             | What the kitchen serves (meals and add-ons, with name, unit, largest quantity and any retirement date), its services, and which services each member takes from when. No prices. Every kitchen has them.                          |
-| `menus`                                           | Every menu: per service, a meal for each weekday and the items it offers, from a date. No prices. Every kitchen has them.                                                                                                         |
+| `menus`                                           | Every menu: per service, a meal for each weekday and the extras it offers, from a date. No prices. Every kitchen has them.                                                                                                        |
+| `plates`, `specials`, `standing`, `requests`      | What each meal is made of (dishes, swaps, portions, pricing mode), the specials served on one date, each person's regular changes, and the asks to change a plate, with their ids. Special and dish prices are in the rate cards. |
 | `rateCards`                                       | Every set of prices (a price per item, optionally per service) and the monthly fee. Empty for a kitchen without money.                                                                                                            |
 | `holidays`                                        | Every holiday and whether it is confirmed.                                                                                                                                                                                        |
 | `people`                                          | Role, name, contact, key (optional), status and billing dates, with their ids. Names and contacts are **plain text**.                                                                                                             |
-| `log`                                             | Every entry (its action, service, item and quantity), with who logged it and when the database stamped it.                                                                                                                        |
+| `log`                                             | Every entry (its action, service, item, swap, quantity, special and ask), with who logged it and when the database stamped it.                                                                                                    |
 | `claims`, `decisions`, `reversals`, `settlements` | The money, in integer paise, with who and when. Empty for a kitchen without money.                                                                                                                                                |
 | `closes`                                          | The months locked for a person, with the amount frozen (`billed`), which is `null` for a lock that froze none.                                                                                                                    |
 | `audit`                                           | The whole audit trail. Personal columns are written as `{ "$plain": "…" }` so the receiving end can encrypt them afresh.                                                                                                          |
@@ -40,26 +41,26 @@ ignored.
 | `archive`                                         | The cuts a kitchen has had (through which month, the digest of the file, the chain) and the openings they left, and for a slice the span it holds, the opening it starts from and the closing it leaves. Present in every bundle. |
 | `manifest`                                        | Row counts per part, and a SHA-256 of everything else.                                                                                                                                                                            |
 
-Menus, rate cards, people and log entries keep their ids on import, so everything that points at an
-item, a service or a person still does. Because personal fields are plain text, a bundle is the
-ledger itself. Treat the file like a ledger.
+Plates, specials, standing changes, asks, menus, rate cards, people and log entries keep their ids
+on import, so everything that points at an item, a service or a person still does. Because personal
+fields are plain text, a bundle is the ledger itself. Treat the file like a ledger.
 
 ### Counts and checksum
 
 The manifest is computed, never supplied: `assembleBundle` counts every part and hashes the
 canonical JSON of the rest (keys sorted, no whitespace). `parseBundle` checks the shape, then each
 count, then the checksum, then that every reference lands on something in the bundle and on an item
-of the right kind (a switch names a meal, an extra an add-on, an enrolment a member). A bundle that
-fails any check is **refused, never repaired**, and the messages say which: _"the checksum does not
-match: the bundle was altered after it was made"_.
+of the right kind (a plate change names a dish, a join a special, an extra an addon, an enrolment a
+member). A bundle that fails any check is **refused, never repaired**, and the messages say which:
+_"the checksum does not match: the bundle was altered after it was made"_.
 
 ### A kitchen without money
 
 A bundle of a kitchen with `moneyEnabled: false` holds no rate cards, claims, decisions, reversals
 or settlements, and no close with an amount; `parseBundle` refuses one that does. It does hold the
-catalogue, services, enrolments and menus, which have no prices. Its `expected` carries meals and
-the count of each item, and verification counts those, not money. Counting items means a mix-up
-between two dishes fails verification even when nothing has a price.
+catalogue, services, enrolments, plates, menus and specials, which have no prices. Its `expected`
+carries meals and the count of each item, and verification counts those, not money. Counting items
+means a mix-up between two dishes fails verification even when nothing has a price.
 
 `checkMoneyImport` is the one rule about what may go where, and both ways are refused by default:
 

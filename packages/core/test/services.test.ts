@@ -15,6 +15,7 @@ import {
   type MenuVersion,
   mealLedgerRow,
   type Person,
+  type PlateVersion,
   type PriceLine,
   prepare,
   type RateCard,
@@ -55,13 +56,36 @@ const item = (id: string, kind: CatalogueItem["kind"], name: string): CatalogueI
   maxQty: 20,
   archivedOn: null,
 });
+// A switch to another meal is a swap on a plate of one dish, and a dish costs what its meal does.
+const dish = (meal: string) => `dish-${meal.slice(5)}`;
+const meal = (dishId: string) => `item-${dishId.slice(5)}`;
+const MEALS = [IDLI, THALI, RICE];
 const CATALOGUE = [
   item(IDLI, "meal", "Idli"),
   item(THALI, "meal", "Thali"),
   item(RICE, "meal", "Rice"),
+  ...MEALS.map((m) => item(dish(m), "dish", `${m} dish`)),
   item(CURD, "addon", "Curd"),
   item(PAPAD, "addon", "Papad"),
 ];
+const PLATES: PlateVersion[] = MEALS.map((m) => ({
+  id: `plate-${m}`,
+  mealId: m,
+  effectiveFrom: "2026-10-01",
+  pricing: "plate",
+  lessCredits: true,
+  lines: [
+    { dishId: dish(m), qty: 1, portion: false, swaps: MEALS.filter((x) => x !== m).map(dish) },
+  ],
+  note: null,
+}));
+/** What the old Switch did: swap the dish of the meal the menu serves for the dish of another meal. */
+const swapTo = (serviceId: string, menuMeal: string, to: string) => ({
+  action: "Plate" as const,
+  serviceId,
+  itemId: dish(menuMeal),
+  swapTo: dish(to),
+});
 // Listed out of order on purpose: the engine lists services by position, not by how they arrive.
 const SERVICES: Service[] = [
   { id: D, name: "Dinner", position: 2, archivedOn: null },
@@ -77,10 +101,10 @@ const MENU: MenuVersion = {
     [L]: { 1: THALI, 2: THALI, 3: RICE, 4: RICE, 5: THALI },
     [B]: { 1: IDLI, 2: IDLI, 3: IDLI, 4: IDLI },
   },
-  offered: {
-    [B]: [IDLI, RICE, PAPAD],
-    [L]: [THALI, RICE, CURD],
-    [D]: [RICE, THALI, PAPAD],
+  extras: {
+    [B]: [PAPAD],
+    [L]: [CURD],
+    [D]: [PAPAD],
   },
   note: null,
 };
@@ -100,6 +124,10 @@ const CARD: RateCard = {
     price(CURD, 12300),
     price(PAPAD, 2900),
     price(PAPAD, 4100, D),
+    price(dish(IDLI), 3100),
+    price(dish(THALI), 4700),
+    price(dish(THALI), 7300, D),
+    price(dish(RICE), 5900),
   ],
   monthlyFee: 8300,
   note: null,
@@ -136,9 +164,9 @@ const at = (n: number) => `2026-10-01T10:${String(n).padStart(2, "0")}:00Z`;
 const log = (e: Omit<Parameters<typeof entry>[0], "loggedAt">, n: number) =>
   entry({ personId: "asha", ...e, loggedAt: at(n) });
 const LOG: LogEntry[] = [
-  log({ date: "2026-10-05", action: "Switch", serviceId: D, itemId: THALI }, 1),
+  log({ date: "2026-10-05", ...swapTo(D, RICE, THALI) }, 1),
   log({ date: "2026-10-07", action: "Leave" }, 2),
-  log({ date: "2026-10-08", action: "Switch", serviceId: B, itemId: RICE }, 3),
+  log({ date: "2026-10-08", ...swapTo(B, IDLI, RICE) }, 3),
   log({ date: "2026-10-08", action: "Extra", serviceId: B, itemId: PAPAD, qty: 3 }, 4),
   log({ date: "2026-10-08", action: "Extra", serviceId: L, itemId: CURD, qty: 2 }, 5),
   log({ date: "2026-10-08", action: "Leave", serviceId: D }, 6),
@@ -163,6 +191,9 @@ function kitchen(over: Partial<EngineData> = {}): EngineData {
     services: SERVICES,
     enrolments: ENROLMENTS,
     menus: [MENU],
+    plates: PLATES,
+    specials: [],
+    standing: [],
     rateCards: [CARD],
     holidays: [{ id: "h", name: "Holiday", date: "2026-10-06", location: null, confirmed: true }],
     people: [ASHA, BINA],
@@ -185,7 +216,7 @@ const summary = (r: ReturnType<typeof rows>[number]) => [
   r.date.slice(8),
   r.serviceId,
   r.status,
-  r.mealId,
+  r.plate[0] ? meal(r.plate[0].dishId) : null,
   r.rowTotal,
 ];
 
@@ -231,22 +262,46 @@ describe("three services, by hand: asha", () => {
   });
 
   it("counts servings, leave slots and items", () => {
+    // The meals served are the menu's; what was swapped in is counted as dishes and swaps.
     expect(stmt("asha").counts).toEqual({
       meals: 6,
       leave: 4,
-      items: { [IDLI]: 1, [THALI]: 3, [RICE]: 2 },
+      items: { [IDLI]: 2, [THALI]: 2, [RICE]: 2 },
+      dishes: { [dish(IDLI)]: 1, [dish(THALI)]: 3, [dish(RICE)]: 2 },
+      swaps: { [`${dish(IDLI)}>${dish(RICE)}`]: 1, [`${dish(RICE)}>${dish(THALI)}`]: 1 },
+      optIns: {},
       addOns: { [PAPAD]: 5, [CURD]: 1 },
     });
   });
 
-  it("lists lines by item, meals before add-ons, each with what it came to", () => {
-    expect(stmt("asha").lines).toEqual([
-      { itemId: IDLI, qty: 1, amount: 3100 },
-      { itemId: RICE, qty: 2, amount: 11800 },
-      { itemId: THALI, qty: 3, amount: 16700 }, // 4700 + 7300 + 4700
-      { itemId: CURD, qty: 1, amount: 12300 },
-      { itemId: PAPAD, qty: 5, amount: 16900 }, // 8700 + 8200
+  it("lists meals, then what swapped them, then extras, each with what it came to", () => {
+    const line = (
+      kind: "meal" | "swap" | "extra",
+      itemId: string,
+      qty: number,
+      amount: number,
+      more: { fromItemId?: string; groupId?: string } = {},
+    ) => ({
+      kind,
+      itemId,
+      fromItemId: more.fromItemId ?? null,
+      groupId: more.groupId ?? null,
+      pricing: kind === "extra" ? null : "plate",
+      qty,
+      amount,
+    });
+    const s = stmt("asha");
+    expect(s.lines).toEqual([
+      line("meal", IDLI, 2, 6200),
+      line("meal", RICE, 2, 11800),
+      line("meal", THALI, 2, 9400),
+      // Thursday's breakfast: Rice (5900) for Idli (3100). Monday's dinner: Thali (7300) for Rice (5900).
+      line("swap", dish(RICE), 1, 2800, { fromItemId: dish(IDLI), groupId: IDLI }),
+      line("swap", dish(THALI), 1, 1400, { fromItemId: dish(RICE), groupId: RICE }),
+      line("extra", CURD, 1, 12300),
+      line("extra", PAPAD, 5, 16900), // 8700 + 8200
     ]);
+    expect(s.lines.reduce((a, l) => a + l.amount, 0)).toBe(s.mealsAmount + s.addOnAmount);
   });
 
   it("splits actual from projected at today, the day itself being actual", () => {
@@ -337,32 +392,32 @@ describe("the mutants this fixture is built to kill", () => {
     expect(wed.every((r) => r.rowTotal === 0)).toBe(true);
   });
 
-  it("never lets a Switch or an Extra reach another service", () => {
+  it("never lets a swap or an Extra reach another service", () => {
     const thu = rows(ASHA).filter((r) => r.date === "2026-10-08");
-    expect(thu[0]!.mealId).toBe(RICE); // Breakfast switched
+    expect(thu[0]!.plate[0]!.dishId).toBe(dish(RICE)); // Breakfast swapped
     expect(thu[2]!.rowTotal).toBe(2433); // Dinner's leave is charged on its own Thali, not on Rice
     const fri = rows(ASHA).filter((r) => r.date === "2026-10-09");
     expect(fri.map((r) => r.addOns.map((a) => a.itemId))).toEqual([[CURD], [PAPAD]]);
     const mon = rows(ASHA).filter((r) => r.date === "2026-10-05");
-    expect(mon.map((r) => r.mealId)).toEqual([IDLI, THALI, THALI]); // only Dinner was switched
+    expect(mon.map((r) => meal(r.plate[0]!.dishId))).toEqual([IDLI, THALI, THALI]); // only Dinner was swapped
   });
 
   it("rounds a leave charge on each row, not on the day", () => {
     expect(stmt("asha").leaveAmount).toBe(1033 + 1966 + 2433 + 2433);
   });
 
-  it("charges a service leave on the meal after the switch for that service only", () => {
+  it("charges a service leave on the menu's meal for that service, not on what was swapped", () => {
     const l = [
       log({ date: "2026-10-05", action: "Leave", serviceId: D }, 1),
-      log({ date: "2026-10-05", action: "Switch", serviceId: D, itemId: THALI }, 2),
-      log({ date: "2026-10-05", action: "Switch", serviceId: L, itemId: RICE }, 3),
+      log({ date: "2026-10-05", ...swapTo(D, RICE, THALI) }, 2),
+      log({ date: "2026-10-05", ...swapTo(L, THALI, RICE) }, 3),
     ];
     const mon = rows(ASHA, { log: l }).filter((r) => r.date === "2026-10-05");
-    // Dinner (Rice by the menu) is switched to Thali at Dinner's 7300: 2433. Lunch eats Rice (5900), Breakfast Idli.
+    // Dinner (Rice by the menu, 5900) is skipped: 1966, whatever it was swapped to. Lunch eats Rice (5900), Breakfast Idli.
     expect(mon.map(summary)).toEqual([
       ["05", B, "Meal", IDLI, 3100],
       ["05", L, "Meal", RICE, 5900],
-      ["05", D, "Leave", null, 2433],
+      ["05", D, "Leave", null, 1966],
     ]);
   });
 
@@ -390,18 +445,29 @@ describe("the mutants this fixture is built to kill", () => {
     ).toBe(8300);
   });
 
-  it("names the item that has no price, and the date", () => {
+  it("names the item that has no price on the row and the bill, and does not stop the month", () => {
     const noIdli = { ...CARD, prices: CARD.prices.filter((l) => l.itemId !== IDLI) };
+    const s = stmt("asha", { rateCards: [noIdli] });
+    expect(s.unpriced).toEqual([IDLI]);
+    const row = rows(ASHA, { rateCards: [noIdli] }).find(
+      (r) => r.date === "2026-10-05" && r.serviceId === B,
+    )!;
+    expect(row).toMatchObject({ status: "Meal", unpriced: [IDLI], mealPrice: 0 });
+    // The rest of the month is still billed.
+    // Idli's own 3,100 is missing from Monday, Thursday's swapped plate loses its base, and Wednesday's leave
+    // charge on Idli is nothing: what has a price is billed.
+    expect(s.liveTotal).toBe(68665 - 3100 - 3100 - 1033);
+    // An add-on with no price is just as unpriced.
+    const noPapad = { ...CARD, prices: CARD.prices.filter((l) => l.itemId !== PAPAD) };
+    expect(stmt("asha", { rateCards: [noPapad] }).unpriced).toEqual([PAPAD]);
+    // But a bill that waits for prices is never frozen.
     try {
-      stmt("asha", { rateCards: [noIdli] });
+      closeSnapshot(prepare(kitchen({ rateCards: [noIdli] })), "asha", "2026-10");
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(EngineError);
-      expect(e).toMatchObject({ code: "NO_PRICE", itemId: IDLI, date: "2026-10-05" });
+      expect(e).toMatchObject({ code: "NO_PRICE", itemId: IDLI });
     }
-    // An add-on with no price is just as unpriced.
-    const noPapad = { ...CARD, prices: CARD.prices.filter((l) => l.itemId !== PAPAD) };
-    expect(() => stmt("asha", { rateCards: [noPapad] })).toThrowError(/item-papad has no price/);
   });
 
   it("finds a price by item and service, never by item alone, when the only line is for another service", () => {
@@ -410,9 +476,7 @@ describe("the mutants this fixture is built to kill", () => {
       prices: CARD.prices.filter((l) => !(l.itemId === THALI && l.serviceId === null)),
     };
     // Thali now has a price in Dinner only; Lunch's Thali is unpriced.
-    expect(() => stmt("asha", { rateCards: [dinnerOnly] })).toThrowError(
-      expect.objectContaining({ code: "NO_PRICE", itemId: THALI }),
-    );
+    expect(stmt("asha", { rateCards: [dinnerOnly] }).unpriced).toContain(THALI);
   });
 
   it("does not read the rate card at all in a kitchen without money", () => {
@@ -447,11 +511,11 @@ describe("the mutants this fixture is built to kill", () => {
 });
 
 describe("entries that say nothing", () => {
-  it("ignores an Extra of nothing, a Switch to nothing and an entry for a service that is not there", () => {
+  it("ignores an Extra of nothing, a plate change of nothing and an entry for a service that is not there", () => {
     const l = [
       log({ date: "2026-10-05", action: "Extra", serviceId: L, itemId: CURD, qty: 0 }, 1),
       log({ date: "2026-10-05", action: "Extra", serviceId: L, itemId: CURD, qty: null }, 2),
-      log({ date: "2026-10-05", action: "Switch", serviceId: L, itemId: null }, 3),
+      log({ date: "2026-10-05", action: "Plate", serviceId: L, itemId: null, swapTo: null }, 3),
       log(
         { date: "2026-10-05", action: "Extra", serviceId: "svc-nowhere", itemId: CURD, qty: 2 },
         4,
@@ -507,7 +571,21 @@ describe("entries that say nothing", () => {
       serviceId: D,
       status: "Meal",
       mealId: RICE,
+      menuMealId: RICE,
+      specialId: null,
       addOns: [{ itemId: PAPAD, qty: 2 }],
+      plate: [
+        {
+          slotId: dish(RICE),
+          dishId: dish(RICE),
+          qty: 1,
+          defaultQty: 1,
+          source: "menu",
+          changeId: null,
+        },
+      ],
+      ignored: [],
+      optIns: [],
       basis: "Actual",
       holidayName: null,
     });
@@ -566,7 +644,15 @@ describe("rows and days that have no meal", () => {
   it("gives a person enrolled in nothing no rows, and no bill but the fee they do not reach", () => {
     const s = stmt("asha", { enrolments: [] });
     expect(s.liveTotal).toBe(0);
-    expect(s.counts).toEqual({ meals: 0, leave: 0, items: {}, addOns: {} });
+    expect(s.counts).toEqual({
+      meals: 0,
+      leave: 0,
+      items: {},
+      dishes: {},
+      swaps: {},
+      optIns: {},
+      addOns: {},
+    });
   });
 
   it("bills an enrolment of a single day for that day only, both ends included", () => {
@@ -609,12 +695,13 @@ describe("what does not matter", () => {
     );
   });
 
-  it("a rename or an archive of any item or service changes nothing", () => {
+  it("a rename or an archive of any meal, add-on or service changes nothing", () => {
+    // A dish that was swapped in and is retired afterwards is another matter (see the next test).
     const renamed = CATALOGUE.map((i) => ({
       ...i,
       name: `x${i.name}`,
       unit: "u",
-      archivedOn: "2026-10-06",
+      archivedOn: i.kind === "dish" ? null : "2026-10-06",
     }));
     const services = SERVICES.map((s) => ({ ...s, name: `x${s.name}`, archivedOn: "2026-10-06" }));
     const a = buildStatements(prepare(kitchen()), ["asha", "bina"], ["2026-10"]);
@@ -624,6 +711,21 @@ describe("what does not matter", () => {
       ["2026-10"],
     );
     expect(b).toEqual(a);
+  });
+
+  it("serves the plate's own dish when the dish swapped in has been retired since", () => {
+    const retired = CATALOGUE.map((i) =>
+      i.id === dish(RICE) ? { ...i, archivedOn: "2026-10-06" } : i,
+    );
+    const thu = rows(ASHA, { catalogue: retired }).find(
+      (r) => r.date === "2026-10-08" && r.serviceId === B,
+    )!;
+    // Thursday's breakfast was swapped to Rice, which is retired from the 6th: she has the Idli, and is told.
+    expect(thu.plate[0]).toMatchObject({ dishId: dish(IDLI), source: "menu" });
+    expect(thu.ignored).toEqual([
+      { changeId: expect.any(String), slotId: dish(IDLI), reason: "ARCHIVED" },
+    ]);
+    expect(thu.mealPrice).toBe(3100);
   });
 
   it("the meal items always add up to the servings, in a kitchen with money or without", () => {

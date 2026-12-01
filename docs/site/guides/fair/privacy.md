@@ -36,7 +36,7 @@ the admin is shown it.
 
 ## Who can read what, inside the app
 
-| What                                   | Member                                            | Supplier                    | Admin                   |
+| What                                   | Member                                            | Cook                        | Admin                   |
 | -------------------------------------- | ------------------------------------------------- | --------------------------- | ----------------------- |
 | People                                 | Only themselves                                   | The members, and themselves | Everyone                |
 | Entries and their notes                | Their own, and the kitchen's off days             | All members'                | All                     |

@@ -1,4 +1,4 @@
-import type { MenuVersion, RateCard } from "@alimentation/core";
+import type { MenuVersion, PlatePricing, RateCard } from "@alimentation/core";
 import { PlusIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
@@ -28,7 +28,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -37,11 +36,16 @@ import { useIsNarrow } from "@/hooks/use-media-query";
 import { itemName, serviceName } from "../../../../catalogue.ts";
 import { date } from "../../../../format.ts";
 import {
+  cardGroups,
   earliestRateCard,
   fieldsFrom,
   itemsToPrice,
+  type PriceFacts,
   type PriceFields,
+  type PriceGroup,
   priceBody,
+  pricedSpecials,
+  priceGroups,
   priceProblems,
   servicesOffering,
 } from "../../../../priceForm.ts";
@@ -50,6 +54,24 @@ import { ABOUT_DATE, aboutDate, FormModal, LoadError, Section } from "../parts.t
 import { useLoad } from "../use-load.ts";
 
 type Values = PriceFields & { from: string; note: string };
+
+/** How a meal's price is made up, in a few words under its name. */
+const PRICING_WORDS: Record<PlatePricing, string> = {
+  plate: "One price for the plate. A dish is charged only when someone changes it.",
+  sum: "The dishes add up to the price of the meal.",
+};
+
+/** What a group of prices is called, with how its meal is priced when it is a meal. */
+function GroupHead({ group }: { group: PriceGroup }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <h3 className="font-medium">{group.title}</h3>
+      {group.pricing ? (
+        <p className="text-sm text-muted-foreground">{PRICING_WORDS[group.pricing]}</p>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * New prices from a date, one line for each item the menus offer. Where a kitchen has several services, an item
@@ -106,7 +128,14 @@ function PricesForm({
   const form = useAppForm(schema, initial.current);
   const from = form.watch("from");
   const note = form.watch("note");
-  const items = itemsToPrice(menus, boot.catalogue, from);
+  const facts: PriceFacts = {
+    menus,
+    plates: boot.plates,
+    specials: boot.specials,
+    catalogue: boot.catalogue,
+  };
+  const items = itemsToPrice(facts, from);
+  const groups = priceGroups(facts, from);
   itemsNow.current = items;
   const several =
     boot.services.filter((s) => s.archivedOn === null || s.archivedOn > from).length >= 2;
@@ -159,40 +188,49 @@ function PricesForm({
       </FormField>
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nothing is on the menu yet, so there is nothing to price.
+          Nothing is on the menu yet, so there is nothing to price. Make the menu first.
         </p>
       ) : null}
-      {items.map((it) => {
-        const where = several ? servicesOffering(menus, it.id, from) : [];
-        return (
-          <div key={it.id} className="flex flex-col gap-2">
-            <FormField name={`base.${it.id}`} label={`${it.name}, per ${it.unit}`}>
-              {(f) => <MoneyInput {...f} value={f.value ?? ""} />}
-            </FormField>
-            {where.length > 1 ? (
-              <Collapsible>
-                <CollapsibleTrigger
-                  render={<Button type="button" variant="link" size="sm" className="px-0" />}
+      {groups.map((g) => (
+        <div key={g.key} className="flex flex-col gap-3">
+          <GroupHead group={g} />
+          {g.rows.map(({ item: it, note: how }) => {
+            const where = several ? servicesOffering(facts, it.id, from) : [];
+            return (
+              <div key={it.id} className="flex flex-col gap-2">
+                <FormField
+                  name={`base.${it.id}`}
+                  label={`${it.name}, per ${it.unit}`}
+                  description={how ?? undefined}
                 >
-                  Different price in a service
-                </CollapsibleTrigger>
-                <CollapsibleContent className="mt-2 flex flex-col gap-4 border-l-2 pl-3">
-                  {where.map((sv) => (
-                    <FormField
-                      key={sv}
-                      name={`override.${it.id}.${sv}`}
-                      label={`${it.name} in ${serviceName(boot, sv)}`}
-                      description="Leave empty for the price above."
+                  {(f) => <MoneyInput {...f} value={f.value ?? ""} />}
+                </FormField>
+                {where.length > 1 ? (
+                  <Collapsible>
+                    <CollapsibleTrigger
+                      render={<Button type="button" variant="link" size="sm" className="px-0" />}
                     >
-                      {(f) => <MoneyInput {...f} value={f.value ?? ""} />}
-                    </FormField>
-                  ))}
-                </CollapsibleContent>
-              </Collapsible>
-            ) : null}
-          </div>
-        );
-      })}
+                      Different price in a service
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="mt-2 flex flex-col gap-4 border-l-2 pl-3">
+                      {where.map((sv) => (
+                        <FormField
+                          key={sv}
+                          name={`override.${it.id}.${sv}`}
+                          label={`${it.name} in ${serviceName(boot, sv)}`}
+                          description="Leave empty for the price above."
+                        >
+                          {(f) => <MoneyInput {...f} value={f.value ?? ""} />}
+                        </FormField>
+                      ))}
+                    </CollapsibleContent>
+                  </Collapsible>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ))}
       <FormField
         name="fee"
         label="Monthly fee"
@@ -211,69 +249,98 @@ function PricesForm({
   );
 }
 
-/** One rate card: what each item costs, and the monthly fee. */
+/** One rate card: what each item costs grouped by meal, and the monthly fee. */
 function CardView({ card }: { card: RateCard }) {
   const { boot } = useWorkspace();
   const narrow = useIsNarrow();
   const several = boot.services.length >= 2;
   const where = (serviceId: string | null) =>
     several ? (serviceId ? serviceName(boot, serviceId) : "Every service") : null;
+  const groups = cardGroups(card, boot);
+  const lines = (itemId: string) => card.prices.filter((l) => l.itemId === itemId);
   return (
     <div className="flex flex-col gap-3">
-      {narrow ? (
-        <ItemGroup className="gap-2" aria-label={`Prices from ${date(card.effectiveFrom)}`}>
-          {card.prices.map((l) => (
-            <Item key={`${l.itemId}-${l.serviceId}`} variant="outline" size="sm" role="listitem">
-              <ItemContent>
-                <ItemTitle>{itemName(boot, l.itemId)}</ItemTitle>
-                {where(l.serviceId) ? (
-                  <ItemDescription>{where(l.serviceId)}</ItemDescription>
-                ) : null}
-              </ItemContent>
-              <Money paise={l.amount} fraction />
-            </Item>
-          ))}
-          <Item variant="outline" size="sm" role="listitem">
-            <ItemContent>
-              <ItemTitle>Monthly fee</ItemTitle>
-            </ItemContent>
-            <Money paise={card.monthlyFee} fraction />
-          </Item>
-        </ItemGroup>
-      ) : (
-        <div className="rounded-xl border">
-          <Table aria-label={`Prices from ${date(card.effectiveFrom)}`}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Item</TableHead>
-                {several ? <TableHead>In</TableHead> : null}
-                <TableHead className="text-right">Price</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {card.prices.map((l) => (
-                <TableRow key={`${l.itemId}-${l.serviceId}`}>
-                  <TableCell>{itemName(boot, l.itemId)}</TableCell>
-                  {several ? <TableCell>{where(l.serviceId)}</TableCell> : null}
-                  <TableCell className="text-right">
+      {groups.map((g) => (
+        <div key={g.key} className="flex flex-col gap-2">
+          <GroupHead group={g} />
+          {narrow ? (
+            <ItemGroup
+              className="gap-2"
+              aria-label={`${g.title}, prices from ${date(card.effectiveFrom)}`}
+            >
+              {g.rows.flatMap((r) =>
+                lines(r.item.id).map((l) => (
+                  <Item
+                    key={`${l.itemId}-${l.serviceId}`}
+                    variant="outline"
+                    size="sm"
+                    role="listitem"
+                  >
+                    <ItemContent>
+                      <ItemTitle>{r.item.name}</ItemTitle>
+                      {where(l.serviceId) ? (
+                        <ItemDescription>{where(l.serviceId)}</ItemDescription>
+                      ) : null}
+                    </ItemContent>
                     <Money paise={l.amount} fraction />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell>Monthly fee</TableCell>
-                {several ? <TableCell /> : null}
-                <TableCell className="text-right">
-                  <Money paise={card.monthlyFee} fraction />
-                </TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
+                  </Item>
+                )),
+              )}
+            </ItemGroup>
+          ) : (
+            <div className="rounded-xl border">
+              <Table aria-label={`${g.title}, prices from ${date(card.effectiveFrom)}`}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Item</TableHead>
+                    {several ? <TableHead>In</TableHead> : null}
+                    <TableHead className="text-right">Price</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {g.rows.flatMap((r) =>
+                    lines(r.item.id).map((l) => (
+                      <TableRow key={`${l.itemId}-${l.serviceId}`}>
+                        <TableCell>{r.item.name}</TableCell>
+                        {several ? <TableCell>{where(l.serviceId)}</TableCell> : null}
+                        <TableCell className="text-right">
+                          <Money paise={l.amount} fraction />
+                        </TableCell>
+                      </TableRow>
+                    )),
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </div>
-      )}
+      ))}
+      <p className="text-sm">
+        Monthly fee: <Money paise={card.monthlyFee} fraction />
+      </p>
       {card.note ? <p className="text-sm text-muted-foreground">{card.note}</p> : null}
+    </div>
+  );
+}
+
+/** Specials that carry a price of their own: read here, changed on the special (not part of a rate card). */
+function SpecialPrices() {
+  const { boot } = useWorkspace();
+  const list = pricedSpecials(boot.specials, boot.today);
+  if (list.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="font-medium">Specials with their own price</h3>
+      <ul className="flex flex-col gap-1 text-sm">
+        {list.map((sp) => (
+          <li key={sp.id} className="flex items-center justify-between gap-3">
+            <span>
+              {itemName(boot, sp.mealId)}, {date(sp.date)}
+            </span>
+            <Money paise={sp.amount ?? 0} fraction />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -357,6 +424,7 @@ export function PricesTab() {
           )}
         </PageSkeleton>
       </Section>
+      <SpecialPrices />
       {open ? (
         <PricesForm
           last={newest ?? null}

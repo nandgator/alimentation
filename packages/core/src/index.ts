@@ -13,6 +13,7 @@ export * from "./messages.ts";
 export * from "./money.ts";
 export { must } from "./must.ts";
 export * from "./people-import.ts";
+export * from "./plate.ts";
 export * from "./policy.ts";
 export * from "./retention.ts";
 export * from "./types.ts";

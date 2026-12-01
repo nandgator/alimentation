@@ -1,5 +1,5 @@
 import type { IsoDate, Month } from "./dates.ts";
-import type { LedgerRow, MealLedgerRow, MealStatement, Statement } from "./engine.ts";
+import type { LedgerRow, MealLedgerRow, MealStatement, PrepService, Statement } from "./engine.ts";
 import type { Meter, Usage } from "./limits.ts";
 import type { KitchenLocale } from "./locale.ts";
 import type { Paise } from "./money.ts";
@@ -11,10 +11,14 @@ import type {
   LogAction,
   MenuVersion,
   PayMethod,
+  PlateRequest,
+  PlateVersion,
   RateCard,
   Role,
   Service,
   SettlementType,
+  Special,
+  StandingChange,
 } from "./types.ts";
 import type { Issue } from "./validate.ts";
 
@@ -88,6 +92,17 @@ export interface BootstrapDto {
   enrolments: Enrolment[];
   /** The menu in force today. Every kitchen has one to make. */
   menu: MenuVersion | null;
+  /** What each meal is made of, every version, so the screens can show a plate for any day. No prices. */
+  plates: PlateVersion[];
+  /**
+   * Specials from the start of last month on. A special's `amount` is sent only to staff and to people enrolled in
+   * its service, and never in a kitchen without money.
+   */
+  specials: Special[];
+  /** Regular changes: all of them for staff, the reader's own for a consumer. Ended ones stay, to be shown as ended. */
+  standing: StandingChange[];
+  /** Asks to change a plate: all for staff, the reader's own for a consumer. */
+  requests: PlateRequest[];
   /** The prices in force today. Left out for a kitchen without money. */
   rateCard?: RateCard | null;
   holidays: Holiday[];
@@ -156,13 +171,23 @@ export interface LogEntryDto {
   personId: string | null;
   allConsumers: boolean;
   action: LogAction;
-  /** Null: the whole day. Always set for Switch and Extra. */
+  /** Null: the whole day. Always set for Plate, Extra and Join. */
   serviceId: string | null;
+  /** Plate: the dish on the plate that is changed. Extra: the add-on. */
   itemId: string | null;
+  /** Plate: the dish served instead. */
+  swapTo: string | null;
+  /** Plate: the portion. Extra: how many. */
   qty: number | null;
+  /** Join: the opt-in special. */
+  specialId: string | null;
+  /** Set when the cook made it by accepting an ask. */
+  requestId: string | null;
   note: string | null;
   loggedBy: string;
   loggedAt: string;
+  /** When it was last changed, if ever. */
+  changedAt?: string | null;
   /** Who made it, as the reader may know them: "You", "The admin", "The supplier", or a name they can see. */
   by: string;
   /** Days between the day and the day it was really logged; 0 when it was logged in time. */
@@ -210,6 +235,12 @@ export interface LedgerDto {
   month: Month;
   /** One row per person, date and service: priced, or for a kitchen without money the same rows with no price on them. */
   rows: LedgerRow[] | MealLedgerRow[];
+}
+
+/** The cook's prep for one day: what each service needs, over everyone it is served to. Names no one. */
+export interface PrepDto {
+  date: IsoDate;
+  services: PrepService[];
 }
 
 export interface ApiErrorBody {

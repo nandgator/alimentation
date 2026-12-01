@@ -136,7 +136,7 @@ export async function seed(owner: pg.Pool): Promise<Seeded> {
   }
   const menuId = randomUUID();
   await q(`INSERT INTO menu (id, effective_from) VALUES ($1, '2026-04-01')`, [menuId]);
-  for (const item of [ids.veg, ids.nonVeg, ids.chapati, ids.bhakri])
+  for (const item of [ids.chapati, ids.bhakri])
     await q(`INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`, [
       menuId,
       ids.lunch,

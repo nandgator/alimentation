@@ -17,7 +17,7 @@
     },
     {
       "title": "If you cook",
-      "pages": ["supplier/confirming-payments", "supplier/days-off-and-away"]
+      "pages": ["cook/today", "cook/confirming-payments", "cook/days-off-and-away"]
     },
     {
       "title": "If you run the books",

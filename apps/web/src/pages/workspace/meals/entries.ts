@@ -1,14 +1,21 @@
 import type { LogEntryDto } from "@alimentation/core";
-import { everSeveral, itemName, serviceName, type Words } from "../../../catalogue.ts";
-import { ACTION_WORD, changeTitle, skipTitle } from "../../../words.ts";
+import {
+  everSeveral,
+  itemName,
+  plateChangeWords,
+  serviceName,
+  type Words,
+} from "../../../catalogue.ts";
+import { ACTION_WORD, skipTitle } from "../../../words.ts";
 
 /** What an entry did, in the kitchen's own words; the meal is named only where there are several (FRM-16). */
 export function entryTitle(
   w: Words,
-  e: Pick<LogEntryDto, "action" | "serviceId" | "itemId" | "qty">,
+  e: Pick<LogEntryDto, "action" | "serviceId" | "itemId" | "qty"> &
+    Partial<Pick<LogEntryDto, "swapTo" | "specialId">>,
 ): string {
   const where =
-    everSeveral(w) && e.action !== "Switch" && e.action !== "Extra"
+    everSeveral(w) && (e.action === "Leave" || e.action === "Supplier Off")
       ? ` · ${e.serviceId === null ? "whole day" : serviceName(w, e.serviceId)}`
       : everSeveral(w) && e.serviceId !== null
         ? ` · ${serviceName(w, e.serviceId)}`
@@ -18,8 +25,12 @@ export function entryTitle(
       return skipTitle(where);
     case "Supplier Off":
       return `${ACTION_WORD["Supplier Off"]}${where}`;
-    case "Switch":
-      return changeTitle(itemName(w, e.itemId), where);
+    case "Plate":
+      return `${ACTION_WORD.Plate}: ${plateChangeWords(w, { itemId: e.itemId, swapTo: e.swapTo ?? null, qty: e.qty })}${where}`;
+    case "Join": {
+      const special = w.specials?.find((s) => s.id === e.specialId);
+      return `${ACTION_WORD.Join}: ${special ? itemName(w, special.mealId) : "a special"}${where}`;
+    }
     case "Extra":
       return `${ACTION_WORD.Extra}: ${e.qty ?? 1} ${itemName(w, e.itemId)}${where}`;
   }

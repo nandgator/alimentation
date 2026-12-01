@@ -20,6 +20,9 @@ let s: Seeded;
 let dinner: string;
 let curd: string;
 let thali: string;
+let raita: string;
+let rice: string;
+let curry: string;
 
 const run = (actor: Parameters<typeof asActor>[1], sql: string, values: unknown[] = []) =>
   asActor(ws.app, actor, async (c) => (await c.query(sql, values)).rows);
@@ -31,14 +34,15 @@ interface Row {
   service?: string | null;
   item?: string | null;
   kind?: string | null;
+  swapTo?: string | null;
   qty?: number | null;
   all?: boolean;
 }
 const log = (actor: Parameters<typeof asActor>[1], r: Row) =>
   run(
     actor,
-    `INSERT INTO log_entry (on_date, person_id, all_consumers, action, service_id, item_id, item_kind, qty, logged_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    `INSERT INTO log_entry (on_date, person_id, all_consumers, action, service_id, item_id, item_kind, swap_to, qty, logged_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     [
       r.date,
       r.person ?? null,
@@ -47,6 +51,7 @@ const log = (actor: Parameters<typeof asActor>[1], r: Row) =>
       r.service ?? null,
       r.item ?? null,
       r.kind ?? null,
+      r.swapTo ?? null,
       r.qty ?? null,
       s.admin.personId,
     ],
@@ -68,10 +73,32 @@ beforeAll(async () => {
     `INSERT INTO catalogue_item (id, kind, name, unit) VALUES ($1, 'meal', 'Thali', 'plate')`,
     [thali],
   );
+  raita = randomUUID();
+  rice = randomUUID();
+  curry = randomUUID();
+  await q(
+    `INSERT INTO catalogue_item (id, kind, name, unit) VALUES ($1, 'addon', 'Raita', 'cup'), ($2, 'dish', 'Rice', 'bowl'), ($3, 'dish', 'Curry', 'bowl')`,
+    [raita, rice, curry],
+  );
   const menu = randomUUID();
   await q(`INSERT INTO menu (id, effective_from) VALUES ($1, '2027-01-01')`, [menu]);
+  // Veg is served as rice, which a person may swap for the curry, from the same day.
+  const plate = randomUUID();
+  await q(`INSERT INTO plate_version (id, meal_id, effective_from) VALUES ($1, $2, '2027-01-01')`, [
+    plate,
+    s.ids.veg,
+  ]);
+  await q(
+    `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, true)`,
+    [plate, rice],
+  );
+  await q(`INSERT INTO plate_swap (plate_id, dish_id, position, swap_to) VALUES ($1, $2, 0, $3)`, [
+    plate,
+    rice,
+    curry,
+  ]);
   for (const svc of [s.ids.lunch, dinner])
-    for (const item of [s.ids.veg, curd, thali])
+    for (const item of [curd, raita])
       await q(`INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`, [
         menu,
         svc,
@@ -477,29 +504,45 @@ describe("what a log entry may be, with a service and an item", () => {
     const jov = s.jovial.personId;
     const bad = async (r: Row) => (await dbError(log(s.admin, r))).code;
     const lunch = s.ids.lunch;
-    // A switch names a service and a meal and has no quantity.
+    // A change to a plate names a service and a dish, and a swap or a portion.
     expect(
       await bad({
         date: "2027-01-05",
         person: jov,
-        action: "Switch",
-        item: s.ids.veg,
-        kind: "meal",
+        action: "Plate",
+        item: rice,
+        kind: "dish",
+        qty: 1,
       }),
     ).toBe("23514");
-    expect(await bad({ date: "2027-01-05", person: jov, action: "Switch", service: lunch })).toBe(
+    expect(await bad({ date: "2027-01-05", person: jov, action: "Plate", service: lunch })).toBe(
       "23514",
     );
     expect(
       await bad({
         date: "2027-01-05",
         person: jov,
-        action: "Switch",
+        action: "Plate",
+        service: lunch,
+        item: rice,
+        kind: "dish",
+      }),
+    ).toBe("23514");
+    // The slot is a dish, not a meal.
+    expect(
+      await bad({
+        date: "2027-01-05",
+        person: jov,
+        action: "Plate",
         service: lunch,
         item: s.ids.veg,
         kind: "meal",
         qty: 1,
       }),
+    ).toBe("23514");
+    // A sign-up names a service and a special, and nothing else.
+    expect(
+      await bad({ date: "2027-01-05", person: jov, action: "Join", service: lunch, qty: 1 }),
     ).toBe("23514");
     // An extra names a service and an add-on and a quantity of at least one.
     expect(
@@ -584,10 +627,11 @@ describe("what a log entry may be, with a service and an item", () => {
       log(s.admin, {
         date: "2027-01-05",
         person: jov,
-        action: "Switch",
+        action: "Plate",
         service: s.ids.lunch,
         item: curd,
-        kind: "meal",
+        kind: "dish",
+        qty: 1,
       }),
     );
     expect(wrongKind2.code).toBe("23503");
@@ -679,17 +723,18 @@ describe("what a log entry may be, with a service and an item", () => {
       log(s.admin, {
         date,
         person: s.smruti.personId,
-        action: "Switch",
+        action: "Extra",
         service: svc,
-        item: thali,
-        kind: "meal",
+        item: raita,
+        kind: "addon",
+        qty: 1,
       });
     const no = "does not take that service";
     expect((await dbError(switchTo("2027-02-26"))).message).toContain(no);
     expect((await dbError(switchTo("2027-04-01"))).message).toContain(no);
     await switchTo("2027-03-01");
     await switchTo("2027-03-31");
-    // Jovial takes no Dinner at all, and a leave from one service needs the service as much as a switch does.
+    // Jovial takes no Dinner at all, and a leave from one service needs the service as much as an extra does.
     expect(
       (
         await dbError(
@@ -712,19 +757,20 @@ describe("what a log entry may be, with a service and an item", () => {
     await log(s.admin, { date: "2027-03-11", person: s.jovial.personId, action: "Leave" });
   });
 
-  it("refuses a switch or an extra the menu in force does not offer, and reads the menu in force on the day", async () => {
+  it("refuses an extra the menu in force does not offer, and reads the menu in force on the day", async () => {
     const notOffered = "is not offered by that service";
-    // The menu from 2027-01-01 offers Veg, Curd and Thali. It does not offer Non Veg or Chapati.
+    // The menu from 2027-01-01 offers Curd and Raita. It does not offer Chapati or Bhakri.
     expect(
       (
         await dbError(
           log(s.admin, {
             date: "2027-01-13",
             person: s.jovial.personId,
-            action: "Switch",
+            action: "Extra",
             service: s.ids.lunch,
-            item: s.ids.nonVeg,
-            kind: "meal",
+            item: s.ids.bhakri,
+            kind: "addon",
+            qty: 1,
           }),
         )
       ).message,
@@ -744,14 +790,15 @@ describe("what a log entry may be, with a service and an item", () => {
         )
       ).message,
     ).toContain(notOffered);
-    // Before it, the menu of April 2026 offers them in Lunch, and not Thali.
+    // Before it, the menu of April 2026 offers them in Lunch, and not Raita.
     await log(s.admin, {
       date: "2026-12-30",
       person: s.jovial.personId,
-      action: "Switch",
+      action: "Extra",
       service: s.ids.lunch,
-      item: s.ids.nonVeg,
-      kind: "meal",
+      item: s.ids.bhakri,
+      kind: "addon",
+      qty: 1,
     });
     expect(
       (
@@ -759,10 +806,11 @@ describe("what a log entry may be, with a service and an item", () => {
           log(s.admin, {
             date: "2026-12-31",
             person: s.jovial.personId,
-            action: "Switch",
+            action: "Extra",
             service: s.ids.lunch,
-            item: thali,
-            kind: "meal",
+            item: raita,
+            kind: "addon",
+            qty: 1,
           }),
         )
       ).message,
@@ -785,7 +833,7 @@ describe("what a log entry may be, with a service and an item", () => {
     ).toContain("does not take that service");
   });
 
-  it("allows one leave, one switch, one extra of an item and one Supplier Off in a scope on a day", async () => {
+  it("allows one leave, one change to a slot of a plate, one extra of an item and one Supplier Off in a scope on a day", async () => {
     const jov = s.jovial.personId;
     // Two whole-day leaves are the same scope even though the service is null, which a plain unique index would miss.
     await log(s.admin, { date: "2027-01-18", person: jov, action: "Leave" });
@@ -823,18 +871,20 @@ describe("what a log entry may be, with a service and an item", () => {
         )
       ).code,
     ).toBe("23505");
-    // One switch per service, whatever the meal.
-    const sw = (item: string, date = "2027-01-22") =>
+    // One change per slot of the plate, whatever it asks for.
+    const sw = (qty: number, date = "2027-01-22") =>
       log(s.admin, {
         date,
         person: jov,
-        action: "Switch",
+        action: "Plate",
         service: s.ids.lunch,
-        item,
-        kind: "meal",
+        item: rice,
+        kind: "dish",
+        swapTo: curry,
+        qty,
       });
-    await sw(thali);
-    expect((await dbError(sw(s.ids.veg))).code).toBe("23505");
+    await sw(1);
+    expect((await dbError(sw(2))).code).toBe("23505");
     // One extra per item per service, and another item is another row.
     const ex = (item: string, kind = "addon") =>
       log(s.admin, {
@@ -918,7 +968,7 @@ describe("what a log entry may be, with a service and an item", () => {
     await log(s.admin, { date: "2027-02-09", person: jov, action: "Leave", service: s.ids.lunch });
   });
 
-  it("lets a consumer log only for themselves and the supplier only a Supplier Off", async () => {
+  it("lets a consumer log only for themselves, and the supplier a Supplier Off, a plate change or a sign-up and no more", async () => {
     const mine = {
       date: "2027-02-10",
       person: s.jovial.personId,
@@ -947,14 +997,6 @@ describe("what a log entry may be, with a service and an item", () => {
     for (const r of [
       { date: "2027-01-14", person: s.jovial.personId, action: "Leave" },
       { date: "2027-01-14", person: s.jovial.personId, action: "Leave", service: s.ids.lunch },
-      {
-        date: "2027-01-14",
-        person: s.jovial.personId,
-        action: "Switch",
-        service: s.ids.lunch,
-        item: thali,
-        kind: "meal",
-      },
       {
         date: "2027-01-14",
         person: s.jovial.personId,
@@ -1003,7 +1045,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
       await c.query(`INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`, [
         id,
         s.ids.lunch,
-        s.ids.veg,
+        s.ids.chapati,
       ]);
       await c.query(
         `INSERT INTO menu_day (menu_id, service_id, weekday, meal_id) VALUES ($1, $2, 1, $3)`,
@@ -1017,7 +1059,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
           run(
             s.admin,
             `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`,
-            [menu, s.ids.lunch, s.ids.nonVeg],
+            [menu, s.ids.lunch, s.ids.bhakri],
           ),
         )
       ).message,
@@ -1041,7 +1083,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
           run(
             s.admin,
             `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`,
-            [seeded?.id, dinner, s.ids.veg],
+            [seeded?.id, dinner, s.ids.chapati],
           ),
         )
       ).message,
@@ -1049,7 +1091,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
     // The platform, importing a moved kitchen, keeps the dates the file says.
     await ws.owner.query(
       `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`,
-      [seeded?.id, dinner, s.ids.veg],
+      [seeded?.id, dinner, s.ids.chapati],
     );
   });
 
@@ -1101,21 +1143,22 @@ describe("a menu and a rate card are written whole and never added to", () => {
     }
   });
 
-  it("serves a meal only in a service that offers it, and one meal a weekday", async () => {
+  it("serves a meal on a weekday of a service, whatever the service offers as extras, and one meal a weekday", async () => {
     const menu = randomUUID();
     await ws.owner.query(`INSERT INTO menu (id, effective_from) VALUES ($1, '2041-01-01')`, [menu]);
     await ws.owner.query(
       `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`,
-      [menu, s.ids.lunch, s.ids.veg],
+      [menu, s.ids.lunch, s.ids.chapati],
     );
     const day = (svc: string, weekday: number, meal: string) =>
       ws.owner.query(
         `INSERT INTO menu_day (menu_id, service_id, weekday, meal_id) VALUES ($1, $2, $3, $4)`,
         [menu, svc, weekday, meal],
       );
-    // Offered in Lunch, not in Dinner, and Non Veg is offered nowhere in this menu.
-    expect((await dbError(day(dinner, 1, s.ids.veg))).code).toBe("23503");
-    expect((await dbError(day(s.ids.lunch, 1, s.ids.nonVeg))).code).toBe("23503");
+    // A cell is a meal: an add-on is not one, and what a service offers as extras is another matter.
+    expect((await dbError(day(s.ids.lunch, 1, s.ids.chapati))).code).toBe("23503");
+    expect((await dbError(day(s.ids.lunch, 1, randomUUID()))).code).toBe("23503");
+    await day(dinner, 1, s.ids.veg);
     expect((await dbError(day(s.ids.lunch, 7, s.ids.veg))).code).toBe("23514");
     expect((await dbError(day(s.ids.lunch, -1, s.ids.veg))).code).toBe("23514");
     await day(s.ids.lunch, 0, s.ids.veg);
@@ -1128,7 +1171,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
         await dbError(
           ws.owner.query(
             `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`,
-            [menu, s.ids.lunch, s.ids.veg],
+            [menu, s.ids.lunch, s.ids.chapati],
           ),
         )
       ).code,
@@ -1138,7 +1181,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
         await dbError(
           ws.owner.query(
             `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`,
-            [menu, randomUUID(), s.ids.veg],
+            [menu, randomUUID(), s.ids.chapati],
           ),
         )
       ).code,
@@ -1197,7 +1240,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
           await dbError(
             as(
               who,
-              `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ('${menuId}', '${dinner}', '${s.ids.veg}')`,
+              `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ('${menuId}', '${dinner}', '${s.ids.chapati}')`,
               "menu",
             ),
           )
@@ -1234,7 +1277,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
     // The admin, in the same way, can.
     await as(
       s.admin,
-      `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ('${menuId}', '${dinner}', '${s.ids.veg}')`,
+      `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ('${menuId}', '${dinner}', '${s.ids.chapati}')`,
       "menu",
     );
   });

@@ -1135,6 +1135,76 @@ const defects = [
     "refuses a price on an item",
   ],
 
+  // What a meal is made of, specials, regular changes and asks.
+  [
+    "meal: a member changes their plate whatever the kitchen's rule",
+    "owner",
+    patch("stamp_log_entry()", "AND plate_rule(NEW.on_date) <> 'direct' THEN", "AND false THEN"),
+    "lets a member change their own plate only where the rule says direct",
+  ],
+  [
+    "meal: anyone writes any entry of the log",
+    "owner",
+    `ALTER POLICY log_insert ON log_entry WITH CHECK (true)`,
+    "lets a consumer log only for themselves, and the supplier a Supplier Off",
+  ],
+  [
+    "meal: a regular change overlaps another for the same dish",
+    "owner",
+    `DROP TRIGGER standing_change_stamp ON standing_change`,
+    "holds one at a time per dish",
+  ],
+  [
+    "meal: two specials replace one meal",
+    "owner",
+    `DROP INDEX special_one_replace`,
+    "allows one replacing special for a service and day",
+  ],
+  [
+    "meal: a kitchen without money holds a price on a special",
+    "owner",
+    `DROP TRIGGER special_guard_money ON special`,
+    "holds no price on a special",
+  ],
+  [
+    "meal: a plate in force can be deleted",
+    "owner",
+    patch("guard_plate_change()", "IF made <= workspace_today() THEN", "IF false THEN"),
+    "is never edited, and one that is still ahead is replaced",
+  ],
+  [
+    "meal: a plate leaves a logged change with nothing to stand on",
+    "owner",
+    `DROP TRIGGER plate_version_orphans ON plate_version`,
+    "will not leave a change somebody logged",
+  ],
+  [
+    "meal: anyone decides an ask",
+    "owner",
+    patch("stamp_plate_request()", "IF NOT staff THEN", "IF false THEN"),
+    "moves one way",
+  ],
+  [
+    "meal: the cap does not count specials",
+    "owner",
+    patch(
+      "enforce_row_cap()",
+      "+ (SELECT count(*) FROM special) + (SELECT count(*) FROM standing_change)",
+      "+ (SELECT count(*) FROM standing_change)",
+    ),
+    "counts specials, regular changes and asks as records",
+  ],
+  [
+    "meal: a special is made in a closed month",
+    "owner",
+    patch(
+      "stamp_special()",
+      "IF is_app_session() AND month_closed(d, NULL)",
+      "IF false AND month_closed(d, NULL)",
+    ),
+    "refuses a special in a month closed",
+  ],
+
   // Months that leave: the one door, and what it checks before and after.
   [
     "archive: a setting alone opens the door",
@@ -1360,6 +1430,7 @@ for (const [name, as, sql, expect] of picks) {
       "apps/api/test/workspace.money.test.ts",
       "apps/api/test/workspace.catalogue.test.ts",
       "apps/api/test/workspace.retention.test.ts",
+      "apps/api/test/workspace.plates.test.ts",
       "--reporter=json",
       `--outputFile=${file}`,
     ],

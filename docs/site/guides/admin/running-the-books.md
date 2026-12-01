@@ -36,7 +36,7 @@ takes between `|` (for example `Lunch|Dinner`); leave it blank and a new member 
 ```text
 externalKey,name,role,contact,activeFrom,activeTo
 A-101,Example Member,member,,2026-04-01,
-S-1,Example Supplier,supplier,,,
+S-1,Example Cook,cook,,,
 ```
 
 A row **with a key** finds the person who has it: if there is one, they are changed; if not, they
@@ -65,8 +65,9 @@ which the preview shows.
 
 ## What you serve, the menu, prices and rules
 
-- **Catalogue** lists your services and your items (meals and add-ons), each of which can be added,
-  renamed and retired, and never deleted. See [What you serve](/guides/admin/what-you-serve/).
+- **Catalogue** lists your services and your items (meals, dishes and extras), each of which can be
+  added, renamed and retired, and never deleted. See
+  [What you serve](/guides/admin/what-you-serve/).
 - **Menu** says which meal each service serves on each working day, and which other items it offers,
   from a date. Every kitchen has one.
 - **Prices** (rate cards) carry what each item costs, and the monthly fee, from a date. Only a
@@ -118,17 +119,17 @@ logged Skip on 14 Oct 2026 for you."_ If it is after the day, it is marked late.
 
 **Corrections** (the **Corrections** tab in Books) are your own entries on a member's bill:
 **Payment** (money taken outside the app), **Query** and **Query Resolved**. They are **added and
-never changed**. The member and the supplier can both see them.
+never changed**. The member and the cook can both see them.
 
-> [!TIP] Record a payment **once**. Either the member claims it and the supplier confirms it, or you
+> [!TIP] Record a payment **once**. Either the member claims it and the cook confirms it, or you
 > record a correction. If both happen, the bill counts two payments; the way to put that right is to
 > reverse the confirmed claim, with a reason.
 
 ## Reversing a decision
 
-When the supplier confirmed or disputed a claim by mistake, open **Payments**, find the claim, and
-use **Reverse**. You give a reason. The original decision stays on record, the claim no longer
-counts, and the member sees the reversal and the reason. The member files a new claim.
+When the cook confirmed or disputed a claim by mistake, open **Payments**, find the claim, and use
+**Reverse**. You give a reason. The original decision stays on record, the claim no longer counts,
+and the member sees the reversal and the reason. The member files a new claim.
 
 ## Closing the month
 
@@ -162,8 +163,8 @@ money hands months over the same way and carries no balances.
 ## Audit
 
 **Audit** is the raw record of every change in the kitchen, written by the database: what, who and
-when. Names and notes appear as "(encrypted)". Members and the supplier have their own
-plain-language **History**.
+when. Names and notes appear as "(encrypted)". Members and the cook have their own plain-language
+**History**.
 
 ## Your data
 

@@ -13,27 +13,39 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { date } from "@/format";
 import { useWorkspace } from "../context.tsx";
-import type { Member } from "./model.ts";
+import { type Invite, inviteEmail, inviteOf, type Member } from "./model.ts";
 import { PersonDialog } from "./PersonForm.tsx";
+import { useFetch } from "./useFetch.ts";
 
 const inviteSchema = z.object({
   email: z.email("Enter an email address, like name@example.org.").max(254),
 });
 
-function InviteDialog({ member, onClose }: { member: Member; onClose: () => void }) {
+function InviteDialog({
+  member,
+  invites,
+  onClose,
+  onMade,
+}: {
+  member: Member;
+  invites: readonly Invite[];
+  onClose: () => void;
+  onMade: () => void;
+}) {
   const ws = useWorkspace();
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const form = useAppForm(inviteSchema, {
-    // A contact that is an email address is the likely one to invite; a phone number is not.
-    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member.main.contact ?? "")
-      ? (member.main.contact ?? "")
-      : "",
+    // The address the last link was made for, else a contact that is an email address; a phone number is not one.
+    email: inviteEmail(member, invites),
   });
+  // Fixed when the dialog opens: making the link must not rename the dialog under the person.
+  const [earlier] = useState(() => inviteOf(member, invites));
   // The row nobody has signed in as yet.
   const row = member.rows.find((r) => !r.linked) ?? member.main;
-  const title = `Invite ${member.main.name}`;
+  const title = earlier ? `New link for ${member.main.name}` : `Invite ${member.main.name}`;
 
   if (link)
     return (
@@ -78,7 +90,11 @@ function InviteDialog({ member, onClose }: { member: Member; onClose: () => void
       open
       onOpenChange={(o) => !o && onClose()}
       title={title}
-      description="They sign in with this address."
+      description={
+        earlier
+          ? `A link made for ${earlier.email} is out and works until ${date(earlier.expiresAt.slice(0, 10))}. A new link works as well, and the old one keeps working.`
+          : "They sign in with this address."
+      }
       formId="invite-form"
       submitLabel="Make a link"
       busyLabel="Making a link…"
@@ -94,6 +110,7 @@ function InviteDialog({ member, onClose }: { member: Member; onClose: () => void
             email: v.email,
           });
           setLink(r.link);
+          onMade();
         }}
       >
         <FormField name="email" label={`${member.main.name}’s email`} required>
@@ -126,8 +143,11 @@ export function usePersonDialogs(): {
   invite: (m: Member) => void;
   disable: (m: Member) => void;
   enable: (m: Member) => void;
+  /** The invitations with a link out: empty for anyone but the admin, who alone is told. */
+  invites: Invite[];
 } {
   const ws = useWorkspace();
+  const found = useFetch<Invite[]>(ws.role === "admin" ? `${ws.api}/people/invites` : null);
   const [open, setOpen] = useState<Open>(null);
   const close = useCallback(() => setOpen(null), []);
 
@@ -148,7 +168,14 @@ export function usePersonDialogs(): {
         member={open?.kind === "edit" ? open.member : null}
         onOpenChange={(o) => !o && close()}
       />
-      {open?.kind === "invite" ? <InviteDialog member={open.member} onClose={close} /> : null}
+      {open?.kind === "invite" ? (
+        <InviteDialog
+          member={open.member}
+          invites={found.data ?? []}
+          onClose={close}
+          onMade={found.reload}
+        />
+      ) : null}
       {open?.kind === "disable" ? (
         <ConfirmAction
           level="confirm"
@@ -176,5 +203,6 @@ export function usePersonDialogs(): {
     invite: (member) => setOpen({ kind: "invite", member }),
     disable: (member) => setOpen({ kind: "disable", member }),
     enable,
+    invites: found.data ?? [],
   };
 }

@@ -24,7 +24,10 @@ rule this build does not know is refused, never silently dropped.
   "monthClose": { "mode": "manual", "afterClose": "flag" },
   "exceptionCutoff": null,
   "payments": "claim_confirm",
-  "rateCards": { "backdating": "current_month" }
+  "rateCards": { "backdating": "current_month" },
+  "plateChanges": { "who": "direct" },
+  "specials": { "leadHours": null },
+  "cookEdits": { "plates": false }
 }
 ```
 
@@ -35,11 +38,12 @@ kitchen serves is in its catalogue and menus; the policy holds only the rules.
 
 ### The rules about money
 
-`monthlyFee`, `leave`, `payments` and `rateCards` are about money (`MONEY_RULES`). A kitchen that
-does not track money has none to choose: its policy documents are stored with these four at the
-values above, whatever is sent for them, and they are left out of `/bootstrap` and `/policies` (the
-`PolicyView` type). Rules that arrive in a bundle from such a kitchen therefore carry the neutral
-values, and a kitchen that tracks money can take them as they are.
+`monthlyFee`, `leave`, `payments` and `rateCards` are about money (the three plate rules are not,
+and every kitchen has them) (`MONEY_RULES`). A kitchen that does not track money has none to choose:
+its policy documents are stored with these four at the values above, whatever is sent for them, and
+they are left out of `/bootstrap` and `/policies` (the `PolicyView` type). Rules that arrive in a
+bundle from such a kitchen therefore carry the neutral values, and a kitchen that tracks money can
+take them as they are.
 
 ## Fields
 
@@ -52,8 +56,11 @@ values, and a kitchen that tracks money can take them as they are.
 | `monthClose`            | `{ "mode": "off" }`; `{ "mode": "manual", "afterClose": … }`; or `{ "mode": "auto", "afterDays": 0–60, "afterClose": … }`.                                         | `manual`, `flag`   |
 | `monthClose.afterClose` | `flag` (the change is allowed and shown as _changed after close_) or `block` (it is refused until the month is reopened).                                          | `flag`             |
 | `exceptionCutoff`       | `{ "daysBefore": 0–7, "time": "HH:MM" }` or `null`. A member's exception must be made before this.                                                                 | `null`             |
-| `payments`              | `claim_confirm` (a member claims, the supplier decides) or `direct` (members cannot claim).                                                                        | `claim_confirm`    |
+| `payments`              | `claim_confirm` (a member claims, the cook decides) or `direct` (members cannot claim).                                                                            | `claim_confirm`    |
 | `rateCards.backdating`  | `none` (a card may start today or later), `current_month` (from the start of this month, never into a closed month), `unrestricted`.                               | `current_month`    |
+| `plateChanges.who`      | `staff` (only the cook or an admin records a change), `request` (a member asks, the cook accepts or declines) or `direct` (a member changes it, at once).          | `direct`           |
+| `specials.leadHours`    | A whole number of hours before a day, or `null` for the exceptions cut-off, else 24 hours. A special made later than this is `late`: everyone may skip it free.    | `null`             |
+| `cookEdits.plates`      | `true` lets the cook add dishes and swap options to a plate; `false` leaves that to an admin.                                                                      | `false`            |
 
 ## Taking effect
 

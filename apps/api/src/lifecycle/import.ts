@@ -50,6 +50,10 @@ export const AUDITED = [
   "menu",
   "menu_offer",
   "menu_day",
+  "plate_version",
+  "special",
+  "standing_change",
+  "plate_request",
   "rate_card",
   "rate_price",
   "holiday",
@@ -100,6 +104,10 @@ const sectionKeys = [
   "services",
   "enrolments",
   "menus",
+  "plates",
+  "specials",
+  "standing",
+  "requests",
   "rateCards",
   "holidays",
   "people",
@@ -204,6 +212,9 @@ export async function importBundle(
       for (const t of AUDITED) await tx.query(`ALTER TABLE ${t} DISABLE TRIGGER ${t}_audit`);
       await tx.query("ALTER TABLE log_entry DISABLE TRIGGER log_entry_stamp");
       await tx.query("ALTER TABLE person_service DISABLE TRIGGER person_service_stamp");
+      await tx.query("ALTER TABLE special DISABLE TRIGGER special_stamp");
+      await tx.query("ALTER TABLE standing_change DISABLE TRIGGER standing_change_stamp");
+      await tx.query("ALTER TABLE plate_request DISABLE TRIGGER plate_request_stamp");
 
       const kindOf = new Map(bundle.catalogue.map((i) => [i.id, i.kind]));
       const enc = (t: string, c: string, id: string, v: string | null) => cipher.enc(t, c, id, v);
@@ -297,7 +308,7 @@ export async function importBundle(
         "menu_offer",
         ["menu_id", "service_id", "item_id"],
         bundle.menus.flatMap((m) =>
-          Object.entries(m.offered).flatMap(([serviceId, ids]) =>
+          Object.entries(m.extras).flatMap(([serviceId, ids]) =>
             ids.map((itemId) => [m.id, serviceId, itemId]),
           ),
         ),
@@ -315,6 +326,147 @@ export async function importBundle(
               mealId,
             ]),
           ),
+        ),
+      );
+      await insertMany(
+        tx,
+        "plate_version",
+        ["id", "meal_id", "effective_from", "pricing", "less_credits", "note", "created_by"],
+        bundle.plates.map((v) => [
+          v.id,
+          v.mealId,
+          v.effectiveFrom,
+          v.pricing,
+          v.lessCredits,
+          v.note,
+          v.createdBy,
+        ]),
+      );
+      await insertMany(
+        tx,
+        "plate_line",
+        ["plate_id", "position", "dish_id", "qty", "portion"],
+        bundle.plates.flatMap((v) => v.lines.map((l, i) => [v.id, i, l.dishId, l.qty, l.portion])),
+      );
+      await insertMany(
+        tx,
+        "plate_swap",
+        ["plate_id", "dish_id", "position", "swap_to", "variant"],
+        bundle.plates.flatMap((v) =>
+          v.lines.flatMap((l) =>
+            l.swaps.map((to, i) => [v.id, l.dishId, i, to, l.variants?.[to] ?? null]),
+          ),
+        ),
+      );
+      // Asks before the entries and regular changes that carry their ids. `result_id` and `ends_id` are plain ids.
+      await insertMany(
+        tx,
+        "plate_request",
+        [
+          "id",
+          "person_id",
+          "kind",
+          "on_date",
+          "to_date",
+          "service_id",
+          "dish_id",
+          "swap_to",
+          "qty",
+          "ends_id",
+          "note_enc",
+          "requested_by",
+          "requested_at",
+          "status",
+          "decided_by",
+          "decided_at",
+          "decision_note_enc",
+          "result_id",
+        ],
+        await Promise.all(
+          bundle.requests.map(async (r) => [
+            r.id,
+            r.personId,
+            r.kind,
+            r.date,
+            r.to,
+            r.serviceId,
+            r.dishId,
+            r.swapTo,
+            r.qty,
+            r.endsId,
+            await enc("plate_request", "note_enc", r.id, r.note),
+            r.requestedBy,
+            r.requestedAt,
+            r.status,
+            r.decidedBy,
+            r.decidedAt,
+            await enc("plate_request", "decision_note_enc", r.id, r.decisionNote),
+            r.resultId,
+          ]),
+        ),
+      );
+      await insertMany(
+        tx,
+        "special",
+        [
+          "id",
+          "on_date",
+          "service_id",
+          "meal_id",
+          "mode",
+          "amount",
+          "late",
+          "note_enc",
+          "created_by",
+          "created_at",
+        ],
+        await Promise.all(
+          bundle.specials.map(async (x) => [
+            x.id,
+            x.date,
+            x.serviceId,
+            x.mealId,
+            x.mode,
+            x.amount,
+            x.late,
+            await enc("special", "note_enc", x.id, x.note),
+            x.createdBy,
+            x.createdAt,
+          ]),
+        ),
+      );
+      await insertMany(
+        tx,
+        "standing_change",
+        [
+          "id",
+          "person_id",
+          "service_id",
+          "dish_id",
+          "swap_to",
+          "qty",
+          "from_date",
+          "to_date",
+          "note_enc",
+          "set_by",
+          "set_at",
+          "request_id",
+        ],
+        await Promise.all(
+          bundle.standing.map(async (x) => [
+            x.id,
+            x.personId,
+            x.serviceId,
+            x.dishId,
+            x.swapTo,
+            x.qty,
+            x.from,
+            x.to,
+            await enc("standing_change", "note_enc", x.id, x.note),
+            x.setBy,
+            x.setAt,
+            x.requestId,
+          ]),
         ),
       );
       await insertMany(
@@ -349,10 +501,15 @@ export async function importBundle(
           "service_id",
           "item_id",
           "item_kind",
+          "swap_to",
           "qty",
+          "special_id",
+          "special_mode",
+          "request_id",
           "note_enc",
           "logged_by",
           "logged_at",
+          "changed_at",
         ],
         await Promise.all(
           bundle.log.map(async (e) => [
@@ -364,10 +521,15 @@ export async function importBundle(
             e.serviceId,
             e.itemId,
             e.itemId === null ? null : kindOf.get(e.itemId),
+            e.swapTo,
             e.qty,
+            e.specialId,
+            e.specialId === null ? null : "optin",
+            e.requestId,
             await enc("log_entry", "note_enc", e.id, e.note),
             e.loggedBy,
             e.loggedAt,
+            e.changedAt ?? null,
           ]),
         ),
       );
@@ -556,8 +718,14 @@ export async function importBundle(
         `SELECT setval(pg_get_serial_sequence('audit_log', 'id'), greatest(1, coalesce((SELECT max(id) FROM audit_log), 1)), (SELECT count(*) > 0 FROM audit_log))`,
       );
 
+      // A deferred check of a plate (it refuses for the application role only) has events waiting; let them run,
+      // or the tables cannot be altered.
+      await tx.query("SET CONSTRAINTS ALL IMMEDIATE");
       await tx.query("ALTER TABLE log_entry ENABLE TRIGGER log_entry_stamp");
       await tx.query("ALTER TABLE person_service ENABLE TRIGGER person_service_stamp");
+      await tx.query("ALTER TABLE special ENABLE TRIGGER special_stamp");
+      await tx.query("ALTER TABLE standing_change ENABLE TRIGGER standing_change_stamp");
+      await tx.query("ALTER TABLE plate_request ENABLE TRIGGER plate_request_stamp");
       for (const t of AUDITED) await tx.query(`ALTER TABLE ${t} ENABLE TRIGGER ${t}_audit`);
 
       // Prove it. Read the copy back into a bundle and compare it to the original, whole.

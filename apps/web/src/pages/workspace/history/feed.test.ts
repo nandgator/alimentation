@@ -18,6 +18,24 @@ describe("what a sentence of the trail is about", () => {
     ["The admin added a holiday “Diwali” on 12-Nov-2026.", "menu"],
     ["The admin added Asha to the kitchen, billed from 01-Nov-2026.", "people"],
     ["The admin changed Asha’s billing dates: from the start until further notice.", "people"],
+    [
+      "The admin changed the plate for Asha: Egg curry instead of Paneer sabzi in Lunch on 26-Nov-2026.",
+      "meal",
+    ],
+    [
+      "The admin removed your plate change (Egg curry instead of Paneer sabzi) in Lunch for 26-Nov-2026.",
+      "meal",
+    ],
+    ["The admin changed the plate: Roti: 5 on 26-Nov-2026 (an ask the cook accepted).", "meal"],
+    ["The cook signed Asha up for the Biryani special on 26-Nov-2026.", "meal"],
+    ["The admin added Biryani instead of the usual meal on 26-Nov-2026.", "special"],
+    ["The admin added Biryani for those who sign up on 26-Nov-2026.", "special"],
+    ["The admin took off the Biryani special on 26-Nov-2026.", "special"],
+    ["From 01-Dec-2026 Asha has Egg curry instead of Paneer sabzi until 31-Dec-2026.", "regular"],
+    ["The admin ended Asha’s regular change (Roti: 5) on 05-Dec-2026.", "regular"],
+    ["Asha asked for Egg curry instead of Paneer sabzi on 26-Nov-2026.", "ask"],
+    ["The cook declined Asha’s ask for Roti: 5 on 26-Nov-2026: not today.", "ask"],
+    ["The admin set the Lunch plate from 01-Nov-2026: Curry (or Egg curry); one price.", "menu"],
     ["Older records through Oct 2025 were handed over as a backup.", "other"],
   ])("%s is about %s", (text, kind) => expect(kindOf(text)).toBe(kind));
 });
@@ -70,14 +88,14 @@ describe("the trail by day", () => {
 });
 
 describe("the trail in the app's words", () => {
-  it("says Skip and Change where the server says Leave and Switch", () => {
+  it("says Skip where the server says Leave", () => {
     const text = (s: string) =>
       pieces(s)
         .map((p) => p.text)
         .join("");
     expect(text("You logged Leave on 3-Dec-2026.")).toBe("You logged Skip on 3 Dec 2026.");
-    expect(text("You logged Switch to Rice in Lunch on 3-Dec-2026.")).toBe(
-      "You logged Change to Rice in Lunch on 3 Dec 2026.",
-    );
+    expect(
+      text("The admin changed the plate: Egg curry instead of Paneer sabzi on 3-Dec-2026."),
+    ).toBe("The admin changed the plate: Egg curry instead of Paneer sabzi on 3 Dec 2026.");
   });
 });

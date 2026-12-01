@@ -1,3 +1,4 @@
+import { type PriceNeed, plateNeedsFor, priceNeeds, unpricedAgainst } from "./choices.ts";
 import {
   addDays,
   daysBetween,
@@ -11,11 +12,34 @@ import {
   wallClock,
   weekdayOf,
 } from "./dates.ts";
-import { enrolledOn, isActiveOn, menuOn, type Prepared } from "./engine.ts";
+import {
+  type EngineData,
+  enrolledOn,
+  isActiveOn,
+  menuOn,
+  type Prepared,
+  prepare,
+} from "./engine.ts";
 import { MAX_ITEMS, MAX_SERVICES } from "./limits.ts";
-import { MSG } from "./messages.ts";
+import { MSG, PLATE_MSG, REQUEST_MSG, SPECIAL_MSG, STANDING_MSG } from "./messages.ts";
 import { isPaise } from "./money.ts";
-import { autoCloseDate, policyForMonth, rateCardStartAllowed } from "./policy.ts";
+import { must } from "./must.ts";
+import {
+  menuMealAt,
+  plateAt,
+  plateIndex,
+  plateIsEmpty,
+  plateOn,
+  replaceSpecialAt,
+} from "./plate.ts";
+import {
+  autoCloseDate,
+  isLateSpecial,
+  type Policy,
+  policyForMonth,
+  policyOn,
+  rateCardStartAllowed,
+} from "./policy.ts";
 import {
   type CatalogueItem,
   type Enrolment,
@@ -24,9 +48,14 @@ import {
   type MenuVersion,
   PAY_METHODS,
   type PayMethod,
+  type PlatePricing,
+  type PlateRequest,
+  type PlateVersion,
   type PriceLine,
   type Role,
   type Service,
+  type Special,
+  type SpecialMode,
 } from "./types.ts";
 
 /**
@@ -47,6 +76,34 @@ export type IssueCode =
   | "ITEM_KIND"
   | "ITEM_ARCHIVED"
   | "ITEM_NOT_OFFERED"
+  | "NOT_A_DISH"
+  | "NOT_ON_PLATE"
+  | "SWAP_NOT_OFFERED"
+  | "PORTION_FIXED"
+  | "PORTION_RANGE"
+  | "NO_CHANGE"
+  | "EMPTY_PLATE"
+  | "SPECIAL_NOT_OPTIN"
+  | "SPECIAL_NOT_FOUND"
+  | "SPECIAL_EXISTS"
+  | "SPECIAL_HAS_JOINS"
+  | "SPECIAL_NOT_SERVED"
+  | "SPECIAL_LATE"
+  | "SPECIAL_ORPHANS_LOG"
+  | "OVERLAPPING_STANDING"
+  | "STANDING_LOCKED"
+  | "STANDING_WILL_LAPSE"
+  | "BACKDATED_PLATE"
+  | "PLATE_ORPHANS_LOG"
+  | "PLATE_EXISTS"
+  | "UNPRICED_DISH"
+  | "UNPRICED_SPECIAL"
+  | "LATER_CARD_EXISTS"
+  | "ASK_INSTEAD"
+  | "ASK_NOT_NEEDED"
+  | "STAFF_RECORDS"
+  | "REQUEST_DECIDED"
+  | "REQUEST_LAPSED"
   | "SERVICE_NOT_SERVED"
   | "NOT_ENROLLED"
   | "OVERLAPPING_SCOPE"
@@ -85,6 +142,10 @@ export interface Issue {
   code: IssueCode;
   severity: "error" | "warning";
   message: string;
+  /** Items the issue is about (the ones with no price, the dishes a regular change would lose). */
+  itemIds?: string[];
+  /** People the issue is about (those whose changes a special would clear). */
+  personIds?: string[];
 }
 
 export interface Actor {
@@ -97,10 +158,15 @@ export interface NewLogEntry {
   personId: string | null;
   allConsumers: boolean;
   action: LogEntry["action"];
-  /** Null: the whole day (Leave and Supplier Off). Required for Switch and Extra. */
+  /** Null: the whole day (Leave and Supplier Off). Required for Plate, Extra and Join. */
   serviceId: string | null;
+  /** Plate: the slot (the dish on the plate that is changed). Extra: the add-on. */
   itemId: string | null;
+  /** Plate: the dish served instead. */
+  swapTo?: string | null;
   qty: number | null;
+  /** Join: the opt-in special. */
+  specialId?: string | null;
 }
 
 /** Each distinct issue once: a menu with a flaw on five weekdays has one flaw to report. */
@@ -109,8 +175,18 @@ const distinct = (issues: Issue[]): Issue[] =>
     (x, i) => issues.findIndex((y) => y.code === x.code && y.message === x.message) === i,
   );
 
-const err = (code: IssueCode, message: string): Issue => ({ code, severity: "error", message });
-const warn = (code: IssueCode, message: string): Issue => ({ code, severity: "warning", message });
+const err = (code: IssueCode, message: string, more: Partial<Issue> = {}): Issue => ({
+  code,
+  severity: "error",
+  message,
+  ...more,
+});
+const warn = (code: IssueCode, message: string, more: Partial<Issue> = {}): Issue => ({
+  code,
+  severity: "warning",
+  message,
+  ...more,
+});
 
 export const hasErrors = (issues: readonly Issue[]): boolean =>
   issues.some((i) => i.severity === "error");
@@ -159,6 +235,126 @@ const archivedOn = (x: { archivedOn: IsoDate | null }, date: IsoDate): boolean =
 /** The most one entry may ask for when the item is unknown: what the database allows. */
 const QTY_CEILING = 99;
 
+/** The hypothetical entry that stands in for a change being checked, ordered after every real one. */
+const PENDING_AT = "9999-12-31T00:00:00Z";
+
+/**
+ * What is wrong with a swap and/or portion for one slot of one person's plate on one day. The plate is the
+ * one that would be served without the change being checked (menu or special, then regular changes, then the
+ * day's other changes), so a change equal to it is `NO_CHANGE`, and a swap back to the menu's dish is allowed
+ * only where a regular change had swapped it. `without` removes the day's existing entries for the slot, which
+ * the new one replaces. Used for a one-day change, a regular change and an ask alike.
+ */
+function plateChangeIssues(
+  p: Prepared,
+  personId: string,
+  date: IsoDate,
+  serviceId: string,
+  slotId: string,
+  swapTo: string | null,
+  qty: number | null,
+): Issue[] {
+  const out: Issue[] = [];
+  const without = (e: LogEntry) => e.itemId === slotId;
+  const base = plateAt(p.plateIx, personId, date, serviceId, { without });
+  if (!base) return out;
+  const line = base.lines.find((l) => l.slotId === slotId);
+  if (!line) return [err("NOT_ON_PLATE", MSG.notOnPlate)];
+  if (swapTo === null && qty === null) return [err("NO_CHANGE", MSG.swapOrPortion)];
+
+  let maxQty = line.maxQty;
+  if (swapTo !== null) {
+    const item = p.data.catalogue.find((i) => i.id === swapTo);
+    if (!item) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+    else if (item.kind !== "dish") out.push(err("NOT_A_DISH", MSG.itemKindDish));
+    else if (swapTo !== slotId && !line.swaps.includes(swapTo))
+      out.push(err("SWAP_NOT_OFFERED", MSG.swapNotOffered));
+    else if (archivedOn(item, date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
+    else maxQty = item.maxQty;
+  }
+  if (qty !== null) {
+    if (!Number.isInteger(qty) || qty < 0 || qty > maxQty)
+      out.push(err("PORTION_RANGE", MSG.portionRange(maxQty)));
+    else if (!line.portion) out.push(err("PORTION_FIXED", MSG.portionFixed));
+  }
+  if (hasErrors(out)) return out;
+
+  const sameSwap = swapTo === null || swapTo === line.dishId;
+  const sameQty = qty === null || qty === line.qty;
+  if (sameSwap && sameQty)
+    return [err("NO_CHANGE", swapTo === slotId && qty === null ? MSG.noChangeBack : MSG.noChange)];
+  return out;
+}
+
+/** Whether `lines` of a plate with this change would serve nothing at all. */
+function emptiedBy(
+  p: Prepared,
+  personId: string,
+  date: IsoDate,
+  serviceId: string,
+  slotId: string,
+  swapTo: string | null,
+  qty: number | null,
+): boolean {
+  const hypo: LogEntry = {
+    id: "pending",
+    date,
+    personId,
+    allConsumers: false,
+    action: "Plate",
+    serviceId,
+    itemId: slotId,
+    swapTo,
+    qty,
+    specialId: null,
+    requestId: null,
+    note: null,
+    loggedBy: personId,
+    loggedAt: PENDING_AT,
+  };
+  const ix = plateIndex({
+    ...p.data,
+    log: [
+      ...p.data.log.filter(
+        (x) =>
+          !(
+            x.action === "Plate" &&
+            x.personId === personId &&
+            x.date === date &&
+            x.serviceId === serviceId &&
+            x.itemId === slotId
+          ),
+      ),
+      hypo,
+    ],
+  });
+  const after = plateAt(ix, personId, date, serviceId);
+  const before = plateAt(p.plateIx, personId, date, serviceId);
+  return (
+    after !== null && plateIsEmpty(after.lines) && !(before !== null && plateIsEmpty(before.lines))
+  );
+}
+
+/** The kitchen's rule for who changes a plate, on the day the change is for. */
+const plateRule = (p: Prepared, date: IsoDate): Policy["plateChanges"]["who"] =>
+  policyOn(p.data.policies, date).plateChanges.who;
+
+/** Whether the person has skipped the service (or the whole day) on `date`. */
+function skippingOn(
+  p: Prepared,
+  personId: string,
+  date: IsoDate,
+  serviceId: string | null,
+): boolean {
+  return p.data.log.some(
+    (x) =>
+      x.date === date &&
+      x.personId === personId &&
+      x.action === "Leave" &&
+      (serviceId === null || x.serviceId === null || x.serviceId === serviceId),
+  );
+}
+
 /** Everything wrong, or worth knowing, about a new log entry. */
 export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: LocalNow): Issue[] {
   const out: Issue[] = [];
@@ -167,6 +363,8 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
     return [err("UNKNOWN_CHANGE", MSG.unknownChange)];
   }
   if (!isValidDate(e.date)) return [err("NOT_A_DATE", MSG.notADate)];
+  const swapTo = e.swapTo ?? null;
+  const specialId = e.specialId ?? null;
 
   // Shape: Supplier Off is for everyone and for no one in particular; everything else is for one person.
   if (e.action === "Supplier Off") {
@@ -184,28 +382,36 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
   const service = e.serviceId === null ? null : p.data.services.find((s) => s.id === e.serviceId);
   const item = e.itemId === null ? null : p.data.catalogue.find((i) => i.id === e.itemId);
 
-  // Which service, and whether it is served and offered that day.
+  // Which service, and whether it is served that day.
   if (service === undefined) out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
   if (service && !servesOn(menu, service, e.date))
     out.push(err("SERVICE_NOT_SERVED", MSG.serviceNotServed));
-  if (e.action === "Switch" || e.action === "Extra") {
-    if (e.serviceId === null) out.push(err("SHAPE", MSG.shapeService));
+  const scoped = e.action === "Plate" || e.action === "Extra" || e.action === "Join";
+  if (scoped && e.serviceId === null) out.push(err("SHAPE", MSG.shapeService));
+  if (e.action === "Plate" || e.action === "Extra") {
     if (e.itemId === null) out.push(err("SHAPE", MSG.shapeItem));
   } else if (e.itemId !== null) {
     out.push(err("SHAPE", MSG.shapeNoItem));
   }
+  if (e.action !== "Plate" && swapTo !== null) out.push(err("SHAPE", MSG.shapePlateOnly));
+  if (e.action === "Join") {
+    if (specialId === null) out.push(err("SHAPE", MSG.joinNeedsSpecial));
+  } else if (specialId !== null) out.push(err("SHAPE", MSG.shapeJoinOnly));
   if (item === undefined) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
   if (item) {
-    const wanted = e.action === "Switch" ? "meal" : e.action === "Extra" ? "addon" : null;
+    const wanted = e.action === "Plate" ? "dish" : e.action === "Extra" ? "addon" : null;
     if (wanted !== null && item.kind !== wanted)
-      out.push(err("ITEM_KIND", wanted === "meal" ? MSG.itemKindSwitch : MSG.itemKindExtra));
-    if (archivedOn(item, e.date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
-    else if (
-      service &&
-      (e.action === "Switch" || e.action === "Extra") &&
-      !(menu?.offered[service.id] ?? []).includes(item.id)
-    )
-      out.push(err("ITEM_NOT_OFFERED", MSG.itemNotOffered));
+      out.push(
+        err(
+          wanted === "dish" ? "NOT_A_DISH" : "ITEM_KIND",
+          wanted === "dish" ? MSG.itemKindDish : MSG.itemKindExtra,
+        ),
+      );
+    else if (e.action === "Extra") {
+      if (archivedOn(item, e.date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
+      else if (service && !(menu?.extras[service.id] ?? []).includes(item.id))
+        out.push(err("ITEM_NOT_OFFERED", MSG.itemNotOffered));
+    }
   }
 
   if (e.action === "Extra") {
@@ -213,16 +419,27 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
     if (e.qty === null) out.push(err("QTY_REQUIRED", MSG.qtyRequired));
     else if (!Number.isInteger(e.qty) || e.qty < 1 || e.qty > max)
       out.push(err("QTY_RANGE", MSG.qtyRange(max)));
-  } else if (e.qty !== null) {
+  } else if (e.action !== "Plate" && e.qty !== null) {
     out.push(err("QTY_NOT_ALLOWED", MSG.qtyNotAllowed));
   }
 
-  // Who may log what.
+  // Who may log what. A plate change follows the kitchen's rule for the day it is for.
+  const rule = plateRule(p, e.date);
   if (actor.role === "consumer") {
     if (e.action === "Supplier Off") out.push(err("ROLE_CANNOT", MSG.roleCannot));
     else if (e.personId !== actor.personId) out.push(err("FOR_SELF_ONLY", MSG.forSelfOnly));
+    else if (e.action === "Plate" && rule === "staff")
+      out.push(err("STAFF_RECORDS", MSG.staffRecords));
+    else if (e.action === "Plate" && rule === "request")
+      out.push(err("ASK_INSTEAD", MSG.askInstead));
   } else if (actor.role === "supplier") {
-    if (e.action !== "Supplier Off") out.push(err("ROLE_CANNOT", MSG.roleCannot2));
+    // The cook marks the kitchen off and records plates. Extras and sign-ups for someone else are for the
+    // person (or the admin), unless the kitchen's rule is that the cook records everything.
+    const ok =
+      e.action === "Supplier Off" ||
+      e.action === "Plate" ||
+      ((e.action === "Extra" || e.action === "Join") && rule === "staff");
+    if (!ok) out.push(err("ROLE_CANNOT", MSG.roleCannot2));
   }
 
   if (!policy.workingDays.includes(weekdayOf(e.date))) {
@@ -239,6 +456,34 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
       out.push(err("NOT_ENROLLED", MSG.notEnrolled));
   }
 
+  // What a plate change or a sign-up must name, judged against what is served that day.
+  const placed = person !== null && service && !hasErrors(out) && e.serviceId !== null;
+  if (placed && e.action === "Plate" && e.itemId !== null) {
+    const issues = plateChangeIssues(
+      p,
+      must(e.personId),
+      e.date,
+      e.serviceId as string,
+      e.itemId,
+      swapTo,
+      e.qty,
+    );
+    out.push(...issues);
+    if (
+      !hasErrors(issues) &&
+      emptiedBy(p, must(e.personId), e.date, e.serviceId as string, e.itemId, swapTo, e.qty)
+    )
+      out.push(err("EMPTY_PLATE", MSG.emptyPlate));
+  }
+  if (e.action === "Join" && specialId !== null && e.serviceId !== null) {
+    const sp = p.plateIx.specialsById.get(specialId);
+    if (!sp || sp.date !== e.date || sp.serviceId !== e.serviceId)
+      out.push(err("SPECIAL_NOT_FOUND", MSG.specialNotFound));
+    else if (sp.mode !== "optin") out.push(err("SPECIAL_NOT_OPTIN", MSG.specialNotOptin));
+    else if (e.personId !== null && skippingOn(p, e.personId, e.date, e.serviceId))
+      out.push(err("NO_CHANGE", MSG.skipping));
+  }
+
   // Duplicates, and a whole day against one of its services. Supplier Off has no person, so two of them match.
   for (const x of p.data.log) {
     if (x.date !== e.date || x.action !== e.action || x.personId !== e.personId) continue;
@@ -247,7 +492,9 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
       if (sameScope) out.push(err("DUPLICATE", MSG.duplicate));
       else if (x.serviceId === null || e.serviceId === null)
         out.push(err("OVERLAPPING_SCOPE", MSG.overlappingScope));
-    } else if (sameScope && (e.action === "Switch" || x.itemId === e.itemId)) {
+    } else if (e.action === "Join") {
+      if (x.specialId === specialId) out.push(err("DUPLICATE", MSG.duplicate));
+    } else if (sameScope && x.itemId === e.itemId) {
       out.push(err("DUPLICATE", MSG.duplicate));
     }
   }
@@ -293,6 +540,65 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
   return out;
 }
 
+/**
+ * A batch of entries (the cook changing several people's plates at once) judged as a unit: one issue list per
+ * entry, and the batch refused whole when any entry has an error, so a closed month for one person refuses it
+ * rather than writing the rest. Entries are checked against the log as it stands, not against each other, except
+ * that two entries for the same thing are a duplicate.
+ */
+export function checkLogBatch(
+  p: Prepared,
+  actor: Actor,
+  entries: readonly NewLogEntry[],
+  now: LocalNow,
+): { ok: boolean; issues: Issue[][] } {
+  const seen = new Set<string>();
+  // Each entry is judged against the log with the entries before it in the batch already in it, so several
+  // changes to one person's plate are judged together (two zero portions on a two-dish plate empty it).
+  let staged = p;
+  const issues = entries.map((e, i) => {
+    const out = checkLogEntry(staged, actor, e, now);
+    const key = [e.date, e.personId, e.action, e.serviceId, e.itemId, e.specialId ?? ""].join("|");
+    if (seen.has(key) && !out.some((x) => x.code === "DUPLICATE"))
+      out.push(err("DUPLICATE", MSG.duplicate));
+    seen.add(key);
+    if (i < entries.length - 1 && !hasErrors(out)) {
+      const entry: LogEntry = {
+        id: `pending-${i}`,
+        date: e.date,
+        personId: e.personId as string,
+        allConsumers: e.allConsumers,
+        action: e.action,
+        serviceId: e.serviceId,
+        itemId: e.itemId,
+        swapTo: e.swapTo ?? null,
+        qty: e.qty,
+        specialId: e.specialId ?? null,
+        requestId: null,
+        note: null,
+        loggedBy: actor.personId,
+        loggedAt: PENDING_AT,
+      };
+      const log =
+        e.action === "Plate"
+          ? staged.data.log.filter(
+              (x) =>
+                !(
+                  x.action === "Plate" &&
+                  x.personId === e.personId &&
+                  x.date === e.date &&
+                  x.serviceId === e.serviceId &&
+                  x.itemId === e.itemId
+                ),
+            )
+          : staged.data.log;
+      staged = prepare({ ...staged.data, log: [...log, entry] });
+    }
+    return out;
+  });
+  return { ok: !issues.some(hasErrors), issues };
+}
+
 /** Whether the menu in force serves `service` on the weekday of `date`, and the service is not retired by then. */
 function servesOn(menu: MenuVersion | null, service: Service, date: IsoDate): boolean {
   return (
@@ -310,7 +616,11 @@ export function checkLogChange(
   now: LocalNow,
 ): Issue[] {
   const out: Issue[] = [];
-  if (actor.role !== "admin" && existing.loggedBy !== actor.personId) {
+  // The cook may take back a plate change, an extra or a sign-up whoever made it, as the database allows.
+  const cookMay =
+    actor.role === "supplier" &&
+    (existing.action === "Plate" || existing.action === "Extra" || existing.action === "Join");
+  if (actor.role !== "admin" && !cookMay && existing.loggedBy !== actor.personId) {
     return [err("ONLY_AUTHOR", MSG.onlyAuthor)];
   }
   const month = monthOf(existing.date);
@@ -422,7 +732,7 @@ const handedOver = (p: Prepared, month: Month): boolean =>
   p.data.archivedThrough !== null && month <= p.data.archivedThrough;
 
 /** What a new menu says: the same as a stored one, less the id and note. */
-export type NewMenu = Pick<MenuVersion, "effectiveFrom" | "days" | "offered">;
+export type NewMenu = Pick<MenuVersion, "effectiveFrom" | "days" | "extras">;
 
 /** The first date the span that starts at `from` no longer covers: the next later start, or null for open-ended. */
 function nextStart(starts: readonly IsoDate[], from: IsoDate): IsoDate | null {
@@ -460,17 +770,17 @@ export function checkMenu(p: Prepared, m: NewMenu): Issue[] {
     for (const mealId of Object.values(cells)) {
       const meal = p.data.catalogue.find((i) => i.id === mealId);
       if (!meal) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
-      else if (meal.kind !== "meal") out.push(err("ITEM_KIND", MSG.itemKindSwitch));
-      else if (!(m.offered[serviceId] ?? []).includes(mealId))
-        out.push(err("ITEM_NOT_OFFERED", MSG.menuMealNotOffered));
+      else if (meal.kind !== "meal") out.push(err("ITEM_KIND", MSG.itemKindMeal));
+      else if (archivedOn(meal, m.effectiveFrom)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
     }
   }
-  for (const [serviceId, ids] of Object.entries(m.offered)) {
+  for (const [serviceId, ids] of Object.entries(m.extras)) {
     if (!p.data.services.some((s) => s.id === serviceId))
       out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
     for (const id of ids) {
       const it = p.data.catalogue.find((i) => i.id === id);
       if (!it) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+      else if (it.kind !== "addon") out.push(err("ITEM_KIND", MSG.menuExtraKind));
       else if (archivedOn(it, m.effectiveFrom)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
     }
   }
@@ -489,19 +799,102 @@ export function checkMenu(p: Prepared, m: NewMenu): Issue[] {
   }
 
   // The new menu governs from its start until the next menu's. An entry in that period must still be
-  // something the menu serves and offers, or the log would hold a choice nobody can make.
+  // something the menu serves, or the log would hold a choice nobody can make.
   const end = nextStart(
     p.menus.map((x) => x.effectiveFrom),
     m.effectiveFrom,
   );
+  const inPeriod = (date: IsoDate) => date >= m.effectiveFrom && (end === null || date < end);
   const orphan = p.data.log.some((x) => {
-    if (x.date < m.effectiveFrom || (end !== null && x.date >= end) || x.serviceId === null)
-      return false;
-    if (m.days[x.serviceId]?.[weekdayOf(x.date)] === undefined) return true;
-    return x.itemId !== null && !(m.offered[x.serviceId] ?? []).includes(x.itemId);
+    if (!inPeriod(x.date) || x.serviceId === null) return false;
+    const meal = m.days[x.serviceId]?.[weekdayOf(x.date)];
+    if (meal === undefined) return true;
+    if (x.action === "Extra")
+      return x.itemId !== null && !(m.extras[x.serviceId] ?? []).includes(x.itemId);
+    if (x.action === "Plate" && x.itemId !== null) {
+      // A day's change on a plate that no longer has the dish (or the swap) would be dropped silently.
+      if (replaceSpecialAt(p.plateIx, x.date, x.serviceId)) return false;
+      const line = plateOn(p.plateIx, meal, x.date)?.lines.find((l) => l.dishId === x.itemId);
+      return !line || !changeFitsLine(line, x.swapTo, x.qty);
+    }
+    return false;
   });
   if (orphan) out.push(err("MENU_ORPHANS_LOG", MSG.menuOrphansLog));
+
+  // Regular changes keep to a dish, so a menu that moves its dish off every plate they apply to makes them
+  // inert. That is allowed and shown; the admin hears how many people it touches before saving.
+  const lapsing = new Set<string>();
+  for (const s of p.data.standing) {
+    if (s.to !== null && s.to < m.effectiveFrom) continue;
+    if (end !== null && s.from >= end) continue;
+    const meals = new Set<string>();
+    for (const [serviceId, week] of Object.entries(m.days))
+      if (s.serviceId === null || s.serviceId === serviceId)
+        for (const meal of Object.values(week)) meals.add(meal);
+    const onSome = [...meals].some((meal) =>
+      plateOn(p.plateIx, meal, m.effectiveFrom)?.lines.some((l) => l.dishId === s.dishId),
+    );
+    if (!onSome) lapsing.add(s.personId);
+  }
+  if (lapsing.size > 0)
+    out.push(
+      warn("STANDING_WILL_LAPSE", MSG.standingWillLapse(lapsing.size), { personIds: [...lapsing] }),
+    );
+
+  // A kitchen that has begun pricing must price what the menu serves, so a bill never waits for it.
+  const unpriced = unpricedOver(
+    p,
+    {
+      menus: [...p.data.menus, { ...m, id: "new-menu", note: null }],
+      plates: p.data.plates,
+      specials: [],
+    },
+    m.effectiveFrom,
+    end,
+  );
+  if (unpriced.length > 0)
+    out.push(err("UNPRICED_ITEM", MSG.unpricedItems(namesOf(p, unpriced)), { itemIds: unpriced }));
   return distinct(out);
+}
+
+/** Whether a change (a swap and/or a portion) fits a plate line: the swap is offered and the portion allowed. */
+export function changeFitsLine(
+  line: { dishId: string; portion: boolean; swaps: readonly string[] },
+  swapTo: string | null,
+  qty: number | null,
+): boolean {
+  if (swapTo !== null && swapTo !== line.dishId && !line.swaps.includes(swapTo)) return false;
+  if (qty !== null && !line.portion) return false;
+  return true;
+}
+
+const namesOf = (p: Prepared, ids: readonly string[]): string[] =>
+  p.data.catalogue.filter((i) => ids.includes(i.id)).map((i) => i.name);
+
+/**
+ * The items that `data` needs priced between `from` and `until` (open-ended when null) that the rate cards in
+ * force over that stretch do not price. Only where a card is in force: a kitchen that has not begun pricing is
+ * told by the setup hint instead. Always empty for a kitchen without money.
+ */
+function unpricedOver(
+  p: Prepared,
+  data: Pick<EngineData, "menus" | "plates" | "specials">,
+  from: IsoDate,
+  until: IsoDate | null,
+): string[] {
+  if (!p.data.moneyEnabled || p.cards.length === 0) return [];
+  const bounds = [
+    from,
+    ...p.cards.map((c) => c.effectiveFrom).filter((d) => d > from && (until === null || d < until)),
+  ];
+  const ids = new Set<string>();
+  bounds.forEach((lo, i) => {
+    const card = p.cards.filter((c) => c.effectiveFrom <= lo).at(-1);
+    if (!card) return;
+    for (const n of unpricedAgainst(priceNeeds(data, lo, bounds[i + 1] ?? until), card.prices))
+      ids.add(n.itemId);
+  });
+  return [...ids];
 }
 
 /** What a new rate card says: the same as a stored one, less the id and note. */
@@ -509,6 +902,11 @@ export interface NewRateCard {
   effectiveFrom: IsoDate;
   prices: readonly PriceLine[];
   monthlyFee: number;
+  /**
+   * Set when the card is only appended to carry prices along with another change (a new dish made inline):
+   * it is refused when a later card exists, which it would shadow for the days between.
+   */
+  appendOnly?: boolean;
 }
 
 /**
@@ -546,31 +944,19 @@ export function checkRateCard(p: Prepared, c: NewRateCard): Issue[] {
   }
 
   if (p.data.moneyEnabled) {
+    // The card prices everything the menus, plates and specials serve over the days it covers, which is until
+    // the next card starts: what one dish costs depends on a swap, so every plate's swaps are counted too.
     const cardEnd = nextStart(
       p.cards.map((x) => x.effectiveFrom),
       c.effectiveFrom,
     );
-    const starts = p.menus.map((x) => x.effectiveFrom);
-    const unpriced = new Set<string>();
-    for (const m of p.menus) {
-      const mEnd = nextStart(starts, m.effectiveFrom);
-      if (
-        (cardEnd !== null && m.effectiveFrom >= cardEnd) ||
-        (mEnd !== null && mEnd <= c.effectiveFrom)
-      )
-        continue;
-      for (const [serviceId, ids] of Object.entries(m.offered))
-        for (const id of ids)
-          if (
-            !c.prices.some(
-              (l) => l.itemId === id && (l.serviceId === null || l.serviceId === serviceId),
-            )
-          )
-            unpriced.add(id);
-    }
-    const names = p.data.catalogue.filter((i) => unpriced.has(i.id)).map((i) => i.name);
-    if (names.length > 0) out.push(err("UNPRICED_ITEM", MSG.unpricedItems(names)));
+    const needs = unpricedAgainst(priceNeeds(p.data, c.effectiveFrom, cardEnd), c.prices);
+    const ids = [...new Set(needs.map((n) => n.itemId))];
+    if (ids.length > 0)
+      out.push(err("UNPRICED_ITEM", MSG.unpricedItems(namesOf(p, ids)), { itemIds: ids }));
   }
+  if (c.appendOnly && p.cards.some((x) => x.effectiveFrom > c.effectiveFrom))
+    out.push(err("LATER_CARD_EXISTS", MSG.laterCardExists));
   return distinct(out);
 }
 
@@ -584,14 +970,21 @@ export type CatalogueChange =
 
 /** Whether an item may be added, renamed or retired. Only the admin may, and a retired item keeps its name. */
 export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueChange): Issue[] {
-  if (actor.role !== "admin") return [err("ROLE_CANNOT", MSG.roleCannot6)];
+  // The cook may add a dish (never a meal, an extra or a price) when the kitchen lets them edit plates.
+  const cookAddsDish =
+    actor.role === "supplier" &&
+    change.id === null &&
+    change.kind === "dish" &&
+    policyOn(p.data.policies, p.data.today).cookEdits.plates;
+  if (actor.role !== "admin" && !cookAddsDish) return [err("ROLE_CANNOT", MSG.roleCannot6)];
   const out: Issue[] = [];
   const items: readonly CatalogueItem[] = p.data.catalogue;
   const names = items.map((i) => i.name);
   const badName = (name: string) => name.trim().length < 1 || name.trim().length > 60;
 
   if (change.id === null) {
-    if (change.kind !== "meal" && change.kind !== "addon") out.push(err("ITEM_KIND", MSG.itemKind));
+    if (change.kind !== "meal" && change.kind !== "dish" && change.kind !== "addon")
+      out.push(err("ITEM_KIND", MSG.itemKind));
     if (badName(change.name)) out.push(err("SHAPE", MSG.nameLength(60)));
     else if (nameClash(names, change.name, -1)) out.push(err("NAME_TAKEN", MSG.nameTaken));
     if (change.unit.trim().length < 1 || change.unit.trim().length > 20)
@@ -614,14 +1007,34 @@ export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueC
   if (change.archiveOn !== undefined) {
     if (!isValidDate(change.archiveOn)) out.push(err("NOT_A_DATE", MSG.notADate));
     else if (item.archivedOn !== null) out.push(err("ITEM_ARCHIVED", MSG.alreadyArchived));
-    else if (
-      inUseFrom(p, change.archiveOn, (m) =>
-        Object.values(m.offered).some((ids) => ids.includes(item.id)),
-      )
-    )
-      out.push(err("ITEM_IN_USE", MSG.itemInUse));
+    else if (itemInUse(p, item, change.archiveOn)) out.push(err("ITEM_IN_USE", MSG.itemInUse));
   }
   return out;
+}
+
+/**
+ * Whether anything in force on `from`, or starting after it, serves the item: a menu cell for a meal, a menu's
+ * extras for an add-on, a plate's line or swap for a dish (the plate version in force on `from`, and every
+ * later one), and a special for its meal.
+ */
+function itemInUse(p: Prepared, item: CatalogueItem, from: IsoDate): boolean {
+  if (item.kind === "addon")
+    return inUseFrom(p, from, (m) => Object.values(m.extras).some((ids) => ids.includes(item.id)));
+  if (item.kind === "meal")
+    return (
+      inUseFrom(p, from, (m) =>
+        Object.values(m.days).some((week) => Object.values(week).includes(item.id)),
+      ) || p.data.specials.some((s) => s.date >= from && s.mealId === item.id)
+    );
+  const uses = (v: PlateVersion) =>
+    v.lines.some((l) => l.dishId === item.id || l.swaps.includes(item.id));
+  const meals = new Set(p.data.plates.map((v) => v.mealId));
+  for (const mealId of meals) {
+    const inForce = plateOn(p.plateIx, mealId, from);
+    for (const v of p.plateIx.platesByMeal.get(mealId) ?? [])
+      if ((v === inForce || v.effectiveFrom > from) && uses(v)) return true;
+  }
+  return false;
 }
 
 /** Whether the menu in force on `from`, or any menu starting after it, satisfies `uses`. */
@@ -663,7 +1076,12 @@ export function checkService(p: Prepared, actor: Actor, change: ServiceChange): 
   if (change.archiveOn !== undefined) {
     if (!isValidDate(change.archiveOn)) out.push(err("NOT_A_DATE", MSG.notADate));
     else if (service.archivedOn !== null) out.push(err("SERVICE_NOT_SERVED", MSG.alreadyArchived));
-    else if (inUseFrom(p, change.archiveOn, (m) => service.id in m.days || service.id in m.offered))
+    else if (
+      inUseFrom(p, change.archiveOn, (m) => service.id in m.days || service.id in m.extras) ||
+      p.data.specials.some(
+        (s) => s.date >= (change.archiveOn as IsoDate) && s.serviceId === service.id,
+      )
+    )
       out.push(err("ITEM_IN_USE", MSG.serviceInUse));
   }
   return out;
@@ -740,4 +1158,589 @@ export function checkEnrolment(
     if (ci && !out.some((i) => i.code === ci.code)) out.push(ci);
   }
   return out;
+}
+
+/** Whether staff (the cook or the admin) are acting. */
+const isStaff = (actor: Actor): boolean => actor.role === "admin" || actor.role === "supplier";
+
+/** The months from the one `from` is in up to the one `until` is in (or today's), a person's closed ones first. */
+function closedMonthsOf(
+  p: Prepared,
+  personId: string,
+  from: IsoDate,
+  until: IsoDate | null,
+): Month[] {
+  const last = monthOf(until ?? p.data.today);
+  const out: Month[] = [];
+  for (let m = monthOf(from); m <= last; m = nextMonthOf(m))
+    if (isMonthClosed(p, personId, m)) out.push(m);
+  return out;
+}
+
+const nextMonthOf = (m: Month): Month => {
+  const [y, mo] = m.split("-").map(Number) as [number, number];
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+};
+
+/** Whether the slot's default portion and swaps on a plate line let a regular change apply. */
+function standingFits(
+  p: Prepared,
+  dishId: string,
+  swapTo: string | null,
+  qty: number | null,
+): { fits: boolean; maxQty: number } {
+  const item = p.plateIx.catalogue.get(dishId);
+  let fits = false;
+  for (const v of p.data.plates)
+    for (const l of v.lines) if (l.dishId === dishId && changeFitsLine(l, swapTo, qty)) fits = true;
+  return { fits, maxQty: item?.maxQty ?? QTY_CEILING };
+}
+
+/** A new special, or the change of an existing one (`id` set). */
+export interface NewSpecial {
+  id?: string | null;
+  date: IsoDate;
+  serviceId: string;
+  mealId: string;
+  mode: SpecialMode;
+  amount: number | null;
+  /** Clear the plate changes it would orphan, and remove sign-ups it would strand. */
+  force?: boolean;
+}
+
+/** The people whose changes for the day name something the special's plate does not have. */
+function specialOrphans(p: Prepared, s: NewSpecial): string[] {
+  if (s.mode !== "replace") return [];
+  const version = plateOn(p.plateIx, s.mealId, s.date);
+  const people = new Set<string>();
+  for (const x of p.data.log) {
+    if (x.action !== "Plate" || x.date !== s.date || x.serviceId !== s.serviceId) continue;
+    if (x.personId === null || x.itemId === null) continue;
+    const line = version?.lines.find((l) => l.dishId === x.itemId);
+    if (!line || !changeFitsLine(line, x.swapTo, x.qty)) people.add(x.personId);
+  }
+  return [...people];
+}
+
+/**
+ * Whether a special may be made (or changed): by the cook or the admin, for a day the kitchen serves that
+ * service, of a meal, in a month that is not closed, once as the replacement for the day and once per meal as
+ * an opt-in, and in a money kitchen with a price its plate can be billed by. A replace special made inside the
+ * lead time is allowed and marked late; one that would orphan people's changes for the day, or strand
+ * sign-ups, is refused unless `force` says to clear them.
+ */
+export function checkSpecial(p: Prepared, actor: Actor, s: NewSpecial, now: LocalNow): Issue[] {
+  if (!isStaff(actor)) return [err("ROLE_CANNOT", SPECIAL_MSG.roleCannot)];
+  const out: Issue[] = [];
+  if (!isValidDate(s.date)) return [err("NOT_A_DATE", MSG.notADate)];
+  if (s.mode !== "replace" && s.mode !== "optin") return [err("SHAPE", SPECIAL_MSG.badMode)];
+  const policy = policyOn(p.data.policies, s.date);
+  const service = p.data.services.find((x) => x.id === s.serviceId);
+  if (!service) out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
+  const meal = p.data.catalogue.find((i) => i.id === s.mealId);
+  if (!meal) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+  else if (meal.kind !== "meal") out.push(err("ITEM_KIND", SPECIAL_MSG.notAMeal));
+  else if (archivedOn(meal, s.date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
+
+  if (service) {
+    const off = p.supplierOff.get(s.date);
+    const holiday = (p.holidaysByDate.get(s.date) ?? []).some(
+      (h) => policy.holidays.count === "all" || h.confirmed,
+    );
+    if (
+      !policy.workingDays.includes(weekdayOf(s.date)) ||
+      !servesOn(menuOn(p, s.date), service, s.date) ||
+      holiday ||
+      (off !== undefined && (off.whole || off.services.has(service.id)))
+    )
+      out.push(err("SPECIAL_NOT_SERVED", SPECIAL_MSG.notServed));
+  }
+
+  if (s.amount !== null) {
+    if (!p.data.moneyEnabled) out.push(err("AMOUNT", SPECIAL_MSG.amountNoMoney));
+    else if (!isPaise(s.amount) || s.amount < 0) out.push(err("AMOUNT", SPECIAL_MSG.amount));
+  }
+
+  for (const x of p.data.specials) {
+    if (x.id === s.id || x.date !== s.date || x.serviceId !== s.serviceId) continue;
+    if (s.mode === "replace" && x.mode === "replace")
+      out.push(err("SPECIAL_EXISTS", SPECIAL_MSG.exists));
+    if (s.mode === "optin" && x.mode === "optin" && x.mealId === s.mealId)
+      out.push(err("SPECIAL_EXISTS", SPECIAL_MSG.existsOptin));
+  }
+
+  // It changes what everyone on the service pays, so the month must be open for all of them.
+  const ci = closedIssue(p, actor, monthOf(s.date), anyClosed(p, monthOf(s.date)));
+  if (ci) out.push(ci);
+
+  if (s.mode === "replace" && isLateSpecial(policy, s.date, now))
+    out.push(warn("SPECIAL_LATE", SPECIAL_MSG.late));
+
+  const orphans = specialOrphans(p, s);
+  if (orphans.length > 0)
+    out.push(
+      (s.force ? warn : err)("SPECIAL_ORPHANS_LOG", SPECIAL_MSG.orphans(orphans.length), {
+        personIds: orphans,
+      }),
+    );
+
+  const existing = s.id ? p.plateIx.specialsById.get(s.id) : undefined;
+  if (existing && existing.mode === "optin" && s.mode === "replace") {
+    const joins = p.data.log.filter((x) => x.action === "Join" && x.specialId === existing.id);
+    if (joins.length > 0)
+      out.push(
+        (s.force ? warn : err)("SPECIAL_HAS_JOINS", SPECIAL_MSG.hasJoins(joins.length), {
+          personIds: [...new Set(joins.map((j) => j.personId ?? ""))],
+        }),
+      );
+  }
+
+  if (!hasErrors(out) && p.data.moneyEnabled) {
+    const unpriced = unpricedOver(
+      p,
+      {
+        menus: [],
+        plates: p.data.plates,
+        specials: [
+          {
+            id: "new-special",
+            date: s.date,
+            serviceId: s.serviceId,
+            mealId: s.mealId,
+            mode: s.mode,
+            amount: s.amount,
+            late: false,
+            note: null,
+            createdBy: actor.personId,
+            createdAt: "",
+          },
+        ],
+      },
+      s.date,
+      addDays(s.date, 1),
+    );
+    if (unpriced.length > 0)
+      out.push(
+        err("UNPRICED_SPECIAL", PLATE_MSG.unpricedSpecial(namesOf(p, unpriced)), {
+          itemIds: unpriced,
+        }),
+      );
+  }
+  return distinct(out);
+}
+
+/** Removing a special: the cook or the admin, in an open month, and sign-ups go only when `force` says so. */
+export function checkSpecialDelete(
+  p: Prepared,
+  actor: Actor,
+  special: Special,
+  force = false,
+): Issue[] {
+  if (!isStaff(actor)) return [err("ROLE_CANNOT", SPECIAL_MSG.roleCannot)];
+  const out: Issue[] = [];
+  const ci = closedIssue(p, actor, monthOf(special.date), anyClosed(p, monthOf(special.date)));
+  if (ci) out.push(ci);
+  const joins = p.data.log.filter((x) => x.action === "Join" && x.specialId === special.id);
+  if (joins.length > 0)
+    out.push(
+      (force ? warn : err)("SPECIAL_HAS_JOINS", SPECIAL_MSG.hasJoins(joins.length), {
+        personIds: [...new Set(joins.map((j) => j.personId ?? ""))],
+      }),
+    );
+  return out;
+}
+
+/** What a new plate version says: the same as a stored one, less the id and note. */
+export type NewPlate = Pick<PlateVersion, "mealId" | "effectiveFrom" | "lines"> & {
+  pricing: PlatePricing;
+  lessCredits: boolean;
+};
+
+/**
+ * Whether a plate version may start on its date: by the admin (or the cook, when the kitchen lets them edit
+ * plates), for a meal, of dishes that are not retired, each at most once, with swaps that are other dishes,
+ * default portions in range and not all none; from a date after the last closed month, and not on the day of
+ * another version of the meal unless that day is still ahead; leaving valid every change already logged in its
+ * period; and, in a kitchen that has begun pricing, with every dish it can serve priced.
+ */
+export function checkPlate(p: Prepared, actor: Actor, v: NewPlate): Issue[] {
+  const cookMay =
+    actor.role === "supplier" && policyOn(p.data.policies, p.data.today).cookEdits.plates;
+  if (actor.role !== "admin" && !cookMay) return [err("ROLE_CANNOT", PLATE_MSG.roleCannotPlate)];
+  const out: Issue[] = [];
+  if (!isValidDate(v.effectiveFrom)) return [err("NOT_A_DATE", PLATE_MSG.plateDate)];
+  const meal = p.data.catalogue.find((i) => i.id === v.mealId);
+  if (!meal) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+  else if (meal.kind !== "meal") out.push(err("ITEM_KIND", PLATE_MSG.plateMeal));
+  if (v.pricing !== "plate" && v.pricing !== "sum") out.push(err("SHAPE", MSG.shape));
+
+  const seen = new Set<string>();
+  for (const l of v.lines) {
+    const dish = p.data.catalogue.find((i) => i.id === l.dishId);
+    if (!dish) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+    else {
+      if (dish.kind !== "dish") out.push(err("NOT_A_DISH", PLATE_MSG.plateDishKind));
+      if (archivedOn(dish, v.effectiveFrom))
+        out.push(err("ITEM_ARCHIVED", PLATE_MSG.plateDishArchived));
+      if (!Number.isInteger(l.qty) || l.qty < 0 || l.qty > dish.maxQty)
+        out.push(err("PORTION_RANGE", PLATE_MSG.plateQty(dish.maxQty)));
+    }
+    if (seen.has(l.dishId)) out.push(err("DUPLICATE", PLATE_MSG.plateDuplicateDish));
+    seen.add(l.dishId);
+    const swapSeen = new Set<string>();
+    for (const sw of l.swaps) {
+      const t = p.data.catalogue.find((i) => i.id === sw);
+      if (!t) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+      else {
+        if (t.kind !== "dish") out.push(err("NOT_A_DISH", PLATE_MSG.plateDishKind));
+        if (archivedOn(t, v.effectiveFrom))
+          out.push(err("ITEM_ARCHIVED", PLATE_MSG.plateDishArchived));
+      }
+      if (sw === l.dishId) out.push(err("SHAPE", PLATE_MSG.plateSwapSelf));
+      if (swapSeen.has(sw)) out.push(err("DUPLICATE", PLATE_MSG.plateSwapDuplicate));
+      swapSeen.add(sw);
+    }
+  }
+  if (v.lines.length > 0 && v.lines.every((l) => l.qty === 0))
+    out.push(err("EMPTY_PLATE", PLATE_MSG.emptyDefaultPlate));
+
+  const closed = lastClosedMonth(p);
+  if (
+    handedOver(p, monthOf(v.effectiveFrom)) ||
+    (closed !== null && monthOf(v.effectiveFrom) <= closed)
+  )
+    out.push(err("BACKDATED_PLATE", PLATE_MSG.backdatedPlate));
+  // The same day is a correction, and may replace the version while that day is still ahead.
+  if (
+    (p.plateIx.platesByMeal.get(v.mealId) ?? []).some((x) => x.effectiveFrom === v.effectiveFrom) &&
+    v.effectiveFrom <= p.data.today
+  )
+    out.push(err("PLATE_EXISTS", PLATE_MSG.plateExists));
+  if (hasErrors(out)) return distinct(out);
+
+  // The plate governs from its start until the next version of the meal starts. A change in that period must
+  // still be something it offers, where the meal is what is served.
+  const sameDay = (x: PlateVersion) => x.effectiveFrom === v.effectiveFrom;
+  const others = (p.plateIx.platesByMeal.get(v.mealId) ?? []).filter((x) => !sameDay(x));
+  const end = nextStart(
+    others.map((x) => x.effectiveFrom),
+    v.effectiveFrom,
+  );
+  const orphan = p.data.log.some((x) => {
+    if (x.action !== "Plate" || x.itemId === null || x.serviceId === null) return false;
+    if (x.date < v.effectiveFrom || (end !== null && x.date >= end)) return false;
+    const special = replaceSpecialAt(p.plateIx, x.date, x.serviceId);
+    const served = special?.mealId ?? menuMealAt(p.plateIx, x.date, x.serviceId);
+    if (served !== v.mealId) return false;
+    const line = v.lines.find((l) => l.dishId === x.itemId);
+    return !line || !changeFitsLine(line, x.swapTo, x.qty);
+  });
+  if (orphan) out.push(err("PLATE_ORPHANS_LOG", PLATE_MSG.plateOrphansLog));
+
+  if (p.data.moneyEnabled && p.cards.length > 0) {
+    const services = new Set<string>();
+    for (const m of p.menus)
+      for (const [sid, week] of Object.entries(m.days))
+        if (Object.values(week).includes(v.mealId)) services.add(sid);
+    const needs: PriceNeed[] = [];
+    for (const sid of services.size > 0 ? services : new Set([""]))
+      plateNeedsFor(
+        { ...v, id: "new-plate", note: null },
+        v.mealId,
+        sid,
+        v.pricing === "sum",
+        needs,
+      );
+    const bounds = [
+      v.effectiveFrom,
+      ...p.cards
+        .map((c) => c.effectiveFrom)
+        .filter((d) => d > v.effectiveFrom && (end === null || d < end)),
+    ];
+    const missing = new Set<string>();
+    bounds.forEach((lo) => {
+      const card = p.cards.filter((c) => c.effectiveFrom <= lo).at(-1);
+      if (card) for (const n of unpricedAgainst(needs, card.prices)) missing.add(n.itemId);
+    });
+    if (missing.size > 0)
+      out.push(
+        err("UNPRICED_DISH", PLATE_MSG.unpricedDishes(namesOf(p, [...missing])), {
+          itemIds: [...missing],
+        }),
+      );
+  }
+  return distinct(out);
+}
+
+/** A new regular change. */
+export interface NewStanding {
+  personId: string;
+  /** Null: every service the person takes. */
+  serviceId: string | null;
+  dishId: string;
+  swapTo: string | null;
+  qty: number | null;
+  from: IsoDate;
+  to: IsoDate | null;
+}
+
+const spansOverlap = (aFrom: IsoDate, aTo: IsoDate | null, bFrom: IsoDate, bTo: IsoDate | null) =>
+  aFrom <= (bTo ?? "9999-12-31") && bFrom <= (aTo ?? "9999-12-31");
+
+/** The shape of a regular change, whoever makes it: what it changes, for whom, over which days. */
+function standingShapeIssues(p: Prepared, s: NewStanding, existingId?: string): Issue[] {
+  const out: Issue[] = [];
+  if (!isValidDate(s.from) || (s.to !== null && !isValidDate(s.to)))
+    return [err("NOT_A_DATE", MSG.notADate)];
+  if (s.to !== null && s.to < s.from) out.push(err("SHAPE", STANDING_MSG.badSpan));
+  if (s.serviceId !== null && !p.data.services.some((x) => x.id === s.serviceId))
+    out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
+  const dish = p.data.catalogue.find((i) => i.id === s.dishId);
+  if (!dish) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+  else if (dish.kind !== "dish") out.push(err("NOT_A_DISH", MSG.itemKindDish));
+  if (s.swapTo === null && s.qty === null) out.push(err("NO_CHANGE", MSG.swapOrPortion));
+  if (s.swapTo !== null) {
+    const t = p.data.catalogue.find((i) => i.id === s.swapTo);
+    if (!t) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+    else if (t.kind !== "dish") out.push(err("NOT_A_DISH", MSG.itemKindDish));
+    else if (archivedOn(t, s.from)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
+  }
+  if (hasErrors(out)) return out;
+  const { fits, maxQty } = standingFits(p, s.dishId, s.swapTo, s.qty);
+  if (s.qty !== null && (!Number.isInteger(s.qty) || s.qty < 0 || s.qty > maxQty))
+    out.push(err("PORTION_RANGE", MSG.portionRange(maxQty)));
+  else if (!fits) out.push(err("NOT_ON_PLATE", STANDING_MSG.notOnAnyPlate));
+
+  for (const x of p.data.standing) {
+    if (x.id === existingId || x.personId !== s.personId || x.dishId !== s.dishId) continue;
+    if (x.serviceId !== null && s.serviceId !== null && x.serviceId !== s.serviceId) continue;
+    if (spansOverlap(s.from, s.to, x.from, x.to))
+      out.push(err("OVERLAPPING_STANDING", STANDING_MSG.overlap));
+  }
+  return out;
+}
+
+/** A closed month for the person inside `from..until` locks a regular change like a log entry. */
+function standingLockIssues(
+  p: Prepared,
+  actor: Actor,
+  personId: string,
+  from: IsoDate,
+  until: IsoDate | null,
+): Issue[] {
+  const out: Issue[] = [];
+  for (const m of closedMonthsOf(p, personId, from, until)) {
+    const ci = closedIssue(p, actor, m, true);
+    if (ci && !out.some((i) => i.code === ci.code || i.code === "STANDING_LOCKED"))
+      out.push(ci.severity === "error" ? err("STANDING_LOCKED", STANDING_MSG.locked) : ci);
+  }
+  return out;
+}
+
+/**
+ * Whether a regular change may be set: by the person themselves when the kitchen lets people change their own
+ * plate, by the cook or admin for anyone; for a consumer who is billed from `from`; once at a time per dish
+ * (a change for every service overlaps one for a single service); naming a dish, swap and portion that some
+ * plate has; and not reaching into a month that is closed for the person unless an admin may flag it. A consumer
+ * is held to the exception cut-off for the day it starts.
+ */
+export function checkStanding(p: Prepared, actor: Actor, s: NewStanding, now: LocalNow): Issue[] {
+  const out: Issue[] = [];
+  if (isValidDate(s.from)) {
+    const rule = plateRule(p, s.from);
+    if (actor.role === "consumer") {
+      if (s.personId !== actor.personId) out.push(err("FOR_SELF_ONLY", MSG.forSelfOnly));
+      else if (rule === "staff") out.push(err("STAFF_RECORDS", MSG.staffRecords));
+      else if (rule === "request") out.push(err("ASK_INSTEAD", MSG.askInstead));
+    }
+  }
+  const person = p.data.people.find((x) => x.id === s.personId);
+  if (!person) out.push(err("UNKNOWN_PERSON", MSG.unknownPerson));
+  else if (person.role !== "consumer") out.push(err("NOT_A_CONSUMER", MSG.notAConsumer));
+  else if (person.activeFrom === null) out.push(err("INACTIVE_ON_DATE", MSG.inactiveOnDate));
+  out.push(...standingShapeIssues(p, s));
+  if (hasErrors(out)) return out;
+  out.push(...standingLockIssues(p, actor, s.personId, s.from, s.to));
+
+  const policy = policyOn(p.data.policies, s.from);
+  if (actor.role === "consumer" && policy.exceptionCutoff) {
+    const deadline = wallClock(
+      addDays(s.from, -policy.exceptionCutoff.daysBefore),
+      policy.exceptionCutoff.time,
+    );
+    if (wallClock(now.date, now.time) >= deadline)
+      out.push(
+        err(
+          "CUTOFF_PASSED",
+          MSG.cutoffPassedOn(
+            s.from,
+            policy.exceptionCutoff.time,
+            policy.exceptionCutoff.daysBefore,
+          ),
+        ),
+      );
+  }
+  return out;
+}
+
+/**
+ * Ending a regular change on `to` (its last day). A person may always end their own, from tomorrow, in any
+ * kitchen (ending only reduces what differs from the menu); the cook and admin may end anyone's. A change is
+ * never extended, a change that has not started is removed rather than ended, and ending reaches no closed month.
+ */
+export function checkStandingEnd(
+  p: Prepared,
+  actor: Actor,
+  standingId: string,
+  to: IsoDate,
+): Issue[] {
+  const s = p.data.standing.find((x) => x.id === standingId);
+  if (!s) return [err("UNKNOWN_CHANGE", STANDING_MSG.notFound)];
+  if (!isValidDate(to)) return [err("NOT_A_DATE", MSG.notADate)];
+  const out: Issue[] = [];
+  if (actor.role === "consumer" && s.personId !== actor.personId)
+    out.push(err("FOR_SELF_ONLY", MSG.forSelfOnly));
+  if (actor.role === "consumer" && to < p.data.today) out.push(err("SHAPE", MSG.endFromTomorrow));
+  if (to < s.from) out.push(err("SHAPE", STANDING_MSG.endBefore));
+  if (s.to !== null && to >= s.to) out.push(err("SHAPE", STANDING_MSG.alreadyEnded));
+  if (hasErrors(out)) return out;
+  out.push(...standingLockIssues(p, actor, s.personId, addDays(to, 1), null));
+  return out;
+}
+
+/** A person's ask to change a plate. */
+export interface NewRequest {
+  personId: string;
+  kind: PlateRequest["kind"];
+  date: IsoDate;
+  to: IsoDate | null;
+  serviceId: string | null;
+  dishId: string | null;
+  swapTo: string | null;
+  qty: number | null;
+  endsId: string | null;
+}
+
+/** Whether an ask is lapsed: still pending, and the month it is for has closed for the person. */
+export function requestLapsed(
+  p: Prepared,
+  r: Pick<PlateRequest, "status" | "personId" | "date">,
+): boolean {
+  return r.status === "pending" && isMonthClosed(p, r.personId, monthOf(r.date));
+}
+
+/**
+ * Whether a person may ask: only where the kitchen's rule is that the cook decides (in the other two there is
+ * nothing to ask, and the screen says why), for themselves, for something that would be a valid change, in a
+ * month that is still open, and in time for the exception cut-off.
+ */
+export function checkRequest(p: Prepared, actor: Actor, r: NewRequest, now: LocalNow): Issue[] {
+  const out: Issue[] = [];
+  if (!isValidDate(r.date) || (r.to !== null && !isValidDate(r.to)))
+    return [err("NOT_A_DATE", MSG.notADate)];
+  if (actor.role === "consumer" && r.personId !== actor.personId)
+    out.push(err("FOR_SELF_ONLY", MSG.forSelfOnly));
+  const rule = plateRule(p, r.date);
+  if (rule === "staff") out.push(err("STAFF_RECORDS", MSG.askNotAllowed));
+  else if (rule === "direct") out.push(err("ASK_NOT_NEEDED", MSG.askNotNeeded));
+  const person = p.data.people.find((x) => x.id === r.personId);
+  if (!person) return [...out, err("UNKNOWN_PERSON", MSG.unknownPerson)];
+  if (person.role !== "consumer") out.push(err("NOT_A_CONSUMER", MSG.notAConsumer));
+
+  if (r.kind === "end") {
+    const s = r.endsId === null ? undefined : p.data.standing.find((x) => x.id === r.endsId);
+    if (!s || s.personId !== r.personId) out.push(err("UNKNOWN_CHANGE", REQUEST_MSG.endShape));
+    else if (s.to !== null && r.date >= s.to) out.push(err("SHAPE", STANDING_MSG.alreadyEnded));
+  } else if (r.dishId === null || (r.kind === "day" && r.serviceId === null)) {
+    out.push(err("SHAPE", REQUEST_MSG.shape));
+  } else if (r.kind === "day") {
+    if (!isActiveOn(person, r.date)) out.push(err("INACTIVE_ON_DATE", MSG.inactiveOnDate));
+    else if (r.serviceId !== null && !enrolledOn(p, person.id, r.serviceId, r.date))
+      out.push(err("NOT_ENROLLED", MSG.notEnrolled));
+    else
+      out.push(
+        ...plateChangeIssues(
+          p,
+          r.personId,
+          r.date,
+          r.serviceId as string,
+          r.dishId,
+          r.swapTo,
+          r.qty,
+        ),
+      );
+  } else {
+    out.push(
+      ...standingShapeIssues(p, {
+        personId: r.personId,
+        serviceId: r.serviceId,
+        dishId: r.dishId,
+        swapTo: r.swapTo,
+        qty: r.qty,
+        from: r.date,
+        to: r.to,
+      }),
+    );
+  }
+
+  if (isMonthClosed(p, r.personId, monthOf(r.date)))
+    out.push(err("REQUEST_LAPSED", REQUEST_MSG.lapsed));
+  const policy = policyOn(p.data.policies, r.date);
+  if (actor.role === "consumer" && policy.exceptionCutoff) {
+    const deadline = wallClock(
+      addDays(r.date, -policy.exceptionCutoff.daysBefore),
+      policy.exceptionCutoff.time,
+    );
+    if (wallClock(now.date, now.time) >= deadline)
+      out.push(
+        err(
+          "CUTOFF_PASSED",
+          MSG.cutoffPassedOn(
+            r.date,
+            policy.exceptionCutoff.time,
+            policy.exceptionCutoff.daysBefore,
+          ),
+        ),
+      );
+  }
+  return distinct(out);
+}
+
+/**
+ * Deciding an ask: by the cook or the admin, once. Accepting judges the resulting change as it stands now, so a
+ * plate that has changed since refuses with the same code as a change made directly would, and a lapsed ask
+ * (its month has closed) follows the rule for other writes in a closed month: an admin whose kitchen flags
+ * changes after close may, the cook may not. Declining is always possible.
+ */
+export function checkPlateDecision(
+  p: Prepared,
+  actor: Actor,
+  r: PlateRequest,
+  decision: "accept" | "decline",
+): Issue[] {
+  if (!isStaff(actor)) return [err("ROLE_CANNOT", REQUEST_MSG.roleCannot)];
+  if (r.status !== "pending") return [err("REQUEST_DECIDED", REQUEST_MSG.decided)];
+  if (decision === "decline") return [];
+  const out: Issue[] = [];
+  const closed = isMonthClosed(p, r.personId, monthOf(r.date));
+  const ci = closedIssue(p, actor, monthOf(r.date), closed);
+  if (ci) out.push(ci.severity === "error" ? err("REQUEST_LAPSED", REQUEST_MSG.lapsed) : ci);
+
+  if (r.kind === "day" && r.dishId !== null && r.serviceId !== null)
+    out.push(...plateChangeIssues(p, r.personId, r.date, r.serviceId, r.dishId, r.swapTo, r.qty));
+  else if (r.kind === "standing" && r.dishId !== null)
+    out.push(
+      ...standingShapeIssues(p, {
+        personId: r.personId,
+        serviceId: r.serviceId,
+        dishId: r.dishId,
+        swapTo: r.swapTo,
+        qty: r.qty,
+        from: r.date,
+        to: r.to,
+      }),
+    );
+  else if (r.kind === "end" && r.endsId !== null)
+    out.push(...checkStandingEnd(p, actor, r.endsId, r.date));
+  return distinct(out);
 }

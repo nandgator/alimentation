@@ -151,9 +151,9 @@ describe("the routes for what a kitchen serves", () => {
         [ids.lunch]: { 1: ids.veg, 2: ids.veg, 3: ids.nonVeg, 4: ids.veg, 5: ids.nonVeg },
         [dinner.id]: { 1: ids.veg, 2: ids.veg, 3: ids.veg, 4: ids.veg, 5: ids.veg },
       },
-      offered: {
-        [ids.lunch]: [ids.veg, ids.nonVeg, ids.chapati, ids.bhakri],
-        [dinner.id]: [ids.veg],
+      extras: {
+        [ids.lunch]: [ids.chapati, ids.bhakri],
+        [dinner.id]: [],
       },
     });
     expect(menu.status, JSON.stringify(menu.json)).toBe(201);
@@ -161,7 +161,7 @@ describe("the routes for what a kitchen serves", () => {
     expect(menus.at(-1)).toMatchObject({
       effectiveFrom: "2026-12-01",
       days: { [dinner.id]: { "1": ids.veg } },
-      offered: { [dinner.id]: [ids.veg] },
+      extras: { [ids.lunch]: expect.arrayContaining([ids.chapati]) },
     });
     // The menu's items need a price from its day, and the answer names them in the kitchen's words.
     const none = await owner.post(`${w}/rate-cards`, { effectiveFrom: "2026-12-01", prices: [] });

@@ -10,15 +10,13 @@ describe("the words for what is done to a meal", () => {
     expect(inWords("The admin removed your Leave entry for 3 Dec 2026.")).toBe(
       "The admin removed your Skip entry for 3 Dec 2026.",
     );
-    expect(inWords("You logged Switch to Rice in Lunch on 3 Dec 2026.")).toBe(
-      "You logged Change to Rice in Lunch on 3 Dec 2026.",
-    );
     expect(inWords("Leave Mess is open")).toBe("Leave Mess is open");
   });
 
   it("names one kind of change per sentence", () => {
     expect(mealKindOfText("You logged Leave on 3 Dec 2026.")).toBe("skip");
-    expect(mealKindOfText("You logged Switch to Rice on 3 Dec 2026.")).toBe("change");
+    expect(mealKindOfText("Asha changed the plate: Curry for Rice on 3 Dec 2026.")).toBe("change");
+    expect(mealKindOfText("Asha signed up for the Biryani special on 3 Dec 2026.")).toBe("extra");
     expect(mealKindOfText("You logged Extra Curd ×2 on 3 Dec 2026.")).toBe("extra");
     expect(mealKindOfText("The admin marked the kitchen off on 3 Dec 2026.")).toBe("off");
     expect(mealKindOfText("The admin paid a bill.")).toBeNull();

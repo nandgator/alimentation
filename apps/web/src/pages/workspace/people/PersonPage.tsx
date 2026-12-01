@@ -29,8 +29,17 @@ import { useUrlState } from "@/hooks/use-url-state";
 import { describeEntry, serviceName } from "../../../catalogue.ts";
 import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
-import { canInvite, detailLine, groupPeople, isDisabled, type Member } from "./model.ts";
+import {
+  accountState,
+  canInvite,
+  detailLine,
+  groupPeople,
+  type Invite,
+  isDisabled,
+  type Member,
+} from "./model.ts";
 import { usePersonDialogs } from "./PersonDialogs.tsx";
+import { RegularChangesCard, UsualPlate } from "./RegularChanges.tsx";
 import { accountLabel, accountStatus, RoleBadges, useEats } from "./shared.tsx";
 import { useFetch } from "./useFetch.ts";
 
@@ -40,6 +49,7 @@ const dash = <span className="text-muted-foreground">-</span>;
 
 /** A statement's state, in the app's status words. */
 function statementStatus(s: StatementDto): { status: Status; label?: string } | null {
+  if (s.unpriced.length > 0) return { status: "pending", label: "Waiting for prices" };
   switch (s.status) {
     case "SETTLED":
       return { status: "paid" };
@@ -80,7 +90,7 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-function Overview({ member }: { member: Member }) {
+function Overview({ member, invites }: { member: Member; invites: readonly Invite[] }) {
   const ws = useWorkspace();
   const eats = useEats();
   const row = member.rows.find((r) => r.role === "consumer");
@@ -103,7 +113,11 @@ function Overview({ member }: { member: Member }) {
               ["Roles", <RoleBadges key="r" roles={member.roles} />],
               [
                 "Account",
-                <StatusBadge key="a" status={accountStatus(member)} label={accountLabel(member)} />,
+                <StatusBadge
+                  key="a"
+                  status={accountStatus(member, invites)}
+                  label={accountLabel(member, invites)}
+                />,
               ],
               ["Key", member.rows.find((r) => r.externalKey)?.externalKey ?? dash],
               ["Contact", p.contact ?? dash],
@@ -163,6 +177,8 @@ function Overview({ member }: { member: Member }) {
           </CardContent>
         </Card>
       ) : null}
+      {row ? <UsualPlate member={member} /> : null}
+      {row ? <RegularChangesCard member={member} /> : null}
     </div>
   );
 }
@@ -227,7 +243,7 @@ function Meals({ personId }: { personId: string }) {
         empty={
           <EmptyState
             title={`No entries in ${monthLong(m)}`}
-            description="Leave, switches and extras logged for this person appear here. A day with none was eaten as planned."
+            description="Skips, plate changes and extras logged for this person appear here. A day with none was eaten as planned."
           />
         }
         mobile={{
@@ -443,7 +459,7 @@ export function PersonPage({ id }: { id: string }) {
             {canInvite(member) && !off ? (
               <Button type="button" disabled={!ws.writable} onClick={() => dialogs.invite(member)}>
                 <SendIcon aria-hidden="true" data-icon="inline-start" />
-                Invite
+                {accountState(member, dialogs.invites) === "link-made" ? "New link" : "Invite"}
               </Button>
             ) : null}
             <Button
@@ -489,7 +505,7 @@ export function PersonPage({ id }: { id: string }) {
         }
       />
       <TabsContent value="overview">
-        <Overview member={member} />
+        <Overview member={member} invites={dialogs.invites} />
       </TabsContent>
       {consumer ? (
         <TabsContent value="meals">

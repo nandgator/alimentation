@@ -35,9 +35,9 @@ member, and it is recorded under your role.
 
 ## If you are also the admin
 
-You see a switch, **Acting as**, in the side menu. Choose **Supplier** to confirm or dispute a
-claim, and **Admin** for everything else. The two roles are kept apart on purpose: as the admin you
-cannot confirm a payment.
+You see a switch, **Acting as**, in the side menu. Choose **Cook** to confirm or dispute a claim,
+and **Admin** for everything else. The two roles are kept apart on purpose: as the admin you cannot
+confirm a payment.
 
 ## History
 

@@ -1,6 +1,6 @@
-import type { CatalogueItemDto, ItemKind, Service } from "@alimentation/core";
+import { addDays, type CatalogueItemDto, type ItemKind, type Service } from "@alimentation/core";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { api, getJson, postJson } from "@/api";
 import {
@@ -32,7 +32,9 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { inOrder, retiredBy, standing } from "../../../../catalogue.ts";
 import { date, money } from "../../../../format.ts";
+import { DEFAULT_NEW } from "../../../../plates.ts";
 import { useWorkspace } from "../../context.tsx";
+import { PlateForm } from "../PlateForm.tsx";
 import {
   ABOUT_NAME,
   aboutName,
@@ -42,6 +44,7 @@ import {
   LoadError,
   Section,
 } from "../parts.tsx";
+import { type RetirePlan, retirePlan, retireWords } from "../retirePlan.ts";
 import { useLoad } from "../use-load.ts";
 
 type Target = { what: "service"; row: Service } | { what: "item"; row: CatalogueItemDto };
@@ -94,7 +97,7 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
 
 const itemSchema = z
   .object({
-    kind: z.enum(["meal", "addon"]),
+    kind: z.enum(["meal", "dish", "addon"]),
     name: nameRule(60),
     unit: z
       .string()
@@ -104,7 +107,7 @@ const itemSchema = z
     maxQty: z.string(),
   })
   .superRefine((v, ctx) => {
-    if (v.kind !== "addon") return;
+    if (v.kind === "meal") return;
     const n = Number(v.maxQty);
     if (!/^\d+$/.test(v.maxQty) || n < 1 || n > 99)
       ctx.addIssue({
@@ -115,20 +118,43 @@ const itemSchema = z
   });
 
 const KINDS: { value: ItemKind; title: string; hint: string; unit: string }[] = [
-  { value: "meal", title: "Meal", hint: "Served each day", unit: "plate" },
-  { value: "addon", title: "Add-on", hint: "Asked for as an extra", unit: "piece" },
+  {
+    value: "meal",
+    title: "Meal",
+    hint: "An occasion on the menu, such as Lunch or Thali. Its plate says what it is made of",
+    unit: DEFAULT_NEW.meal.unit,
+  },
+  {
+    value: "dish",
+    title: "Dish",
+    hint: "Something on a plate, such as Curry. A person can swap it or have less",
+    unit: DEFAULT_NEW.dish.unit,
+  },
+  {
+    value: "addon",
+    title: "Extra",
+    hint: "Asked for on top, such as Roti",
+    unit: DEFAULT_NEW.addon.unit,
+  },
 ];
+
+const kindWord = (k: ItemKind) => KINDS.find((x) => x.value === k)?.title ?? k;
 
 /** A new meal or add-on. Its kind, unit and largest quantity are fixed once it is made. */
 function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const ws = useWorkspace();
-  const form = useAppForm(itemSchema, { kind: "meal", name: "", unit: "plate", maxQty: "20" });
+  const form = useAppForm(itemSchema, {
+    kind: "meal",
+    name: "",
+    unit: DEFAULT_NEW.meal.unit,
+    maxQty: String(DEFAULT_NEW.addon.maxQty),
+  });
   const kind = form.watch("kind");
   return (
     <FormModal
       form={form}
       title="Add an item"
-      description="Its kind, counted-in unit and largest quantity cannot be changed later. Its name can. New food means a new item."
+      description="Its kind, counted-in unit and largest quantity cannot be changed later. Its name can. A dish and a meal cannot share a name."
       submitLabel="Add item"
       busyLabel="Adding…"
       onClose={onClose}
@@ -139,7 +165,7 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
             kind: v.kind,
             name: v.name,
             unit: v.unit,
-            maxQty: v.kind === "addon" ? Number(v.maxQty) : 20,
+            maxQty: v.kind === "meal" ? DEFAULT_NEW.meal.maxQty : Number(v.maxQty),
           });
         } catch (e) {
           throw aboutName(e);
@@ -157,9 +183,10 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
               const next = v as ItemKind;
               const was = KINDS.find((k) => k.value === kind);
               form.setValue("kind", next);
-              // A unit nobody has changed follows the kind: plates for a meal, pieces for an add-on.
+              // A unit nobody has changed follows the kind: plates for a meal, bowls for a dish, pieces for an extra.
               if (form.getValues("unit") === was?.unit)
                 form.setValue("unit", KINDS.find((k) => k.value === next)?.unit ?? "plate");
+              form.setValue("maxQty", String(DEFAULT_NEW[next].maxQty));
             }}
           >
             {KINDS.map((k) => (
@@ -174,8 +201,12 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
       <FormField name="unit" label="Counted in" description="For example plate, piece or cup.">
         {(f) => <Input {...f} maxLength={20} autoComplete="off" />}
       </FormField>
-      {kind === "addon" ? (
-        <FormField name="maxQty" label="Most in one entry" description="From 1 to 99.">
+      {kind !== "meal" ? (
+        <FormField
+          name="maxQty"
+          label={kind === "dish" ? "Most on one plate" : "Most in one entry"}
+          description="From 1 to 99."
+        >
           {(f) => <CountInput {...f} maxLength={2} />}
         </FormField>
       ) : null}
@@ -242,6 +273,9 @@ function Rename({
 /**
  * Retiring is permanent, so it is the ladder's middle rung and asks (FRM-01): the title names the thing, a box is
  * ticked to say the name stays taken, the destructive button is red and on the right, and "Keep it" has the focus.
+ * A dish that is still on a plate cannot be retired until it is taken off: the dialog lists each plate (and the
+ * regular changes that name it), takes it off from the date the plan gives, one at a time, and says why when one
+ * will not go (a closed month, a plate that has begun).
  */
 function Retire({
   target,
@@ -253,11 +287,60 @@ function Retire({
   onDone: () => void;
 }) {
   const ws = useWorkspace();
+  const { boot } = ws;
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  const [why, setWhy] = useState<Record<string, string>>({});
   const keep = useRef<HTMLButtonElement>(null);
   const name = target.row.name;
+  const plan: RetirePlan | null = useMemo(
+    () =>
+      target.what === "item" && target.row.kind === "dish"
+        ? retirePlan(
+            target.row.id,
+            { plates: boot.plates, catalogue: boot.catalogue, standing: boot.standing },
+            boot.today,
+          )
+        : null,
+    [target, boot.plates, boot.catalogue, boot.standing, boot.today],
+  );
+  const steps = [
+    ...(plan?.plates ?? []).map((p, i) => ({
+      key: `plate-${i}`,
+      label: `${p.meal?.name ?? "A meal"}, from ${date(p.body.effectiveFrom)}`,
+      run: () => postJson(`${ws.api}/plates`, p.body),
+    })),
+    ...(plan?.standing ?? []).map((c) => ({
+      key: `standing-${c.change.id}`,
+      label: `${ws.nameOf(c.change.personId)}'s regular change`,
+      run: () =>
+        c.remove
+          ? api.del(`${ws.api}/standing/${c.change.id}`)
+          : api.patch(`${ws.api}/standing/${c.change.id}`, {
+              to: addDays(plan?.from ?? boot.today, -1),
+            }),
+    })),
+  ];
+  const left = steps.filter((x) => !done.has(x.key));
+  const words = plan ? retireWords(name, plan) : null;
+  const later = plan !== null && plan.from !== boot.today;
+
+  /** Runs one step. A refusal is kept against its row, in the server's words. */
+  const take = async (step: (typeof steps)[number]): Promise<boolean> => {
+    try {
+      await step.run();
+      setDone((d) => new Set(d).add(step.key));
+      setWhy(({ [step.key]: _gone, ...rest }) => rest);
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "That did not work. Try again.";
+      setWhy((w) => ({ ...w, [step.key]: message }));
+      return false;
+    }
+  };
+
   return (
     <AlertDialog
       open
@@ -276,7 +359,51 @@ function Retire({
             be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <CheckRow checked={ack} onChange={setAck} title="I understand this name stays taken" />
+        {words && steps.length > 0 ? (
+          <div className="flex flex-col gap-2 text-sm">
+            {words.plates ? <p>{words.plates}</p> : null}
+            {words.standing ? <p>{words.standing}</p> : null}
+            <ul className="flex flex-col gap-2" aria-label={`Where ${name} is used`}>
+              {steps.map((x) => (
+                <li key={x.key} className="flex flex-col gap-1 rounded-lg border p-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span>{x.label}</span>
+                    {done.has(x.key) ? (
+                      <StatusBadge status="confirmed" label="Taken off" />
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || !ws.writable}
+                        onClick={async () => {
+                          setBusy(true);
+                          await take(x);
+                          setBusy(false);
+                        }}
+                      >
+                        Take off from {date(plan?.from ?? boot.today)}
+                      </Button>
+                    )}
+                  </div>
+                  {why[x.key] ? (
+                    <p role="alert" className="text-destructive">
+                      {why[x.key]}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {later ? (
+              <p className="text-muted-foreground">
+                A plate already starts today, so {name} comes off from tomorrow. Retire it then.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {!later || left.length === 0 ? (
+          <CheckRow checked={ack} onChange={setAck} title="I understand this name stays taken" />
+        ) : null}
         {error ? (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -284,32 +411,55 @@ function Retire({
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel ref={keep} disabled={busy}>
-            Keep it
+            {later && left.length === 0 ? "Close" : "Keep it"}
           </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            className={SOLID_DESTRUCTIVE}
-            disabled={!ack}
-            loading={busy}
-            loadingText="Retiring…"
-            onClick={async (e) => {
-              // Stay open until the server has answered, so a refusal can be read here.
-              e.preventDefault();
-              setBusy(true);
-              setError(null);
-              try {
-                await api.patch(`${ws.api}/${pathOf(target)}/${target.row.id}`, { archived: true });
-                toast.success(`${name} retired.`);
-                onDone();
-                onClose();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "That did not work. Try again.");
-                setBusy(false);
-              }
-            }}
-          >
-            Retire {name}
-          </AlertDialogAction>
+          {later && left.length === 0 ? null : (
+            <AlertDialogAction
+              variant="destructive"
+              className={SOLID_DESTRUCTIVE}
+              disabled={!ack && !(later && left.length > 0)}
+              loading={busy}
+              loadingText="Retiring…"
+              onClick={async (e) => {
+                // Stay open until the server has answered, so a refusal can be read here.
+                e.preventDefault();
+                setBusy(true);
+                setError(null);
+                for (const step of left)
+                  if (!(await take(step))) {
+                    setError(
+                      "It is still on a plate. Take it off where it is listed, then retire it.",
+                    );
+                    setBusy(false);
+                    onDone();
+                    return;
+                  }
+                if (later) {
+                  toast.success(`${name} comes off from tomorrow. Retire it then.`);
+                  onDone();
+                  setBusy(false);
+                  return;
+                }
+                try {
+                  await api.patch(`${ws.api}/${pathOf(target)}/${target.row.id}`, {
+                    archived: true,
+                  });
+                  toast.success(`${name} retired.`);
+                  onDone();
+                  onClose();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "That did not work. Try again.");
+                  setBusy(false);
+                }
+              }}
+            >
+              {later
+                ? `Take ${name} off`
+                : left.length > 0
+                  ? `Take off and retire ${name}`
+                  : `Retire ${name}`}
+            </AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -327,6 +477,7 @@ export function ItemsTab() {
   const [adding, setAdding] = useState<"service" | "item" | null>(null);
   const [rename, setRename] = useState<Target | null>(null);
   const [retire, setRetire] = useState<Target | null>(null);
+  const [plate, setPlate] = useState<CatalogueItemDto | null>(null);
   const all = items.data ?? (boot.catalogue as CatalogueItemDto[]);
   const services = inOrder(boot.services);
   const liveServices = services.filter((s) => !retiredBy(s, boot.today));
@@ -339,7 +490,7 @@ export function ItemsTab() {
     const base = i.prices?.find((p) => p.serviceId === null);
     return base ? money(base.amount, { fixed: true }) : i.prices ? "Not priced" : null;
   };
-  const kindWord = (i: CatalogueItemDto) => (i.kind === "meal" ? "Meal" : "Add-on");
+  const kindOf = (i: CatalogueItemDto) => kindWord(i.kind);
 
   const itemColumns: DataColumn<CatalogueItemDto>[] = [
     {
@@ -352,17 +503,17 @@ export function ItemsTab() {
     {
       id: "kind",
       header: "Type",
-      cell: kindWord,
-      sort: kindWord,
-      facet: { label: "Type", value: kindWord },
+      cell: kindOf,
+      sort: kindOf,
+      facet: { label: "Type", value: kindOf },
     },
     { id: "unit", header: "Counted in", cell: (i) => i.unit, search: (i) => i.unit },
     {
       id: "max",
       header: "Most in one entry",
       align: "end",
-      cell: (i) => (i.kind === "addon" ? i.maxQty : ""),
-      sort: (i) => (i.kind === "addon" ? i.maxQty : null),
+      cell: (i) => (i.kind === "meal" ? "" : i.maxQty),
+      sort: (i) => (i.kind === "meal" ? null : i.maxQty),
     },
     ...(ws.money
       ? [
@@ -385,6 +536,14 @@ export function ItemsTab() {
   const actions = (target: (row: never) => Target, canRetire: (row: never) => boolean) =>
     ((row: never) => (
       <>
+        {target(row).what === "item" && (target(row).row as CatalogueItemDto).kind === "meal" ? (
+          <DropdownMenuItem
+            disabled={!ws.writable || !canRetire(row)}
+            onClick={() => setPlate(target(row).row as CatalogueItemDto)}
+          >
+            Plate…
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem disabled={!ws.writable} onClick={() => setRename(target(row))}>
           Rename
         </DropdownMenuItem>
@@ -407,8 +566,8 @@ export function ItemsTab() {
         title="What you serve"
         description={
           ws.money
-            ? "What the kitchen serves. The menu puts meals on days; prices come after."
-            : "What the kitchen serves. The menu puts meals on days."
+            ? "Meals, the dishes on their plates, and extras. The menu puts meals on days; prices come after."
+            : "Meals, the dishes on their plates, and extras. The menu puts meals on days."
         }
         actions={
           <Button type="button" disabled={!ws.writable} onClick={() => setAdding("item")}>
@@ -432,13 +591,13 @@ export function ItemsTab() {
           mobile={{
             title: (i) => i.name,
             description: (i) =>
-              [kindWord(i), i.unit, priceOf(i)].filter((x) => x !== null && x !== "").join(" · "),
+              [kindOf(i), i.unit, priceOf(i)].filter((x) => x !== null && x !== "").join(" · "),
             trailing: (i) => <Standing row={i} today={boot.today} />,
           }}
           empty={
             <EmptyState
               title="Nothing to serve yet"
-              description="Add what you serve, such as a thali or a roti. The menu puts it on days."
+              description="Add what you serve: a meal such as Lunch, the dishes on its plate, and extras such as roti. The menu puts meals on days."
               action={
                 <Button type="button" disabled={!ws.writable} onClick={() => setAdding("item")}>
                   Add an item
@@ -497,6 +656,14 @@ export function ItemsTab() {
       {adding === "item" ? <AddItem onClose={() => setAdding(null)} onDone={done} /> : null}
       {rename ? (
         <Rename key={rename.row.id} target={rename} onClose={() => setRename(null)} onDone={done} />
+      ) : null}
+      {plate ? (
+        <PlateForm
+          key={plate.id}
+          meal={plate}
+          onClose={() => setPlate(null)}
+          onDone={() => setPlate(null)}
+        />
       ) : null}
       {retire ? (
         <Retire key={retire.row.id} target={retire} onClose={() => setRetire(null)} onDone={done} />

@@ -1,6 +1,6 @@
-import type { LogEntryDto, MenuVersion } from "@alimentation/core";
+import type { LogEntryDto, MenuVersion, PrepService, Special } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
-import { buildRoll, headcount, prepTotals, type RollKitchen } from "./roll.ts";
+import { buildRoll, headcount, prepGroups, prepSummary, type RollKitchen } from "./roll.ts";
 
 // 2026-11-25 is a Wednesday.
 const DAY = "2026-11-25";
@@ -51,7 +51,7 @@ const menu: MenuVersion = {
   id: "m",
   effectiveFrom: "2026-11-01",
   days: { lunch: { 3: "thali" }, breakfast: { 3: "poha" } },
-  offered: {},
+  extras: {},
   note: null,
 };
 const entry = (e: Partial<LogEntryDto>): LogEntryDto => ({
@@ -62,7 +62,10 @@ const entry = (e: Partial<LogEntryDto>): LogEntryDto => ({
   action: "Leave",
   serviceId: null,
   itemId: null,
+  swapTo: null,
   qty: null,
+  specialId: null,
+  requestId: null,
   note: null,
   loggedBy: "z",
   loggedAt: "2026-11-24T10:00:00Z",
@@ -102,35 +105,51 @@ describe("the roll for a day", () => {
     expect(r.services[0]).toMatchObject({ kitchenOff: false, eating: 1 });
   });
 
-  it("serves the latest switch and adds extras up", () => {
+  it("adds extras up and keeps the plate changes and sign-ups with the person", () => {
     const r = buildRoll(
       kitchen,
       menu,
       [
-        entry({
-          id: "s1",
-          action: "Switch",
-          serviceId: "lunch",
-          itemId: "khichdi",
-          loggedAt: "2026-11-24T09:00:00Z",
-        }),
-        entry({
-          id: "s2",
-          action: "Switch",
-          serviceId: "lunch",
-          itemId: "rice",
-          loggedAt: "2026-11-24T11:00:00Z",
-        }),
+        entry({ id: "p1", action: "Plate", serviceId: "lunch", itemId: "curry", swapTo: "egg" }),
+        entry({ id: "j1", action: "Join", serviceId: "lunch", specialId: "sp" }),
         entry({ id: "x1", action: "Extra", serviceId: "lunch", itemId: "curd", qty: 1 }),
         entry({ id: "x2", action: "Extra", serviceId: "lunch", itemId: "curd", qty: 2 }),
       ],
       DAY,
     );
     const asha = r.services[1]?.rows[0];
-    expect(asha).toMatchObject({ mealId: "rice", switched: true });
+    expect(asha?.changes.map((e) => e.id)).toEqual(["p1"]);
+    expect(asha?.joins.map((e) => e.id)).toEqual(["j1"]);
     expect(asha?.extras).toMatchObject([{ itemId: "curd", qty: 3 }]);
     expect(asha?.extras[0]?.entries).toHaveLength(2);
     expect(r.services[1]?.extras).toBe(3);
+    expect(r.services[1]?.joined).toBe(1);
+    // The other service has none of it.
+    expect(r.services[0]?.rows[0]?.changes).toEqual([]);
+  });
+
+  it("tells a replace special from the ones people sign up to", () => {
+    const sp = (id: string, mode: Special["mode"], serviceId = "lunch"): Special =>
+      ({ id, date: DAY, serviceId, mealId: "biryani", mode }) as Special;
+    const r = buildRoll(
+      {
+        ...kitchen,
+        specials: [sp("a", "replace"), sp("b", "optin"), sp("c", "replace", "breakfast")],
+      },
+      menu,
+      [],
+      DAY,
+    );
+    expect(r.services[1]?.replace?.id).toBe("a");
+    expect(r.services[1]?.optIns.map((x) => x.id)).toEqual(["b"]);
+    expect(r.services[0]?.replace?.id).toBe("c");
+    const other = buildRoll(
+      { ...kitchen, specials: [{ ...sp("z", "replace"), date: "2026-11-26" }] },
+      menu,
+      [],
+      DAY,
+    );
+    expect(other.services[1]?.replace).toBeNull();
   });
 
   it("says why a day is closed", () => {
@@ -167,25 +186,60 @@ describe("the roll for a day", () => {
 });
 
 describe("what to cook", () => {
-  it("adds up plates by meal and add-ons by item, for those who are eating", () => {
-    const row = (
-      state: "eating" | "leave",
-      mealId: string,
-      extras: { itemId: string; qty: number }[],
-    ) => ({ state, mealId, extras }) as never;
-    const t = prepTotals({
-      rows: [
-        row("eating", "veg", [{ itemId: "chapati", qty: 2 }]),
-        row("eating", "veg", [{ itemId: "chapati", qty: 1 }]),
-        row("eating", "nonveg", []),
-        row("leave", "veg", [{ itemId: "chapati", qty: 5 }]),
-      ],
-    });
-    expect(t.meals).toEqual([
-      { mealId: "veg", n: 2 },
-      { mealId: "nonveg", n: 1 },
+  const w = {
+    catalogue: [
+      ["veg", "meal"],
+      ["roti", "dish"],
+      ["curry", "dish"],
+      ["egg", "dish"],
+      ["curd", "addon"],
+      ["fry", "meal"],
+    ].map(([id, kind]) => ({
+      id: id as string,
+      kind: kind as "meal",
+      name: (id as string)[0]?.toUpperCase() + (id as string).slice(1),
+      unit: "piece",
+      maxQty: 9,
+      archivedOn: null,
+    })),
+    services: [],
+    specials: [{ id: "sp", mealId: "fry" }] as unknown as Special[],
+  };
+  const prep: PrepService = {
+    serviceId: "lunch",
+    menuMealId: "veg",
+    specialId: null,
+    mealId: "veg",
+    plates: 31,
+    skipping: 2,
+    off: false,
+    dishes: { roti: 97, curry: 23, egg: 8 },
+    swaps: { "curry>egg": 8 },
+    optIns: { sp: 6 },
+    extras: { curd: 4, roti: 0 },
+  };
+
+  it("groups the dishes, swaps, sign-ups and extras, biggest first, leaving out what is nil", () => {
+    const g = prepGroups(prep, w);
+    expect(g.map((x) => x.title)).toEqual(["Dishes", "Changed", "Joined", "Extras"]);
+    expect(g[0]?.lines).toEqual([
+      { text: "Roti", n: 97 },
+      { text: "Curry", n: 23 },
+      { text: "Egg", n: 8 },
     ]);
-    expect(t.extras).toEqual([{ itemId: "chapati", qty: 3 }]);
+    expect(g[1]?.lines).toEqual([{ text: "Egg instead of Curry", n: 8 }]);
+    expect(g[2]?.lines).toEqual([{ text: "Fry", n: 6 }]);
+    expect(g[3]?.lines).toEqual([{ text: "Curd", n: 4 }]);
+  });
+
+  it("says it in one line, and how many more there are", () => {
+    expect(prepSummary(prep, w)).toBe(
+      "31 plates · Roti 97 · Curry 23 · Egg 8 · Fry joins 6 · Curd extra 4",
+    );
+    expect(prepSummary(prep, w, 2)).toBe("31 plates · Roti 97 · Curry 23 · and 3 more");
+    expect(
+      prepSummary({ ...prep, plates: 1, dishes: {}, swaps: {}, optIns: {}, extras: {} }, w),
+    ).toBe("1 plate");
   });
 });
 

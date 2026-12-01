@@ -351,6 +351,9 @@ describe("rules that differ by workspace", () => {
     exceptionCutoff: null,
     payments: "claim_confirm",
     rateCards: { backdating: "current_month" },
+    plateChanges: { who: "direct" },
+    specials: { leadHours: null },
+    cookEdits: { plates: false },
     ...patch,
   });
 
@@ -405,10 +408,10 @@ describe("rules that differ by workspace", () => {
         date: "2026-11-18",
         personId: jovial.personId,
         allConsumers: false,
-        action: "Switch",
+        action: "Extra",
         serviceId: ids.lunch,
-        itemId: ids.veg,
-        qty: null,
+        itemId: ids.bhakri,
+        qty: 1,
       });
       fx.clock.now = at("2026-11-17T12:30:00Z"); // 18:00: the cut-off has arrived
       expect((await thrown(extra(jovial))).code).toBe("invalid");

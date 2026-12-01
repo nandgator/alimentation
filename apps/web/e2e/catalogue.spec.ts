@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { seedHome } from "./seed.ts";
 import {
   aWorkingDayThisMonth,
+  choose,
   expectAccessible,
   firstOfMonth,
   shot,
@@ -17,7 +18,10 @@ async function kitchen(page: Page, tag: string, more: string[]) {
     data: { slug, name: `Willow ${tag}`, alsoSupplier: true },
   });
   expect(made.status()).toBe(201);
-  const seeded = await seedHome(page.request, slug, { more });
+  // The prices start in the month before, so new prices from today are never on the day a card already starts.
+  const d = new Date();
+  const from = `${new Date(d.getFullYear(), d.getMonth() - 1, 1).toLocaleDateString("en-CA")}`;
+  const seeded = await seedHome(page.request, slug, { more, from });
   const person = await page.request.post(`/api/w/${slug}/people`, {
     data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
   });
@@ -57,9 +61,15 @@ async function rowAction(page: Page, row: string, item: string) {
 
 /** Closes a form dialog that may have been changed: asks to discard when it is asked. */
 async function closeDialog(page: Page, dlg: Locator) {
-  await page.keyboard.press("Escape");
+  await dlg.getByRole("button", { name: "Cancel" }).click();
   const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
-  if (await ask.isVisible()) await ask.getByRole("button", { name: "Discard" }).click();
+  if (
+    await ask.waitFor({ state: "visible", timeout: 700 }).then(
+      () => true,
+      () => false,
+    )
+  )
+    await ask.getByRole("button", { name: "Discard" }).click();
   await expect(dlg).toBeHidden();
 }
 
@@ -84,7 +94,7 @@ test("a kitchen with one service has no service control on any screen of its day
   await test.step("the log asks for nothing about a service, whatever is logged", async () => {
     for (const [button, who] of [
       ["Skip a meal", "Asha"],
-      ["Change a meal", "Asha"],
+      ["Change a plate", "Asha"],
       ["Add an extra", "Asha"],
       ["Mark the kitchen off", null],
     ] as const) {
@@ -211,7 +221,7 @@ test("a kitchen with three services has the controls, and each does what it says
     await expect(menu.getByLabel("Mon, Dinner")).toHaveValue(/.+/);
     // Taking every service off a working day is said aloud and cannot be sent.
     for (const sv of ["Lunch", "Dinner", "Breakfast"])
-      await menu.getByLabel(`Tue, ${sv}`).selectOption({ label: "Not served" });
+      await choose(menu, `Tue, ${sv}`, "Not served");
     await expect(menu.getByText(/Nothing is served on Tue/)).toBeVisible();
     await menu.getByRole("button", { name: "Add menu" }).click();
     await expect(menu).toBeVisible();
@@ -220,10 +230,10 @@ test("a kitchen with three services has the controls, and each does what it says
     await expect(menu.getByRole("status")).toContainText(/Nothing is served on Tue/);
     const sent = (await (await page.request.get(`/api/w/${slug}/menus`)).json()) as unknown[];
     expect(sent, "nothing was sent").toHaveLength(1);
-    await menu.getByLabel("Tue, Dinner").selectOption({ label: "Veg" });
+    await choose(menu, "Tue, Dinner", "Veg");
     await expect(menu.getByText(/Nothing is served on Tue/)).toHaveCount(0);
     await expect(menu.getByRole("button", { name: "Add menu" })).toBeEnabled();
-    await expect(menu.getByText("Offered in Dinner")).toBeVisible();
+    await expect(menu.getByText("Extras in Dinner")).toBeVisible();
     await expectAccessible(page, "new menu, three services");
     await shot(page, info, "c4-menu");
     await closeDialog(page, menu);
@@ -275,10 +285,10 @@ test("a new kitchen starts from a home lunch, a mess or nothing, set up with ord
     await start(slug, "Willow Home", /^Home lunch/);
     const b = await boot(slug);
     expect(b.services.map((s) => s.name)).toEqual(["Lunch"]);
-    expect(b.catalogue.map((i) => i.name)).toEqual(["Veg", "Non Veg", "Chapati", "Bhakri"]);
+    expect(b.catalogue.map((i) => i.name)).toEqual(["Veg", "Non Veg", "Roti", "Curd"]);
     expect(Object.keys(b.menu?.days ?? {})).toHaveLength(1);
     expect(b.setup.map((s) => s.message)).toContain(
-      "Price 4 items to start billing: Veg, Non Veg, Chapati, Bhakri.",
+      "Price 3 items to start billing: Veg, Roti, Curd.",
     );
     // The checklist says what is left, the people first; the server's own wording is not quoted.
     await expect(page.getByRole("heading", { name: "Set up your kitchen" })).toBeVisible();
@@ -309,8 +319,7 @@ test("a new kitchen starts from a home lunch, a mess or nothing, set up with ord
     await expect(page.getByRole("heading", { name: "Set up your kitchen" })).toBeVisible();
     await expect(page.getByRole("link", { name: /^What you serve/ })).toBeVisible();
     await page.goto(`/w/${slug}/setup/menu`);
-    await expect(page.getByText("Add what you serve first")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Go to What you serve" })).toBeVisible();
+    await expect(page.getByText("Add a service first")).toBeVisible();
   });
 });
 

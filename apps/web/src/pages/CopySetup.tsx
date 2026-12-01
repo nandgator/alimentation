@@ -48,6 +48,7 @@ async function snapshot(slug: string): Promise<Snapshot> {
     catalogue,
     services,
     menus,
+    plates: boot.data.plates,
     rateCards,
     policies,
     holidays: boot.data.holidays,
@@ -57,7 +58,11 @@ async function snapshot(slug: string): Promise<Snapshot> {
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const WHAT = [
-  { value: "menu", label: "Menu", hint: "What is served each day, with its services and items" },
+  {
+    value: "menu",
+    label: "Menu",
+    hint: "What is served each day, with its services, items and plates",
+  },
   { value: "prices", label: "Prices", hint: "The price lists, between kitchens that track money" },
   { value: "rules", label: "Rules", hint: "Working days, leave and the rest" },
   { value: "holidays", label: "Holidays", hint: "From this month on" },

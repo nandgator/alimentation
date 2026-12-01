@@ -7,6 +7,7 @@ import {
   LOG_ACTIONS,
   type LogAction,
   monthOf,
+  must,
   PAY_METHODS,
   type Role,
   type Service,
@@ -32,6 +33,15 @@ const TOOL_TITLES: Record<string, string> = {
   get_services: "Services",
   get_history: "What has been done, in words",
   get_log: "Entries in a date range",
+  get_plate: "What is on a plate, and what can change",
+  get_plates: "What each meal is made of",
+  get_specials: "Specials",
+  get_standing: "Regular changes",
+  get_requests: "Asks to change a plate",
+  post_requests: "Ask for a change to a plate",
+  post_requests_id_withdraw: "Take an ask back",
+  post_standing: "Set a regular change",
+  patch_standing_id: "End a regular change",
   post_log_check: "Check an entry without writing it",
   post_log: "Write an entry",
   delete_log_id: "Withdraw an entry",
@@ -69,14 +79,16 @@ const isLive = (x: { archivedOn: string | null }, today: string): boolean =>
 export function wordsOf(k: KitchenWords | undefined): {
   services: string[];
   meals: string[];
+  dishes: string[];
   addons: string[];
 } {
-  if (!k) return { services: [], meals: [], addons: [] };
+  if (!k) return { services: [], meals: [], dishes: [], addons: [] };
   const live = <T extends { archivedOn: string | null }>(l: readonly T[]) =>
     l.filter((x) => isLive(x, k.today));
   return {
     services: live(k.services).map((x) => x.name),
     meals: live(k.catalogue.filter((i) => i.kind === "meal")).map((x) => x.name),
+    dishes: live(k.catalogue.filter((i) => i.kind === "dish")).map((x) => x.name),
     addons: live(k.catalogue.filter((i) => i.kind === "addon")).map((x) => x.name),
   };
 }
@@ -88,18 +100,22 @@ export const orList = (names: readonly string[], word = "or"): string =>
     : `${names.slice(0, -1).join(", ")} ${word} ${names[names.length - 1]}`;
 
 /**
- * The four things an entry can do, each in the kitchen's words: a switch is to its meals and an extra is of its
- * add-ons. A kitchen that has no add-ons has no extra to offer, and one with a single meal has nothing to switch to.
+ * The things an entry can do, each in the kitchen's words: a plate change is to its dishes (a swap for another, or
+ * more or less of one), an extra is of its add-ons, and a join is to a special. A kitchen with no dishes has no
+ * plate to change, and one with no add-ons has no extra to offer.
  */
 export function actionsHelp(k: KitchenWords | undefined): string {
   const w = wordsOf(k);
-  const parts = [`“Leave”`];
-  if (!k || w.meals.length > 1)
-    parts.push(`“Switch” (to ${w.meals.length > 1 ? orList(w.meals) : "another meal"})`);
+  const parts = [`“Leave” (skip)`];
+  if (!k || w.dishes.length > 0)
+    parts.push(
+      `“Plate” (swap a dish${w.dishes.length > 0 ? ` (${orList(w.dishes)})` : ""} for another the plate offers, or take more or less of one)`,
+    );
   if (!k || w.addons.length > 0)
     parts.push(
       `“Extra” (${w.addons.length > 0 ? orList(w.addons) : "an add-on"}, with a quantity)`,
     );
+  parts.push(`“Join” (a special the kitchen offers on top of the meal)`);
   parts.push(`“Supplier Off”`);
   return `One of ${parts.join(", ")}.`;
 }
@@ -175,13 +191,15 @@ const countParts = (k: KitchenWords | undefined): string => {
   return `${meals}, service slots on leave, ${addons}`;
 };
 
-/** A leave, a switch and an extra, in the kitchen's words. */
+/** A leave, a plate change and an extra, in the kitchen's words. */
 const changesPhrase = (k: KitchenWords | undefined): string => {
   const w = wordsOf(k);
   const list = ["a leave"];
-  if (!k || w.meals.length > 1)
+  if (!k || w.dishes.length > 0)
     list.push(
-      w.meals.length > 1 ? `a switch between ${orList(w.meals)}` : "a switch to another meal",
+      w.dishes.length > 0
+        ? `a change to ${orList(w.dishes)} on the plate`
+        : "a change to the plate",
     );
   if (!k || w.addons.length > 0)
     list.push(w.addons.length > 0 ? `an extra (${orList(w.addons)})` : "an extra");
@@ -209,7 +227,7 @@ const PROMPTS: PromptDef[] = [
       {
         name: "item",
         description:
-          "The meal to switch to, or the add-on to ask for, by name or id. Leave out for a leave.",
+          "For a plate change the dish on the plate to change, for an extra the add-on, by name or id. Leave out for a leave.",
         required: false,
       },
     ],
@@ -218,14 +236,15 @@ const PROMPTS: PromptDef[] = [
       preface(
         `Help the person log a change to their meals for ${a.date}${a.action ? `: “${a.action}”${a.item ? ` ${a.item}` : ""}${a.service ? ` (${a.service})` : ""}` : ""}.`,
         [
-          "Call get_bootstrap to learn who they are (`me.personId`), today’s date, the rules in force, what the kitchen serves (`catalogue`, `services`) and what is on the menu that day.",
+          "Call get_bootstrap to learn who they are (`me.personId`), today’s date, the rules in force (`policy.plateChanges.who` says who may change a plate), what the kitchen serves (`catalogue`, `services`), what is on the menu that day and any specials (`specials`). For a change to a plate, call get_plate for the day and service to see each dish on it, what it may be swapped for and the portions allowed.",
           `Call get_log for ${a.date} (from and to both ${a.date}) to see what is already logged that day.`,
           a.action
             ? `The action is “${a.action}”.`
             : `Ask the person which they want. ${actionsHelp(k)} For an extra, also ask how many.`,
-          `Name the service and the item as the kitchen spells them, or by id; post_log_check and post_log take \`service\` and \`item\`.${scopeHelp(k) ? ` ${scopeHelp(k)}` : ""} A name that is not the kitchen’s, or fits more than one, is answered with the names to choose from.`,
+          `Name the service and the dish, add-on or special as the kitchen spells them, or by id; post_log_check and post_log take \`service\`, \`item\` (an add-on), \`dish\` and \`swap_to\` (for a plate), \`portion\` and \`special\`.${scopeHelp(k) ? ` ${scopeHelp(k)}` : ""} A name that is not the kitchen’s, or fits more than one, is answered with the names to choose from.`,
           "Call post_log_check with that entry (date, personId, action, service, item, qty) to see whether the kitchen would take it, and what it would warn about, without writing anything.",
           "Tell the person what you found and what you will log. Ask whether to go ahead.",
+          "Where the kitchen's rule is that the cook decides (`policy.plateChanges.who` is `request`), a change to a plate is asked for with post_requests and the cook accepts it; where only the cook records it (`staff`), tell the person to tell the cook and do not try another way.",
           "Only if they say yes, call post_log with the same entry, and tell them what the kitchen answered. If they want an entry they already logged withdrawn, delete_log_id does that, again after asking.",
         ],
       ),
@@ -270,7 +289,7 @@ const PROMPTS: PromptDef[] = [
         [
           "Call get_bootstrap to learn who they are (`me.personId`), and what the kitchen serves (`catalogue`, `services`) to name what you find.",
           `Call get_statements for ${a.month} for the totals.`,
-          `Call get_ledger for ${a.month} and that person to see the days behind the totals: one row for each date and service, with leaves, switches and extras.`,
+          `Call get_ledger for ${a.month} and that person to see the days behind the totals: one row for each date and service, with skips, changes to the plate, sign-ups to specials and extras.`,
           "Call get_claims to see which payments have been claimed or confirmed for the month.",
           `Write the summary in plain words and in the kitchen's currency: ${countParts(k)}, the charge, what was paid, what is left. Point out anything that looks odd, and say so rather than guess.`,
           "You are only reading, so there is nothing to confirm; do not write anything.",
@@ -468,7 +487,7 @@ const RESOURCES: ResourceDef[] = [
     name: "menu",
     title: "Menu",
     description:
-      "The services, and every menu, oldest first: for each service the meal served on each weekday and the items it offers, from the date it starts.",
+      "The services, and every menu, oldest first: for each service the meal served on each weekday and the add-ons it offers as extras, from the date it starts. get_plates says what each meal is made of.",
     mimeType: "application/json",
     kind: "menu",
   },
@@ -564,7 +583,7 @@ Payments
 
 /** Which items go with which unit, as the guide lists them. */
 const itemLine = (i: KitchenWords["catalogue"][number]): string =>
-  `${i.name} (${i.unit}${i.kind === "addon" ? `, up to ${i.maxQty} at a time` : ""})`;
+  `${i.name} (${i.unit}${i.kind === "addon" ? `, up to ${i.maxQty} at a time` : i.kind === "dish" ? `, up to ${i.maxQty} on a plate` : ""})`;
 
 /** What the kitchen serves, in the words it uses for it, or what to do when that is not known. */
 function servesGuide(k: KitchenWords | undefined): string[] {
@@ -577,6 +596,7 @@ function servesGuide(k: KitchenWords | undefined): string[] {
   const services = live(k.services) as KitchenWords["services"];
   const items = live(k.catalogue) as KitchenWords["catalogue"];
   const meals = items.filter((i) => i.kind === "meal");
+  const dishes = items.filter((i) => i.kind === "dish");
   const addons = items.filter((i) => i.kind === "addon");
   const lines: string[] = [];
   if (services.length === 0 && items.length === 0)
@@ -592,6 +612,10 @@ function servesGuide(k: KitchenWords | undefined): string[] {
         : "- It has no service yet.",
   );
   if (meals.length > 0) lines.push(`- Meals: ${meals.map(itemLine).join(", ")}.`);
+  if (dishes.length > 0)
+    lines.push(
+      `- Dishes (what a meal's plate is made of): ${dishes.map(itemLine).join(", ")}. get_plate says which are on the plate on a day.`,
+    );
   if (addons.length > 0) lines.push(`- Add-ons: ${addons.map(itemLine).join(", ")}.`);
   lines.push(
     "- Names are the kitchen's own. Tools take a service or an item by its name as written here, in any case, or by its id; the full lists are in get_services and get_catalogue.",
@@ -607,15 +631,17 @@ function entriesGuide(k: KitchenWords | undefined, moneyEnabled: boolean): strin
   const lines = [
     `- Leave: the person does not eat that day.${where}${moneyEnabled ? " Whether it is charged depends on the kitchen's rules." : ""}`,
   ];
-  if (!k || w.meals.length > 1)
+  if (!k || w.dishes.length > 0)
     lines.push(
-      `- Switch: the person eats ${w.meals.length > 1 ? `another of ${orList(w.meals)}` : "another meal"} instead of the usual one${several ? ", in one service (`service` is needed)" : ""}. \`item\` is the meal, which that service must offer.`,
+      `- Plate: a change to one dish of the plate served that day${several ? " (`service` is needed)" : ""}. \`dish\` is the dish on the plate. \`swap_to\` is a dish the plate offers instead, \`portion\` how many of it (0 for none) where the plate lets one choose; give at least one. get_plate lists what can be changed. Who may do it is the kitchen's rule, \`policy.plateChanges.who\`: \`direct\` (the person sets it), \`request\` (post_requests asks, and the cook decides) or \`staff\` (only the cook records it: do not retry, tell the person to tell the cook).`,
     );
   if (!k || w.addons.length > 0)
     lines.push(
       `- Extra: more of ${w.addons.length > 0 ? orList(w.addons) : "an add-on"}, with a quantity (\`qty\`)${moneyEnabled ? "" : " (counted, not priced)"}${several ? ", in one service (`service` is needed)" : ""}. \`item\` is the add-on, which that service must offer.`,
     );
   lines.push(
+    "- Join: sign up to an opt-in special of that day and service (`special` is its meal). A special that replaces the meal needs nothing: everyone has it, and a person who does not want it leaves.",
+    "- A regular change (post_standing) is a swap or portion for every day a plate holds the dish, until it ends. An agent may set one only with a last day (`to`); a person asks for one in the kitchen's own app.",
     "- Supplier Off: the kitchen is closed that day for everyone. Only the supplier or an admin can log it.",
   );
   return lines;
@@ -711,7 +737,18 @@ export interface LogWords {
   date: string;
   action: string;
   service?: string;
+  /** The add-on of an extra, or any item by name. */
   item?: string;
+  /** Narrows `item` to one kind, when a name could be of more than one. */
+  kind?: string;
+  /** Plate: the dish on the plate to change. */
+  dish?: string;
+  /** Plate: the dish served instead. */
+  swap_to?: string;
+  /** Plate: the portion, 0 for none. */
+  portion?: number;
+  /** Join: the special's meal. */
+  special?: string;
   qty?: number;
   personId?: string | null;
   note?: string | null;
@@ -722,12 +759,20 @@ export interface Boot {
   me: { personId: string };
   services: KitchenWords["services"];
   catalogue: KitchenWords["catalogue"];
+  /** The specials of the days around today, to say a join by the special's meal. */
+  specials?: readonly {
+    id: string;
+    date: string;
+    serviceId: string;
+    mealId: string;
+    mode: string;
+  }[];
 }
 
 /**
  * The body the kitchen takes for an entry said in names. A service left out means the whole day for a leave or a
- * day off, and the kitchen's only service when it has just one; an item is looked for among the meals for a
- * switch and the add-ons for an extra. An error lists the candidates.
+ * day off, and the kitchen's only service when it has just one; a dish is looked for among the dishes, an add-on
+ * among the add-ons, and a special among those of that day and service. An error lists the candidates.
  */
 export function logBody(
   w: LogWords,
@@ -751,17 +796,56 @@ export function logBody(
         message: `Which service? A ${action.toLowerCase()} is for one service. The choices are ${live.map((s) => `“${s.name}”`).join(", ") || "none yet"}.`,
       };
   }
+  const named = (v: unknown) => v !== undefined && String(v).trim() !== "";
+  const byKind = (kind: "dish" | "addon" | "meal" | null) =>
+    kind ? boot.catalogue.filter((i) => i.kind === kind) : boot.catalogue;
+  /** A name among the items of a kind; a name that is the other kind is the kitchen's to refuse, in its own words. */
+  const find = (value: unknown, kind: "dish" | "addon" | "meal" | null): Resolved => {
+    const r = resolveName("item", String(value), byKind(kind), boot.today);
+    if (r.ok || !kind) return r;
+    const other = resolveName("item", String(value), boot.catalogue, boot.today);
+    return other.ok ? other : r;
+  };
+
   let itemId: string | null = null;
-  if (w.item !== undefined && String(w.item).trim() !== "") {
-    const kind = action === "Switch" ? "meal" : action === "Extra" ? "addon" : null;
-    const all = boot.catalogue;
-    const pool = kind ? all.filter((i) => i.kind === kind) : all;
-    let r = resolveName("item", String(w.item), pool, boot.today);
-    // A name that is the other kind is the kitchen's to refuse, in its own words.
-    if (!r.ok && kind) {
-      const other = resolveName("item", String(w.item), all, boot.today);
-      if (other.ok) r = other;
+  let swapTo: string | null = null;
+  let specialId: string | null = null;
+  let qty: number | null = w.qty ?? null;
+  if (action === "Plate") {
+    const slot = named(w.dish) ? w.dish : w.item;
+    if (!named(slot)) return { ok: false, message: "Which dish on the plate? Say `dish`." };
+    const r = find(slot, "dish");
+    if (!r.ok) return r;
+    itemId = r.id;
+    if (named(w.swap_to)) {
+      const t = find(w.swap_to, "dish");
+      if (!t.ok) return t;
+      swapTo = t.id;
     }
+    qty = w.portion ?? w.qty ?? null;
+  } else if (action === "Join") {
+    if (!named(w.special))
+      return { ok: false, message: "Which special? Say `special`, the name of its meal." };
+    const todays = (boot.specials ?? []).filter(
+      (x) =>
+        x.date === w.date &&
+        x.mode === "optin" &&
+        (serviceId === null || x.serviceId === serviceId),
+    );
+    const meals = boot.catalogue.filter((i) => todays.some((x) => x.mealId === i.id));
+    const r = resolveName("item", String(w.special), meals, boot.today);
+    if (!r.ok)
+      return {
+        ok: false,
+        message:
+          meals.length === 0
+            ? `There is no special to join on ${w.date}${serviceId ? " in that service" : ""}.`
+            : r.message.replace("item", "special"),
+      };
+    specialId = must(todays.find((x) => x.mealId === r.id)).id;
+  } else if (named(w.item)) {
+    const kind = w.kind === "dish" || w.kind === "addon" || w.kind === "meal" ? w.kind : null;
+    const r = find(w.item, kind ?? (action === "Extra" ? "addon" : null));
     if (!r.ok) return r;
     itemId = r.id;
   }
@@ -775,7 +859,9 @@ export function logBody(
       action,
       serviceId,
       itemId,
-      qty: w.qty ?? null,
+      swapTo,
+      qty,
+      specialId,
       ...(w.note !== undefined ? { note: w.note } : {}),
     },
   };
@@ -796,7 +882,7 @@ export interface CompletionContext {
   /** The names of the services the person may log in (all, for the admin and supplier; their own, for a member). */
   services?: readonly string[];
   /** The kitchen's items, live ones. */
-  items?: readonly { name: string; kind: "meal" | "addon" }[];
+  items?: readonly { name: string; kind: "meal" | "dish" | "addon" }[];
   /** The action already chosen, which narrows the items. */
   action?: string;
 }
@@ -812,7 +898,7 @@ export const actionsFor = (role: Role): LogAction[] =>
   role === "consumer"
     ? LOG_ACTIONS.filter((c) => c !== "Supplier Off")
     : role === "supplier"
-      ? ["Supplier Off"]
+      ? ["Supplier Off", "Plate", "Join"]
       : [...LOG_ACTIONS];
 
 const RECENT_MONTHS = 12;
@@ -856,16 +942,16 @@ export function complete(argument: string, typed: string, ctx: CompletionContext
     case "service":
       return finish([...(ctx.services ?? [])], typed, true);
     case "item": {
-      // A supplier's only entry is a day off, which names no item; a switch is to a meal, an extra is of an add-on.
+      // A supplier's only entry is a day off, which names no item; a plate change is to a dish, an extra is of an add-on.
       const kind = ctx.action?.toLowerCase();
       const wanted =
-        ctx.role === "supplier" || kind === "leave" || kind === "supplier off"
+        ctx.role === "supplier" || kind === "leave" || kind === "supplier off" || kind === "join"
           ? []
           : (ctx.items ?? []).filter(
               (i) =>
                 kind === undefined ||
-                (kind === "switch"
-                  ? i.kind === "meal"
+                (kind === "plate"
+                  ? i.kind === "dish"
                   : kind === "extra"
                     ? i.kind === "addon"
                     : true),

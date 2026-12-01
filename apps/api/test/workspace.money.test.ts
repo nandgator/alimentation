@@ -164,10 +164,11 @@ describe("a kitchen without money holds no money", () => {
         [veg, rice],
       );
       await c.query(`INSERT INTO menu (id, effective_from) VALUES ($1, '2026-10-01')`, [menu]);
-      await c.query(
-        `INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3), ($1, $2, $4)`,
-        [menu, svc, veg, rice],
-      );
+      await c.query(`INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`, [
+        menu,
+        svc,
+        rice,
+      ]);
       await c.query(
         `INSERT INTO menu_day (menu_id, service_id, weekday, meal_id) VALUES ($1, $2, 1, $3), ($1, $2, 2, $3)`,
         [menu, svc, veg],

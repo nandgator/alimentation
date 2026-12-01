@@ -249,6 +249,28 @@ describe("invitations", () => {
     expect((await lateGuest.post("/api/invites/accept", { token: lateToken })).status).toBe(410);
   });
 
+  it("lists the invitations with a link out, for the admin only", async () => {
+    p.clock.now = new Date("2026-10-24T06:00:00Z");
+    const owner = await p.signIn("owner3@example.org");
+    await owner.post("/api/workspaces", { slug: "inv-list", name: "Invites three" });
+    const person = (
+      await owner.post("/api/w/inv-list/people", {
+        name: "Pending Guest",
+        role: "consumer",
+        activeFrom: "2026-10-01",
+      })
+    ).json.id;
+    expect((await owner.get("/api/w/inv-list/people/invites")).json).toEqual([]);
+    await owner.post(`/api/w/inv-list/people/${person}/invite`, { email: "pending@example.org" });
+    const listed = await owner.get("/api/w/inv-list/people/invites");
+    expect(listed.status).toBe(200);
+    expect(listed.json).toEqual([
+      expect.objectContaining({ personId: person, email: "pending@example.org" }),
+    ]);
+    const other = await p.signIn("not-a-member@example.org");
+    expect((await other.get("/api/w/inv-list/people/invites")).status).toBeGreaterThanOrEqual(403);
+  });
+
   it("refuses an invitation from anyone but the admin, and a malformed address", async () => {
     p.clock.now = new Date("2026-10-24T06:00:00Z");
     const owner = await p.signIn("owner2@example.org");

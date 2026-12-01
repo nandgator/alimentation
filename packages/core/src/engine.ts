@@ -13,6 +13,15 @@ import {
 import { MSG } from "./messages.ts";
 import { fractionOf, type Paise } from "./money.ts";
 import { must } from "./must.ts";
+import {
+  type ChangeSource,
+  type IgnoredChange,
+  type PlateIndex,
+  plateIndex,
+  plateOn,
+  replaceSpecialAt,
+  resolvePlate,
+} from "./plate.ts";
 import { autoCloseDate, type Policy, type PolicyVersion, policyForMonth } from "./policy.ts";
 import {
   type CatalogueItem,
@@ -26,9 +35,13 @@ import {
   type MonthClose,
   type OpeningBalance,
   type Person,
+  type PlatePricing,
+  type PlateVersion,
   type RateCard,
   type Service,
   type Settlement,
+  type Special,
+  type StandingChange,
 } from "./types.ts";
 
 /** Everything the engine needs. It performs no I/O and reads no clock: `today` is an input. */
@@ -47,6 +60,12 @@ export interface EngineData {
   enrolments: readonly Enrolment[];
   /** What is served, by date. Every kitchen has it. */
   menus: readonly MenuVersion[];
+  /** What each meal is made of, by date. A meal with no version is one price and no dishes. */
+  plates: readonly PlateVersion[];
+  /** Meals served on one date outside the menu, instead of the regular meal or on top of it. */
+  specials: readonly Special[];
+  /** Regular changes: a person's own swaps and portions that last until they end. */
+  standing: readonly StandingChange[];
   /** Prices, by date. Empty for a kitchen that does not track money. */
   rateCards: readonly RateCard[];
   holidays: readonly Holiday[];
@@ -75,6 +94,32 @@ export interface LedgerAddOn {
   amount: Paise;
 }
 
+/** One place on the plate as it was served, and what it came to. */
+export interface LedgerDish {
+  /** The plate's own dish for this place. */
+  slotId: string;
+  /** The dish served: the slot's, or what a change swapped it for. */
+  dishId: string;
+  qty: number;
+  defaultQty: number;
+  source: ChangeSource;
+  /** The regular change or log entry that set it; null for the menu's. */
+  changeId: string | null;
+  /** Plate pricing: what the swap added, and what a portion different from the plate's added. Else 0. */
+  swapAmount: Paise;
+  portionAmount: Paise;
+  /** Sum pricing: the dish's price times its quantity. Plate pricing: the swap and the portion together. */
+  amount: Paise;
+}
+
+/** An opt-in special a person joined, in one service on one day. */
+export interface LedgerOptIn {
+  specialId: string;
+  /** The special's meal. */
+  itemId: string;
+  amount: Paise;
+}
+
 /**
  * One consumer, one date, one service. A day on which the person is not active is one row with no service; a
  * working day on which a service is not served, or the person does not take it, has no row for it.
@@ -84,14 +129,33 @@ export interface LedgerRow {
   personId: string;
   serviceId: string | null;
   status: DayStatus;
-  /** The meal served: the menu's, unless a Switch replaced it. Null unless the status is Meal. */
+  /** The meal served: the replace special's, else the menu's. Null unless the status is Meal. */
   mealId: string | null;
+  /** The meal the menu serves, which a replace special displaced. Null unless the status is Meal. */
+  menuMealId: string | null;
+  /** The replace special served (or, on a Leave row, the one that was). */
+  specialId: string | null;
   addOns: LedgerAddOn[];
+  /** How the plate is priced. Meaningless without money. */
+  pricing: PlatePricing;
+  /** Plate pricing: the plate's price, or a special's own amount. 0 for sum pricing. */
+  plateBase: Paise;
+  /** Raises the meal to zero when the changes would have taken it below. Almost always 0. */
+  capAdjust: Paise;
+  /** The plate served; empty unless the status is Meal. */
+  plate: LedgerDish[];
+  /** Changes that did not apply, and why, so the person and the cook can see it. */
+  ignored: IgnoredChange[];
+  /** The opt-in specials the person joined. */
+  optIns: LedgerOptIn[];
   mealPrice: Paise;
   addOnAmount: Paise;
+  optInAmount: Paise;
   /** Charged on a leave row when the workspace's rules say so; otherwise zero. */
   leaveAmount: Paise;
   rowTotal: Paise;
+  /** Items with no price that this row needed: the row is partial and the bill waits for prices. */
+  unpriced: string[];
   basis: Basis;
   holidayName: string | null;
 }
@@ -99,12 +163,53 @@ export interface LedgerRow {
 /** A row of a kitchen without money: what was eaten, and no price on any of it. */
 export type MealLedgerRow = Omit<
   LedgerRow,
-  "mealPrice" | "addOnAmount" | "leaveAmount" | "rowTotal" | "addOns"
-> & { addOns: Omit<LedgerAddOn, "amount">[] };
+  | "mealPrice"
+  | "addOnAmount"
+  | "optInAmount"
+  | "leaveAmount"
+  | "rowTotal"
+  | "plateBase"
+  | "capAdjust"
+  | "pricing"
+  | "unpriced"
+  | "addOns"
+  | "plate"
+  | "optIns"
+> & {
+  addOns: Omit<LedgerAddOn, "amount">[];
+  plate: Omit<LedgerDish, "swapAmount" | "portionAmount" | "amount">[];
+  optIns: Omit<LedgerOptIn, "amount">[];
+};
 
 export function mealLedgerRow(r: LedgerRow): MealLedgerRow {
-  const { mealPrice: _m, addOnAmount: _b, leaveAmount: _l, rowTotal: _t, addOns, ...rest } = r;
-  return { ...rest, addOns: addOns.map(({ itemId, qty }) => ({ itemId, qty })) };
+  const {
+    mealPrice: _m,
+    addOnAmount: _b,
+    optInAmount: _o,
+    leaveAmount: _l,
+    rowTotal: _t,
+    plateBase: _pb,
+    capAdjust: _c,
+    pricing: _pr,
+    unpriced: _u,
+    addOns,
+    plate,
+    optIns,
+    ...rest
+  } = r;
+  return {
+    ...rest,
+    addOns: addOns.map(({ itemId, qty }) => ({ itemId, qty })),
+    plate: plate.map(({ slotId, dishId, qty, defaultQty, source, changeId }) => ({
+      slotId,
+      dishId,
+      qty,
+      defaultQty,
+      source,
+      changeId,
+    })),
+    optIns: optIns.map(({ specialId, itemId }) => ({ specialId, itemId })),
+  };
 }
 
 export type StatusCode =
@@ -134,8 +239,14 @@ export interface StatementCounts {
   meals: number;
   /** Service slots on leave. */
   leave: number;
-  /** Meal rows by item. */
+  /** Meal rows by served meal (the menu's, or a replace special's). */
   items: Record<string, number>;
+  /** Units served, by dish ("roti": 64). */
+  dishes: Record<string, number>;
+  /** Servings swapped, by `from>to` dish. */
+  swaps: Record<string, number>;
+  /** Opt-in specials joined, by the special's meal. */
+  optIns: Record<string, number>;
   /** Add-ons asked for, by item. */
   addOns: Record<string, number>;
 }
@@ -149,9 +260,31 @@ export interface MealStatement {
   closed: boolean;
 }
 
-/** One line of a bill: an item, how many, and what they came to. */
+export type StatementLineKind =
+  | "meal"
+  | "swap"
+  | "portion"
+  | "dish"
+  | "special"
+  | "optin"
+  | "extra"
+  | "cap";
+
+/**
+ * One line of a bill. Every line is summed: none is a mere breakdown of another, so the lines add up to the
+ * meals, opt-ins and extras of the month (the leave charge and the monthly fee are not lines).
+ */
 export interface StatementLine {
+  kind: StatementLineKind;
+  /** The meal, the dish served, the add-on, or the special's meal. */
   itemId: string;
+  /** A swap: the dish it replaced. */
+  fromItemId: string | null;
+  /** The meal a swap, portion, dish or cap line explains, for grouping on screen. */
+  groupId: string | null;
+  /** The pricing mode of the plate the line is for, so a mid-month change of mode shows as two lines. */
+  pricing: PlatePricing | null;
+  /** Servings (meal, special, optin, swap), net units (portion, dish) or extras. */
   qty: number;
   amount: Paise;
 }
@@ -162,11 +295,14 @@ export interface Statement {
   basis: Basis;
   counts: StatementCounts;
   mealsAmount: Paise;
+  optInAmount: Paise;
   addOnAmount: Paise;
   leaveAmount: Paise;
   feeAmount: Paise;
-  /** Meals, then add-ons, each by item. The leave charge and the monthly fee are not lines. */
+  /** Meals and what changed them, then specials, opt-ins, extras and any cap. */
   lines: StatementLine[];
+  /** Items the month needed a price for and did not have: the bill is partial and waits for prices. */
+  unpriced: string[];
   liveTotal: Paise;
   actualToDate: Paise;
   closed: boolean;
@@ -192,8 +328,10 @@ export interface Prepared {
   readonly enrolmentsByPerson: ReadonlyMap<string, readonly Enrolment[]>;
   /** Where each service stands in the order rows are listed in. */
   readonly serviceRank: ReadonlyMap<string, number>;
-  /** Meal items before add-ons: the order lines are listed in. */
+  /** What each item is. */
   readonly itemKind: ReadonlyMap<string, CatalogueItem["kind"]>;
+  /** The plates, specials and regular changes, indexed for `resolvePlate`. */
+  readonly plateIx: PlateIndex;
   readonly decisionByClaim: ReadonlyMap<string, Decision>;
   readonly closeByKey: ReadonlyMap<string, MonthClose>;
   /** Each person's latest opening balance. */
@@ -287,6 +425,7 @@ export function prepare(data: EngineData): Prepared {
     enrolmentsByPerson,
     serviceRank,
     itemKind,
+    plateIx: plateIndex(data),
     decisionByClaim,
     closeByKey,
     openingByPerson,
@@ -400,11 +539,24 @@ function cellsOf(
 /**
  * The ledger rows for one consumer on one date: none when the date is not a working day under the rules in
  * force that month. Entries on one day combine like this, per service: a holiday beats everything, then a
- * Supplier Off, then a Leave; otherwise it is a meal, the latest Switch for that service wins and extras add.
+ * Supplier Off, then a Leave; otherwise it is a meal, resolved by `resolvePlate` (the replace special's plate
+ * or the menu's, then regular changes, then the day's changes), and extras and opt-ins add.
  */
 export function ledgerRows(p: Prepared, person: Person, date: IsoDate): LedgerRow[] {
   return dayRows(p, person, date, p.data.moneyEnabled);
 }
+
+/** Splits a plate line's net change so that it sums to zero when a smaller portion may not lower the price. */
+function floorAtZero(swap: Paise, portion: Paise): [Paise, Paise] {
+  if (swap > 0 && portion < 0) return [swap, -swap];
+  if (swap < 0 && portion > 0) return [-portion, portion];
+  return [0, 0];
+}
+
+const instant = (s: string): number => {
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? 0 : t;
+};
 
 /** `priced` false counts the day and puts no price on it, so it reads no rate card. */
 function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): LedgerRow[] {
@@ -419,11 +571,21 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
     serviceId,
     status: "Inactive",
     mealId: null,
+    menuMealId: null,
+    specialId: null,
     addOns: [],
+    pricing: "plate",
+    plateBase: 0,
+    capAdjust: 0,
+    plate: [],
+    ignored: [],
+    optIns: [],
     mealPrice: 0,
     addOnAmount: 0,
+    optInAmount: 0,
     leaveAmount: 0,
     rowTotal: 0,
+    unpriced: [],
     basis: date <= p.data.today ? "Actual" : "Projected",
     holidayName: null,
   });
@@ -467,46 +629,152 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
     if (off && (off.whole || off.services.has(c.serviceId)))
       return { ...base, status: "Supplier Off" };
 
-    let mealId = c.mealId;
+    // Prices are read through this, so an item with no price is named on the row and not fatal to the month.
+    const missing = new Set<string>();
+    const price = (cd: RateCard, itemId: string): Paise => {
+      try {
+        return priceOf(cd, itemId, c.serviceId, date);
+      } catch (e) {
+        if (e instanceof EngineError && e.code === "NO_PRICE") {
+          missing.add(itemId);
+          return 0;
+        }
+        throw e;
+      }
+    };
+    /** What one plate of `mealId` costs as the menu has it: a special's own amount, else per its plate. */
+    const defaultPrice = (cd: RateCard, mealId: string, special: Special | null): Paise => {
+      if (special && special.amount !== null) return special.amount;
+      const pv = plateOn(p.plateIx, mealId, date);
+      if (!pv || pv.pricing === "plate") return price(cd, mealId);
+      return pv.lines.reduce((a, l) => a + price(cd, l.dishId) * l.qty, 0);
+    };
+
+    const special = replaceSpecialAt(p.plateIx, date, c.serviceId);
+    const leaves = entries.filter(
+      (e) => e.action === "Leave" && (e.serviceId === null || e.serviceId === c.serviceId),
+    );
+    if (leaves.length > 0) {
+      let leaveAmount = 0;
+      const leaveCard = policy.leave.chargeBps > 0 ? cardNow() : null;
+      if (leaveCard) {
+        // Skipping a special is charged on the special only if it was already announced when the person
+        // logged (or last changed) the skip, and was made in time. A special made late lets everyone skip
+        // free; a skip that came before the special is charged on the meal the person had agreed to skip.
+        const stamp = Math.min(...leaves.map((e) => instant(e.changedAt ?? e.loggedAt)));
+        if (!(special?.late === true)) {
+          const onSpecial = special !== null && stamp >= instant(special.createdAt);
+          leaveAmount = fractionOf(
+            defaultPrice(
+              leaveCard,
+              onSpecial ? must(special).mealId : c.mealId,
+              onSpecial ? special : null,
+            ),
+            policy.leave.chargeBps,
+          );
+        }
+      }
+      return {
+        ...base,
+        status: "Leave",
+        specialId: special?.id ?? null,
+        leaveAmount,
+        rowTotal: leaveAmount,
+        unpriced: [...missing].sort(compareText),
+      };
+    }
+
     const extras = new Map<string, number>();
-    let leave = false;
+    const joined = new Map<string, Special>();
     for (const e of entries) {
-      if (e.action === "Leave") {
-        if (e.serviceId === null || e.serviceId === c.serviceId) leave = true;
-      } else if (e.serviceId === c.serviceId && e.itemId !== null) {
-        if (e.action === "Switch") mealId = e.itemId;
-        else if (e.action === "Extra")
-          extras.set(e.itemId, (extras.get(e.itemId) ?? 0) + (e.qty ?? 0));
+      if (e.serviceId !== c.serviceId) continue;
+      if (e.action === "Extra" && e.itemId !== null)
+        extras.set(e.itemId, (extras.get(e.itemId) ?? 0) + (e.qty ?? 0));
+      else if (e.action === "Join" && e.specialId !== null) {
+        const sp = p.plateIx.specialsById.get(e.specialId);
+        if (sp && sp.mode === "optin" && sp.date === date && sp.serviceId === c.serviceId)
+          joined.set(sp.id, sp);
       }
     }
 
-    if (leave) {
-      const leaveCard = policy.leave.chargeBps > 0 ? cardNow() : null;
-      const leaveAmount = leaveCard
-        ? fractionOf(priceOf(leaveCard, mealId, c.serviceId, date), policy.leave.chargeBps)
-        : 0;
-      return { ...base, status: "Leave", leaveAmount, rowTotal: leaveAmount };
-    }
-
+    const rp = resolvePlate(p.plateIx, person.id, date, c.serviceId, c.mealId);
     const mealCard = cardNow();
+    const pricing: PlatePricing = special && special.amount !== null ? "plate" : rp.pricing;
+    const plate: LedgerDish[] = rp.lines.map((l) => ({
+      slotId: l.slotId,
+      dishId: l.dishId,
+      qty: l.qty,
+      defaultQty: l.defaultQty,
+      source: l.source,
+      changeId: l.changeId,
+      swapAmount: 0,
+      portionAmount: 0,
+      amount: 0,
+    }));
+    let plateBase = 0;
+    let capAdjust = 0;
+    let mealPrice = 0;
+    if (mealCard) {
+      if (pricing === "plate") {
+        plateBase = special?.amount ?? price(mealCard, rp.mealId);
+        let diffs = 0;
+        for (const d of plate) {
+          if (d.dishId === d.slotId && d.qty === d.defaultQty) continue;
+          let swap =
+            d.dishId === d.slotId
+              ? 0
+              : (price(mealCard, d.dishId) - price(mealCard, d.slotId)) * d.defaultQty;
+          let portion = (d.qty - d.defaultQty) * price(mealCard, d.dishId);
+          if (!rp.lessCredits && swap + portion < 0) [swap, portion] = floorAtZero(swap, portion);
+          d.swapAmount = swap;
+          d.portionAmount = portion;
+          d.amount = swap + portion;
+          diffs += d.amount;
+        }
+        mealPrice = Math.max(0, plateBase + diffs);
+        capAdjust = mealPrice - (plateBase + diffs);
+      } else {
+        for (const d of plate) {
+          d.amount = price(mealCard, d.dishId) * d.qty;
+          mealPrice += d.amount;
+        }
+      }
+    }
     const addOns: LedgerAddOn[] = [...extras]
       .filter(([, qty]) => qty > 0)
       .sort(([a], [b]) => compareText(a, b))
       .map(([itemId, qty]) => ({
         itemId,
         qty,
-        amount: mealCard ? qty * priceOf(mealCard, itemId, c.serviceId, date) : 0,
+        amount: mealCard ? qty * price(mealCard, itemId) : 0,
       }));
-    const mealPrice = mealCard ? priceOf(mealCard, mealId, c.serviceId, date) : 0;
+    const optIns: LedgerOptIn[] = [...joined.values()]
+      .sort((a, b) => compareText(a.id, b.id))
+      .map((sp) => ({
+        specialId: sp.id,
+        itemId: sp.mealId,
+        amount: mealCard ? defaultPrice(mealCard, sp.mealId, sp) : 0,
+      }));
     const addOnAmount = addOns.reduce((a, x) => a + x.amount, 0);
+    const optInAmount = optIns.reduce((a, x) => a + x.amount, 0);
     return {
       ...base,
       status: "Meal",
-      mealId,
+      mealId: rp.mealId,
+      menuMealId: c.mealId,
+      specialId: special?.id ?? null,
       addOns,
+      pricing,
+      plateBase,
+      capAdjust,
+      plate,
+      ignored: rp.ignored,
+      optIns,
       mealPrice,
       addOnAmount,
-      rowTotal: mealPrice + addOnAmount,
+      optInAmount,
+      rowTotal: mealPrice + addOnAmount + optInAmount,
+      unpriced: [...missing].sort(compareText),
     };
   });
 }
@@ -562,16 +830,103 @@ function bump(m: Record<string, number>, k: string, n: number): void {
 
 /** The counts of a month's rows. */
 function countsOf(rows: readonly LedgerRow[]): StatementCounts {
-  const counts: StatementCounts = { meals: 0, leave: 0, items: {}, addOns: {} };
+  const counts: StatementCounts = {
+    meals: 0,
+    leave: 0,
+    items: {},
+    dishes: {},
+    swaps: {},
+    optIns: {},
+    addOns: {},
+  };
   for (const r of rows) {
     if (r.status === "Leave") counts.leave++;
     if (r.status === "Meal") {
       counts.meals++;
       bump(counts.items, must(r.mealId), 1);
+      for (const d of r.plate) {
+        if (d.qty > 0) bump(counts.dishes, d.dishId, d.qty);
+        if (d.dishId !== d.slotId) bump(counts.swaps, `${d.slotId}>${d.dishId}`, 1);
+      }
+      for (const o of r.optIns) bump(counts.optIns, o.itemId, 1);
       for (const a of r.addOns) bump(counts.addOns, a.itemId, a.qty);
     }
   }
   return counts;
+}
+
+const LINE_ORDER: Record<StatementLineKind, number> = {
+  meal: 0,
+  swap: 1,
+  portion: 2,
+  dish: 3,
+  special: 4,
+  optin: 5,
+  extra: 6,
+  cap: 7,
+};
+
+/**
+ * The lines of a bill, from its rows. Meals are one line per `(meal, pricing)`, with what changed them under
+ * it as swap, portion, dish and cap lines grouped by the meal; then specials, opt-ins and extras. Every line
+ * is summed, so the lines add up to exactly the meals, opt-ins and extras of the month.
+ */
+function statementLines(p: Prepared, rows: readonly LedgerRow[]): StatementLine[] {
+  const acc = new Map<string, StatementLine>();
+  const add = (
+    kind: StatementLineKind,
+    itemId: string,
+    fromItemId: string | null,
+    groupId: string | null,
+    pricing: PlatePricing | null,
+    qty: number,
+    amount: Paise,
+    variant = "",
+  ): void => {
+    const key = [kind, itemId, fromItemId ?? "", groupId ?? "", pricing ?? "", variant].join("|");
+    const have = acc.get(key);
+    if (have) {
+      have.qty += qty;
+      have.amount += amount;
+    } else acc.set(key, { kind, itemId, fromItemId, groupId, pricing, qty, amount });
+  };
+  for (const r of rows) {
+    if (r.status !== "Meal") continue;
+    const meal = must(r.mealId);
+    const ownAmount =
+      r.specialId !== null && p.plateIx.specialsById.get(r.specialId)?.amount !== null;
+    if (ownAmount) add("special", meal, null, null, "plate", 1, r.plateBase);
+    else add("meal", meal, null, null, r.pricing, 1, r.plateBase);
+    for (const d of r.plate) {
+      if (r.pricing === "sum") {
+        if (d.qty !== 0 || d.dishId !== d.slotId)
+          add("dish", d.dishId, null, meal, "sum", d.qty, d.amount);
+        continue;
+      }
+      if (d.dishId !== d.slotId) add("swap", d.dishId, d.slotId, meal, "plate", 1, d.swapAmount);
+      if (d.qty !== d.defaultQty)
+        add(
+          "portion",
+          d.dishId,
+          null,
+          meal,
+          "plate",
+          d.qty - d.defaultQty,
+          d.portionAmount,
+          d.qty > d.defaultQty ? "more" : "less",
+        );
+    }
+    if (r.capAdjust !== 0) add("cap", meal, null, meal, r.pricing, 1, r.capAdjust);
+    for (const o of r.optIns) add("optin", o.itemId, null, null, null, 1, o.amount);
+    for (const a of r.addOns) add("extra", a.itemId, null, null, null, a.qty, a.amount);
+  }
+  return [...acc.values()].sort(
+    (a, b) =>
+      LINE_ORDER[a.kind] - LINE_ORDER[b.kind] ||
+      compareText(a.groupId ?? a.itemId, b.groupId ?? b.itemId) ||
+      compareText(a.itemId, b.itemId) ||
+      compareText(a.fromItemId ?? "", b.fromItemId ?? ""),
+  );
 }
 
 function monthStatement(
@@ -585,21 +940,21 @@ function monthStatement(
   const counts = countsOf(rows);
 
   let mealsAmount = 0;
+  let optInAmount = 0;
   let addOnAmount = 0;
   let leaveAmount = 0;
   let actualRows: Paise = 0;
   const mealDates = new Set<IsoDate>();
   const actualMealDates = new Set<IsoDate>();
+  const unpricedIds = new Set<string>();
   let firstMeal: IsoDate | null = null;
-  const mealLines: Record<string, number> = {};
-  const addOnLines: Record<string, number> = {};
   for (const r of rows) {
     leaveAmount += r.leaveAmount;
+    for (const id of r.unpriced) unpricedIds.add(id);
     if (r.status === "Meal") {
       mealsAmount += r.mealPrice;
+      optInAmount += r.optInAmount;
       addOnAmount += r.addOnAmount;
-      bump(mealLines, must(r.mealId), r.mealPrice);
-      for (const a of r.addOns) bump(addOnLines, a.itemId, a.amount);
       firstMeal ??= r.date;
       mealDates.add(r.date);
       if (r.basis === "Actual") actualMealDates.add(r.date);
@@ -619,23 +974,9 @@ function monthStatement(
     if (actualMealDates.size >= minDays) actualFee = feeAmount;
   }
 
-  const byKind = (a: StatementLine, b: StatementLine) =>
-    (p.itemKind.get(a.itemId) === "addon" ? 1 : 0) -
-      (p.itemKind.get(b.itemId) === "addon" ? 1 : 0) || compareText(a.itemId, b.itemId);
-  const lines: StatementLine[] = [
-    ...Object.entries(counts.items).map(([itemId, qty]) => ({
-      itemId,
-      qty,
-      amount: must(mealLines[itemId]),
-    })),
-    ...Object.entries(counts.addOns).map(([itemId, qty]) => ({
-      itemId,
-      qty,
-      amount: must(addOnLines[itemId]),
-    })),
-  ].sort(byKind);
+  const lines = statementLines(p, rows);
 
-  const liveTotal = mealsAmount + addOnAmount + leaveAmount + feeAmount;
+  const liveTotal = mealsAmount + optInAmount + addOnAmount + leaveAmount + feeAmount;
   const actualToDate = actualRows + actualFee;
 
   const close =
@@ -685,10 +1026,12 @@ function monthStatement(
     basis,
     counts,
     mealsAmount,
+    optInAmount,
     addOnAmount,
     leaveAmount,
     feeAmount,
     lines,
+    unpriced: [...unpricedIds].sort(compareText),
     liveTotal,
     actualToDate,
     closed,
@@ -823,6 +1166,7 @@ export function dueAutoCloses(p: Prepared): DueClose[] {
         continue;
       }
       const s = monthStatement(p, person, m);
+      assertPriced(s);
       out.push({ consumerId: person.id, month: m, meals: s.counts.meals, billed: s.liveTotal });
     }
   }
@@ -840,5 +1184,108 @@ export function closeSnapshot(
   if (!p.data.moneyEnabled)
     return { meals: mealStatement(p, person, month).counts.meals, billed: null };
   const s = monthStatement(p, person, month);
+  assertPriced(s);
   return { meals: s.counts.meals, billed: s.liveTotal };
+}
+
+/** A month that waits for prices is never frozen: closing it would fix a partial bill. */
+function assertPriced(s: Pick<Statement, "unpriced" | "month">): void {
+  if (s.unpriced.length > 0)
+    throw new EngineError(
+      "NO_PRICE",
+      `${s.unpriced[0]} has no price, so ${s.month} cannot be closed`,
+      monthStart(s.month),
+      s.unpriced[0] ?? null,
+    );
+}
+
+/** What one service needs cooked on one day, added up over everyone it is served to. */
+export interface PrepService {
+  serviceId: string;
+  /** The meal the menu serves. */
+  menuMealId: string;
+  /** The replace special served instead, if any. */
+  specialId: string | null;
+  /** The meal served: the special's, else the menu's. */
+  mealId: string;
+  /** Plates to make: people with a meal. */
+  plates: number;
+  /** People who have skipped. */
+  skipping: number;
+  /** Whether the kitchen is off for this service. */
+  off: boolean;
+  /** Units of each dish across all plates. */
+  dishes: Record<string, number>;
+  /** Servings swapped, by `from>to`. */
+  swaps: Record<string, number>;
+  /** People who joined each opt-in special, by special. */
+  optIns: Record<string, number>;
+  /** Extras asked for, by add-on. */
+  extras: Record<string, number>;
+}
+
+/**
+ * The cook's prep for `date`: for each service the menu serves, the plates, the units of each dish and the
+ * swaps, the opt-ins and the extras, over every active consumer. It never reads a price and names no one.
+ */
+export function prepFor(p: Prepared, date: IsoDate): PrepService[] {
+  const menu = menuOn(p, date);
+  if (!menu) return [];
+  const policy = policyForMonth(p.data.policies, monthOf(date));
+  if (!policy.workingDays.includes(weekdayOf(date)) || countingHoliday(p, policy, date)) return [];
+  const out = new Map<string, PrepService>();
+  const off = p.supplierOff.get(date);
+  for (const c of cellsOf(p, menu, weekdayOf(date))) {
+    const special = replaceSpecialAt(p.plateIx, date, c.serviceId);
+    out.set(c.serviceId, {
+      serviceId: c.serviceId,
+      menuMealId: c.mealId,
+      specialId: special?.id ?? null,
+      mealId: special?.mealId ?? c.mealId,
+      plates: 0,
+      skipping: 0,
+      off: off !== undefined && (off.whole || off.services.has(c.serviceId)),
+      dishes: {},
+      swaps: {},
+      optIns: {},
+      extras: {},
+    });
+  }
+  for (const person of consumers(p))
+    for (const r of dayRows(p, person, date, false)) {
+      const svc = r.serviceId === null ? undefined : out.get(r.serviceId);
+      if (!svc) continue;
+      if (r.status === "Leave") svc.skipping++;
+      if (r.status !== "Meal") continue;
+      svc.plates++;
+      for (const d of r.plate) {
+        if (d.qty > 0) bump(svc.dishes, d.dishId, d.qty);
+        if (d.dishId !== d.slotId) bump(svc.swaps, `${d.slotId}>${d.dishId}`, 1);
+      }
+      for (const o of r.optIns) bump(svc.optIns, o.specialId, 1);
+      for (const a of r.addOns) bump(svc.extras, a.itemId, a.qty);
+    }
+  return [...out.values()];
+}
+
+/**
+ * The regular changes to end when a person stops being served (deactivated, or their last service ends) on
+ * `lastDay`: every one of theirs that is still open after it, with the `to` to set. Re-enrolling does not
+ * revive them: they are over, and the person's page lists them as ended.
+ */
+export function standingToEnd(
+  standing: readonly StandingChange[],
+  personId: string,
+  lastDay: IsoDate,
+  serviceId: string | null = null,
+): { id: string; to: IsoDate }[] {
+  return standing
+    .filter(
+      (s) =>
+        s.personId === personId &&
+        (serviceId === null || s.serviceId === null || s.serviceId === serviceId) &&
+        (s.to === null || s.to > lastDay) &&
+        s.from <= lastDay,
+    )
+    .map((s) => ({ id: s.id, to: lastDay }));
 }

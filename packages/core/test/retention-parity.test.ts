@@ -28,11 +28,14 @@ import {
   monthOf,
   monthsBetween,
   type Person,
+  type PlateVersion,
   type PolicyVersion,
   prepare,
   type RateCard,
   type Service,
   type Settlement,
+  type Special,
+  type StandingChange,
 } from "../src/index.ts";
 import { policyWith } from "./fixtures.ts";
 
@@ -54,7 +57,8 @@ const KEEP = { keepMonths: 13 };
 const SVC = ["svc-l", "svc-d"] as const;
 const MEALS = ["m1", "m2", "m3"] as const;
 const ADDONS = ["a1", "a2"] as const;
-const ALL_ITEMS = [...MEALS, ...ADDONS];
+const DISHES = ["d1", "d2", "d3"] as const;
+const ALL_ITEMS = [...MEALS, ...ADDONS, ...DISHES];
 
 const services: Service[] = [
   { id: SVC[0], name: "Lunch", position: 0, archivedOn: null },
@@ -77,18 +81,59 @@ const catalogue: CatalogueItem[] = [
     maxQty: 5,
     archivedOn: null,
   })),
+  ...DISHES.map((id) => ({
+    id,
+    kind: "dish" as const,
+    name: id,
+    unit: "bowl",
+    maxQty: 5,
+    archivedOn: null,
+  })),
 ];
+/** Each meal's plate: a dish that may be taken more or less of, and a dish that may be swapped. */
+const plates: PlateVersion[] = MEALS.map((mealId, i) => ({
+  id: `plate-${mealId}`,
+  mealId,
+  effectiveFrom: "2026-01-01",
+  pricing: i === 1 ? "sum" : "plate",
+  lessCredits: i !== 2,
+  lines: [
+    { dishId: "d1", qty: 2, portion: true, swaps: [] },
+    { dishId: "d2", qty: 1, portion: false, swaps: ["d3"] },
+  ],
+  note: null,
+}));
 
 const logShape = fc.record({
   mi: fc.integer({ min: 0, max: LAST }),
   d: fc.integer({ min: 1, max: 28 }),
   who: fc.nat(3),
-  kind: fc.constantFrom("Leave", "LeaveSvc", "Switch", "Extra", "Off", "OffSvc"),
+  kind: fc.constantFrom("Leave", "LeaveSvc", "Portion", "Swap", "Join", "Extra", "Off", "OffSvc"),
   svc: fc.nat(1),
   item: fc.nat(2),
   qty: fc.integer({ min: 1, max: 4 }),
 });
 type LogShape = typeof logShape extends fc.Arbitrary<infer T> ? T : never;
+
+const specialShape = fc.record({
+  mi: fc.integer({ min: 0, max: LAST }),
+  d: fc.integer({ min: 1, max: 28 }),
+  svc: fc.nat(1),
+  mode: fc.constantFrom("replace", "optin"),
+  meal: fc.nat(2),
+  amount: fc.option(fc.integer({ min: 0, max: 300 }), { nil: null }),
+  late: fc.boolean(),
+  made: fc.integer({ min: 0, max: 40 }),
+});
+const standingShape = fc.record({
+  who: fc.nat(3),
+  mi: fc.integer({ min: 0, max: LAST }),
+  /** Months it lasts, or null while it lasts for ever: some straddle any cut. */
+  months: fc.option(fc.integer({ min: 0, max: 14 }), { nil: null }),
+  swap: fc.boolean(),
+  qty: fc.integer({ min: 0, max: 4 }),
+  svc: fc.option(fc.nat(1), { nil: null }),
+});
 
 const policyShape = fc.record({
   mode: fc.constantFrom("manual", "auto", "off"),
@@ -141,6 +186,8 @@ const specArb = fc.record({
   ),
   log: fc.array(logShape, { maxLength: 70 }),
   late: fc.array(logShape, { maxLength: 4 }),
+  specials: fc.array(specialShape, { maxLength: 10 }),
+  standing: fc.array(standingShape, { maxLength: 6 }),
   claims: fc.array(
     fc.record({
       who: fc.nat(3),
@@ -245,7 +292,7 @@ function build(spec: Spec): EngineData {
       id,
       effectiveFrom: from,
       days: { [SVC[0]]: lunch, [SVC[1]]: dinner },
-      offered: { [SVC[0]]: ALL_ITEMS, [SVC[1]]: ALL_ITEMS },
+      extras: { [SVC[0]]: [...ADDONS], [SVC[1]]: [...ADDONS] },
       note: null,
     };
   };
@@ -264,7 +311,11 @@ function build(spec: Spec): EngineData {
     id,
     effectiveFrom: from,
     prices: [
-      ...ALL_ITEMS.map((itemId, i) => ({ itemId, serviceId: null, amount: prices[i]! * 100 })),
+      ...ALL_ITEMS.map((itemId, i) => ({
+        itemId,
+        serviceId: null,
+        amount: prices[i % prices.length]! * 100,
+      })),
       ...(dinner === null ? [] : [{ itemId: "m1", serviceId: SVC[1], amount: dinner * 100 }]),
     ],
     monthlyFee: fee * 100,
@@ -291,12 +342,42 @@ function build(spec: Spec): EngineData {
     confirmed: h.confirmed,
   }));
 
+  const specials: Special[] = spec.specials.map((x, i) => ({
+    id: `sp${i}`,
+    date: date(x.mi, x.d),
+    serviceId: SVC[x.svc]!,
+    mealId: MEALS[x.meal]!,
+    mode: x.mode,
+    amount: money ? (x.amount === null ? null : x.amount * 100) : null,
+    late: x.late,
+    note: null,
+    createdBy: "admin",
+    createdAt: `${addDays(date(x.mi, x.d), -x.made)}T00:00:30Z`,
+  }));
+  const standing: StandingChange[] = spec.standing.map((x, i) => ({
+    id: `st${i}`,
+    personId: cid(x.who),
+    serviceId: x.svc === null ? null : SVC[x.svc]!,
+    dishId: x.swap ? "d2" : "d1",
+    swapTo: x.swap ? "d3" : null,
+    qty: x.swap ? null : x.qty,
+    from: `${mon(x.mi)}-01`,
+    to: x.months === null ? null : monthEnd(mon(Math.min(LAST, x.mi + x.months))),
+    note: null,
+    setBy: "admin",
+    setAt: `2026-01-01T00:00:${String(i % 60).padStart(2, "0")}Z`,
+    requestId: null,
+  }));
+
   let seq = 0;
   const logOf = (l: LogShape): LogEntry => {
     seq++;
     const base = {
       id: `e${seq}`,
       date: date(l.mi, l.d),
+      swapTo: null,
+      specialId: null,
+      requestId: null,
       note: null,
       loggedBy: "admin",
       loggedAt: `2026-01-01T00:${String(Math.floor(seq / 60) % 60).padStart(2, "0")}:${String(seq % 60).padStart(2, "0")}Z`,
@@ -308,14 +389,34 @@ function build(spec: Spec): EngineData {
         return { ...base, ...person, action: "Leave", ...none };
       case "LeaveSvc":
         return { ...base, ...person, action: "Leave", ...none, serviceId: SVC[l.svc]! };
-      case "Switch":
+      case "Portion":
         return {
           ...base,
           ...person,
-          action: "Switch",
+          action: "Plate",
           serviceId: SVC[l.svc]!,
-          itemId: MEALS[l.item]!,
+          itemId: "d1",
+          qty: l.qty,
+        };
+      case "Swap":
+        return {
+          ...base,
+          ...person,
+          action: "Plate",
+          serviceId: SVC[l.svc]!,
+          itemId: "d2",
+          swapTo: "d3",
           qty: null,
+        };
+      case "Join":
+        return {
+          ...base,
+          ...person,
+          action: "Join",
+          serviceId: SVC[l.svc]!,
+          itemId: null,
+          qty: null,
+          specialId: `sp${l.item % Math.max(1, specials.length)}`,
         };
       case "Extra":
         return {
@@ -393,6 +494,9 @@ function build(spec: Spec): EngineData {
     services,
     enrolments,
     menus,
+    plates,
+    specials,
+    standing,
     rateCards,
     holidays,
     people,
@@ -437,6 +541,12 @@ function expectParity(full: EngineData, cut: string, dropped: EngineData): void 
 
   expect(dropped.archivedThrough).toBe(cut);
   expect(dropped.log.every((e) => e.date > monthEnd(cut))).toBe(true);
+  expect(dropped.specials.every((x) => x.date > monthEnd(cut))).toBe(true);
+  // A regular change that ended inside the cut goes; one that is open, or runs on past it, stays whole.
+  expect(dropped.standing.every((x) => x.to === null || x.to > monthEnd(cut))).toBe(true);
+  expect(dropped.standing).toEqual(
+    full.standing.filter((x) => x.to === null || x.to > monthEnd(cut)),
+  );
   expect(dropped.claims.every((c) => c.forMonth > cut)).toBe(true);
   expect(dropped.closes.every((c) => c.forMonth > cut)).toBe(true);
   expect(dropped.settlements.every((s) => s.forMonth > cut)).toBe(true);
@@ -510,7 +620,7 @@ function must<T>(v: T | undefined): T {
 }
 
 describe("[P8] retention parity", () => {
-  const stats = { runs: 0, cut: 0, money: 0, twoCuts: 0, withOpening: 0 };
+  const stats = { runs: 0, cut: 0, money: 0, twoCuts: 0, withOpening: 0, straddle: 0, specials: 0 };
 
   it("a purge changes nothing about any later month", () => {
     fc.assert(
@@ -524,6 +634,11 @@ describe("[P8] retention parity", () => {
         if (full.moneyEnabled) stats.money++;
         const dropped = dropBefore(full, cut);
         if (dropped.openings.some((o) => o.balance !== 0)) stats.withOpening++;
+        const end = monthEnd(cut);
+        if (full.standing.some((x) => x.from <= end && (x.to === null || x.to > end)))
+          stats.straddle++;
+        if (full.specials.some((x) => x.date <= end) && dropped.specials.length > 0)
+          stats.specials++;
         expectParity(full, cut, dropped);
       }),
       { numRuns: 250 },
@@ -532,6 +647,9 @@ describe("[P8] retention parity", () => {
     expect(stats.cut / stats.runs).toBeGreaterThan(0.5);
     expect(stats.money).toBeGreaterThan(20);
     expect(stats.withOpening).toBeGreaterThan(10);
+    // Regular changes that straddle the cut, and specials on both sides of it, are what the cut must keep apart.
+    expect(stats.straddle).toBeGreaterThan(5);
+    expect(stats.specials).toBeGreaterThan(5);
   });
 
   it("two cuts in a row equal one, and both equal the full history", () => {

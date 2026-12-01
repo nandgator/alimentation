@@ -36,8 +36,10 @@ import {
   CARD_APR,
   CARD_NOV,
   CHAPATI,
+  CHOICE,
   claim,
   close,
+  DISH_NON_VEG,
   decision,
   entry,
   extraOf,
@@ -184,15 +186,15 @@ describe("who counts as billed, and when", () => {
 describe("leave days and their charge", () => {
   const half = [policyWith({ leave: { chargeBps: 5000 } })];
   const day = (log: ReturnType<typeof entry>[], date: string) =>
-    ledgerRows(prep({ policies: half, log }), JOVIAL, date)[0]!;
+    ledgerRows(prep({ ...CHOICE, policies: half, log }), JOVIAL, date)[0]!;
 
-  it("charges the meal that would have been served, after any switch", () => {
+  it("charges the meal the menu serves, whatever the person had swapped it for", () => {
     // Wednesday 07-Oct is Non Veg (170); Tuesday 06-Oct is Veg (150).
     expect(day([leaveOf("2026-10-07", "jovial")], "2026-10-07").leaveAmount).toBe(rupees(85));
     const toVeg = [leaveOf("2026-10-07", "jovial"), switchOf("2026-10-07", "jovial", VEG)];
-    expect(day(toVeg, "2026-10-07").leaveAmount).toBe(rupees(75));
+    expect(day(toVeg, "2026-10-07").leaveAmount).toBe(rupees(85));
     const toNonVeg = [leaveOf("2026-10-06", "jovial"), switchOf("2026-10-06", "jovial", NON_VEG)];
-    expect(day(toNonVeg, "2026-10-06").leaveAmount).toBe(rupees(85));
+    expect(day(toNonVeg, "2026-10-06").leaveAmount).toBe(rupees(75));
   });
 
   it("needs no rate card when a leave costs nothing", () => {
@@ -289,14 +291,14 @@ describe("statements, at the edges", () => {
     const sw = (id: string, itemId: string) =>
       switchOf("2026-10-07", "jovial", itemId, { id, loggedAt: at });
     const base = [sw("a", VEG), sw("b", NON_VEG), sw("c", VEG), sw("d", NON_VEG)];
-    const expected = ledgerRows(prep({ log: base }), JOVIAL, "2026-10-07");
+    const expected = ledgerRows(prep({ ...CHOICE, log: base }), JOVIAL, "2026-10-07");
     fc.assert(
       fc.property(fc.shuffledSubarray(base, { minLength: 4, maxLength: 4 }), (perm) => {
-        expect(ledgerRows(prep({ log: perm }), JOVIAL, "2026-10-07")).toEqual(expected);
+        expect(ledgerRows(prep({ ...CHOICE, log: perm }), JOVIAL, "2026-10-07")).toEqual(expected);
       }),
       { numRuns: 60 },
     );
-    expect(expected[0]!.mealId).toBe(NON_VEG); // the highest id, "d", wins the tie
+    expect(expected[0]!.plate[0]!.dishId).toBe(DISH_NON_VEG); // the highest id, "d", wins the tie
   });
 
   it("skips consumers with no start date when listing automatic closes", () => {

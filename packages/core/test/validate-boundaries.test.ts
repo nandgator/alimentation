@@ -16,17 +16,18 @@ import {
   ADMIN,
   CARD_APR,
   CARD_NOV,
+  CHOICE,
   claim,
   close,
+  DISH_NON_VEG,
+  DISH_VEG,
   decision,
   entry,
   JOVIAL,
   LUNCH,
   MAPLE,
-  NON_VEG,
   policyWith,
   prep,
-  VEG,
 } from "./fixtures.ts";
 
 const checkRateCard = (p: ReturnType<typeof prep>, effectiveFrom: string) =>
@@ -84,13 +85,15 @@ describe("validation, at the edges", () => {
 
   it("calls two entries duplicates only when they are the same thing for the same person on the same day", () => {
     const existing = prep({
+      ...CHOICE,
       log: [
         entry({
           date: "2026-10-14",
           personId: "jovial",
-          action: "Switch",
+          action: "Plate",
           serviceId: LUNCH,
-          itemId: VEG,
+          itemId: DISH_NON_VEG,
+          swapTo: DISH_VEG,
         }),
         entry({ date: "2026-10-14", personId: "smruti", action: "Leave" }),
         entry({ date: "2026-10-15", personId: "jovial", action: "Leave" }),
@@ -99,15 +102,16 @@ describe("validation, at the edges", () => {
     });
     const dup = (e: NewLogEntry) =>
       codes(checkLogEntry(existing, admin, e, NOW), "error").includes("DUPLICATE");
-    const sw = (itemId: string) => leave({ action: "Switch", serviceId: LUNCH, itemId });
-    expect(dup(sw(VEG))).toBe(true);
-    // One Switch per service per day, whichever meal it is to.
-    expect(dup(sw(NON_VEG))).toBe(true);
+    const sw = (itemId: string) =>
+      leave({ action: "Plate", serviceId: LUNCH, itemId, swapTo: DISH_VEG });
+    expect(dup(sw(DISH_NON_VEG))).toBe(true);
+    // One change per slot per service per day; another slot is another change.
+    expect(dup(sw(DISH_VEG))).toBe(false);
     expect(
-      dup(leave({ personId: "smruti", action: "Switch", serviceId: LUNCH, itemId: VEG })),
+      dup(leave({ personId: "smruti", action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG })),
     ).toBe(false);
     expect(
-      dup(leave({ date: "2026-10-15", action: "Switch", serviceId: LUNCH, itemId: VEG })),
+      dup(leave({ date: "2026-10-15", action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG })),
     ).toBe(false);
     expect(dup(leave())).toBe(false); // Smruti's leave on the 14th, Jovial's on the 15th
     expect(dup(leave({ date: "2026-10-15" }))).toBe(true);

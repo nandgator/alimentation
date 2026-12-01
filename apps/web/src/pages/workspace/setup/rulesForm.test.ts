@@ -101,6 +101,9 @@ describe("the rules form", () => {
       "holidays",
       "close",
       "cutoff",
+      "plates",
+      "special-lead",
+      "cook-edits",
     ]);
     expect(ruleCards(full, true).map((c) => c.id)).toEqual([
       "days",
@@ -111,7 +114,47 @@ describe("the rules form", () => {
       "backdating",
       "close",
       "cutoff",
+      "plates",
+      "special-lead",
+      "cook-edits",
     ]);
+  });
+
+  it("carries who changes a plate, when a special is due and whether the cook edits plates", () => {
+    const f = rulesFields(full, "2026-11-01");
+    expect(f).toMatchObject({ plateWho: "direct", leadHours: "", cookEdits: false });
+    const doc = rulesDoc(
+      { ...f, plateWho: "request", leadHours: "36", cookEdits: true },
+      full,
+      true,
+    ) as Policy;
+    expect(doc).toMatchObject({
+      plateChanges: { who: "request" },
+      specials: { leadHours: 36 },
+      cookEdits: { plates: true },
+    });
+    // Empty follows the exceptions time (else 24 hours): stored as null.
+    expect((rulesDoc(f, full, true) as Policy).specials).toEqual({ leadHours: null });
+    // The same in a kitchen without money: these rules are not about money.
+    expect((rulesDoc({ ...f, plateWho: "staff" }, full, false) as Policy).plateChanges).toEqual({
+      who: "staff",
+    });
+    expect(rulesProblems({ ...f, leadHours: "x" }, true).map((p) => p.path)).toEqual(["leadHours"]);
+    expect(rulesProblems({ ...f, leadHours: "721" }, true).map((p) => p.path)).toEqual([
+      "leadHours",
+    ]);
+    expect(rulesProblems({ ...f, leadHours: "0" }, true)).toEqual([]);
+  });
+
+  it("says in cards who changes a plate and when a special is due", () => {
+    const cards = Object.fromEntries(ruleCards(full, true).map((c) => [c.id, c.value]));
+    expect(cards.plates).toBe("People change it themselves");
+    expect(cards["special-lead"]).toBe("At the exceptions time");
+    expect(cards["cook-edits"]).toBe("No, only an admin does");
+    const set = { ...full, specials: { leadHours: 1 }, cookEdits: { plates: true } };
+    const again = Object.fromEntries(ruleCards(set, true).map((c) => [c.id, c.value]));
+    expect(again["special-lead"]).toBe("1 hour before");
+    expect(again["cook-edits"]).toBe("Yes");
   });
 });
 

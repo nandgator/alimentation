@@ -14,15 +14,15 @@ They are short, they take one job at a time, and they use no jargon.
 ## How a month works
 
 - **Everyone gets the day's meal unless they say otherwise.** Nobody logs a plain lunch. People log
-  only the exceptions: a day on leave, a switched dish, two extra pieces of something.
+  only the exceptions: a day on leave, a swapped dish, two extra pieces of something.
 - **The bill is worked out from the rules, never typed in.** What the kitchen serves, the weekly
   menu, prices, holidays and a few kitchen rules go in once. The month's bill follows.
-- **Paying takes two people.** A member says they paid. The supplier confirms it. Once decided, that
+- **Paying takes two people.** A member says they paid. The cook confirms it. Once decided, that
   decision cannot be quietly changed.
 - **Everything has a name and a time on it.** Who did what, and when, is written down, and the
   people a change affects can read it.
-- **People are given room.** Someone who was away, or a supplier who was unavailable, can catch up
-  until the month is closed. Late is allowed. Quiet is not.
+- **People are given room.** Someone who was away, or a cook who was unavailable, can catch up until
+  the month is closed. Late is allowed. Quiet is not.
 
 ## What it is not
 

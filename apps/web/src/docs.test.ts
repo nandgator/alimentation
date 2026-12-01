@@ -415,26 +415,27 @@ describe("code and diagrams in the pages", () => {
   });
 
   it("shows lines of a real file, as they are in it and numbered as in it", () => {
-    const { html } = build(fence("ts file=packages/core/src/engine.ts#L35-L66"));
+    const { html } = build(fence("ts file=packages/core/src/engine.ts#L48-L85"));
     expect(html).toContain('<span class="code-name">packages/core/src/engine.ts</span>');
-    expect(html).toContain('<span class="code-range">lines 35\u201366</span>');
-    expect(html).toContain('data-n="35"');
+    expect(html).toContain('<span class="code-range">lines 48\u201385</span>');
+    expect(html).toContain('data-n="48"');
     // The page names a line range, so a reformat that moves the code must fail here, not in a browser.
-    expect(html).toMatch(/data-n="35">.*export.*interface.*EngineData/s);
-    expect(html).toContain('data-n="66"');
-    expect(html).not.toContain('data-n="67"');
+    expect(html).toMatch(/data-n="48">.*export.*interface.*EngineData/s);
+    expect(html).toContain('data-n="85"');
+    expect(html).not.toContain('data-n="86"');
     const shown = [
       ...html.matchAll(
         /<span class="line" data-n="(\d+)">(.*?)<\/span>(?=\n<span class="line"|<\/code>)/gs,
       ),
     ];
-    expect(shown).toHaveLength(32);
+    expect(shown).toHaveLength(38);
     for (const [, n, markup] of shown) {
       const text = markup!
         .replace(/<[^>]+>/g, "")
         .replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">")
         .replace(/&quot;/g, '"')
+        .replace(/&#x27;/g, "'")
         .replace(/&amp;/g, "&");
       expect(text, `line ${n}`).toBe(engine[Number(n) - 1]);
     }
@@ -601,8 +602,28 @@ describe("code and diagrams in the pages", () => {
   it("has the diagram and the file excerpt in the pages that were written for them", () => {
     expect(read("docs/overview/architecture.md")).toMatch(/```mermaid title="[^"]+"/);
     expect(read("docs/concepts/billing-engine.md")).toContain(
-      "file=packages/core/src/engine.ts#L35-L66",
+      "file=packages/core/src/engine.ts#L48-L85",
     );
+  });
+});
+
+describe("the words of the meal model", () => {
+  it("has no guide that still teaches Switch, and none that calls the cook a supplier", () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(join(REPO_SITE, dir), { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory()
+          ? walk(`${dir}/${e.name}`)
+          : e.name.endsWith(".md")
+            ? [`${dir}/${e.name}`]
+            : [],
+      );
+    for (const file of walk("guides")) {
+      const text = read(file);
+      expect(text, file).not.toMatch(/\bSwitch\b/);
+      // The role is named "cook" in words; `supplier` stays only as the stored value in a file to import.
+      const lines = text.split("\n").filter((l) => /supplier/i.test(l));
+      for (const l of lines) expect(l, file).toMatch(/\brole\b|,supplier,/);
+    }
   });
 });
 
@@ -706,7 +727,7 @@ describe("documentation for language models", () => {
     expect(full).not.toMatch(/^title: /m);
     expect(full).not.toMatch(/^description: /m);
     // The billing page shows lines of the engine by naming them; here they are.
-    expect(full).toContain("// packages/core/src/engine.ts, lines 35 to 66");
+    expect(full).toContain("// packages/core/src/engine.ts, lines 48 to 85");
     expect(full).toContain("export interface EngineData");
   });
 

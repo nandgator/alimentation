@@ -514,6 +514,92 @@ describe("the MCP server", () => {
     expect([...more].sort()).toEqual(wanted);
   });
 
+  it("says a plate change in names, reads a plate in words, and reaches nothing the cook or the admin alone may do", async () => {
+    // The kitchen's plate from the new year: rice, which may be swapped for curry, and roti, which may be had more of.
+    const made = await k.owner.post(`${w}/plates`, {
+      mealId: k.catalogue.veg,
+      effectiveFrom: "2027-01-01",
+      pricing: "sum",
+      lines: [
+        { dishId: "new:rice", qty: 1, portion: false, swaps: ["new:curry"] },
+        { dishId: "new:roti", qty: 3, portion: true, swaps: [] },
+      ],
+      newItems: [
+        { ref: "new:rice", kind: "dish", name: "Rice", unit: "bowl", maxQty: 2 },
+        { ref: "new:curry", kind: "dish", name: "Curry", unit: "bowl", maxQty: 2 },
+        { ref: "new:roti", kind: "dish", name: "Roti", unit: "piece", maxQty: 6 },
+      ],
+      prices: [
+        { itemId: "new:rice", amount: 5000 },
+        { itemId: "new:curry", amount: 7000 },
+        { itemId: "new:roti", amount: 500 },
+      ],
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    const day = "2027-01-05";
+    const plate = await call(logs, "tools/call", {
+      name: "get_plate",
+      arguments: { date: day },
+    });
+    const said = JSON.parse(plate.json.result.content[0].text);
+    expect(said.served).toBe(true);
+    expect(said.words).toBe("Rice (can swap for Curry), Roti 3 piece (0–6)");
+
+    const check = await call(logs, "tools/call", {
+      name: "post_log_check",
+      arguments: { date: day, action: "Plate", dish: "rice", swap_to: "Curry" },
+    });
+    expect(check.json.result.isError).toBe(false);
+    expect(JSON.parse(check.json.result.content[0].text).issues).toEqual([]);
+    const done = await call(logs, "tools/call", {
+      name: "post_log",
+      arguments: { date: day, action: "Plate", dish: "Roti", portion: 5 },
+    });
+    expect(done.json.result.isError, done.json.result.content?.[0]?.text).toBe(false);
+    const row = (await k.jovial.get(`${w}/log?from=${day}&to=${day}`)).json[0];
+    expect(row).toMatchObject({ action: "Plate", qty: 5, by: expect.stringMatching(/agent|You/i) });
+    // A dish that is not the plate's is answered in the kitchen's words, with the choices.
+    const wrong = await call(logs, "tools/call", {
+      name: "post_log",
+      arguments: { date: day, action: "Plate", dish: "Pizza", portion: 1 },
+    });
+    expect(wrong.json.result.isError).toBe(true);
+    expect(wrong.json.result.content[0].text).toContain("There is no item called “Pizza”");
+
+    // What the cook and the admin alone do, and what sets a kitchen up, is no agent's, whatever the scopes.
+    const all = (await k.owner.post(`${w}/agents`, { name: "All", scopes: ["log", "claims"] })).json
+      .token as string;
+    const names = (await tools(all)).map((t) => t.name);
+    for (const n of [
+      "post_plates",
+      "post_specials",
+      "patch_specials_id",
+      "delete_specials_id",
+      "post_log_batch",
+      "post_requests_id_decide",
+      "post_requests_id_void",
+      "delete_standing_id",
+    ])
+      expect(names, n).not.toContain(n);
+    for (const n of [
+      "get_plate",
+      "get_plates",
+      "get_specials",
+      "get_standing",
+      "get_requests",
+      "post_requests",
+      "post_requests_id_withdraw",
+      "post_standing",
+      "patch_standing_id",
+    ])
+      expect(names, n).toContain(n);
+    const refused = await call(all, "tools/call", {
+      name: "post_requests_id_decide",
+      arguments: { id: "00000000-0000-4000-8000-000000000000", decision: "accept" },
+    });
+    expect(refused.json.error.code).toBe(-32602);
+  });
+
   it("describes each tool so a model can call it: an object, what is required, and no more than it is told", async () => {
     for (const t of await tools(logs)) {
       expect(t.inputSchema.type, t.name).toBe("object");
@@ -526,11 +612,16 @@ describe("the MCP server", () => {
     expect(Object.keys(post.inputSchema.properties).sort()).toEqual([
       "action",
       "date",
+      "dish",
       "item",
+      "kind",
       "note",
       "personId",
+      "portion",
       "qty",
       "service",
+      "special",
+      "swap_to",
     ]);
     expect(post.inputSchema.required.sort()).toEqual(["action", "date"]);
     const del = (await tools(logs)).find((t) => t.name === "delete_log_id")!;
@@ -973,8 +1064,8 @@ describe("the MCP server", () => {
     expect(c.values).toContain("Leave");
     expect(c.values).not.toContain("Supplier Off");
     expect(
-      (await complete(logs, promptRef("log-my-meals"), "action", "sw")).result.completion.values,
-    ).toEqual(["Switch"]);
+      (await complete(logs, promptRef("log-my-meals"), "action", "pl")).result.completion.values,
+    ).toEqual(["Plate"]);
     // The kitchen's own services and items, narrowed by what has been typed and by the action chosen.
     const sv = (await complete(logs, promptRef("log-my-meals"), "service")).result.completion;
     expect(sv).toEqual({ values: ["Lunch"], total: 1, hasMore: false });
@@ -992,11 +1083,20 @@ describe("the MCP server", () => {
           ...(action ? { context: { arguments: { action } } } : {}),
         })
       ).json.result.completion.values as string[];
-    expect(await itemsFor("Switch")).toEqual(["Non Veg", "Veg"]);
+    // A plate change names a dish (the plate set earlier in this file made three).
+    expect(await itemsFor("Plate")).toEqual(["Curry", "Rice", "Roti"]);
     expect(await itemsFor("Extra")).toEqual(["Bhakri", "Chapati"]);
     expect(await itemsFor("Extra", "ch")).toEqual(["Chapati"]);
     expect(await itemsFor("Leave")).toEqual([]);
-    expect((await itemsFor(undefined)).sort()).toEqual(["Bhakri", "Chapati", "Non Veg", "Veg"]);
+    expect((await itemsFor(undefined)).sort()).toEqual([
+      "Bhakri",
+      "Chapati",
+      "Curry",
+      "Non Veg",
+      "Rice",
+      "Roti",
+      "Veg",
+    ]);
 
     const claims = (await k.jovial.post(`${w}/agents`, { name: "Payer 3", scopes: ["claims"] }))
       .json.token as string;

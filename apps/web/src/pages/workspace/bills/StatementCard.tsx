@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { itemName } from "../../../catalogue.ts";
 import { balance as balanceText, money, plural } from "../../../format.ts";
 import { useWorkspace } from "../context.tsx";
-import { dueOf, monthShort, rateOf, statusFor } from "./figures.ts";
+import { billRows, dueOf, monthShort, rateOf, statusFor } from "./figures.ts";
 
 /**
  * The page of a printed document: a card with a header, a body and a row of actions that is not printed. The
@@ -126,6 +126,8 @@ export function StatementBadges({ statement: s }: { statement: StatementDto }) {
 export function StatementBody({ statement: s, name }: { statement: StatementDto; name: string }) {
   const { boot } = useWorkspace();
   const due = dueOf(s);
+  const rows = billRows(boot, s.lines);
+  const waiting = s.unpriced.map((id) => itemName(boot, id));
   const extra: { key: string; label: string; qty: number | null; amount: number }[] = [
     ...(s.leaveAmount !== 0
       ? [{ key: "leave", label: "Leave charge", qty: s.counts.leave, amount: s.leaveAmount }]
@@ -149,6 +151,14 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
       <p className="mb-3 text-sm text-muted-foreground">
         {plural(s.counts.meals, "meal")}, {plural(s.counts.leave, "leave day")}
       </p>
+      {waiting.length > 0 ? (
+        <Alert className="mb-4">
+          <AlertDescription>
+            Waiting for prices: {waiting.join(", ")}. This bill is partial until they are priced,
+            and the month cannot be closed.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {s.changedAfterClose !== 0 ? (
         <Alert className="mb-4">
           <AlertDescription>
@@ -170,12 +180,24 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
           </TableRow>
         </TableHeader>
         <TableBody>
-          {s.lines.map((l) => {
-            const rate = rateOf(l.qty, l.amount);
+          {rows.map((l) => {
+            const rate = l.rated && !l.child ? rateOf(l.qty, l.amount) : null;
             return (
-              <TableRow key={l.itemId}>
-                <TableCell>{itemName(boot, l.itemId)}</TableCell>
-                <TableCell className="text-right tabular-nums">{l.qty}</TableCell>
+              <TableRow key={l.key}>
+                <TableCell
+                  className={l.child ? "whitespace-normal pl-6 text-muted-foreground" : undefined}
+                >
+                  {l.label}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {l.child && l.qty !== 0
+                    ? l.qty > 0
+                      ? `+${l.qty}`
+                      : l.qty
+                    : l.child
+                      ? ""
+                      : l.qty}
+                </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {rate ? (
                     <span title={rate.exact ? undefined : "Average: the price changed this month"}>

@@ -327,12 +327,12 @@ describe("the trail in words", () => {
       expect(describeAudit(row({ after: extra }), one)).toBe(
         "You logged Extra Curd ×2 on 14-Oct-2026.",
       );
-      const swap = at({ action: "Switch", service_id: "lunch", item_id: "rice" });
+      const swap = at({ action: "Plate", service_id: "lunch", item_id: "rice", swap_to: "thali" });
       expect(describeAudit(row({ after: swap }), many)).toBe(
-        "You logged Switch to Rice in Lunch on 14-Oct-2026.",
+        "You changed the plate: Thali instead of Rice in Lunch on 14-Oct-2026.",
       );
       expect(describeAudit(row({ after: swap }), one)).toBe(
-        "You logged Switch to Rice on 14-Oct-2026.",
+        "You changed the plate: Thali instead of Rice on 14-Oct-2026.",
       );
     });
     it("says a leave is for the whole day, or for one service", () => {

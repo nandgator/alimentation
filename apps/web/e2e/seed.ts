@@ -65,7 +65,7 @@ export async function seedHome(
         data: {
           effectiveFrom: from,
           days: Object.fromEntries(services.map((s) => [s, week])),
-          offered: Object.fromEntries(services.map((s) => [s, [veg, nonVeg, chapati, bhakri]])),
+          extras: Object.fromEntries(services.map((s) => [s, [chapati, bhakri]])),
         },
       }),
       "menu",

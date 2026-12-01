@@ -15,6 +15,7 @@ import { getJson, postJson } from "@/api";
 import { CountInput, DateField, FormField, toast, useAppForm } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FieldContent, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -22,12 +23,14 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { date } from "../../../../format.ts";
 import { useWorkspace } from "../../context.tsx";
 import {
   ABOUT_DATE,
   aboutDate,
+  CheckRow,
   FormModal,
   GroupField,
   LoadError,
@@ -35,7 +38,14 @@ import {
   Segmented,
 } from "../parts.tsx";
 import { RegionSection } from "../RegionSection.tsx";
-import { type RulesFields, ruleCards, rulesDoc, rulesFields, rulesProblems } from "../rulesForm.ts";
+import {
+  PLATE_WHO,
+  type RulesFields,
+  ruleCards,
+  rulesDoc,
+  rulesFields,
+  rulesProblems,
+} from "../rulesForm.ts";
 import { useLoad } from "../use-load.ts";
 
 const rulesSchema = (money: boolean) =>
@@ -53,6 +63,9 @@ const rulesSchema = (money: boolean) =>
       backdating: z.enum(["none", "current_month", "unrestricted"]),
       cutoffDays: z.string(),
       cutoffTime: z.string(),
+      plateWho: z.enum(["staff", "request", "direct"]),
+      leadHours: z.string(),
+      cookEdits: z.boolean(),
     })
     .superRefine((v, ctx) => {
       for (const p of rulesProblems(v as RulesFields, money))
@@ -270,6 +283,46 @@ function RulesForm({
           )}
         </GroupField>
       ) : null}
+
+      <GroupField
+        label="Who can change a plate"
+        description="A swap or a smaller portion of a dish."
+      >
+        {(labelId) => (
+          <RadioGroup
+            aria-labelledby={labelId}
+            value={v.plateWho}
+            onValueChange={(x) => set("plateWho", x as RulesFields["plateWho"])}
+          >
+            {(Object.keys(PLATE_WHO) as RulesFields["plateWho"][]).map((k) => (
+              <label
+                key={k}
+                htmlFor={`who-${k}`}
+                className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-2.5 has-data-checked:border-primary/40 has-data-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+              >
+                <RadioGroupItem id={`who-${k}`} value={k} />
+                <FieldContent>
+                  <FieldTitle>{PLATE_WHO[k].title}</FieldTitle>
+                  <FieldDescription>{PLATE_WHO[k].hint}</FieldDescription>
+                </FieldContent>
+              </label>
+            ))}
+          </RadioGroup>
+        )}
+      </GroupField>
+      <CheckRow
+        checked={v.cookEdits}
+        onChange={(on) => set("cookEdits", on)}
+        title="The cook can add dishes and swap options"
+        description="From Today. Prices stay with an admin."
+      />
+      <FormField
+        name="leadHours"
+        label="Specials are due, hours before"
+        description="A special made later lets everyone skip it free. Empty follows the exceptions time below, or 24 hours."
+      >
+        {(f) => <CountInput {...f} maxLength={3} />}
+      </FormField>
 
       <FormField
         name="cutoffDays"

@@ -63,8 +63,8 @@ function october() {
         Object.fromEntries(Object.entries(week).map(([d, m]) => [d, u(m)])),
       ]),
     ),
-    offered: Object.fromEntries(
-      Object.entries(seed.menu.offered).map(([sv, list]) => [u(sv), list.map(u)]),
+    extras: Object.fromEntries(
+      Object.entries(seed.menu.extras).map(([sv, list]) => [u(sv), list.map(u)]),
     ),
   };
   const card = {
@@ -82,6 +82,9 @@ function october() {
     personId: un(e.personId),
     serviceId: un(e.serviceId),
     itemId: un(e.itemId),
+    swapTo: un(e.swapTo),
+    specialId: un(e.specialId),
+    requestId: un(e.requestId),
     loggedBy: u(e.loggedBy),
   }));
   const [admin, supplier, jovial, smruti] = people.map((p) => p.id) as [
@@ -98,6 +101,9 @@ function october() {
     services,
     enrolments,
     menus: [menu],
+    plates: [],
+    specials: [],
+    standing: [],
     rateCards: [card],
     holidays: seed.holidays.map((h) => ({ ...h, id: randomUUID() })),
     people,
@@ -150,6 +156,10 @@ function october() {
     services: services.map((x) => ({ ...x, createdBy: null })),
     enrolments: enrolments.map((e) => ({ id: randomUUID(), ...e })),
     menus: [{ ...menu, createdBy: null }],
+    plates: [],
+    specials: [],
+    standing: [],
+    requests: [],
     rateCards: [
       {
         id: card.id,
@@ -186,7 +196,10 @@ function october() {
       action: e.action,
       serviceId: e.serviceId,
       itemId: e.itemId,
+      swapTo: e.swapTo,
       qty: e.qty,
+      specialId: e.specialId,
+      requestId: e.requestId,
       note: e.note,
       loggedBy: e.loggedBy,
       loggedAt: e.loggedAt,
@@ -314,11 +327,15 @@ describe("[P3] a bundle says what it holds, and cannot be altered unnoticed", ()
         "members",
         "menus",
         "people",
+        "plates",
         "policies",
         "rateCards",
+        "requests",
         "reversals",
         "services",
         "settlements",
+        "specials",
+        "standing",
       ].sort(),
     );
   });
@@ -679,16 +696,16 @@ describe("a bundle carries the catalogue, the services and who takes them, with 
           ...body,
           menus: [{ ...body.menus[0]!, days: { [ids.lunch]: { ...lunchDays, 1: ids.bhakri } } }],
         },
-        /an add-on, not a meal/,
+        /something that is not a meal/,
       ],
       [
-        "a meal a service does not offer",
-        { ...body, menus: [{ ...body.menus[0]!, offered: { [ids.lunch]: [ids.veg] } }] },
-        /does not offer/,
+        "an extra that is a meal",
+        { ...body, menus: [{ ...body.menus[0]!, extras: { [ids.lunch]: [ids.veg] } }] },
+        /extra is not an add-on/,
       ],
       [
         "an unknown service in a menu",
-        { ...body, menus: [{ ...body.menus[0]!, offered: { [randomUUID()]: [ids.veg] } }] },
+        { ...body, menus: [{ ...body.menus[0]!, extras: { [randomUUID()]: [ids.chapati] } }] },
         /service that is not in the bundle/,
       ],
       [
@@ -734,7 +751,7 @@ describe("a bundle carries the catalogue, the services and who takes them, with 
         /extra must name/,
       ],
       [
-        "a switch with no service",
+        "a plate change with no service",
         {
           ...body,
           log: [
@@ -742,14 +759,15 @@ describe("a bundle carries the catalogue, the services and who takes them, with 
             {
               ...body.log[0]!,
               id: randomUUID(),
-              action: "Switch",
+              action: "Plate",
               itemId: ids.nonVeg,
+              swapTo: ids.veg,
               qty: null,
               serviceId: null,
             },
           ],
         },
-        /switch must name/,
+        /plate change must name/,
       ],
       [
         "a leave with an item",
@@ -829,7 +847,7 @@ describe("a kitchen without money and a kitchen with it", () => {
     expect(compareTotals(sealed.bundle.expected, expectedTotals(becomes))).toEqual([]);
     expect(sealed.bundle.expected.every((t) => t.money === null)).toBe(true);
     expect(sealed.bundle.catalogue).toHaveLength(4);
-    expect(sealed.bundle.menus[0]?.offered[ids.lunch]).toHaveLength(4);
+    expect(sealed.bundle.menus[0]?.extras[ids.lunch]).toHaveLength(2);
   });
 
   it("then says which items need a price, and stops saying it once they have one", () => {
@@ -866,7 +884,7 @@ describe("a kitchen without money and a kitchen with it", () => {
       ...data,
       moneyEnabled: true,
       menus: [
-        { ...data.menus[0]!, offered: { [ids.lunch]: [ids.veg] } },
+        { ...data.menus[0]!, extras: { [ids.lunch]: [] } },
         { ...data.menus[0]!, id: "m2", effectiveFrom: "2027-01-01" },
       ],
     };
@@ -879,19 +897,17 @@ describe("a kitchen without money and a kitchen with it", () => {
     const replaced = {
       ...later,
       menus: [
-        {
-          ...data.menus[0]!,
-          offered: { [ids.lunch]: [ids.veg, ids.nonVeg, ids.chapati, ids.bhakri] },
-        },
+        data.menus[0]!,
         {
           ...data.menus[0]!,
           id: "m2",
           effectiveFrom: "2026-06-01",
-          offered: { [ids.lunch]: [ids.veg] },
+          extras: { [ids.lunch]: [] },
         },
       ],
     };
-    expect(unpricedItems(replaced).map((i) => i.id)).toEqual([ids.veg]);
+    // The second menu has replaced the first, and lists no extras: only its two meals need a price.
+    expect(unpricedItems(replaced).map((i) => i.id)).toEqual([ids.veg, ids.nonVeg]);
   });
 
   it("is refused by a kitchen that tracks money, and a bundle with money by one without it", () => {

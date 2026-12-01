@@ -17,7 +17,12 @@ import {
 } from "@alimentation/core";
 import type { FieldCipher } from "../crypto/fields.ts";
 import type { Tx } from "../db/driver.ts";
-import { loadEngineData, menuFromRows, rateCardFromRows } from "../workspace/load.ts";
+import {
+  loadEngineData,
+  menuFromRows,
+  plateFromRows,
+  rateCardFromRows,
+} from "../workspace/load.ts";
 import { loadLocale } from "../workspace/locale.ts";
 import { MAX_SPAN_ROWS, spanCounts, sumCounts } from "./span.ts";
 
@@ -66,6 +71,12 @@ export async function readBundleBody(
     menus,
     offers,
     days,
+    plateVersions,
+    plateLines,
+    plateSwaps,
+    specials,
+    standing,
+    requests,
     cards,
     prices,
     holidays,
@@ -89,6 +100,21 @@ export async function readBundleBody(
     tx.query<R>("SELECT id, effective_from, note, created_by FROM menu"),
     tx.query<R>("SELECT menu_id, service_id, item_id FROM menu_offer"),
     tx.query<R>("SELECT menu_id, service_id, weekday, meal_id FROM menu_day"),
+    tx.query<R>(
+      "SELECT id, meal_id, effective_from, pricing, less_credits, note, created_by FROM plate_version",
+    ),
+    tx.query<R>("SELECT plate_id, position, dish_id, qty, portion FROM plate_line"),
+    tx.query<R>("SELECT plate_id, dish_id, position, swap_to, variant FROM plate_swap"),
+    tx.query<R>(
+      "SELECT id, on_date, service_id, meal_id, mode, amount, late, note_enc, created_by, created_at FROM special",
+    ),
+    tx.query<R>(
+      "SELECT id, person_id, service_id, dish_id, swap_to, qty, from_date, to_date, note_enc, set_by, set_at, request_id FROM standing_change",
+    ),
+    tx.query<R>(
+      `SELECT id, person_id, kind, on_date, to_date, service_id, dish_id, swap_to, qty, ends_id, note_enc, requested_by,
+              requested_at, status, decided_by, decided_at, decision_note_enc, result_id FROM plate_request`,
+    ),
     money
       ? tx.query<R>("SELECT id, effective_from, monthly_fee, note, created_by FROM rate_card")
       : none,
@@ -98,7 +124,7 @@ export async function readBundleBody(
       "SELECT id, role, name_enc, contact_enc, external_key, status, active_from, active_to, created_at FROM person",
     ),
     tx.query<R>(
-      "SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, qty, note_enc, logged_by, logged_at FROM log_entry",
+      "SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, swap_to, qty, special_id, request_id, note_enc, logged_by, logged_at, changed_at FROM log_entry",
     ),
     money
       ? tx.query<R>(
@@ -193,7 +219,7 @@ export async function readBundleBody(
     catalogue: byKey(
       catalogue.map((i) => ({
         id: i.id as string,
-        kind: i.kind as "meal" | "addon",
+        kind: i.kind as "meal" | "dish" | "addon",
         name: i.name as string,
         unit: i.unit as string,
         maxQty: i.max_qty as number,
@@ -224,19 +250,106 @@ export async function readBundleBody(
     ),
     menus: byKey(
       menus.map((m) => {
-        const { id, effectiveFrom, days: served, offered, note } = menuFromRows(m, offers, days);
+        const { id, effectiveFrom, days: served, extras, note } = menuFromRows(m, offers, days);
         return {
           id,
           effectiveFrom,
           days: Object.fromEntries(
             Object.entries(served).map(([sv, week]) => [sv, { ...week } as Record<string, string>]),
           ),
-          offered: Object.fromEntries(Object.entries(offered).map(([sv, ids]) => [sv, [...ids]])),
+          extras: Object.fromEntries(Object.entries(extras).map(([sv, ids]) => [sv, [...ids]])),
           note,
           createdBy: (m.created_by as string | null) ?? null,
         };
       }),
       (m) => m.effectiveFrom,
+    ),
+    plates: byKey(
+      plateVersions.map((v) => {
+        const { id, mealId, effectiveFrom, pricing, lessCredits, lines, note } = plateFromRows(
+          v,
+          plateLines,
+          plateSwaps,
+        );
+        return {
+          id,
+          mealId,
+          effectiveFrom,
+          pricing,
+          lessCredits,
+          lines: lines.map((l) => ({
+            dishId: l.dishId,
+            qty: l.qty,
+            portion: l.portion,
+            swaps: [...l.swaps],
+            ...(l.variants ? { variants: { ...l.variants } } : {}),
+          })),
+          note,
+          createdBy: (v.created_by as string | null) ?? null,
+        };
+      }),
+      (v) => v.effectiveFrom + v.mealId,
+    ),
+    specials: byKey(
+      await Promise.all(
+        specials.map(async (x) => ({
+          id: x.id as string,
+          date: x.on_date as string,
+          serviceId: x.service_id as string,
+          mealId: x.meal_id as string,
+          mode: x.mode as "replace" | "optin",
+          amount: x.amount === null ? null : Number(x.amount),
+          late: x.late as boolean,
+          note: await dec("special", "note_enc", x.id, x.note_enc),
+          createdBy: x.created_by as string,
+          createdAt: x.created_at as string,
+        })),
+      ),
+      (x) => x.date + x.id,
+    ),
+    standing: byKey(
+      await Promise.all(
+        standing.map(async (x) => ({
+          id: x.id as string,
+          personId: x.person_id as string,
+          serviceId: (x.service_id as string | null) ?? null,
+          dishId: x.dish_id as string,
+          swapTo: (x.swap_to as string | null) ?? null,
+          qty: (x.qty as number | null) ?? null,
+          from: x.from_date as string,
+          to: (x.to_date as string | null) ?? null,
+          note: await dec("standing_change", "note_enc", x.id, x.note_enc),
+          setBy: x.set_by as string,
+          setAt: x.set_at as string,
+          requestId: (x.request_id as string | null) ?? null,
+        })),
+      ),
+      (x) => x.from + x.id,
+    ),
+    requests: byKey(
+      await Promise.all(
+        requests.map(async (x) => ({
+          id: x.id as string,
+          personId: x.person_id as string,
+          kind: x.kind as "day" | "standing" | "end",
+          date: x.on_date as string,
+          to: (x.to_date as string | null) ?? null,
+          serviceId: (x.service_id as string | null) ?? null,
+          dishId: (x.dish_id as string | null) ?? null,
+          swapTo: (x.swap_to as string | null) ?? null,
+          qty: (x.qty as number | null) ?? null,
+          endsId: (x.ends_id as string | null) ?? null,
+          note: await dec("plate_request", "note_enc", x.id, x.note_enc),
+          requestedBy: x.requested_by as string,
+          requestedAt: x.requested_at as string,
+          status: x.status as "pending" | "accepted" | "declined" | "withdrawn",
+          decidedBy: (x.decided_by as string | null) ?? null,
+          decidedAt: (x.decided_at as string | null) ?? null,
+          decisionNote: await dec("plate_request", "decision_note_enc", x.id, x.decision_note_enc),
+          resultId: (x.result_id as string | null) ?? null,
+        })),
+      ),
+      (x) => x.date + x.id,
     ),
     rateCards: byKey(
       cards.map((c) => {
@@ -274,10 +387,15 @@ export async function readBundleBody(
           action: e.action,
           serviceId: e.service_id ?? null,
           itemId: e.item_id ?? null,
+          swapTo: e.swap_to ?? null,
           qty: e.qty ?? null,
+          specialId: e.special_id ?? null,
+          requestId: e.request_id ?? null,
           note: await dec("log_entry", "note_enc", e.id, e.note_enc),
           loggedBy: e.logged_by,
           loggedAt: e.logged_at as string,
+          // Only an entry that was changed after it was logged has one, so the rest are as they always were.
+          ...(e.changed_at ? { changedAt: e.changed_at as string } : {}),
         })),
       ),
       (e) => e.date + e.loggedAt + e.id,

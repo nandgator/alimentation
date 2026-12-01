@@ -3,10 +3,13 @@ import {
   BanknoteIcon,
   BookOpenIcon,
   CalendarOffIcon,
+  HandHelpingIcon,
   InfoIcon,
   type LucideIcon,
   PlusIcon,
   ReceiptTextIcon,
+  RepeatIcon,
+  SparklesIcon,
   UsersIcon,
   UtensilsCrossedIcon,
   WheatIcon,
@@ -34,6 +37,9 @@ const KIND: Record<Kind, { icon: LucideIcon; word: string }> = {
   bill: { icon: ReceiptTextIcon, word: "Bill" },
   payment: { icon: BanknoteIcon, word: "Payment" },
   meal: { icon: UtensilsCrossedIcon, word: "Meal" },
+  regular: { icon: RepeatIcon, word: "Regular change" },
+  ask: { icon: HandHelpingIcon, word: "Ask" },
+  special: { icon: SparklesIcon, word: "Special" },
   menu: { icon: BookOpenIcon, word: "Kitchen" },
   people: { icon: UsersIcon, word: "People" },
   other: { icon: InfoIcon, word: "Record" },
@@ -113,7 +119,7 @@ export function History() {
   };
 
   const kept =
-    filter === "all" ? events : events.filter((e) => kindOf(e.text) === FILTER_KIND[filter]);
+    filter === "all" ? events : events.filter((e) => FILTER_KIND[filter].includes(kindOf(e.text)));
   const days = groupByDay(kept, tz);
   const coming = ahead?.from === cursor ? ahead.page.events.length : null;
   const olderLabel = coming ? `Show older (${coming} more)` : "Show older";

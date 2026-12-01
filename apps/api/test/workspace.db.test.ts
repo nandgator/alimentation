@@ -464,7 +464,7 @@ describe("what a log entry may be", () => {
     ).toBe("23514");
   });
 
-  it("refuses a second leave, switch or Supplier Off on the same day", async () => {
+  it("refuses a second leave, extra or Supplier Off on the same day", async () => {
     await insert(s.admin, "2026-10-21", s.jovial.personId, "Leave");
     expect((await dbError(insert(s.admin, "2026-10-21", s.jovial.personId, "Leave"))).code).toBe(
       "23505",
@@ -473,10 +473,10 @@ describe("what a log entry may be", () => {
       s.admin,
       "2026-10-22",
       s.jovial.personId,
-      "Switch",
-      null,
+      "Extra",
+      1,
       false,
-      lunch(s.ids.veg, "meal"),
+      lunch(s.ids.chapati, "addon"),
     );
     expect(
       (
@@ -485,10 +485,10 @@ describe("what a log entry may be", () => {
             s.admin,
             "2026-10-22",
             s.jovial.personId,
-            "Switch",
-            null,
+            "Extra",
+            2,
             false,
-            lunch(s.ids.nonVeg, "meal"),
+            lunch(s.ids.chapati, "addon"),
           ),
         )
       ).code,

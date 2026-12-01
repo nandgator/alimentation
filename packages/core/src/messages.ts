@@ -17,10 +17,29 @@ export const MSG = {
   shapeNoItem: "Leave and Supplier Off do not take an item.",
   shapeService: "Choose which service this is for.",
   shapeItem: "Choose which item.",
-  itemKindSwitch: "A switch must be to a meal.",
+  itemKindMeal: "That must be a meal.",
+  itemKindDish: "That must be a dish.",
   itemKindExtra: "An extra must be an add-on.",
   itemArchived: "That item is not offered any more.",
   itemNotOffered: "That service does not offer that item on that day.",
+  notOnPlate: "That dish is not on the plate that day.",
+  swapNotOffered: "That dish is not one of the swaps offered for it.",
+  portionFixed: "That dish comes in one portion; it cannot be changed.",
+  portionRange: (max: number): string => `A portion must be a whole number from 0 to ${max}.`,
+  swapOrPortion: "Give a swap or a portion.",
+  noChange: "That is what is already served.",
+  noChangeBack: "That is already the menu's dish. To go back to it, remove the change.",
+  skipping: "You are skipping that day.",
+  emptyPlate: "That leaves nothing on the plate. Use Skip instead.",
+  specialNotOptin: "Only a special that people sign up for can be joined.",
+  joinNeedsSpecial: "Choose which special to join.",
+  specialNotFound: "No such special on that day.",
+  staffRecords: "In this kitchen the cook records plate changes. Tell your cook.",
+  askInstead: "In this kitchen the cook decides plate changes. Ask your cook instead.",
+  askNotNeeded: "In this kitchen you can change your plate yourself.",
+  askNotAllowed: "In this kitchen the cook records plate changes, so there is nothing to ask.",
+  shapePlateOnly: "Only a plate change takes a dish to swap to.",
+  shapeJoinOnly: "Only joining a special takes a special.",
   serviceNotServed: "That service is not served on that day.",
   notEnrolled: "That person does not take that service on that date.",
   overlappingScope:
@@ -34,7 +53,8 @@ export const MSG = {
   qtyNotAllowed: "A quantity only applies to an extra.",
   roleCannot: "Only the supplier can mark the kitchen off.",
   forSelfOnly: "You can only log for yourself.",
-  roleCannot2: "The supplier can only mark the kitchen off.",
+  roleCannot2:
+    "The cook can mark the kitchen off and record plate changes. The rest is for the person or the admin.",
   notWorkingDay: "That is not a working day.",
   unknownPerson: "No such person.",
   notAConsumer: "Only consumers are billed.",
@@ -69,13 +89,16 @@ export const MSG = {
   alreadyDecided2: "This claim has been decided and cannot change.",
   notADate3: "Enter the date the new rates start.",
   notADate4: "Enter the date the new menu starts.",
+  endFromTomorrow: "A regular change can end from today on; not before.",
   noMenuYet: "There is no menu yet, so there is nothing to count. Add one under Menu.",
   menuServesNothing:
     "The menu serves no meal on one of the days you cook. Give every working day a meal under Menu.",
   noServiceForWorkingDay: "Every working day needs at least one service with a meal.",
   menuServiceArchived: "A retired service cannot be on a new menu.",
-  menuMealNotOffered: "A service's meal must be one of the items it offers.",
+  menuExtraKind: "A menu's extras must be add-ons.",
   menuOrphansLog: "Entries already logged in this menu's period would no longer be valid under it.",
+  standingWillLapse: (people: number): string =>
+    `${people} ${people === 1 ? "person's regular change" : "people's regular changes"} would stop applying under this menu, because the dish is not on the plate any more.`,
   amountPrice: "A price must be a whole number of paise, zero or more.",
   duplicateLine: "An item can have only one price for the same service.",
   unpricedItems: (names: readonly string[]): string =>
@@ -87,7 +110,8 @@ export const MSG = {
   tooMany: (what: string, max: number): string => `A kitchen can have at most ${max} ${what}.`,
   itemKind: "An item is either a meal or an add-on.",
   alreadyArchived: "That is already retired.",
-  itemInUse: "A menu in force from that date offers it. Take it off the menu first.",
+  itemInUse:
+    "A menu, a plate or a special in force from that date uses it. Take it off first, or retire it after.",
   serviceInUse: "A menu in force from that date serves it. Take it off the menu first.",
   nothingChanged: "Nothing to change.",
   badSpan: "The last day cannot be before the first day.",
@@ -95,7 +119,68 @@ export const MSG = {
   backdatedMenu: "A new menu cannot start in a month that has already closed.",
   duplicateMenu: "There is already a menu starting that day.",
   duplicate2: "A rate card already starts on that date.",
+  laterCardExists:
+    "There is a later price list, which this would hide for some days. Add the price to the price list from that date instead.",
   backdatedRateCard: "New rates cannot start in a month that has already begun or closed.",
   cutoffPassedOn: (date: string, time: string, daysBefore: number): string =>
     `Exceptions for ${date} had to be logged by ${time} ${daysBefore === 0 ? "that day" : `${daysBefore} day(s) before`}. Ask the admin to add it for you: it will be marked late.`,
+} as const;
+
+export const PLATE_MSG = {
+  plateMeal: "A plate belongs to a meal.",
+  plateDate: "Enter the date the plate starts.",
+  plateDishKind: "A plate is made of dishes.",
+  plateDishArchived: "A retired dish cannot be on a new plate.",
+  plateDuplicateDish: "A dish can be on a plate only once.",
+  plateSwapSelf: "A dish cannot be swapped for itself.",
+  plateSwapDuplicate: "A swap is listed twice.",
+  plateQty: (max: number): string => `A default portion must be a whole number from 0 to ${max}.`,
+  plateExists: "There is already a plate from that day. Change it from tomorrow instead.",
+  plateOrphansLog:
+    "Changes already logged in this plate's period name a dish or a swap that it would no longer have.",
+  backdatedPlate: "A new plate cannot start in a month that has already closed.",
+  emptyDefaultPlate: "A plate whose every dish is none serves nothing.",
+  roleCannotPlate: "Only the admin can change what a plate holds.",
+  unpricedDishes: (names: readonly string[]): string =>
+    `Price ${names.length === 1 ? "this dish" : "these dishes"} to bill the plate: ${names.join(", ")}.`,
+  unpricedSpecial: (names: readonly string[]): string =>
+    `Give the special a price, or price ${names.join(", ")}.`,
+} as const;
+
+export const SPECIAL_MSG = {
+  roleCannot: "Only the cook or the admin can serve a special.",
+  notServed: "The kitchen does not serve that service on that day.",
+  notAMeal: "A special is a meal.",
+  exists: "There is already a special instead of the meal for that service and day.",
+  existsOptin: "That special is already offered that day.",
+  amount: "A special's price must be a whole number of paise, zero or more.",
+  amountNoMoney: "This kitchen does not track money, so a special has no price.",
+  late: "That is inside the lead time. It is allowed, and everyone on it can skip without a charge.",
+  orphans: (n: number): string =>
+    `${n} ${n === 1 ? "person has" : "people have"} changed their plate for that day. Clear their changes?`,
+  hasJoins: (n: number): string =>
+    `${n} ${n === 1 ? "person has" : "people have"} signed up. Remove their sign-ups too?`,
+  badMode: "A special is either instead of the meal or for those who sign up.",
+} as const;
+
+export const STANDING_MSG = {
+  roleCannot: "Only the cook or the admin can set a regular change for someone else.",
+  notOnAnyPlate: "No plate has that dish with that swap or portion.",
+  overlap: "That person already has a regular change for that dish on those days.",
+  locked: "That reaches into a month that is closed. Ask the admin.",
+  badSpan: "A regular change cannot end before it starts.",
+  notFound: "No such regular change.",
+  alreadyEnded: "That regular change has already ended.",
+  endBefore: "A regular change cannot end before it began.",
+  notStarted: "That regular change has not started; remove it instead.",
+} as const;
+
+export const REQUEST_MSG = {
+  notFound: "No such ask.",
+  decided: "That ask has already been decided.",
+  lapsed: "That month is closed, so the ask can no longer be accepted.",
+  roleCannot: "Only the cook or the admin can decide an ask.",
+  onlyAuthor: "Only the person who asked can withdraw it.",
+  shape: "An ask needs a dish, a service and a swap or a portion.",
+  endShape: "Choose which regular change to end.",
 } as const;

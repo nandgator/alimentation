@@ -134,6 +134,15 @@ async function argsFor(c: pg.PoolClient, k: Kitchen, o: Call) {
     log_entry: await n(
       "SELECT count(*) AS n FROM log_entry WHERE on_date < ($1::date + interval '1 month')::date",
     ),
+    standing_change: await n(
+      "SELECT count(*) AS n FROM standing_change WHERE to_date < ($1::date + interval '1 month')::date",
+    ),
+    special: await n(
+      "SELECT count(*) AS n FROM special WHERE on_date < ($1::date + interval '1 month')::date",
+    ),
+    plate_request: await n(
+      "SELECT count(*) AS n FROM plate_request WHERE on_date < ($1::date + interval '1 month')::date",
+    ),
   };
   const openings = k.money
     ? [k.willow, k.maple].map((id) => ({
@@ -283,6 +292,9 @@ describe("[P8] months leave only through the one function, and only for the plat
       settlement: 0,
       month_close: 0,
       log_entry: 0,
+      standing_change: 0,
+      special: 0,
+      plate_request: 0,
     };
     const good = await tryCut(k);
     expect(good.ok).toBe(true);
@@ -719,6 +731,90 @@ describe("[P8] a kitchen without money carries no balances", () => {
       expect(Number((await c.query("SELECT count(*) AS n FROM archive_cut")).rows[0]!.n)).toBe(1);
       expect(Number((await c.query("SELECT count(*) AS n FROM month_close")).rows[0]!.n)).toBe(2);
       await c.query("ROLLBACK");
+    } finally {
+      await c.query("ROLLBACK").catch(() => undefined);
+      c.release();
+    }
+  });
+});
+
+describe("[P8] a cut and the meal model", () => {
+  let k: Kitchen;
+  beforeAll(async () => {
+    k = await kitchen(true);
+  });
+  afterAll(async () => k.ws.destroy());
+
+  it("takes the specials and asks of its months and the regular changes that ended in them, and keeps one that runs on, forgetting only the ask it came from", async () => {
+    const c = await k.ws.owner.connect();
+    try {
+      await c.query("BEGIN");
+      const [svc, meal, dish] = [randomUUID(), randomUUID(), randomUUID()];
+      await c.query(`INSERT INTO service (id, name) VALUES ($1, 'Lunch')`, [svc]);
+      await c.query(
+        `INSERT INTO catalogue_item (id, kind, name, unit) VALUES ($1, 'meal', 'Thali', 'plate'), ($2, 'dish', 'Roti', 'piece')`,
+        [meal, dish],
+      );
+      // Rows that were valid when written are taken as they stand: the stamps are for the application.
+      for (const t of ["special", "plate_request", "standing_change"])
+        await c.query(`ALTER TABLE ${t} DISABLE TRIGGER ${t}_stamp`);
+      const day = (month: string) => monday(month);
+      const special = async (month: string) =>
+        c.query(
+          `INSERT INTO special (on_date, service_id, meal_id, mode, created_by) VALUES ($1, $2, $3, 'optin', $4)`,
+          [day(month), svc, meal, k.admin],
+        );
+      await special(k.before);
+      await special(k.cut);
+      await special(k.after);
+      const ask = randomUUID();
+      const askAfter = randomUUID();
+      for (const [id, month] of [
+        [ask, k.cut],
+        [askAfter, k.after],
+      ] as const)
+        await c.query(
+          `INSERT INTO plate_request (id, person_id, kind, on_date, service_id, dish_id, qty, requested_by)
+           VALUES ($1, $2, 'day', $3, $4, $5, 4, $2)`,
+          [id, k.willow, day(month), svc, dish],
+        );
+      const standing = async (
+        id: string,
+        from: string,
+        to: string | null,
+        request: string | null,
+      ) =>
+        c.query(
+          `INSERT INTO standing_change (id, person_id, dish_id, qty, from_date, to_date, set_by, request_id)
+           VALUES ($1, $2, $3, 4, $4, $5, $6, $7)`,
+          [id, k.willow, dish, from, to, k.admin, request],
+        );
+      const [ended, running, later] = [randomUUID(), randomUUID(), randomUUID()];
+      // One that ended inside the span, one that began in it and runs on, one that began and ended after.
+      await standing(ended, day(k.before), day(k.cut), null);
+      await standing(running, day(k.cut), null, ask);
+      await standing(later, day(k.after), day(k.after), askAfter);
+      // (They overlap one another's dish, which the stamp would refuse; it is off for the owner's rows.)
+
+      const args = await argsFor(c, k, {});
+      const got = (await c.query(CALL, args)).rows[0]!.r as Record<string, number>;
+      expect(got).toMatchObject({ special: 2, plate_request: 1, standing_change: 1 });
+      const left = async (table: string) =>
+        Number((await c.query(`SELECT count(*) AS n FROM ${table}`)).rows[0]!.n);
+      expect(await left("special")).toBe(1);
+      expect(await left("plate_request")).toBe(1);
+      expect(await left("standing_change")).toBe(2);
+      const kept = (await c.query(`SELECT id, request_id FROM standing_change ORDER BY from_date`))
+        .rows;
+      expect(kept.map((r) => r.id)).toEqual([running, later]);
+      // The one that runs on forgets its ask, which went; the one that began after keeps its own.
+      expect(kept.map((r) => r.request_id)).toEqual([null, askAfter]);
+      // The removal and the forgetting leave no audit row of their own: the cut says it happened.
+      const trail = await c.query(
+        `SELECT action FROM audit_log WHERE table_name = 'standing_change' AND row_id = $1 AND action IN ('UPDATE', 'DELETE')`,
+        [running],
+      );
+      expect(trail.rows).toEqual([]);
     } finally {
       await c.query("ROLLBACK").catch(() => undefined);
       c.release();

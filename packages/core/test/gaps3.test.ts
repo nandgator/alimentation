@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { closeSnapshot, ledgerRows, monthRange, rupees } from "../src/index.ts";
 import {
   CHAPATI,
+  CHOICE,
   extraOf,
   JOVIAL,
   leaveOf,
@@ -12,16 +13,16 @@ import {
   VEG,
 } from "./fixtures.ts";
 
-describe("a leave day is priced after the switches made before it", () => {
-  it("uses Veg when a Switch to Veg comes before the leave on a Non Veg day", () => {
+describe("a leave day is priced on the menu's meal", () => {
+  it("uses the menu's Non Veg even when a swap to Veg came before the leave", () => {
     const half = [policyWith({ leave: { chargeBps: 5000 } })];
     const log = [
       switchOf("2026-10-07", "jovial", VEG, { loggedAt: "2026-10-01T10:01:00Z" }),
       leaveOf("2026-10-07", "jovial", { loggedAt: "2026-10-01T10:02:00Z" }),
     ];
-    expect(ledgerRows(prep({ policies: half, log }), JOVIAL, "2026-10-07")[0]!.leaveAmount).toBe(
-      rupees(75),
-    );
+    expect(
+      ledgerRows(prep({ ...CHOICE, policies: half, log }), JOVIAL, "2026-10-07")[0]!.leaveAmount,
+    ).toBe(rupees(85));
   });
 
   it("ignores extras on a leave day, and ignores an extra that comes before a switch", () => {

@@ -43,7 +43,7 @@ export async function setUpHomeKitchen(
   await made("/menus", {
     effectiveFrom: from,
     days: { [lunch]: { 1: veg, 2: veg, 3: nonVeg, 4: veg, 5: nonVeg } },
-    offered: { [lunch]: [veg, nonVeg, chapati, bhakri] },
+    extras: { [lunch]: [chapati, bhakri] },
   });
   if (opts.money !== false)
     await made("/rate-cards", {
@@ -87,7 +87,7 @@ export async function setUpHomeService(
   await svc.addMenu(admin, {
     effectiveFrom: from,
     days: { [lunch]: { 1: veg, 2: veg, 3: nonVeg, 4: veg, 5: nonVeg } },
-    offered: { [lunch]: [veg, nonVeg, chapati, bhakri] },
+    extras: { [lunch]: [chapati, bhakri] },
   });
   const ids = { lunch, veg, nonVeg, chapati, bhakri };
   if (opts.money !== false)

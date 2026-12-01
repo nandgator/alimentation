@@ -76,26 +76,27 @@ describe("the home page’s sample calendar", () => {
     const total = (marks: Parameters<typeof board>[0]) =>
       board(marks, TODAY, "2027-03").statement.liveTotal;
     expect(total({ "2027-03-12": "leave" })).toBe(306000 - 15000); // a Friday: non-veg, 150
-    expect(total({ "2027-03-16": "switch" })).toBe(306000 + 3000); // a Tuesday: veg 120 becomes non-veg 150
-    expect(total({ "2027-03-19": "chapati" })).toBe(306000 + 2000); // two extra chapatis at 10
+    expect(total({ "2027-03-16": "swap" })).toBe(306000 + 3000); // a Tuesday: the curry swap moves veg 120 to 150
+    expect(total({ "2027-03-19": "extra" })).toBe(306000 + 2000); // two extra rotis at 10
   });
 
   it("starts with history behind today and changes still to come", () => {
     const marks = startingMarks(TODAY);
     expect(marks).toEqual({
-      "2027-03-02": "chapati",
+      "2027-03-02": "extra",
       "2027-03-05": "leave",
       "2027-03-12": "leave",
-      "2027-03-16": "switch",
-      "2027-03-19": "chapati",
+      "2027-03-16": "swap",
+      "2027-03-19": "extra",
     });
     const { days, statement } = board(marks, TODAY, "2027-03");
     expect(statement.liveTotal).toBe(306000 - 15000 + 2000 - 15000 + 3000 + 2000);
-    // What is frozen counts only the two marks behind today: a leave (-150) and two chapatis (+20).
+    // What is frozen counts only the two marks behind today: a leave (-150) and two rotis (+20).
     expect(statement.actualToDate).toBe(108000 - 15000 + 2000);
     expect(days.get("2027-03-05")!.status).toBe("Leave");
     expect(days.get("2027-03-05")!.basis).toBe("Actual");
-    expect(days.get("2027-03-16")!.mealId).toBe("nonveg");
+    expect(days.get("2027-03-16")!.mealId).toBe("veg");
+    expect(days.get("2027-03-16")!.plate.map((l) => l.dishId)).toEqual(["chickencurry"]);
     expect(days.get("2027-03-16")!.basis).toBe("Projected");
   });
 
@@ -114,13 +115,13 @@ describe("the home page’s sample calendar", () => {
     expect(feb.liveTotal).toBe(12 * 12000 + 8 * 15000 + 3000);
   });
 
-  it("steps a day through meal, leave, switch, chapati and back", () => {
+  it("steps a day through meal, leave, swap, extra and back", () => {
     let m = nextMark(undefined);
     const seen = [m];
     for (let i = 0; i < 4; i++) {
       m = nextMark(m);
       seen.push(m);
     }
-    expect(seen).toEqual(["leave", "switch", "chapati", "meal", "leave"]);
+    expect(seen).toEqual(["leave", "swap", "extra", "meal", "leave"]);
   });
 });

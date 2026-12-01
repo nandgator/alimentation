@@ -10,8 +10,8 @@ import {
 import { useMemo, useState } from "react";
 import {
   board,
-  CHAPATIS,
   dayLabel,
+  EXTRAS,
   isFrozen,
   itemLabel,
   type Marks,
@@ -42,8 +42,8 @@ function Lock() {
 /**
  * The live thing on the page: one person’s month at a mess, on the real billing rules, against the
  * visitor’s own calendar. Every working day starts as the day’s meal. Days up to today have happened
- * and are frozen; a tap on a day still to come steps it through leave, switched dish and extra
- * chapatis, and the bill follows.
+ * and are frozen; a tap on a day still to come steps it through leave, swapped curry and extra
+ * rotis, and the bill follows.
  */
 export function Month({ now }: { now?: Date }) {
   const today = useMemo(() => todayIso(now), [now]);
@@ -101,8 +101,8 @@ export function Month({ now }: { now?: Date }) {
             </button>
           </div>
           <p>
-            Veg {rupee(samplePrice("veg"))} · Non-veg {rupee(samplePrice("nonveg"))} · Extra chapati{" "}
-            {rupee(samplePrice("chapati"))}
+            Veg {rupee(samplePrice("veg"))} · Non-veg {rupee(samplePrice("nonveg"))} · Extra roti{" "}
+            {rupee(samplePrice("roti"))}
           </p>
         </header>
 
@@ -134,10 +134,10 @@ export function Month({ now }: { now?: Date }) {
                 mark === "leave"
                   ? `Leave, no meal, ${rupee(0)}`
                   : `${meal}, ${rupee(day.rowTotal)}${
-                      mark === "switch"
-                        ? ", switched"
-                        : mark === "chapati"
-                          ? `, with ${CHAPATIS} extra chapatis`
+                      mark === "swap"
+                        ? ", curry swapped"
+                        : mark === "extra"
+                          ? `, with ${EXTRAS} extra rotis`
                           : ""
                     }`;
               const state = frozen
@@ -161,9 +161,9 @@ export function Month({ now }: { now?: Date }) {
                   <span className="p" aria-hidden="true">
                     {mark === "leave" ? "–" : `${frozen ? "" : "~"}${rupee(day.rowTotal)}`}
                   </span>
-                  {mark === "chapati" ? (
+                  {mark === "extra" ? (
                     <span className="plus" aria-hidden="true">
-                      +{CHAPATIS}
+                      +{EXTRAS}
                     </span>
                   ) : null}
                   {isToday ? (
@@ -193,10 +193,10 @@ export function Month({ now }: { now?: Date }) {
             <i className="k-leave" /> Leave
           </li>
           <li>
-            <i className="k-switch" /> Switched dish
+            <i className="k-swap" /> Curry swapped
           </li>
           <li>
-            <i className="k-chapati" /> {CHAPATIS} extra chapatis
+            <i className="k-extra" /> {EXTRAS} extra rotis
           </li>
         </ul>
         <p className="board-today">
@@ -211,7 +211,7 @@ export function Month({ now }: { now?: Date }) {
               <dd>{rupee(s.mealsAmount)}</dd>
             </div>
             <div>
-              <dt>{s.counts.addOns.chapati ?? 0} extra chapatis</dt>
+              <dt>{s.counts.addOns.roti ?? 0} extra rotis</dt>
               <dd>{rupee(s.addOnAmount)}</dd>
             </div>
             <div>

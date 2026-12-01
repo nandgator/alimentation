@@ -82,6 +82,9 @@ async function richSource(): Promise<{ fx: Fixture; jovial: string; smruti: stri
     exceptionCutoff: null,
     payments: "claim_confirm",
     rateCards: { backdating: "current_month" },
+    plateChanges: { who: "direct" },
+    specials: { leadHours: null },
+    cookEdits: { plates: false },
   });
   fx.clock.now = at("2026-11-15T06:00:00Z");
   const h = await svc.addHoliday(admin, { name: "Edited", date: "2026-12-04", confirmed: true });
@@ -453,7 +456,7 @@ describe("[P3] a kitchen without money moves into one without money, and into no
       expect(await count("catalogue_item")).toBe(4);
       expect(await count("service")).toBe(1);
       expect(await count("person_service")).toBe(2);
-      expect(await count("menu_offer")).toBe(4);
+      expect(await count("menu_offer")).toBe(2);
       expect(await count("menu_day")).toBe(5);
       expect(await count("rate_card")).toBe(0);
       expect(await count("rate_price")).toBe(0);

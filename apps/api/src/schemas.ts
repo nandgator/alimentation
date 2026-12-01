@@ -149,9 +149,12 @@ export const UpdateService = z.object({
   archiveOn: IsoDate.optional(),
 });
 
-/** A new thing the kitchen serves: a meal, or an add-on counted in some unit. Kind, unit and largest quantity are fixed. */
+/**
+ * A new thing the kitchen serves: a meal, a dish (one part of a meal's plate) or an add-on, counted in some unit.
+ * Kind, unit and largest quantity are fixed. A dish's largest quantity is the most one plate may hold of it.
+ */
 export const CreateItem = z.object({
-  kind: z.enum(["meal", "addon"]),
+  kind: z.enum(["meal", "dish", "addon"]),
   name: z.string().min(1).max(60),
   unit: z.string().min(1).max(20),
   maxQty: z.number().int().min(1).max(99).default(20),
@@ -193,14 +196,69 @@ export const CreateRateCard = z.object({
 });
 
 /**
+ * An id, or a reference ("new:1") to an item made by the same request (`newItems`). A request that makes things the
+ * rest of it needs says so with one body, and everything is written in one transaction or not at all.
+ */
+const Ref = z.string().regex(/^new:[A-Za-z0-9_-]{1,20}$/);
+const IdOrRef = z.union([Id, Ref]);
+
+/** An item made on the way: the same fields as `POST /catalogue`, and the `ref` the rest of the body calls it by. */
+const NewItem = z.object({
+  ref: Ref,
+  kind: z.enum(["meal", "dish", "addon"]),
+  name: z.string().min(1).max(60),
+  unit: z.string().min(1).max(20),
+  maxQty: z.number().int().min(1).max(99).default(20),
+});
+
+/** The price of an item made on the way or already there, to be added to the card in force (admin, money kitchens). */
+const PriceBody = z.object({
+  itemId: IdOrRef,
+  serviceId: Id.nullable().default(null),
+  amount: Money,
+});
+
+/** One dish of a plate: how much of it, whether a person may have more or less, and what may stand in for it. */
+const PlateLineBody = z.object({
+  dishId: IdOrRef,
+  qty: z.number().int().min(0).max(99),
+  portion: z.boolean().default(false),
+  swaps: z.array(IdOrRef).max(30).default([]),
+  /** A label on swaps ("Non veg"), keyed by the swap's id. */
+  variants: z.record(z.string(), z.string().min(1).max(30)).optional(),
+});
+
+const PlateBody = z.object({
+  mealId: IdOrRef,
+  effectiveFrom: IsoDate,
+  pricing: z.enum(["plate", "sum"]).default("plate"),
+  lessCredits: z.boolean().default(true),
+  lines: z.array(PlateLineBody).max(40),
+  note: z.string().max(500).nullish(),
+});
+
+/** What a meal is made of, from a date. A version whose date is still ahead is replaced; one in force is history. */
+export const CreatePlate = PlateBody.extend({
+  newItems: z.array(NewItem).max(40).optional(),
+  prices: z.array(PriceBody).max(200).optional(),
+});
+
+/**
  * What is served, from a date: for each service, the meal on each weekday (a weekday left out is not served in
- * that service) and the items it offers (the meals one may switch to, and the add-ons).
+ * that service) and the add-ons it offers as extras. The same request may carry the plates of the meals it serves
+ * (from the same day), the items they need and their prices, so that one dialog sets a kitchen up.
  */
 export const CreateMenu = z.object({
   effectiveFrom: IsoDate,
-  days: z.record(Id, z.record(WeekdayKey, Id)),
-  offered: z.record(Id, z.array(Id).max(100)).default({}),
+  days: z.record(Id, z.record(WeekdayKey, IdOrRef)),
+  extras: z.record(Id, z.array(IdOrRef).max(100)).default({}),
   note: z.string().max(500).nullish(),
+  plates: z
+    .array(PlateBody.omit({ effectiveFrom: true }))
+    .max(40)
+    .optional(),
+  newItems: z.array(NewItem).max(40).optional(),
+  prices: z.array(PriceBody).max(200).optional(),
 });
 
 export const CreatePolicy = z.object({ effectiveFrom: IsoDate, doc: z.unknown() });
@@ -250,13 +308,105 @@ export const LogBody = z.object({
   personId: z.string().uuid().nullable(),
   allConsumers: z.boolean().default(false),
   action: z.enum(LOG_ACTIONS),
-  /** Null: the whole day (Leave and Supplier Off). Switch and Extra name the service. */
+  /** Null: the whole day (Leave and Supplier Off). Plate, Extra and Join name the service. */
   serviceId: Id.nullable().default(null),
-  /** The meal switched to, or the add-on asked for. Null for Leave and Supplier Off. */
+  /** Plate: the dish on the plate that is changed. Extra: the add-on. Null for Leave, Join and Supplier Off. */
   itemId: Id.nullable().default(null),
+  /** Plate: the dish served instead. */
+  swapTo: Id.nullable().default(null),
+  /** Plate: the portion (0 for none). Extra: how many. */
   qty: z.number().int().nullable().default(null),
+  /** Join: the opt-in special. */
+  specialId: Id.nullable().default(null),
   note: z.string().max(500).nullish(),
 });
+
+/** Up to 200 entries written as one: every one is checked first, and one refusal writes none. */
+export const LogBatch = z.object({ entries: z.array(LogBody).min(1).max(200) });
+
+/** A special on one or more dates: dates listed (at most 60), or every `weekday` from `from` to `until`. */
+export const CreateSpecial = z
+  .object({
+    serviceId: Id,
+    mealId: IdOrRef,
+    mode: z.enum(["replace", "optin"]),
+    /** A price for one special plate, in a kitchen with money. Left out, it is priced like the meal. */
+    amount: Money.nullish(),
+    note: z.string().max(500).nullish(),
+    dates: z.array(IsoDate).min(1).max(60).optional(),
+    repeat: z
+      .object({ from: IsoDate, weekday: z.number().int().min(0).max(6), until: IsoDate })
+      .optional(),
+    /** People signed up to an opt-in special as it is made. */
+    join: z.array(Id).max(200).optional(),
+    /** The meal may be made on the way (a meal, nothing else). */
+    newItems: z.array(NewItem).max(5).optional(),
+    /** Clear people's changes for the day that the special would orphan. */
+    force: z.boolean().default(false),
+    /** Skip the dates the kitchen does not serve (holidays, weekends) instead of refusing them all. */
+    skipInvalid: z.boolean().default(false),
+  })
+  .refine((b) => (b.dates === undefined) !== (b.repeat === undefined), {
+    message: "Give either dates or repeat, not both.",
+  });
+
+export const UpdateSpecial = z.object({
+  mode: z.enum(["replace", "optin"]).optional(),
+  amount: Money.nullish(),
+  note: z.string().max(500).nullish(),
+  /** Remove sign-ups the change would strand, and clear changes it would orphan. */
+  force: z.boolean().default(false),
+});
+
+export const SpecialsQuery = z.object({ from: IsoDate, to: IsoDate });
+export const DeleteSpecialQuery = z.object({ force: z.enum(["1", "true"]).optional() });
+
+/** A regular change: a person's swap or portion for every day a plate holds the dish, from a date. */
+export const CreateStanding = z.object({
+  personId: Id,
+  serviceId: Id.nullable().default(null),
+  dishId: Id,
+  swapTo: Id.nullable().default(null),
+  qty: z.number().int().min(0).max(99).nullable().default(null),
+  from: IsoDate,
+  to: IsoDate.nullable().default(null),
+  note: z.string().max(500).nullish(),
+});
+
+/** End a regular change: `to` is its last day. */
+export const EndStanding = z.object({ to: IsoDate });
+
+/** An ask. `personId` is left out by a member (it is themselves). */
+export const CreateRequest = z.object({
+  personId: Id.optional(),
+  kind: z.enum(["day", "standing", "end"]),
+  date: IsoDate,
+  to: IsoDate.nullable().default(null),
+  serviceId: Id.nullable().default(null),
+  dishId: Id.nullable().default(null),
+  swapTo: Id.nullable().default(null),
+  qty: z.number().int().min(0).max(99).nullable().default(null),
+  endsId: Id.nullable().default(null),
+  note: z.string().max(500).nullish(),
+});
+
+export const DecideRequest = z.object({
+  decision: z.enum(["accept", "decline"]),
+  note: z.string().max(500).nullish(),
+});
+
+export const RequestsQuery = z.object({
+  status: z.enum(["pending", "accepted", "declined", "withdrawn"]).optional(),
+});
+export const StandingQuery = z.object({ person: Id.optional() });
+export const PlatesQuery = z.object({ meal: Id.optional() });
+/** One person's plate in one service on one day. `service` is its name or id; `person` is the reader's own if left out. */
+export const PlateQuery = z.object({
+  person: Id.optional(),
+  date: IsoDate,
+  service: z.string().min(1).max(60).optional(),
+});
+export const PrepQuery = z.object({ date: IsoDate });
 
 /** A page of a list that is read newest first: `before` is the id of the last one seen. */
 export const PageQuery = z.object({

@@ -26,6 +26,12 @@ export interface RulesFields {
   /** Days before an exception's day that it is due; empty for any time. */
   cutoffDays: string;
   cutoffTime: string;
+  /** Who may change a plate: only the cook, an ask the cook answers, or the person. */
+  plateWho: "staff" | "request" | "direct";
+  /** Hours before its day a replace special must be made; empty follows the exceptions cut-off (else 24). */
+  leadHours: string;
+  /** Whether the cook may add dishes and swap options to a plate. Prices stay with the admin. */
+  cookEdits: boolean;
 }
 
 /** A percent as typed ("12.5") to basis points, or null when it is not between 0 and 100 with at most two decimals. */
@@ -52,6 +58,12 @@ export function rulesFields(current: PolicyView, from: string): RulesFields {
     backdating: current.rateCards?.backdating ?? DEFAULT_POLICY.rateCards.backdating,
     cutoffDays: current.exceptionCutoff ? String(current.exceptionCutoff.daysBefore) : "",
     cutoffTime: current.exceptionCutoff?.time ?? "20:00",
+    plateWho: current.plateChanges?.who ?? DEFAULT_POLICY.plateChanges.who,
+    leadHours:
+      current.specials?.leadHours === null || current.specials?.leadHours === undefined
+        ? ""
+        : String(current.specials.leadHours),
+    cookEdits: current.cookEdits?.plates ?? DEFAULT_POLICY.cookEdits.plates,
   };
 }
 
@@ -92,6 +104,11 @@ export function rulesProblems(f: RulesFields, money: boolean): RulesProblem[] {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(f.cutoffTime))
       out.push({ path: "cutoffTime", message: "Enter a time, like 20:00." });
   }
+  if (f.leadHours.trim() !== "" && !whole(f.leadHours, 0, 720))
+    out.push({
+      path: "leadHours",
+      message: "Enter a number of hours from 0 to 720, or leave it empty.",
+    });
   return out;
 }
 
@@ -109,6 +126,9 @@ export function rulesDoc(f: RulesFields, current: PolicyView, money: boolean): P
           : { mode: "auto", afterDays: Number(f.closeDays), afterClose: f.afterClose },
     exceptionCutoff:
       f.cutoffDays.trim() === "" ? null : { daysBefore: Number(f.cutoffDays), time: f.cutoffTime },
+    plateChanges: { who: f.plateWho },
+    specials: { leadHours: f.leadHours.trim() === "" ? null : Number(f.leadHours) },
+    cookEdits: { plates: f.cookEdits },
   };
   if (!money) return doc;
   const days = f.feeDays.trim() === "" ? 0 : Number(f.feeDays);
@@ -224,5 +244,48 @@ export function ruleCards(current: PolicyView, money: boolean): RuleCard[] {
       ? `By ${cut.time}, ${cut.daysBefore === 0 ? "the same day" : `${cut.daysBefore} ${cut.daysBefore === 1 ? "day" : "days"} before`}. Later, an admin can still add one, marked late.`
       : "Any time. One added after its day is marked late.",
   });
+  const who = current.plateChanges?.who ?? DEFAULT_POLICY.plateChanges.who;
+  cards.push({
+    id: "plates",
+    title: "Who can change a plate",
+    description: "A swap or a smaller portion, for one day or every day.",
+    value: PLATE_WHO[who].title,
+  });
+  const lead = current.specials?.leadHours ?? null;
+  cards.push({
+    id: "special-lead",
+    title: "Specials are due",
+    description: "A special made later than this lets everyone skip it free.",
+    value:
+      lead === null
+        ? cut
+          ? "At the exceptions time"
+          : "24 hours before"
+        : lead === 0
+          ? "Any time before its day"
+          : `${lead} ${lead === 1 ? "hour" : "hours"} before`,
+  });
+  cards.push({
+    id: "cook-edits",
+    title: "The cook adds dishes",
+    description: "Add dishes and swap options to a plate from Today.",
+    value: current.cookEdits?.plates ? "Yes" : "No, only an admin does",
+  });
   return cards;
 }
+
+/** The three answers to "who can change a plate", each with the one line that explains it. */
+export const PLATE_WHO: Record<RulesFields["plateWho"], { title: string; hint: string }> = {
+  staff: {
+    title: "Only the cook or an admin",
+    hint: "People tell the cook, who records it.",
+  },
+  request: {
+    title: "People ask, the cook answers",
+    hint: "A change takes effect when the cook accepts it.",
+  },
+  direct: {
+    title: "People change it themselves",
+    hint: "A change takes effect at once.",
+  },
+};

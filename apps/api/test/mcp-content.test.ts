@@ -246,6 +246,22 @@ const THALI: KitchenWords = {
       archivedOn: null,
     },
     {
+      id: "00000000-0000-4000-8000-0000000000c1",
+      kind: "dish",
+      name: "Roti",
+      unit: "piece",
+      maxQty: 6,
+      archivedOn: null,
+    },
+    {
+      id: "00000000-0000-4000-8000-0000000000c2",
+      kind: "dish",
+      name: "Paneer sabzi",
+      unit: "bowl",
+      maxQty: 2,
+      archivedOn: null,
+    },
+    {
       id: "00000000-0000-4000-8000-0000000000b1",
       kind: "addon",
       name: "Curd",
@@ -276,7 +292,8 @@ describe("the kitchen's own words", () => {
       expect(g).not.toContain("Pickle");
       expect(g).not.toContain("Tea");
       expect(g).not.toMatch(/Veg|Chapati|Bhakri/);
-      expect(g).toContain("another of Thali, Thali Small or Khichdi");
+      expect(g).toContain("Roti (piece, up to 6 on a plate)");
+      expect(g).toContain("- Plate: a change to one dish of the plate");
     }
     expect(kitchenGuide(false, THALI)).not.toContain("paise");
     expect(kitchenGuide(false, THALI)).toContain("does not track money");
@@ -286,23 +303,26 @@ describe("the kitchen's own words", () => {
     expect(bare).not.toMatch(/Veg|Chapati|Bhakri/);
   });
 
-  it("leave out what a kitchen cannot do: no switch with one meal, no extra without an add-on", () => {
+  it("leave out what a kitchen cannot do: no plate change without a dish, no extra without an add-on", () => {
     const one: KitchenWords = {
       ...THALI,
       catalogue: THALI.catalogue.filter((i) => i.id.endsWith("a1")),
     };
-    expect(actionsHelp(one)).toBe("One of “Leave”, “Supplier Off”.");
-    expect(kitchenGuide(true, one)).not.toContain("- Switch");
+    expect(actionsHelp(one)).toBe(
+      "One of “Leave” (skip), “Join” (a special the kitchen offers on top of the meal), “Supplier Off”.",
+    );
+    expect(kitchenGuide(true, one)).not.toContain("- Plate");
     expect(kitchenGuide(true, one)).not.toContain("- Extra");
+    expect(kitchenGuide(true, one)).not.toContain("Switch");
     expect(actionsHelp(THALI)).toBe(
-      "One of “Leave”, “Switch” (to Thali, Thali Small or Khichdi), “Extra” (Curd, with a quantity), “Supplier Off”.",
+      "One of “Leave” (skip), “Plate” (swap a dish (Roti or Paneer sabzi) for another the plate offers, or take more or less of one), “Extra” (Curd, with a quantity), “Join” (a special the kitchen offers on top of the meal), “Supplier Off”.",
     );
   });
 
   it("put them in the prompts, in the description and in what an argument means", () => {
     const all = [...LOG, ...CLAIMS];
     const log = promptsFor(all, true, THALI).find((p) => p.name === "log-my-meals");
-    expect(log?.description).toContain("a switch between Thali, Thali Small or Khichdi");
+    expect(log?.description).toContain("a change to Roti or Paneer sabzi on the plate");
     expect(log?.description).toContain("an extra (Curd)");
     expect(JSON.stringify(log)).not.toMatch(/Veg|Chapati|Bhakri/);
     const text = (name: string, args: Record<string, string>) => {
@@ -389,23 +409,36 @@ describe("an entry said in names", () => {
   };
   const lunch = THALI.services[0]?.id;
   const khichdi = THALI.catalogue[2]?.id;
-  const curd = THALI.catalogue[3]?.id;
+  const roti = THALI.catalogue[3]?.id;
+  const paneer = THALI.catalogue[4]?.id;
+  const curd = THALI.catalogue[5]?.id;
 
   it("turns a service and an item into ids, for the person the key acts as unless another is named", () => {
     expect(
-      logBody({ date: "2026-11-12", action: "switch", service: "dinner", item: "khichdi" }, boot),
+      logBody(
+        { date: "2026-11-12", action: "plate", service: "dinner", dish: "roti", portion: 4 },
+        boot,
+      ),
     ).toEqual({
       ok: true,
       body: {
         date: "2026-11-12",
         personId: boot.me.personId,
         allConsumers: false,
-        action: "Switch",
+        action: "Plate",
         serviceId: THALI.services[1]?.id,
-        itemId: khichdi,
-        qty: null,
+        itemId: roti,
+        swapTo: null,
+        qty: 4,
+        specialId: null,
       },
     });
+    expect(
+      logBody(
+        { date: "2026-11-12", action: "Plate", service: "Lunch", dish: "paneer", swap_to: "roti" },
+        boot,
+      ),
+    ).toMatchObject({ ok: true, body: { itemId: paneer, swapTo: roti, qty: null } });
     const extra = logBody(
       {
         date: "2026-11-12",
@@ -453,10 +486,44 @@ describe("an entry said in names", () => {
     });
   });
 
-  it("looks for a switch among the meals and an extra among the add-ons, and leaves a wrong kind to the kitchen", () => {
-    // "Thali" is a meal and "Curd" an add-on: each is found among its own kind.
+  it("looks for a dish among the dishes and an extra among the add-ons, and leaves a wrong kind to the kitchen", () => {
+    // "tha" is no dish, and is the beginning of two meals: it is not guessed.
+    const wrong = logBody(
+      { date: "2026-11-12", action: "Plate", service: "Lunch", dish: "tha" },
+      boot,
+    );
+    expect(wrong.ok).toBe(false);
+    // The kind can narrow a name that could be of either.
     expect(
-      logBody({ date: "2026-11-12", action: "Switch", service: "Lunch", item: "tha" }, boot).ok,
+      logBody(
+        {
+          date: "2026-11-12",
+          action: "Extra",
+          service: "Lunch",
+          item: "Curd",
+          kind: "addon",
+          qty: 1,
+        },
+        boot,
+      ),
+    ).toMatchObject({ ok: true, body: { itemId: curd } });
+    // A special is joined by its meal's name, among those of that day and service.
+    const sp = {
+      id: "s1",
+      date: "2026-11-12",
+      serviceId: lunch as string,
+      mealId: khichdi as string,
+      mode: "optin",
+    };
+    expect(
+      logBody(
+        { date: "2026-11-12", action: "Join", service: "Lunch", special: "khichdi" },
+        { ...boot, specials: [sp] },
+      ),
+    ).toMatchObject({ ok: true, body: { specialId: "s1", itemId: null } });
+    expect(
+      logBody({ date: "2026-11-12", action: "Join", service: "Lunch", special: "khichdi" }, boot)
+        .ok,
     ).toBe(false);
     // A meal named for an extra is still found, so that the kitchen can refuse it in its own words.
     expect(
@@ -470,10 +537,11 @@ describe("an entry said in names", () => {
     });
   });
 
-  it("refuses an action that is not one of the four, and an unknown name, listing the choices", () => {
+  it("refuses an action that is not one of the five, and an unknown name, listing the choices", () => {
     expect(logBody({ date: "2026-11-12", action: "Dance" }, boot)).toMatchObject({ ok: false });
+    expect(logBody({ date: "2026-11-12", action: "Switch" }, boot)).toMatchObject({ ok: false });
     const r = logBody(
-      { date: "2026-11-12", action: "Switch", service: "Lunch", item: "Pizza" },
+      { date: "2026-11-12", action: "Plate", service: "Lunch", dish: "Pizza" },
       boot,
     );
     expect(r.ok).toBe(false);
@@ -517,7 +585,7 @@ describe("completions", () => {
   it("suggest the actions a role may write, and the payment methods", () => {
     expect(actionsFor("consumer")).not.toContain("Supplier Off");
     expect(actionsFor("consumer")).toHaveLength(LOG_ACTIONS.length - 1);
-    expect(actionsFor("supplier")).toEqual(["Supplier Off"]);
+    expect(actionsFor("supplier")).toEqual(["Supplier Off", "Plate", "Join"]);
     expect(actionsFor("admin")).toEqual([...LOG_ACTIONS]);
     expect(complete("action", "ex", ctx).values).toEqual(["Extra"]);
     expect(complete("action", "supplier", ctx).values).toEqual([]);
@@ -535,19 +603,17 @@ describe("completions", () => {
       items: [
         { name: "Thali", kind: "meal" },
         { name: "Khichdi", kind: "meal" },
+        { name: "Roti", kind: "dish" },
         { name: "Curd", kind: "addon" },
       ],
     };
     expect(complete("service", "", withKitchen).values).toEqual(["Lunch", "Dinner"]);
     expect(complete("service", "d", withKitchen).values).toEqual(["Dinner"]);
     expect(complete("service", "", ctx).values).toEqual([]);
-    expect(complete("item", "", { ...withKitchen, action: "Switch" }).values).toEqual([
-      "Khichdi",
-      "Thali",
-    ]);
+    expect(complete("item", "", { ...withKitchen, action: "Plate" }).values).toEqual(["Roti"]);
     expect(complete("item", "", { ...withKitchen, action: "extra" }).values).toEqual(["Curd"]);
     expect(complete("item", "", { ...withKitchen, action: "Leave" }).values).toEqual([]);
-    expect(complete("item", "", withKitchen).values).toEqual(["Curd", "Khichdi", "Thali"]);
+    expect(complete("item", "", withKitchen).values).toEqual(["Curd", "Khichdi", "Roti", "Thali"]);
     // A supplier's only entry is a day off, which names no item.
     expect(complete("item", "", { ...withKitchen, role: "supplier" }).values).toEqual([]);
   });

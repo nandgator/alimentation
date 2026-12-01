@@ -22,7 +22,10 @@ import {
   CARD_NOV,
   CATALOGUE,
   CHAPATI,
+  CHOICE,
   close,
+  DISH_NON_VEG,
+  DISH_VEG,
   enrol,
   entry,
   LUNCH,
@@ -66,10 +69,20 @@ const dinner: Service = { id: DINNER, name: "Dinner", position: 1, archivedOn: n
 const MENU_TWO: MenuVersion = {
   ...MENU_APR,
   days: { ...MENU_APR.days, [DINNER]: { 1: THALI, 2: THALI, 3: THALI } },
-  offered: { ...MENU_APR.offered, [DINNER]: [THALI, CURD] },
+  extras: { ...MENU_APR.extras, [DINNER]: [CURD] },
+};
+/** The seeded prices, and the dinner meal and side priced too. */
+const CARD_TWO = {
+  ...CARD_APR,
+  prices: [
+    ...CARD_APR.prices,
+    { itemId: THALI, serviceId: null, amount: 4700 },
+    { itemId: CURD, serviceId: null, amount: 1500 },
+  ],
 };
 const two = (over: Partial<EngineData> = {}) =>
   prep({
+    rateCards: [CARD_TWO],
     catalogue: [...CATALOGUE, thali, curd],
     services: [...SERVICES, dinner],
     menus: [MENU_TWO],
@@ -78,6 +91,15 @@ const two = (over: Partial<EngineData> = {}) =>
       enrol("jovial", "2026-10-01", null, DINNER),
       enrol("smruti", "2026-10-01"),
     ],
+    ...over,
+  });
+
+/** The same kitchen with the two lunch meals as plates of one dish each, that may be swapped for the other's. */
+const twoChoice = (over: Partial<EngineData> = {}) =>
+  two({
+    catalogue: [...CHOICE.catalogue, thali, curd],
+    plates: CHOICE.plates,
+    rateCards: CHOICE.rateCards,
     ...over,
   });
 
@@ -99,19 +121,21 @@ const extra = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
   qty: 1,
   ...over,
 });
+/** On the Wednesday Non Veg is served: swap its dish for Veg's. */
 const sw = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
   ...base,
-  action: "Switch",
+  action: "Plate",
   serviceId: LUNCH,
-  itemId: NON_VEG,
+  itemId: DISH_NON_VEG,
+  swapTo: DISH_VEG,
   ...over,
 });
 const check = (p: ReturnType<typeof two>, e: NewLogEntry, now = NOW) =>
   errors(checkLogEntry(p, admin, e, now));
 
 describe("log entries against the catalogue", () => {
-  it("accepts a sound extra, switch and service leave", () => {
-    const p = two();
+  it("accepts a sound extra, plate swap and service leave", () => {
+    const p = twoChoice();
     expect(check(p, extra())).toEqual([]);
     expect(check(p, sw())).toEqual([]);
     expect(check(p, { ...base, serviceId: DINNER })).toEqual([]);
@@ -124,8 +148,8 @@ describe("log entries against the catalogue", () => {
     expect(check(p, extra({ serviceId: LUNCH, itemId: CHAPATI }))).toEqual([]);
   });
 
-  it("wants a service and an item for a switch or extra, and no item for a leave", () => {
-    const p = two();
+  it("wants a service and an item for a plate change or extra, and no item for a leave", () => {
+    const p = twoChoice();
     expect(check(p, sw({ serviceId: null }))).toEqual(["SHAPE"]);
     expect(check(p, sw({ itemId: null }))).toEqual(["SHAPE"]);
     expect(check(p, extra({ serviceId: null }))).toEqual(["SHAPE"]);
@@ -142,11 +166,13 @@ describe("log entries against the catalogue", () => {
     ).toEqual(["SHAPE"]);
   });
 
-  it("takes a meal for a switch and an add-on for an extra, and nothing else", () => {
-    const p = two();
-    expect(check(p, sw({ itemId: CHAPATI }))).toContain("ITEM_KIND");
+  it("takes a dish for a plate change and an add-on for an extra, and nothing else", () => {
+    const p = twoChoice();
+    expect(check(p, sw({ itemId: CHAPATI }))).toContain("NOT_A_DISH");
+    expect(check(p, sw({ itemId: NON_VEG }))).toContain("NOT_A_DISH");
+    expect(check(p, sw({ swapTo: VEG }))).toContain("NOT_A_DISH");
     expect(check(p, extra({ serviceId: LUNCH, itemId: VEG }))).toContain("ITEM_KIND");
-    expect(check(p, sw({ itemId: NON_VEG }))).not.toContain("ITEM_KIND");
+    expect(check(p, sw())).not.toContain("NOT_A_DISH");
     expect(check(p, extra({ serviceId: LUNCH, itemId: CHAPATI }))).not.toContain("ITEM_KIND");
   });
 
@@ -158,17 +184,20 @@ describe("log entries against the catalogue", () => {
     expect(check(p, extra({ date: "2026-10-13" }))).not.toContain("ITEM_ARCHIVED");
   });
 
-  it("refuses an item the service does not offer", () => {
-    const p = two();
+  it("refuses an extra the service does not list, and a dish that is not on the plate served", () => {
+    const p = twoChoice();
     expect(check(p, extra({ serviceId: LUNCH, itemId: CURD }))).toContain("ITEM_NOT_OFFERED");
     expect(check(p, extra({ serviceId: DINNER, itemId: CURD }))).not.toContain("ITEM_NOT_OFFERED");
-    expect(check(p, sw({ serviceId: DINNER, itemId: NON_VEG }))).toContain("ITEM_NOT_OFFERED");
-    // Offered is judged by the menu in force on that date.
+    // Dinner's Thali has no plate, so there is no dish of it to change.
+    expect(check(p, sw({ serviceId: DINNER }))).toContain("NOT_ON_PLATE");
+    // Veg's dish is not on the Non Veg plate that is served on a Wednesday.
+    expect(check(p, sw({ itemId: DISH_VEG, swapTo: DISH_NON_VEG }))).toContain("NOT_ON_PLATE");
+    // The extras are judged by the menu in force on that date.
     const later: MenuVersion = {
       ...MENU_TWO,
       id: "menu-oct",
       effectiveFrom: "2026-10-14",
-      offered: { ...MENU_TWO.offered, [DINNER]: [THALI] },
+      extras: { ...MENU_TWO.extras, [DINNER]: [] },
     };
     const p2 = two({ menus: [MENU_TWO, later] });
     expect(check(p2, extra())).toContain("ITEM_NOT_OFFERED");
@@ -254,13 +283,14 @@ describe("log entries against the catalogue", () => {
     expect(off([offPart], DINNER)).toEqual(["DUPLICATE"]);
   });
 
-  it("allows one switch per service and one extra per item per service", () => {
+  it("allows one plate change per slot per service and one extra per item per service", () => {
     const swOld = entry({
       date: WED,
       personId: "jovial",
-      action: "Switch",
+      action: "Plate",
       serviceId: LUNCH,
-      itemId: VEG,
+      itemId: DISH_NON_VEG,
+      swapTo: DISH_VEG,
     });
     const exOld = entry({
       date: WED,
@@ -270,9 +300,11 @@ describe("log entries against the catalogue", () => {
       itemId: CHAPATI,
       qty: 1,
     });
-    const p = (log: ReturnType<typeof entry>[]) => two({ log });
+    const p = (log: ReturnType<typeof entry>[]) => twoChoice({ log });
     expect(check(p([swOld]), sw())).toEqual(["DUPLICATE"]);
-    expect(check(p([swOld]), sw({ serviceId: DINNER, itemId: THALI }))).toEqual([]);
+    expect(check(p([swOld]), sw({ qty: 1 }))).toContain("DUPLICATE");
+    // Another service is another plate.
+    expect(check(p([swOld]), sw({ serviceId: DINNER }))).not.toContain("DUPLICATE");
     expect(check(p([exOld]), extra({ serviceId: LUNCH, itemId: CHAPATI }))).toEqual(["DUPLICATE"]);
     expect(check(p([exOld]), extra({ serviceId: LUNCH, itemId: BHAKRI }))).toEqual([]);
     expect(check(p([exOld]), extra())).toEqual([]);
@@ -282,7 +314,7 @@ describe("log entries against the catalogue", () => {
 describe("menus against the catalogue and the log", () => {
   const menu = (over: Partial<MenuVersion> = {}) => {
     const m = { ...MENU_TWO, ...over };
-    return { effectiveFrom: m.effectiveFrom, days: m.days, offered: m.offered };
+    return { effectiveFrom: m.effectiveFrom, days: m.days, extras: m.extras };
   };
   const p = two({ today: "2026-10-20", menus: [MENU_APR] });
 
@@ -311,14 +343,14 @@ describe("menus against the catalogue and the log", () => {
     ).toContain("UNKNOWN_SERVICE");
     expect(
       codes(
-        checkMenu(p, menu({ effectiveFrom: at, offered: { ...MENU_TWO.offered, ghost: [VEG] } })),
+        checkMenu(p, menu({ effectiveFrom: at, extras: { ...MENU_TWO.extras, ghost: [CHAPATI] } })),
       ),
     ).toContain("UNKNOWN_SERVICE");
     expect(
       codes(
         checkMenu(
           p,
-          menu({ effectiveFrom: at, offered: { ...MENU_TWO.offered, [DINNER]: [THALI, "ghost"] } }),
+          menu({ effectiveFrom: at, extras: { ...MENU_TWO.extras, [DINNER]: [CURD, "ghost"] } }),
         ),
       ),
     ).toContain("UNKNOWN_ITEM");
@@ -330,7 +362,7 @@ describe("menus against the catalogue and the log", () => {
         ),
       ),
     ).toContain("UNKNOWN_ITEM");
-    // A day's meal must be a meal, and one the service offers.
+    // A day's meal must be a meal, and an extra must be an add-on.
     expect(
       codes(
         checkMenu(
@@ -343,10 +375,10 @@ describe("menus against the catalogue and the log", () => {
       codes(
         checkMenu(
           p,
-          menu({ effectiveFrom: at, offered: { ...MENU_TWO.offered, [DINNER]: [CURD] } }),
+          menu({ effectiveFrom: at, extras: { ...MENU_TWO.extras, [DINNER]: [THALI] } }),
         ),
       ),
-    ).toEqual(["ITEM_NOT_OFFERED"]);
+    ).toEqual(["ITEM_KIND"]);
     const retiredItem = two({
       today: "2026-10-20",
       menus: [MENU_APR],
@@ -374,18 +406,18 @@ describe("menus against the catalogue and the log", () => {
       itemId: CHAPATI,
       qty: 1,
     });
-    const noChapati = { ...MENU_APR.offered, [LUNCH]: [VEG, NON_VEG, BHAKRI] };
-    const m = (effectiveFrom: string, offered = noChapati) => ({
+    const noChapati = { ...MENU_APR.extras, [LUNCH]: [BHAKRI] };
+    const m = (effectiveFrom: string, extras = noChapati) => ({
       effectiveFrom,
       days: MENU_APR.days,
-      offered,
+      extras,
     });
     const pl = (menus: MenuVersion[] = [MENU_APR]) =>
       two({ today: "2026-10-20", menus, log: [chapatiWed] });
 
     it("refuses a menu that stops offering what an entry in its period uses", () => {
       expect(codes(checkMenu(pl(), m("2026-10-12")))).toEqual(["MENU_ORPHANS_LOG"]);
-      expect(codes(checkMenu(pl(), m("2026-10-12", MENU_APR.offered)))).toEqual([]);
+      expect(codes(checkMenu(pl(), m("2026-10-12", MENU_APR.extras)))).toEqual([]);
     });
     it("begins at the menu's own first day, that day included, and not before", () => {
       expect(codes(checkMenu(pl(), m(WED)))).toEqual(["MENU_ORPHANS_LOG"]);
@@ -504,12 +536,12 @@ describe("rate cards against the catalogue and the menus", () => {
     const unpriced = {
       ...MENU_APR,
       id: "m-x",
-      offered: { [LUNCH]: [VEG, NON_VEG, CHAPATI, BHAKRI] },
+      extras: { [LUNCH]: [CHAPATI, BHAKRI] },
     };
     const withCurd = (effectiveFrom: string): MenuVersion => ({
       ...unpriced,
       effectiveFrom,
-      offered: { [LUNCH]: [VEG, NON_VEG, CHAPATI, BHAKRI, CURD] },
+      extras: { [LUNCH]: [CHAPATI, BHAKRI, CURD] },
     });
     const loose = [policyWith({ rateCards: { backdating: "unrestricted" } })];
     const q = (menus: MenuVersion[]) =>
@@ -584,8 +616,9 @@ describe("catalogue items", () => {
     ).toEqual(["ROLE_CANNOT"]);
     expect(create()).toEqual([]);
   });
-  it("takes a kind of meal or addon", () => {
+  it("takes a kind of meal, dish or addon", () => {
     expect(create({ kind: "meal" })).toEqual([]);
+    expect(create({ kind: "dish" })).toEqual([]);
     expect(codes(create({ kind: "drink" }))).toEqual(["ITEM_KIND"]);
   });
   it("holds a name to 1 to 60 characters, a unit to 1 to 20 and a maximum to 1 to 99", () => {
@@ -640,13 +673,13 @@ describe("catalogue items", () => {
     expect(codes(rename("x", "ghost"))).toEqual(["UNKNOWN_ITEM"]);
     expect(codes(checkCatalogueItem(p, admin, { id: CHAPATI }))).toEqual(["SHAPE"]);
   });
-  it("retires an item once, and not while a menu in force from that date offers it", () => {
+  it("retires an item once, and not while a menu in force from that date lists it", () => {
     const old = MENU_APR;
     const next: MenuVersion = {
       ...MENU_APR,
       id: "m2",
       effectiveFrom: "2026-10-01",
-      offered: { [LUNCH]: [VEG, NON_VEG, BHAKRI] },
+      extras: { [LUNCH]: [BHAKRI] },
     };
     const q = prep({ menus: [old, next] });
     const retire = (id: string, archiveOn: string, pp = q) =>
@@ -659,7 +692,7 @@ describe("catalogue items", () => {
       ...next,
       id: "m3",
       effectiveFrom: "2026-12-01",
-      offered: { [LUNCH]: [VEG, NON_VEG, CHAPATI] },
+      extras: { [LUNCH]: [CHAPATI] },
     };
     const r = prep({ menus: [old, next, future] });
     expect(retire(CHAPATI, "2026-11-30", r)).toEqual(["ITEM_IN_USE"]);

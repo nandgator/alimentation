@@ -67,14 +67,14 @@ export function setupChecklist(f: SetupFacts): SetupStep[] {
     {
       key: "serve",
       label: "What you serve",
-      hint: "Add the meals and extras you cook.",
+      hint: "Add the meals, the dishes on them and the extras you cook.",
       to: "/setup/items",
       done: serves,
     },
     {
       key: "menu",
       label: "Menu",
-      hint: "Say what is cooked on each day.",
+      hint: "Say what is cooked on each day, and what is on each plate.",
       to: "/setup/menu",
       done: serves && !missing("menu"),
     },

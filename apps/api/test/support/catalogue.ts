@@ -56,7 +56,7 @@ export async function seedCatalogue(q: Querier, opts: { money: boolean }): Promi
     ids.menu,
     seed.menu.effectiveFrom,
   ]);
-  for (const [service, list] of Object.entries(seed.menu.offered))
+  for (const [service, list] of Object.entries(seed.menu.extras))
     for (const item of list)
       await q.query(`INSERT INTO menu_offer (menu_id, service_id, item_id) VALUES ($1, $2, $3)`, [
         ids.menu,
@@ -105,7 +105,7 @@ export async function logRow(
   r: {
     date: string;
     person: string | null;
-    action: "Leave" | "Switch" | "Extra" | "Supplier Off";
+    action: "Leave" | "Plate" | "Extra" | "Join" | "Supplier Off";
     by: string;
     service?: string | null;
     item?: string | null;
@@ -116,7 +116,7 @@ export async function logRow(
   },
 ): Promise<void> {
   const id = randomUUID();
-  const kind = r.item ? (r.action === "Switch" ? "meal" : "addon") : null;
+  const kind = r.item ? (r.action === "Plate" ? "dish" : "addon") : null;
   await q.query(
     `INSERT INTO log_entry (id, on_date, person_id, all_consumers, action, service_id, item_id, item_kind, qty, logged_by, logged_at, note_enc)
      VALUES ($11, $1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10::timestamptz, now()), $12)`,

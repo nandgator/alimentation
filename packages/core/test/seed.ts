@@ -27,7 +27,7 @@ export interface HomeKitchenSeed {
   };
   services: Service[];
   catalogue: CatalogueItem[];
-  /** From 2026-04-01: Mon Veg, Tue Veg, Wed Non Veg, Thu Veg, Fri Non Veg; all four items offered. */
+  /** From 2026-04-01: Mon Veg, Tue Veg, Wed Non Veg, Thu Veg, Fri Non Veg; Chapati and Bhakri as extras. */
   menu: MenuVersion;
   /** From 2026-04-01: Veg 150, Non Veg 170, Chapati 15, Bhakri 30, monthly fee 40. */
   cardApr: RateCard;
@@ -75,7 +75,7 @@ export function homeKitchenSeed(): HomeKitchenSeed {
     days: {
       [ids.lunch]: { 1: ids.veg, 2: ids.veg, 3: ids.nonVeg, 4: ids.veg, 5: ids.nonVeg },
     },
-    offered: { [ids.lunch]: [ids.veg, ids.nonVeg, ids.chapati, ids.bhakri] },
+    extras: { [ids.lunch]: [ids.chapati, ids.bhakri] },
     note: null,
   };
   const cardApr: RateCard = {
@@ -160,7 +160,10 @@ export function homeKitchenSeed(): HomeKitchenSeed {
         action: "Extra",
         serviceId: ids.lunch,
         itemId: ids.bhakri,
+        swapTo: null,
         qty: 2,
+        specialId: null,
+        requestId: null,
         note: null,
         loggedBy: "maple",
         loggedAt: "2026-09-30T10:01:00Z",
@@ -173,7 +176,10 @@ export function homeKitchenSeed(): HomeKitchenSeed {
         action: "Leave",
         serviceId: null,
         itemId: null,
+        swapTo: null,
         qty: null,
+        specialId: null,
+        requestId: null,
         note: "WFH",
         loggedBy: "smruti",
         loggedAt: "2026-09-30T10:02:00Z",

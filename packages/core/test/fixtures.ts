@@ -1,4 +1,4 @@
-import type { Holiday, MonthClose } from "../src/index.ts";
+import type { CatalogueItem, Holiday, MonthClose, PlateVersion } from "../src/index.ts";
 import {
   type Claim,
   DEFAULT_POLICY,
@@ -14,6 +14,7 @@ import {
   type RateCard,
   rupees,
   type Settlement,
+  weekdayOf,
 } from "../src/index.ts";
 import { homeKitchenSeed } from "./seed.ts";
 
@@ -43,6 +44,59 @@ export const MENU_APR: MenuVersion = seed.menu;
 export const CARD_NOV: RateCard = seed.cardNov;
 export const HOLIDAYS: Holiday[] = seed.holidays;
 
+/**
+ * The home kitchen's two meals as plates of one dish, each of which may be swapped for the other's: what the old
+ * Switch did, in the terms of today's model. A dish costs what its meal does, so a swap costs the difference.
+ * Spread `CHOICE` into the kitchen under test, and use `switchOf` for the swap.
+ */
+export const DISH_VEG = "dish-veg";
+export const DISH_NON_VEG = "dish-non-veg";
+const dishOfMeal = (mealId: string): string => (mealId === VEG ? DISH_VEG : DISH_NON_VEG);
+export const DISHES: CatalogueItem[] = [
+  { id: DISH_VEG, kind: "dish", name: "Veg dish", unit: "plate", maxQty: 1, archivedOn: null },
+  {
+    id: DISH_NON_VEG,
+    kind: "dish",
+    name: "Non Veg dish",
+    unit: "plate",
+    maxQty: 1,
+    archivedOn: null,
+  },
+];
+export const CHOICE_PLATES: PlateVersion[] = [VEG, NON_VEG].map((mealId) => ({
+  id: `plate-${mealId}`,
+  mealId,
+  effectiveFrom: "2000-01-01",
+  pricing: "plate",
+  lessCredits: true,
+  lines: [
+    {
+      dishId: dishOfMeal(mealId),
+      qty: 1,
+      portion: false,
+      swaps: [dishOfMeal(mealId === VEG ? NON_VEG : VEG)],
+    },
+  ],
+  note: null,
+}));
+/** `card` with a price for each of the two dishes, the same as its meal's. */
+export const withDishPrices = (card: RateCard): RateCard => ({
+  ...card,
+  prices: [
+    ...card.prices,
+    ...[VEG, NON_VEG].map((m) => ({
+      itemId: dishOfMeal(m),
+      serviceId: null,
+      amount: card.prices.find((l) => l.itemId === m)?.amount ?? 0,
+    })),
+  ],
+});
+export const CHOICE: Pick<EngineData, "catalogue" | "plates" | "rateCards"> = {
+  catalogue: [...CATALOGUE, ...DISHES],
+  plates: CHOICE_PLATES,
+  rateCards: [withDishPrices(CARD_APR)],
+};
+
 /** `card` with the price of one item changed (in every service, or in one). */
 export function withPrice(
   card: RateCard,
@@ -63,7 +117,10 @@ export function entry(p: Partial<LogEntry> & Pick<LogEntry, "date" | "action">):
     allConsumers: false,
     serviceId: null,
     itemId: null,
+    swapTo: null,
     qty: null,
+    specialId: null,
+    requestId: null,
     note: null,
     loggedBy: p.personId ?? "maple",
     loggedAt: `2026-09-30T10:${String(seq % 60).padStart(2, "0")}:00Z`,
@@ -75,8 +132,35 @@ type Extras = Partial<LogEntry>;
 /** A whole-day Leave, or (with `serviceId`) a Leave for one service. */
 export const leaveOf = (date: string, personId: string, over: Extras = {}) =>
   entry({ date, personId, action: "Leave", ...over });
-export const switchOf = (date: string, personId: string, itemId: string, over: Extras = {}) =>
-  entry({ date, personId, action: "Switch", serviceId: LUNCH, itemId, ...over });
+/** The dish a person is served on a ledger row's first plate line. */
+export const servedDish = (row: { plate: readonly { dishId: string }[] }): string | undefined =>
+  row.plate[0]?.dishId;
+
+/** A one-day change to one slot of a plate: a swap, a portion, or both. */
+export const plateOf = (
+  date: string,
+  personId: string,
+  slot: string,
+  change: { swapTo?: string | null; qty?: number | null },
+  over: Extras = {},
+) =>
+  entry({
+    date,
+    personId,
+    action: "Plate",
+    serviceId: LUNCH,
+    itemId: slot,
+    swapTo: change.swapTo ?? null,
+    qty: change.qty ?? null,
+    ...over,
+  });
+/** What the old Switch did, as a swap on the plate of the meal the menu serves that day. */
+export const switchOf = (date: string, personId: string, mealId: string, over: Extras = {}) => {
+  const served = MENU_APR.days[LUNCH]?.[weekdayOf(date)] ?? VEG;
+  return plateOf(date, personId, dishOfMeal(served), { swapTo: dishOfMeal(mealId) }, over);
+};
+export const joinOf = (date: string, personId: string, specialId: string, over: Extras = {}) =>
+  entry({ date, personId, action: "Join", serviceId: LUNCH, specialId, ...over });
 export const extraOf = (
   date: string,
   personId: string,
@@ -98,6 +182,9 @@ export function data(over: Partial<EngineData> = {}): EngineData {
     services: SERVICES,
     enrolments: ENROLMENTS,
     menus: [MENU_APR],
+    plates: [],
+    specials: [],
+    standing: [],
     rateCards: [CARD_APR],
     holidays: HOLIDAYS,
     people: [ADMIN, MAPLE, JOVIAL, SMRUTI],

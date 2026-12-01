@@ -51,6 +51,18 @@ export interface HistoryContext {
   severalServices: boolean;
   /** False for a kitchen that does not track money, whose people are not "billed". Left out, it tracks money. */
   moneyEnabled?: boolean;
+  /**
+   * The plate a `plate_version` row made: its meal's dishes, their swaps and how it is priced, read from the
+   * plate's own rows (the audit row holds only the header). Left out, the sentence says only that it was set.
+   */
+  plateOf?(plateId: string):
+    | {
+        pricing: "plate" | "sum";
+        lines: readonly { dishId: string; qty: number; swaps: readonly string[] }[];
+      }
+    | undefined;
+  /** The meal a special is of, by the special's id, for a sign-up whose special may be gone. */
+  specialMeal?(specialId: string): string | undefined;
   /** The claim a decision or reversal was about, while it still exists. */
   claimOf(claimId: string): { consumerId: string; amount: number; forMonth: string } | undefined;
 }
@@ -86,6 +98,32 @@ const inService = (id: unknown, c: HistoryContext, word = "for"): string => {
 };
 const monthName = (date: string) => formatDisplayMonth(monthOf(date));
 
+/** "Chicken curry instead of Paneer sabzi", "Roti: 5", "Rice: none", or both, from a swap and a portion. */
+function plateWhat(
+  slot: unknown,
+  swapTo: unknown,
+  qty: unknown,
+  c: HistoryContext,
+  usually?: unknown,
+): string {
+  const from = itemOf(slot, c);
+  const parts: string[] = [];
+  const swapped = typeof swapTo === "string" && swapTo !== slot;
+  if (typeof swapTo === "string")
+    parts.push(swapped ? `${itemOf(swapTo, c)} instead of ${from}` : `${from} as on the menu`);
+  if (qty !== null && qty !== undefined) {
+    const n = num(qty);
+    parts.push(
+      `${swapped ? itemOf(swapTo, c) : from}: ${n === 0 ? "none" : n}${usually ? ` (usually ${num(usually)})` : ""}`,
+    );
+  }
+  return parts.join(", ") || from;
+}
+
+/** `until 31 Jan` or nothing, for a regular change that has an end. */
+const until = (d: unknown): string =>
+  typeof d === "string" ? ` until ${formatDisplayDate(d)}` : "";
+
 /** One audit row as a sentence, or null for a row that is not about anything a person would look for. */
 export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
   const now = row.after ?? {};
@@ -105,12 +143,31 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
       const target = str(rec.person_id);
       const qty = rec.qty ? ` ×${num(rec.qty)}` : "";
       const action = str(rec.action);
-      const base =
-        action === "Switch"
-          ? `Switch to ${itemOf(rec.item_id, c)}`
-          : action === "Extra"
-            ? `Extra ${itemOf(rec.item_id, c)}${qty}`
-            : action;
+      if (action === "Plate") {
+        const what = plateWhat(rec.item_id, rec.swap_to, rec.qty ?? null, c);
+        const forThem = row.actor === target ? "" : ` for ${forWhom(target, c)}`;
+        const lateBy = lateByDays(str(rec.on_date), str(rec.logged_at), c.timeZone);
+        if (row.action === "DELETE")
+          return `${by} removed ${whose(target, c)} plate change (${what})${inService(rec.service_id, c, "in")} for ${date}.`;
+        if (row.action === "UPDATE")
+          return `${by} changed ${whose(target, c)} plate change (${what})${inService(rec.service_id, c, "in")} for ${date}.`;
+        return (
+          `${by} changed the plate${forThem}: ${what}${inService(rec.service_id, c, "in")} on ${date}` +
+          (rec.request_id ? " (an ask the cook accepted)" : "") +
+          "." +
+          (lateBy > 0 ? ` It was added ${plural(lateBy, "day")} after the day itself.` : "")
+        );
+      }
+      if (action === "Join") {
+        const meal =
+          (typeof rec.special_id === "string" ? c.specialMeal?.(rec.special_id) : undefined) ??
+          "a special";
+        const who = row.actor === target ? "" : ` ${forWhom(target, c)}`;
+        if (row.action === "DELETE")
+          return `${by} removed ${whose(target, c)} sign-up for the ${meal} special on ${date}.`;
+        return `${by} signed ${who === "" ? "up" : `${who.trim()} up`} for the ${meal} special on ${date}.`;
+      }
+      const base = action === "Extra" ? `Extra ${itemOf(rec.item_id, c)}${qty}` : action;
       // A Leave for the whole day says so only where there is a day to be whole of.
       const what =
         action === "Leave" && c.severalServices && typeof rec.service_id !== "string"
@@ -233,6 +290,76 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
     case "menu": {
       if (row.action !== "INSERT") return null;
       return `${by} set the menu from ${formatDisplayDate(str(now.effective_from))}.`;
+    }
+    case "plate_version": {
+      if (row.action !== "INSERT") return null;
+      const meal = itemOf(now.meal_id, c);
+      const from = formatDisplayDate(str(now.effective_from));
+      const plate = c.plateOf?.(row.rowId);
+      if (!plate) return `${by} set what the ${meal} plate is made of, from ${from}.`;
+      const dishes = plate.lines
+        .map((l) => {
+          const swaps =
+            l.swaps.length > 0 ? ` (or ${l.swaps.map((id) => itemOf(id, c)).join(", ")})` : "";
+          return `${itemOf(l.dishId, c)}${swaps}${l.qty > 1 ? ` ${l.qty}` : ""}`;
+        })
+        .join(", ");
+      const priced =
+        c.moneyEnabled === false
+          ? ""
+          : plate.pricing === "sum"
+            ? "; priced by adding up the dishes"
+            : "; one price";
+      return `${by} set the ${meal} plate from ${from}: ${dishes || "no dishes"}${priced}.`;
+    }
+    case "special": {
+      const meal = itemOf(rec.meal_id, c);
+      const day = `${formatDisplayDate(str(rec.on_date))}${
+        c.severalServices && typeof rec.service_id === "string"
+          ? `, ${c.serviceName(rec.service_id) ?? "a service"}`
+          : ""
+      }`;
+      const how = rec.mode === "optin" ? "for those who sign up" : "instead of the usual meal";
+      if (row.action === "DELETE") return `${by} took off the ${meal} special on ${day}.`;
+      if (row.action === "UPDATE") return `${by} changed the ${meal} special on ${day}.`;
+      return `${by} added ${meal} ${how} on ${day}${rec.late === true ? " (late: everyone could skip free)" : ""}.`;
+    }
+    case "standing_change": {
+      const person = str(rec.person_id);
+      const what = plateWhat(rec.dish_id, rec.swap_to, rec.qty ?? null, c);
+      const scope = inService(rec.service_id, c, "in");
+      if (row.action === "DELETE")
+        return `${by} removed ${whose(person, c)} regular change (${what})${scope}.`;
+      if (row.action === "UPDATE")
+        return typeof now.to_date === "string" && was.to_date !== now.to_date
+          ? `${by} ended ${whose(person, c)} regular change (${what})${scope} on ${formatDisplayDate(now.to_date)}.`
+          : null;
+      return `From ${formatDisplayDate(str(now.from_date))} ${forWhom(person, c)} ${person === c.viewerId ? "have" : "has"} ${what}${scope}${until(now.to_date)}.`;
+    }
+    case "plate_request": {
+      const person = str(rec.person_id);
+      const what =
+        rec.kind === "end"
+          ? "to end a regular change"
+          : `for ${plateWhat(rec.dish_id, rec.swap_to, rec.qty ?? null, c)}`;
+      const when =
+        rec.kind === "standing"
+          ? `from ${formatDisplayDate(str(rec.on_date))}${until(rec.to_date)}`
+          : `on ${formatDisplayDate(str(rec.on_date))}`;
+      if (row.action === "INSERT") return `${by} asked ${what} ${when}.`;
+      if (row.action !== "UPDATE" || was.status === now.status) return null;
+      const note =
+        typeof now.decision_note === "string" && now.decision_note ? `: ${now.decision_note}` : "";
+      switch (now.status) {
+        case "accepted":
+          return `${by} accepted ${whose(person, c)} ask ${what} ${when}.`;
+        case "declined":
+          return `${by} declined ${whose(person, c)} ask ${what} ${when}${note}.`;
+        case "withdrawn":
+          return `${by} withdrew ${person === c.viewerId ? "your" : `${forWhom(person, c)}’s`} ask ${what} ${when}.`;
+        default:
+          return `${by} put ${whose(person, c)} ask ${what} ${when} back to waiting.`;
+      }
     }
     case "policy_version":
       return row.action === "INSERT"

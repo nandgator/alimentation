@@ -28,11 +28,11 @@ is kept. The key is for the role the person is acting as when they make it (`X-A
 `read` and the scopes asked for, and ends after `days` (90 unless asked, a year at most). A person
 can have five at once in one kitchen.
 
-| Scope    | What it lets the agent do                                                                                                       |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `read`   | Everything the role can read: the kitchen, menus, statements, the day ledger, the log, claims, settlements and its own History. |
-| `log`    | Add an entry (a leave, a switch, an extra, a day off) and withdraw one, under the rules that apply to the person.               |
-| `claims` | Say that a payment was made, and withdraw such a claim.                                                                         |
+| Scope    | What it lets the agent do                                                                                                                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`   | Everything the role can read: the kitchen, menus, statements, the day ledger, the log, claims, settlements and its own History.                                                                            |
+| `log`    | Add an entry (a leave, a plate change, an extra, a join, a day off; a regular change only with an end date) and ask the cook to change a plate and withdraw one, under the rules that apply to the person. |
+| `claims` | Say that a payment was made, and withdraw such a claim.                                                                                                                                                    |
 
 `read` is always there. The three are the whole list: there is nothing wider to ask for.
 
@@ -117,9 +117,10 @@ are 405.
 - **`completion/complete`** suggests values for a prompt's arguments (or the ledger template's
   month): `month` (the last twelve), `date` (upcoming working days, without the kitchen's holidays),
   `action` (the log actions the key's role may write), `service` and `item` (the kitchen's own
-  names, from its catalogue; only meals for a switch, only add-ons for an extra, and nothing for a
-  supplier, who logs only a day off) and `method`. At most 100 values come back, with `total` and
-  `hasMore`. Suggesting `date` reads the kitchen once, which counts like any request.
+  names, from its catalogue; only dishes for a plate change, only addons for an extra, only specials
+  for a join, and nothing for a cook, who logs only a day off) and `method`. At most 100 values come
+  back, with `total` and `hasMore`. Suggesting `date` reads the kitchen once, which counts like any
+  request.
 - **`initialize`** says which kitchen the key is for, as which role and with which scopes, and where
   to start (`get_bootstrap`). Its capabilities are `tools`, `prompts`, `resources` and
   `completions`.

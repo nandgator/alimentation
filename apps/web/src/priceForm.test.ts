@@ -1,53 +1,156 @@
-import type { CatalogueItem, MenuVersion, RateCard } from "@alimentation/core";
+import type {
+  CatalogueItem,
+  MenuVersion,
+  PlateVersion,
+  RateCard,
+  Special,
+} from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
+  cardGroups,
+  dishNote,
   earliestRateCard,
   fieldsFrom,
   itemsToPrice,
+  type PriceFacts,
   priceBody,
+  pricedSpecials,
+  priceGroups,
   priceProblems,
   servicesOffering,
 } from "./priceForm.ts";
 
-const cat = (id: string, archivedOn: string | null = null): CatalogueItem => ({
+const cat = (
+  id: string,
+  archivedOn: string | null = null,
+  kind: CatalogueItem["kind"] = "meal",
+): CatalogueItem => ({
   id,
-  kind: "meal",
+  kind,
   name: id.toUpperCase(),
   unit: "plate",
   maxQty: 20,
   archivedOn,
 });
-const catalogue = [cat("a"), cat("b"), cat("c"), cat("d", "2026-11-01")];
-const menu = (id: string, effectiveFrom: string, offered: MenuVersion["offered"]): MenuVersion => ({
-  id,
+// Meals a and c, a dish "curry" with a swap "egg", an extra "roti", and a retired meal d.
+const catalogue = [
+  cat("a"),
+  cat("b"),
+  cat("c"),
+  cat("d", "2026-11-01"),
+  cat("curry", null, "dish"),
+  cat("egg", null, "dish"),
+  cat("roti", null, "addon"),
+];
+const menu = (
+  id: string,
+  effectiveFrom: string,
+  days: Record<string, Record<number, string>>,
+  extras: MenuVersion["extras"] = {},
+): MenuVersion => ({ id, effectiveFrom, days, extras, note: null });
+const menus = [
+  menu("old", "2026-01-01", { lunch: { 1: "a", 2: "b" } }),
+  menu("now", "2026-04-01", { lunch: { 1: "a", 2: "d" }, dinner: { 1: "a" } }, { lunch: ["roti"] }),
+  menu("next", "2026-12-01", { lunch: { 1: "c" } }),
+];
+const plate = (
+  mealId: string,
+  pricing: PlateVersion["pricing"],
+  effectiveFrom = "2026-01-01",
+): PlateVersion => ({
+  id: `p-${mealId}-${effectiveFrom}`,
+  mealId,
   effectiveFrom,
-  days: {},
-  offered,
+  pricing,
+  lessCredits: false,
+  lines: [{ dishId: "curry", qty: 1, portion: false, swaps: ["egg"] }],
   note: null,
 });
-const menus = [
-  menu("old", "2026-01-01", { lunch: ["a", "b"] }),
-  menu("now", "2026-04-01", { lunch: ["a", "d"], dinner: ["a"] }),
-  menu("next", "2026-12-01", { lunch: ["c"] }),
-];
+const facts = (over: Partial<PriceFacts> = {}): PriceFacts => ({
+  menus,
+  plates: [],
+  specials: [],
+  catalogue,
+  ...over,
+});
 
 describe("the prices form", () => {
-  it("asks for the items the menu in force and every later menu offer, not those retired by then", () => {
-    expect(itemsToPrice(menus, catalogue, "2026-11-01").map((i) => i.id)).toEqual(["a", "c"]);
-    expect(itemsToPrice(menus, catalogue, "2026-05-01").map((i) => i.id)).toEqual(["a", "c", "d"]);
-    expect(itemsToPrice(menus, catalogue, "2026-10-31").map((i) => i.id)).toEqual(["a", "c", "d"]);
-    expect(itemsToPrice(menus, catalogue, "2026-03-01").map((i) => i.id)).toEqual([
-      "a",
-      "b",
-      "c",
-      "d",
-    ]);
-    expect(itemsToPrice([], catalogue, "2026-05-01")).toEqual([]);
+  it("asks for the meals the menu in force and every later menu serve, and the extras, not those retired by then", () => {
+    const ids = (from: string) => itemsToPrice(facts(), from).map((i) => i.id);
+    expect(ids("2026-11-01")).toEqual(["a", "c", "roti"]);
+    expect(ids("2026-05-01")).toEqual(["a", "c", "d", "roti"]);
+    expect(ids("2026-03-01")).toEqual(["a", "b", "c", "d", "roti"]);
+    expect(itemsToPrice(facts({ menus: [] }), "2026-05-01")).toEqual([]);
   });
 
-  it("knows which services offer an item, for a different price", () => {
-    expect(servicesOffering(menus, "a", "2026-05-01")).toEqual(["lunch", "dinner"]);
-    expect(servicesOffering(menus, "c", "2026-05-01")).toEqual(["lunch"]);
+  it("asks for dishes by how the meal is priced", () => {
+    const ids = (pricing: PlateVersion["pricing"]) =>
+      itemsToPrice(facts({ plates: [plate("a", pricing)] }), "2026-11-01").map((i) => i.id);
+    // A plate price is charged on a change only: the dish and what it swaps to need a price.
+    expect(ids("plate")).toEqual(expect.arrayContaining(["a", "curry", "egg"]));
+    // A sum adds the dishes up: the meal itself has no price of its own.
+    expect(ids("sum")).toEqual(expect.arrayContaining(["curry", "egg"]));
+    expect(ids("sum")).not.toContain("a");
+  });
+
+  it("knows which services need an item priced, for a different price", () => {
+    expect(servicesOffering(facts(), "a", "2026-05-01").sort()).toEqual(["dinner", "lunch"]);
+    expect(servicesOffering(facts(), "c", "2026-05-01")).toEqual(["lunch"]);
+  });
+
+  it("groups prices under the meal they belong to, with the extras last", () => {
+    const f = facts({ plates: [plate("a", "plate"), plate("c", "sum")] });
+    const groups = priceGroups(f, "2026-11-01");
+    expect(groups.map((g) => g.title)).toEqual(["A", "Extras"]);
+    const a = groups[0];
+    expect(a?.pricing).toBe("plate");
+    expect(a?.rows.map((r) => [r.item.id, r.role, r.note])).toEqual([
+      ["a", "meal", null],
+      ["curry", "dish", dishNote("plate")],
+      ["egg", "dish", dishNote("plate")],
+    ]);
+    // A dish is listed once, under the first meal that holds it: C (a sum, with the same dishes) has nothing of its own.
+    expect(groups[1]?.rows.map((r) => r.item.id)).toEqual(["roti"]);
+  });
+
+  it("groups a saved card the same way", () => {
+    const card: RateCard = {
+      id: "c",
+      effectiveFrom: "2026-04-01",
+      prices: [
+        { itemId: "roti", serviceId: null, amount: 1000 },
+        { itemId: "a", serviceId: null, amount: 15000 },
+      ],
+      monthlyFee: 0,
+      note: null,
+    };
+    expect(cardGroups(card, facts()).map((g) => g.title)).toEqual(["A", "Extras"]);
+  });
+
+  it("lists specials that carry a price, soonest first, from a date", () => {
+    const sp = (id: string, date: string, amount: number | null): Special => ({
+      id,
+      date,
+      serviceId: "lunch",
+      mealId: "a",
+      mode: "replace",
+      amount,
+      late: false,
+      note: null,
+      createdBy: "x",
+      createdAt: "2026-11-01T00:00:00Z",
+    });
+    expect(
+      pricedSpecials(
+        [
+          sp("1", "2026-12-05", 9000),
+          sp("2", "2026-11-05", null),
+          sp("3", "2026-12-01", 8000),
+          sp("4", "2026-10-01", 7000),
+        ],
+        "2026-11-14",
+      ).map((s) => s.id),
+    ).toEqual(["3", "1"]);
   });
 
   it("starts from the last card and sends exact paise", () => {

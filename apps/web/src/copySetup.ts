@@ -7,6 +7,8 @@ import {
   type MenuVersion,
   MONEY_RULES,
   MSG,
+  type PlatePricing,
+  type PlateVersion,
   type RateCard,
   type Service,
 } from "@alimentation/core";
@@ -14,7 +16,7 @@ import { date as showDate } from "./format.ts";
 
 /**
  * Copying a kitchen's menu, prices, rules and holidays to another kitchen. The menu is copied on its own, with
- * the services and items it names; prices only between kitchens that both track money. Kitchens do not share
+ * the services and items it names, and the plate of each meal on it (its dishes, swaps and how it is priced); prices only between kitchens that both track money. Kitchens do not share
  * ids, so a menu and a price list travel by the names of the services and items in them and are given the other
  * kitchen's ids just before they are added. Nothing here changes a kitchen: it
  * works out, from what two kitchens say about themselves, what would be added to the second, and what is
@@ -30,6 +32,8 @@ export interface Snapshot {
   catalogue: CatalogueItem[];
   services: Service[];
   menus: MenuVersion[];
+  /** Every plate version of every meal. */
+  plates: PlateVersion[];
   rateCards: RateCard[];
   policies: { effectiveFrom: IsoDate; doc: unknown }[];
   holidays: Holiday[];
@@ -42,11 +46,27 @@ export interface What {
   holidays: boolean;
 }
 
-/** A menu by names: per service name, the meal on each weekday; and the item names it offers. */
+/** A menu by names: per service name, the meal on each weekday; and the extras it offers. */
 export interface NamedMenu {
   effectiveFrom: IsoDate;
   days: Record<string, Record<string, string>>;
-  offered: Record<string, string[]>;
+  extras: Record<string, string[]>;
+  note: string | null;
+}
+
+/** A plate by names: the meal, and per line the dish, its swaps and their labels. */
+export interface NamedPlate {
+  meal: string;
+  effectiveFrom: IsoDate;
+  pricing: PlatePricing;
+  lessCredits: boolean;
+  lines: {
+    dish: string;
+    qty: number;
+    portion: boolean;
+    swaps: string[];
+    variants: Record<string, string>;
+  }[];
   note: string | null;
 }
 
@@ -72,6 +92,7 @@ export type Step =
       path: "/catalogue";
       body: { kind: CatalogueItem["kind"]; name: string; unit: string; maxQty: number };
     }
+  | { kind: "plate"; label: string; path: "/plates"; body: NamedPlate }
   | { kind: "menu"; label: string; path: "/menus"; body: NamedMenu }
   | { kind: "prices"; label: string; path: "/rate-cards"; body: NamedPrices }
   | {
@@ -120,11 +141,54 @@ function menuByNames(m: MenuVersion, s: Snapshot): unknown {
         Object.fromEntries(Object.entries(week).map(([d, meal]) => [d, item(meal as string)])),
       ]),
     ),
-    offered: Object.fromEntries(
-      Object.entries(m.offered).map(([sv, ids]) => [svc(sv), ids.map(item).sort()]),
+    extras: Object.fromEntries(
+      Object.entries(m.extras).map(([sv, ids]) => [svc(sv), ids.map(item).sort()]),
     ),
   };
 }
+
+/** What a plate says, by lower-case names, so that two kitchens can be compared whatever their ids. */
+function plateByNames(p: NamedPlate): unknown {
+  return {
+    meal: lower(p.meal),
+    pricing: p.pricing,
+    lessCredits: p.lessCredits,
+    note: p.note,
+    lines: p.lines.map((l) => ({
+      dish: lower(l.dish),
+      qty: l.qty,
+      portion: l.portion,
+      swaps: l.swaps.map(lower),
+      variants: Object.fromEntries(Object.entries(l.variants).map(([k, v]) => [lower(k), v])),
+    })),
+  };
+}
+
+function namedPlate(v: PlateVersion, s: Snapshot): NamedPlate {
+  const item = (id: string) => s.catalogue.find((x) => x.id === id)?.name ?? id;
+  return {
+    meal: item(v.mealId),
+    effectiveFrom: v.effectiveFrom,
+    pricing: v.pricing,
+    lessCredits: v.lessCredits,
+    lines: v.lines.map((l) => ({
+      dish: item(l.dishId),
+      qty: l.qty,
+      portion: l.portion,
+      swaps: l.swaps.map(item),
+      variants: Object.fromEntries(
+        Object.entries(l.variants ?? {}).map(([swap, label]) => [item(swap), label]),
+      ),
+    })),
+    note: v.note,
+  };
+}
+
+/** The names of every item a named plate mentions. */
+const plateNames = (p: NamedPlate): string[] => [
+  p.meal,
+  ...p.lines.flatMap((l) => [l.dish, ...l.swaps]),
+];
 
 function namedMenu(m: MenuVersion, s: Snapshot): NamedMenu {
   const svc = (id: string) => s.services.find((x) => x.id === id)?.name ?? id;
@@ -137,8 +201,8 @@ function namedMenu(m: MenuVersion, s: Snapshot): NamedMenu {
         Object.fromEntries(Object.entries(week).map(([d, meal]) => [d, item(meal as string)])),
       ]),
     ),
-    offered: Object.fromEntries(
-      Object.entries(m.offered).map(([sv, ids]) => [svc(sv), ids.map(item)]),
+    extras: Object.fromEntries(
+      Object.entries(m.extras).map(([sv, ids]) => [svc(sv), ids.map(item)]),
     ),
     note: m.note,
   };
@@ -269,14 +333,29 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
     const it = source.catalogue.find((x) => x.id === id);
     if (it) want.items.set(lower(it.name), it);
   };
-  if (what.menu)
+  const mealIds = new Set<string>();
+  if (what.menu) {
     for (const m of menus) {
-      for (const [sv, ids] of Object.entries(m.offered)) {
+      for (const [sv, week] of Object.entries(m.days)) {
+        needService(sv);
+        for (const meal of Object.values(week)) {
+          needItem(meal);
+          mealIds.add(meal);
+        }
+      }
+      for (const [sv, ids] of Object.entries(m.extras)) {
         needService(sv);
         for (const id of ids) needItem(id);
       }
-      for (const sv of Object.keys(m.days)) needService(sv);
     }
+    // The plate of each meal the menus serve: its dishes and what they may be swapped for come too.
+    for (const v of source.plates)
+      if (mealIds.has(v.mealId))
+        for (const l of v.lines) {
+          needItem(l.dishId);
+          for (const sw of l.swaps) needItem(sw);
+        }
+  }
   if (copyPrices)
     for (const c of cards)
       for (const l of c.prices) {
@@ -300,14 +379,14 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
       willItem.add(key);
       plan.steps.push({
         kind: "item",
-        label: `${it.kind === "meal" ? "Meal" : "Add-on"}: ${it.name}`,
+        label: `${it.kind === "meal" ? "Meal" : it.kind === "dish" ? "Dish" : "Extra"}: ${it.name}`,
         path: "/catalogue",
         body: { kind: it.kind, name: it.name, unit: it.unit, maxQty: it.maxQty },
       });
     } else if (there.kind !== it.kind || there.unit !== it.unit) {
       clash.set(
         key,
-        `that kitchen has ${it.name} as ${there.kind === "meal" ? "a meal" : "an add-on"} counted in ${there.unit}`,
+        `that kitchen has ${it.name} as ${there.kind === "meal" ? "a meal" : there.kind === "dish" ? "a dish" : "an extra"} counted in ${there.unit}`,
       );
     }
   }
@@ -332,10 +411,39 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
         continue;
       }
       const named = namedMenu(m, source);
-      const names = [...new Set(Object.values(named.offered).flat())];
+      const names = [
+        ...new Set([
+          ...Object.values(named.extras).flat(),
+          ...Object.values(named.days).flatMap((w) => Object.values(w)),
+        ]),
+      ];
       const bad = whyNot(names);
       if (bad) plan.left.push({ label, why: `Left out because ${bad}.` });
       else plan.steps.push({ kind: "menu", label, path: "/menus", body: named });
+    }
+  }
+
+  if (what.menu) {
+    const mine = [...source.plates]
+      .filter((v) => mealIds.has(v.mealId))
+      .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1));
+    for (const v of mine) {
+      const named = namedPlate(v, source);
+      const label = `Plate of ${named.meal}, from ${showDate(v.effectiveFrom)}`;
+      const there = target.plates.find(
+        (x) =>
+          x.effectiveFrom === v.effectiveFrom &&
+          lower(target.catalogue.find((i) => i.id === x.mealId)?.name ?? "") === lower(named.meal),
+      );
+      if (there) {
+        if (same(plateByNames(namedPlate(there, target)), plateByNames(named))) plan.already++;
+        else
+          plan.left.push({ label, why: "That kitchen has a different plate from the same day." });
+        continue;
+      }
+      const bad = whyNot([...new Set(plateNames(named))]);
+      if (bad) plan.left.push({ label, why: `Left out because ${bad}.` });
+      else plan.steps.push({ kind: "plate", label, path: "/plates", body: named });
     }
   }
 
@@ -387,7 +495,15 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
     }
   }
 
-  const order = { rules: 0, service: 1, item: 2, menu: 3, prices: 4, holiday: 5 } as const;
+  const order = {
+    rules: 0,
+    service: 1,
+    item: 2,
+    plate: 3,
+    menu: 4,
+    prices: 5,
+    holiday: 6,
+  } as const;
   plan.steps.sort((a, b) => order[a.kind] - order[b.kind]);
   return plan;
 }
@@ -443,12 +559,34 @@ export async function applyPlan(
               Object.fromEntries(Object.entries(week).map(([d, meal]) => [d, need(items, meal)])),
             ]),
           ),
-          offered: Object.fromEntries(
-            Object.entries(s.body.offered).map(([sv, names]) => [
+          extras: Object.fromEntries(
+            Object.entries(s.body.extras).map(([sv, names]) => [
               need(services, sv),
               names.map((n) => need(items, n)),
             ]),
           ),
+        };
+      } else if (s.kind === "plate") {
+        const { items } = await idsNow();
+        body = {
+          mealId: need(items, s.body.meal),
+          effectiveFrom: s.body.effectiveFrom,
+          pricing: s.body.pricing,
+          lessCredits: s.body.lessCredits,
+          note: s.body.note,
+          lines: s.body.lines.map((l) => ({
+            dishId: need(items, l.dish),
+            qty: l.qty,
+            portion: l.portion,
+            swaps: l.swaps.map((n) => need(items, n)),
+            ...(Object.keys(l.variants).length > 0
+              ? {
+                  variants: Object.fromEntries(
+                    Object.entries(l.variants).map(([n, v]) => [need(items, n), v]),
+                  ),
+                }
+              : {}),
+          })),
         };
       } else if (s.kind === "prices") {
         const { services, items } = await idsNow();

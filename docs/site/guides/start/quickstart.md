@@ -13,11 +13,11 @@ meal costs, and the names of the people you feed.
 Sign in with the account your kitchen's host has set up (often Google). On **Your kitchens**, fill
 in **Start a kitchen**:
 
-| Field                      | What to put                                                                                                       |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Name**                   | What your people call it, for example "Willow mess".                                                              |
-| **Address**                | Letters, numbers and dashes. It becomes the link: `/w/willow-mess`. It is chosen once.                            |
-| **I am also the supplier** | Leave this ticked if you cook, or if you are the one who confirms payments. You can switch between the two roles. |
+| Field                  | What to put                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Name**               | What your people call it, for example "Willow mess".                                                              |
+| **Address**            | Letters, numbers and dashes. It becomes the link: `/w/willow-mess`. It is chosen once.                            |
+| **I am also the cook** | Leave this ticked if you cook, or if you are the one who confirms payments. You can switch between the two roles. |
 
 Starting a kitchen offers a **starter** to begin from: a home lunch, a three-service mess, or a
 blank kitchen. A starter only fills in the next step for you (the services, the meals and a menu);
@@ -33,8 +33,8 @@ the people you feed**.
 ## 2. Say what you serve, then the menu, then the prices
 
 Open **Catalogue**. Add a **service** (a time of day you serve, such as Lunch) and the **items**:
-the meals, and the add-ons people may ask for on top. You choose the names and the units. A kitchen
-with one service never sees a service control. The full page is
+the meals, the dishes on them, and the extras people may ask for on top. You choose the names and
+the units. A kitchen with one service never sees a service control. The full page is
 [What you serve](/guides/admin/what-you-serve/).
 
 Open **Menu** and choose **New menu**. It asks which meal each service serves on each working day,
@@ -46,7 +46,7 @@ Then open **Prices** and choose **New prices**. It lists every item the menu off
 | Field            | Meaning                                                                     |
 | ---------------- | --------------------------------------------------------------------------- |
 | **Applies from** | The first day these prices are used. Earlier days keep the prices they had. |
-| **An item**      | The price of one plate of a meal, or of one piece (or cup) of an add-on.    |
+| **An item**      | The price of one plate of a meal, or of one piece (or cup) of an extra.     |
 | **Monthly fee**  | A flat amount for things that are not counted one by one, once a month.     |
 
 > [!TIP] A menu or a set of prices is never edited. When either changes, add a new one with a new
@@ -57,14 +57,14 @@ Then open **Prices** and choose **New prices**. It lists every item the menu off
 Open **People** and choose **Add a person**. A new member takes every service; when the kitchen has
 more than one, a checklist on the person lets you narrow it.
 
-- **Name** and **Role**: _Member_ (someone you feed), _Supplier_ (the person who cooks and confirms
+- **Name** and **Role**: _Member_ (someone you feed), _Cook_ (the person who cooks and confirms
   payments) or _Admin_.
 - **Contact** is optional. Only you can see it, and it is stored encrypted.
 - **Eating from** and **Until** are the dates a member is billed between. Leave **Until** empty
   while they are still eating.
 
-If you ticked **I am also the supplier**, you already appear twice in the list, once as _Admin_ and
-once as _Supplier_. That is one sign-in holding two roles.
+If you ticked **I am also the cook**, you already appear twice in the list, once as _Admin_ and once
+as _Cook_. That is one sign-in holding two roles.
 
 ## 4. Invite them
 
@@ -82,7 +82,7 @@ The defaults suit most kitchens:
 - a leave day costs nothing;
 - the monthly fee applies from the first day with a meal;
 - you, the admin, close each month;
-- a member claims a payment and the supplier confirms it;
+- a member claims a payment and the cook confirms it;
 - an exception can be added at any time; one added after its day is marked late.
 
 Each of these can be changed from the first of a month. See

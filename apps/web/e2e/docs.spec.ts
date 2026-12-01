@@ -416,7 +416,7 @@ test.describe("the documentation sites", () => {
     const light = await paint();
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
     const dark = await paint();
-    for (const p of [light.fill, dark.fill]) expect(p).toMatch(/^(rgb|color)\(/);
+    for (const p of [light.fill, dark.fill]) expect(p).toMatch(/^(rgb|color|oklab|oklch)\(/);
     expect(dark.fill, "a node is another colour in the dark").not.toBe(light.fill);
     expect(dark.stroke).not.toBe(light.stroke);
     // For anyone who cannot see it, and for copying: the diagram as text.
@@ -435,13 +435,13 @@ test.describe("the documentation sites", () => {
     await page.goto("/docs/concepts/billing-engine/");
     const block = page.getByRole("figure").filter({ hasText: "EngineData" }).first();
     await expect(block.getByText("packages/core/src/engine.ts", { exact: true })).toBeVisible();
-    await expect(block.getByText("lines 35\u201366", { exact: true })).toBeVisible();
+    await expect(block.getByText("lines 48\u201385", { exact: true })).toBeVisible();
     const first = block.locator("code > span").first();
     const margin = await first.evaluate((el) => {
       const c = getComputedStyle(el, "::before");
       return { content: c.content, select: c.userSelect };
     });
-    expect(margin).toEqual({ content: '"35"', select: "none" });
+    expect(margin).toEqual({ content: '"48"', select: "none" });
     // Highlighted: a keyword is not the colour of the text around it.
     const colours = await block.evaluate((el) => ({
       text: getComputedStyle(el.querySelector("code")!).color,

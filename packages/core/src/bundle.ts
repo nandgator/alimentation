@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { addMonths, type Month, monthEnd, monthOf } from "./dates.ts";
+import { addMonths, type Month, monthEnd, monthOf, weekdayOf } from "./dates.ts";
 import {
   buildMealStatements,
   buildStatements,
@@ -13,6 +13,20 @@ import { DATE_FORMATS, NO_CURRENCY } from "./locale.ts";
 import { type Policy, PolicySchema, withoutMoneyRules } from "./policy.ts";
 import { firstMonthWithData, openingsAt } from "./retention.ts";
 import { LOG_ACTIONS, PAY_METHODS, SETTLEMENT_TYPES } from "./types.ts";
+
+/** The order tables are written in when a bundle is imported, so that every row names rows already there. */
+export const IMPORT_ORDER = [
+  "catalogue",
+  "services",
+  "people",
+  "enrolments",
+  "plates",
+  "menus",
+  "requests",
+  "specials",
+  "standing",
+  "log",
+] as const;
 
 /**
  * The portable form of a workspace: everything in it, in plain, versioned,
@@ -106,7 +120,7 @@ export const BundleSchema = z
       z
         .object({
           id: uuid,
-          kind: z.enum(["meal", "addon"]),
+          kind: z.enum(["meal", "dish", "addon"]),
           name: z.string().min(1).max(60),
           unit: z.string().min(1).max(20),
           maxQty: int.min(1).max(99),
@@ -138,16 +152,103 @@ export const BundleSchema = z
         })
         .strict(),
     ),
-    /** What is served, by date: per service the meal for each weekday, and the items it offers. No prices. */
+    /** What is served, by date: per service the meal for each weekday, and the extras it lists. No prices. */
     menus: z.array(
       z
         .object({
           id: uuid,
           effectiveFrom: date,
           days: z.record(uuid, z.record(z.string().regex(/^[0-6]$/), uuid)),
-          offered: z.record(uuid, z.array(uuid)),
+          extras: z.record(uuid, z.array(uuid)),
           note: nullable(z.string()),
           createdBy: nullable(uuid),
+        })
+        .strict(),
+    ),
+    /** What each meal is made of, by date. No prices: the pricing mode is a choice, not an amount. */
+    plates: z.array(
+      z
+        .object({
+          id: uuid,
+          mealId: uuid,
+          effectiveFrom: date,
+          pricing: z.enum(["plate", "sum"]),
+          lessCredits: z.boolean(),
+          lines: z.array(
+            z
+              .object({
+                dishId: uuid,
+                qty: int.min(0).max(99),
+                portion: z.boolean(),
+                swaps: z.array(uuid),
+                /** A label on swaps ("Non veg"), keyed by the swap's dish id. */
+                variants: z.record(uuid, z.string().min(1).max(30)).optional(),
+              })
+              .strict(),
+          ),
+          note: nullable(z.string()),
+          createdBy: nullable(uuid),
+        })
+        .strict(),
+    ),
+    /** Meals served on one date outside the menu. `amount` is money, and null in a kitchen without it. */
+    specials: z.array(
+      z
+        .object({
+          id: uuid,
+          date,
+          serviceId: uuid,
+          mealId: uuid,
+          mode: z.enum(["replace", "optin"]),
+          amount: nullable(int.min(0).max(10_000_000_000)),
+          late: z.boolean(),
+          note: nullable(z.string()),
+          createdBy: uuid,
+          createdAt: z.string(),
+        })
+        .strict(),
+    ),
+    /** Regular changes: a person's own swaps and portions, from a date until they end. */
+    standing: z.array(
+      z
+        .object({
+          id: uuid,
+          personId: uuid,
+          serviceId: nullable(uuid),
+          dishId: uuid,
+          swapTo: nullable(uuid),
+          qty: nullable(int.min(0).max(99)),
+          from: date,
+          to: nullable(date),
+          note: nullable(z.string()),
+          setBy: uuid,
+          setAt: z.string(),
+          requestId: nullable(uuid),
+        })
+        .strict(),
+    ),
+    /** Asks to change a plate, decided or not. `resultId` is a plain id: nothing references what it made. */
+    requests: z.array(
+      z
+        .object({
+          id: uuid,
+          personId: uuid,
+          kind: z.enum(["day", "standing", "end"]),
+          date,
+          to: nullable(date),
+          serviceId: nullable(uuid),
+          dishId: nullable(uuid),
+          swapTo: nullable(uuid),
+          qty: nullable(int.min(0).max(99)),
+          endsId: nullable(uuid),
+          note: nullable(z.string()),
+          requestedBy: uuid,
+          requestedAt: z.string(),
+          status: z.enum(["pending", "accepted", "declined", "withdrawn"]),
+          decidedBy: nullable(uuid),
+          decidedAt: nullable(z.string()),
+          decisionNote: nullable(z.string()),
+          resultId: nullable(uuid),
         })
         .strict(),
     ),
@@ -210,10 +311,15 @@ export const BundleSchema = z
           action: z.enum(LOG_ACTIONS),
           serviceId: nullable(uuid),
           itemId: nullable(uuid),
-          qty: nullable(int.min(1).max(99)),
+          swapTo: nullable(uuid),
+          qty: nullable(int.min(0).max(99)),
+          specialId: nullable(uuid),
+          requestId: nullable(uuid),
           note: nullable(z.string()),
           loggedBy: uuid,
           loggedAt: z.string(),
+          /** When it was last changed, if ever (a skip is judged by it, not by when it was first logged). */
+          changedAt: nullable(z.string()).optional(),
         })
         .strict(),
     ),
@@ -314,6 +420,10 @@ export const BundleSchema = z
           meals: int,
           /** Servings by meal item, so a mix-up between two meals fails verification even with no prices. */
           items: z.record(uuid, int),
+          /** Units served by dish, servings swapped by `from>to`, and opt-ins joined by meal. */
+          dishes: z.record(uuid, int),
+          swaps: z.record(z.string(), int),
+          optIns: z.record(uuid, int),
           money: nullable(
             z
               .object({
@@ -383,6 +493,10 @@ const TABLES = [
   "services",
   "enrolments",
   "menus",
+  "plates",
+  "specials",
+  "standing",
+  "requests",
   "rateCards",
   "holidays",
   "people",
@@ -475,6 +589,22 @@ export function referenceProblems(b: BundleBody): string[] {
     b.menus.map((x) => x.id),
   );
   dup(
+    "plates",
+    b.plates.map((x) => x.id),
+  );
+  dup(
+    "specials",
+    b.specials.map((x) => x.id),
+  );
+  dup(
+    "standing",
+    b.standing.map((x) => x.id),
+  );
+  dup(
+    "requests",
+    b.requests.map((x) => x.id),
+  );
+  dup(
     "rateCards",
     b.rateCards.map((x) => x.id),
   );
@@ -530,19 +660,116 @@ export function referenceProblems(b: BundleBody): string[] {
     spans.set(key, mine);
   }
   for (const m of b.menus) {
-    for (const [sid, ids] of Object.entries(m.offered)) {
+    for (const [sid, ids] of Object.entries(m.extras)) {
       service("menus", sid);
-      for (const id of ids) item("menus", id);
+      for (const id of ids) {
+        const i = item("menus", id);
+        if (i && i.kind !== "addon") out.push("menus: an extra is not an add-on");
+      }
     }
     for (const [sid, week] of Object.entries(m.days)) {
       service("menus", sid);
       for (const meal of Object.values(week)) {
         const i = item("menus", meal);
-        if (i && i.kind !== "meal") out.push("menus: a day is served with an add-on, not a meal");
-        if (!m.offered[sid]?.includes(meal))
-          out.push("menus: a service serves a meal that it does not offer");
+        if (i && i.kind !== "meal")
+          out.push("menus: a day is served with something that is not a meal");
       }
     }
+  }
+  const seenPlates = new Set<string>();
+  for (const v of b.plates) {
+    const meal = item("plates", v.mealId);
+    if (meal && meal.kind !== "meal")
+      out.push("plates: a plate belongs to something that is not a meal");
+    const key = `${v.mealId}|${v.effectiveFrom}`;
+    if (seenPlates.has(key)) out.push("plates: a meal has two plates from the same day");
+    seenPlates.add(key);
+    const onPlate = new Set<string>();
+    for (const l of v.lines) {
+      const dish = item("plates", l.dishId);
+      if (dish && dish.kind !== "dish")
+        out.push("plates: a plate holds something that is not a dish");
+      if (dish && l.qty > dish.maxQty)
+        out.push("plates: a dish is on a plate for more than its largest quantity");
+      if (onPlate.has(l.dishId)) out.push("plates: a dish is on a plate twice");
+      onPlate.add(l.dishId);
+      const swaps = new Set<string>();
+      for (const sw of l.swaps) {
+        const t = item("plates", sw);
+        if (t && t.kind !== "dish") out.push("plates: a swap is not a dish");
+        if (sw === l.dishId) out.push("plates: a dish is swapped for itself");
+        if (swaps.has(sw)) out.push("plates: a swap is listed twice");
+        swaps.add(sw);
+      }
+      for (const k of Object.keys(l.variants ?? {}))
+        if (!swaps.has(k)) out.push("plates: a swap label is for a dish that is not a swap");
+    }
+  }
+  const replaced = new Set<string>();
+  const optedIn = new Set<string>();
+  for (const sp of b.specials) {
+    service("specials", sp.serviceId);
+    const meal = item("specials", sp.mealId);
+    if (meal && meal.kind !== "meal") out.push("specials: a special is not a meal");
+    if (!b.workspace.moneyEnabled && sp.amount !== null)
+      out.push("specials: a bundle without money prices no special");
+    const key = `${sp.date}|${sp.serviceId}`;
+    if (sp.mode === "replace") {
+      if (replaced.has(key))
+        out.push("specials: two specials replace the meal of one service and day");
+      replaced.add(key);
+    } else {
+      if (optedIn.has(`${key}|${sp.mealId}`))
+        out.push("specials: a meal is offered twice on one service and day");
+      optedIn.add(`${key}|${sp.mealId}`);
+    }
+  }
+  const standingSpans = new Map<string, { from: string; to: string; service: string | null }[]>();
+  for (const st of b.standing) {
+    if (people.get(st.personId)?.role !== "consumer")
+      out.push("standing: names someone who is not a consumer in the bundle");
+    if (st.serviceId !== null) service("standing", st.serviceId);
+    const dish = item("standing", st.dishId);
+    if (dish && dish.kind !== "dish") out.push("standing: a regular change is not for a dish");
+    if (st.swapTo !== null) {
+      const t = item("standing", st.swapTo);
+      if (t && t.kind !== "dish") out.push("standing: a swap is not a dish");
+    }
+    if (st.swapTo === null && st.qty === null)
+      out.push("standing: a regular change changes nothing");
+    if (st.to !== null && st.to < st.from) out.push("standing: ends before it starts");
+    const key = `${st.personId}|${st.dishId}`;
+    const to = st.to ?? "9999-12-31";
+    const mine = standingSpans.get(key) ?? [];
+    if (
+      mine.some(
+        (x) =>
+          x.from <= to &&
+          st.from <= x.to &&
+          (x.service === null || st.serviceId === null || x.service === st.serviceId),
+      )
+    )
+      out.push("standing: a person has two regular changes for one dish on the same days");
+    mine.push({ from: st.from, to, service: st.serviceId });
+    standingSpans.set(key, mine);
+  }
+  for (const r of b.requests) {
+    if (people.get(r.personId)?.role !== "consumer")
+      out.push("requests: names someone who is not a consumer in the bundle");
+    if (r.serviceId !== null) service("requests", r.serviceId);
+    for (const id of [r.dishId, r.swapTo])
+      if (id !== null) {
+        const i = item("requests", id);
+        if (i && i.kind !== "dish") out.push("requests: an ask names something that is not a dish");
+      }
+    if (r.kind === "day" && (r.serviceId === null || r.dishId === null))
+      out.push("requests: a one-day ask must name a service and a dish");
+    if (r.kind === "standing" && r.dishId === null)
+      out.push("requests: a regular ask must name a dish");
+    if (r.kind === "end" && r.endsId === null)
+      out.push("requests: an ask to end a regular change must name it");
+    if ((r.status === "accepted" || r.status === "declined") && r.decidedAt === null)
+      out.push("requests: a decided ask has no decision time");
   }
   for (const c of b.rateCards) {
     const seen = new Set<string>();
@@ -557,6 +784,16 @@ export function referenceProblems(b: BundleBody): string[] {
   const scopes = new Set<string>();
   const wholeDay = new Set<string>();
   const parts = new Set<string>();
+  const specials = new Map(b.specials.map((x) => [x.id, x]));
+  const requests = new Set(b.requests.map((x) => x.id));
+  const platesOf = new Map<string, typeof b.plates>();
+  for (const v of b.plates) platesOf.set(v.mealId, [...(platesOf.get(v.mealId) ?? []), v]);
+  const menusSorted = [...b.menus].sort((x, y) => (x.effectiveFrom < y.effectiveFrom ? -1 : 1));
+  const plateOn = (mealId: string, on: string) =>
+    (platesOf.get(mealId) ?? [])
+      .filter((v) => v.effectiveFrom <= on)
+      .sort((x, y) => (x.effectiveFrom < y.effectiveFrom ? -1 : 1))
+      .at(-1);
   for (const e of b.log) {
     if (
       e.allConsumers !== (e.action === "Supplier Off") ||
@@ -566,10 +803,10 @@ export function referenceProblems(b: BundleBody): string[] {
     const who = e.personId ?? "*";
     const scope = `${e.date}|${who}|${e.action}`;
     const key =
-      e.action === "Switch"
-        ? `${scope}|${e.serviceId}`
-        : e.action === "Extra"
-          ? `${scope}|${e.serviceId}|${e.itemId}`
+      e.action === "Plate" || e.action === "Extra"
+        ? `${scope}|${e.serviceId}|${e.itemId}`
+        : e.action === "Join"
+          ? `${scope}|${e.specialId}`
           : `${scope}|${e.serviceId ?? ""}`;
     if (scopes.has(key)) out.push("log: the same entry is made twice");
     scopes.add(key);
@@ -585,21 +822,65 @@ export function referenceProblems(b: BundleBody): string[] {
       out.push("log: names a person who is not in the bundle");
     if (e.serviceId !== null) service("log", e.serviceId);
     const i = e.itemId === null ? undefined : item("log", e.itemId);
-    if (e.action === "Switch" && (e.serviceId === null || i?.kind !== "meal"))
-      out.push("log: a switch must name a service and a meal");
+    if (e.action === "Plate") {
+      const sw = e.swapTo === null ? undefined : item("log", e.swapTo);
+      if (e.serviceId === null || i?.kind !== "dish")
+        out.push("log: a plate change must name a service and a dish");
+      if (e.swapTo === null && e.qty === null) out.push("log: a plate change changes nothing");
+      if (e.swapTo !== null && (sw?.kind !== "dish" || e.swapTo === e.itemId))
+        out.push("log: a plate change swaps to a dish other than its own");
+      if (i && e.qty !== null && e.qty > (sw?.maxQty ?? i.maxQty))
+        out.push("log: a portion is more than the dish's largest quantity");
+      // The dish must be on the plate that was served, and the swap and portion allowed by it.
+      const menu = menusSorted.filter((m) => m.effectiveFrom <= e.date).at(-1);
+      const cell = e.serviceId === null ? undefined : menu?.days[e.serviceId]?.[weekdayOf(e.date)];
+      const special =
+        e.serviceId === null
+          ? undefined
+          : b.specials.find(
+              (x) => x.mode === "replace" && x.date === e.date && x.serviceId === e.serviceId,
+            );
+      const served = special?.mealId ?? cell;
+      if (served !== undefined && e.itemId !== null) {
+        const line = plateOn(served, e.date)?.lines.find((l) => l.dishId === e.itemId);
+        if (!line) out.push("log: a plate change names a dish that is not on the plate");
+        else if (
+          (e.swapTo !== null && !line.swaps.includes(e.swapTo)) ||
+          (e.qty !== null && !line.portion)
+        )
+          out.push("log: a plate change is not one the plate allows");
+      }
+    }
     if (e.action === "Extra" && (e.serviceId === null || i?.kind !== "addon" || e.qty === null))
       out.push("log: an extra must name a service, an add-on and a quantity");
+    if (e.action === "Join") {
+      const sp = e.specialId === null ? undefined : specials.get(e.specialId);
+      if (sp?.mode !== "optin" || sp.date !== e.date || sp.serviceId !== e.serviceId)
+        out.push("log: a sign-up must name an opt-in special of that day and service");
+      if (e.itemId !== null || e.qty !== null || e.swapTo !== null)
+        out.push("log: a sign-up takes no item or quantity");
+    } else if (e.specialId !== null) out.push("log: only a sign-up names a special");
+    if (e.requestId !== null && !requests.has(e.requestId))
+      out.push("log: names an ask that is not in the bundle");
     if (
       (e.action === "Leave" || e.action === "Supplier Off") &&
-      (e.itemId !== null || e.qty !== null)
+      (e.itemId !== null || e.qty !== null || e.swapTo !== null)
     )
       out.push(`log: ${e.action} takes no item or quantity`);
   }
+  for (const st of b.standing)
+    if (st.requestId !== null && !requests.has(st.requestId))
+      out.push("standing: names an ask that is not in the bundle");
   for (const k of wholeDay)
     if (parts.has(k)) out.push("log: a whole day and one of its services both stand");
-  for (const x of b.expected)
+  for (const x of b.expected) {
     for (const id of Object.keys(x.items))
       if (items.get(id)?.kind !== "meal") out.push("expected: counts an item that is not a meal");
+    for (const id of Object.keys(x.dishes))
+      if (items.get(id)?.kind !== "dish") out.push("expected: counts a dish that is not a dish");
+    for (const id of Object.keys(x.optIns))
+      if (items.get(id)?.kind !== "meal") out.push("expected: counts an opt-in that is not a meal");
+  }
   return [...new Set(out)].slice(0, 12);
 }
 
@@ -677,6 +958,9 @@ export function archiveProblems(b: BundleBody): string[] {
     const gone = monthEnd(last.throughMonth);
     if (
       b.log.some((e) => e.date <= gone) ||
+      b.specials.some((x) => x.date <= gone) ||
+      b.requests.some((x) => x.date <= gone) ||
+      b.standing.some((x) => x.to !== null && x.to <= gone) ||
       b.claims.some((c) => c.forMonth <= last.throughMonth) ||
       b.settlements.some((s) => s.forMonth <= last.throughMonth) ||
       b.closes.some((c) => c.forMonth <= last.throughMonth)
@@ -721,6 +1005,9 @@ export function archiveProblems(b: BundleBody): string[] {
   const end = monthEnd(through);
   if (
     b.log.some((e) => e.date > end) ||
+    b.specials.some((x) => x.date > end) ||
+    b.requests.some((x) => x.date > end) ||
+    b.standing.some((x) => x.from > end) ||
     b.claims.some((c) => c.forMonth > through) ||
     b.settlements.some((s) => s.forMonth > through) ||
     b.closes.some((c) => c.forMonth > through) ||
@@ -733,6 +1020,8 @@ export function archiveProblems(b: BundleBody): string[] {
 /** The tables whose rows leave with a cut, and the column of each audit row that says which month it is in. */
 const SPAN_AUDIT: Readonly<Record<string, string>> = {
   log_entry: "on_date",
+  special: "on_date",
+  plate_request: "on_date",
   claim: "for_month",
   settlement: "for_month",
   month_close: "for_month",
@@ -774,6 +1063,8 @@ export function sliceBody(full: BundleBody, data: EngineData, through: Month): B
   const spanData: EngineData = {
     ...data,
     log: data.log.filter((e) => e.date <= end),
+    specials: data.specials.filter((x) => x.date <= end),
+    standing: data.standing.filter((x) => x.from <= end),
     claims,
     decisions: data.decisions.filter((d) => kept.has(d.claimId)),
     settlements: data.settlements.filter((s) => s.forMonth <= through),
@@ -788,6 +1079,10 @@ export function sliceBody(full: BundleBody, data: EngineData, through: Month): B
   return {
     ...full,
     log: full.log.filter((e) => e.date <= end),
+    specials: full.specials.filter((x) => x.date <= end),
+    // A regular change that began in the span goes with it, whole: it may run on past the cut.
+    standing: full.standing.filter((x) => x.from <= end),
+    requests: full.requests.filter((x) => x.date <= end),
     claims: full.claims.filter((c) => c.forMonth <= through),
     decisions: full.decisions.filter((d) => kept.has(d.claimId)),
     reversals: full.reversals.filter((r) => kept.has(r.claimId)),
@@ -852,6 +1147,9 @@ export function expectedTotals(data: EngineData): ExpectedTotal[] {
         month: m.month,
         meals: m.counts.meals,
         items: nonZero(m.counts.items),
+        dishes: nonZero(m.counts.dishes),
+        swaps: nonZero(m.counts.swaps),
+        optIns: nonZero(m.counts.optIns),
         money: s
           ? {
               liveTotal: s.liveTotal,
@@ -908,6 +1206,11 @@ export function moneyDrops(bundle: BundleBody): MoneyDrop[] {
     { key: "reversals", label: "Payment reversals", count: bundle.reversals.length },
     { key: "settlements", label: "Corrections", count: bundle.settlements.length },
     {
+      key: "specialPrices",
+      label: "Prices on specials",
+      count: bundle.specials.filter((x) => x.amount !== null).length,
+    },
+    {
       key: "bills",
       label: "Bills already frozen at a month's close",
       count: bundle.closes.filter((c) => c.billed !== null).length,
@@ -936,6 +1239,7 @@ function undroppable(bundle: BundleBody): string | null {
 const MONEY_COLUMNS: Record<string, Record<string, unknown>> = {
   workspace: { money_enabled: false },
   kitchen_locale: { currency_code: "XXX", currency_symbol: "¤", minor_digits: 0 },
+  special: { amount: null },
   month_close: { billed: null },
 };
 
@@ -975,6 +1279,7 @@ export async function dropMoney(given: BundleBody | Bundle): Promise<Bundle | nu
     },
     policies: body.policies.map((p) => ({ ...p, doc: withoutMoneyRules(p.doc as Policy) })),
     rateCards: [],
+    specials: body.specials.map((x) => ({ ...x, amount: null })),
     claims: [],
     decisions: [],
     reversals: [],
@@ -1083,6 +1388,7 @@ export function moneyBundleProblem(
   const probe = {
     workspace: w,
     rateCards: [],
+    specials: [],
     claims: [],
     decisions: [],
     reversals: [],
@@ -1105,6 +1411,9 @@ export interface TotalMismatch {
     | keyof NonNullable<ExpectedTotal["money"]>
     | "meals"
     | "items"
+    | "dishes"
+    | "swaps"
+    | "optIns"
     | "money"
     | "missing"
     | "unexpected";
@@ -1140,14 +1449,15 @@ export function compareTotals(
         expected: e.meals,
         actual: a.meals,
       });
-    if (canonicalJson(a.items) !== canonicalJson(e.items))
-      out.push({
-        personId: e.personId,
-        month: e.month,
-        field: "items",
-        expected: e.items,
-        actual: a.items,
-      });
+    for (const f of ["items", "dishes", "swaps", "optIns"] as const)
+      if (canonicalJson(a[f]) !== canonicalJson(e[f]))
+        out.push({
+          personId: e.personId,
+          month: e.month,
+          field: f,
+          expected: e[f],
+          actual: a[f],
+        });
     // Money is compared where the original had it. A copy that has none (a meals-only bundle moved into a
     // kitchen with no prices yet) is checked by its meals alone.
     if (e.money !== null) {

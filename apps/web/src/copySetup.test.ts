@@ -1,4 +1,4 @@
-import type { CatalogueItem, Holiday, IsoDate, Service } from "@alimentation/core";
+import type { CatalogueItem, Holiday, IsoDate, PlateVersion, Service } from "@alimentation/core";
 import { homeKitchenSeed } from "@alimentation/core/seed";
 import { describe, expect, it } from "vitest";
 import { applyPlan, planCopy, type Snapshot, type What } from "./copySetup.ts";
@@ -24,6 +24,7 @@ const kitchen = (over: Partial<Snapshot> = {}): Snapshot => ({
   catalogue: [],
   services: [],
   menus: [],
+  plates: [],
   rateCards: [],
   policies: [],
   holidays: [],
@@ -51,8 +52,8 @@ function home(prefix: string, over: Partial<Snapshot> = {}): Snapshot {
             Object.fromEntries(Object.entries(week).map(([wd, m]) => [wd, swap(m as string)])),
           ]),
         ),
-        offered: Object.fromEntries(
-          Object.entries(seed.menu.offered).map(([sv, list]) => [swap(sv), list.map(swap)]),
+        extras: Object.fromEntries(
+          Object.entries(seed.menu.extras).map(([sv, list]) => [swap(sv), list.map(swap)]),
         ),
       },
     ],
@@ -128,7 +129,7 @@ describe("copying a kitchen setup to another", () => {
       body: {
         effectiveFrom: "2026-04-01",
         days: { Lunch: { 1: "Veg", 2: "Veg", 3: "Non Veg", 4: "Veg", 5: "Non Veg" } },
-        offered: { Lunch: ["Veg", "Non Veg", "Chapati", "Bhakri"] },
+        extras: { Lunch: ["Chapati", "Bhakri"] },
         note: null,
       },
     });
@@ -195,7 +196,7 @@ describe("copying a kitchen setup to another", () => {
       "Prices, from 1 Apr 2026",
       "Prices, from 1 Nov 2026",
     ]);
-    expect(plan.left[0]?.why).toMatch(/Veg as an add-on counted in bowl/);
+    expect(plan.left[0]?.why).toMatch(/Veg as an extra counted in bowl/);
   });
 
   it("adds the items that prices name when the menu is not being copied, and no service they do not need", () => {
@@ -370,6 +371,108 @@ describe("copying a kitchen setup to another", () => {
   });
 });
 
+describe("copying plates", () => {
+  const withPlates = (prefix: string, over: Partial<Snapshot> = {}): Snapshot => {
+    const base = home(prefix, over);
+    const id = (x: string) => `${prefix}-${x}`;
+    const catalogue: CatalogueItem[] = [
+      ...base.catalogue,
+      { id: id("curry"), kind: "dish", name: "Curry", unit: "bowl", maxQty: 3, archivedOn: null },
+      { id: id("egg"), kind: "dish", name: "Egg curry", unit: "bowl", maxQty: 3, archivedOn: null },
+    ];
+    const plate: PlateVersion = {
+      id: id("plate"),
+      mealId: id("item-veg"),
+      effectiveFrom: d("2026-04-01"),
+      pricing: "plate",
+      lessCredits: false,
+      lines: [
+        {
+          dishId: id("curry"),
+          qty: 1,
+          portion: true,
+          swaps: [id("egg")],
+          variants: { [id("egg")]: "Non veg" },
+        },
+      ],
+      note: null,
+    };
+    return { ...base, catalogue, plates: [plate] };
+  };
+
+  it("brings the plate of a meal on the menu, with its dishes, between the items and the menu", () => {
+    const plan = planCopy(withPlates("a"), kitchen(), only("menu"));
+    expect(plan.steps.map((s) => s.kind)).toEqual([
+      "service",
+      "item",
+      "item",
+      "item",
+      "item",
+      "item",
+      "item",
+      "plate",
+      "menu",
+    ]);
+    expect(plan.steps.filter((s) => s.kind === "item").map((s) => s.label)).toContain(
+      "Dish: Curry",
+    );
+    const step = plan.steps.find((s) => s.kind === "plate");
+    expect(step).toMatchObject({
+      path: "/plates",
+      label: "Plate of Veg, from 1 Apr 2026",
+      body: {
+        meal: "Veg",
+        pricing: "plate",
+        lines: [
+          {
+            dish: "Curry",
+            swaps: ["Egg curry"],
+            variants: { "Egg curry": "Non veg" },
+            portion: true,
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(plan.steps)).not.toContain("a-");
+  });
+
+  it("does not copy twice, and leaves a different plate from the same day alone", () => {
+    const source = withPlates("a");
+    expect(planCopy(source, withPlates("b"), only("menu")).steps).toEqual([]);
+    const other = withPlates("c");
+    const changed = {
+      ...other,
+      plates: other.plates.map((v) => ({ ...v, pricing: "sum" as const })),
+    };
+    const plan = planCopy(source, changed, only("menu"));
+    expect(plan.steps).toEqual([]);
+    expect(plan.left.map((l) => l.label)).toEqual(["Plate of Veg, from 1 Apr 2026"]);
+  });
+
+  it("sends the plate with the other kitchen's own ids", async () => {
+    const plan = planCopy(withPlates("a"), kitchen(), only("menu"));
+    const target = withPlates("t");
+    const sent: { path: string; body: any }[] = [];
+    const out = await applyPlan(
+      async (path, body) => {
+        sent.push({ path, body });
+        return {};
+      },
+      "/w/t",
+      plan.steps,
+      async (path) => (path.endsWith("/services") ? target.services : target.catalogue),
+    );
+    expect(out.refused).toEqual([]);
+    const body = sent.find((x) => x.path.endsWith("/plates"))?.body;
+    expect(body.mealId).toBe("t-item-veg");
+    expect(body.lines[0]).toMatchObject({
+      dishId: "t-curry",
+      swaps: ["t-egg"],
+      variants: { "t-egg": "Non veg" },
+    });
+  });
+});
+
 describe("doing a copy", () => {
   /** What the other kitchen lists once its services and items are in. */
   const listing = (): { services: Service[]; items: CatalogueItem[] } => {
@@ -411,7 +514,7 @@ describe("doing a copy", () => {
     const nonVeg = items.find((i) => i.name === "Non Veg")?.id;
     const menu = seen.find((s) => s.path.endsWith("/menus"))?.body;
     expect(menu.days[lunch as string]).toEqual({ 1: veg, 2: veg, 3: nonVeg, 4: veg, 5: nonVeg });
-    expect(menu.offered[lunch as string]).toHaveLength(4);
+    expect(menu.extras[lunch as string]).toHaveLength(2);
     const card = seen.filter((s) => s.path.endsWith("/rate-cards"))[1]?.body;
     expect(card.prices).toContainEqual({ itemId: veg, serviceId: null, amount: 16000 });
     expect(card.monthlyFee).toBe(4000);

@@ -1,7 +1,12 @@
 import {
+  addDays,
   type BootstrapDto,
+  type ChoiceData,
   type IsoDate,
   type LogEntryDto,
+  type PlateChoices,
+  plateChoices,
+  type Special,
   type Weekday,
   weekdayOf,
 } from "@alimentation/core";
@@ -91,3 +96,99 @@ export function daySlots(
 /** How many sit down today across the services: the largest of them, since the same person eats several. */
 export const eatingToday = (slots: readonly DaySlot[]): number =>
   slots.reduce((n, s) => Math.max(n, s.eating), 0);
+
+/**
+ * The next days the person has something to do with: a meal served, skipped, or called off (a holiday, the kitchen
+ * off), not the days nothing is served at all. `count` days from `from`, looking at most `span` days ahead, so a
+ * weekend reads as "Monday" and not as "Lunch · not served".
+ */
+export function nextDays(
+  b: Facts,
+  from: IsoDate,
+  entries: readonly LogEntryDto[],
+  personId: string,
+  count = 2,
+  span = 14,
+): { date: IsoDate; slots: DaySlot[] }[] {
+  const out: { date: IsoDate; slots: DaySlot[] }[] = [];
+  for (let i = 0; i < span && out.length < count; i++) {
+    const date = addDays(from, i);
+    // A service the person does not take has no row.
+    const slots = daySlots(b, date, entries, personId).filter(
+      (s) => s.state !== "none" && (s.state !== "served" || s.eating > 0),
+    );
+    if (slots.length > 0) out.push({ date, slots });
+  }
+  return out;
+}
+
+/** A special the person may take part in: what it is, on which day, and where they stand with it. */
+export interface UpcomingSpecial {
+  special: Special;
+  /** `replace`: served to everyone, who may skip it. `optin`: those who sign up. */
+  mode: Special["mode"];
+  joined: boolean;
+  /** The entry that has the person skipping that meal, so it can be taken back. */
+  skipEntryId: string | null;
+  skipping: boolean;
+  /** The Join entry, when they have joined. */
+  joinEntryId: string | null;
+}
+
+/**
+ * The specials in the next `span` days that touch this person's meals, soonest first: a replace special on a meal they
+ * take, an opt-in special they may join (not while they are skipping that meal).
+ */
+export function upcomingSpecials(
+  data: ChoiceData,
+  person: { id: string; activeFrom: IsoDate | null; activeTo: IsoDate | null },
+  from: IsoDate,
+  span = 14,
+): UpcomingSpecial[] {
+  const last = addDays(from, span);
+  const out: UpcomingSpecial[] = [];
+  const seen = new Map<string, PlateChoices | null>();
+  const choicesOf = (date: IsoDate, serviceId: string) => {
+    const k = `${date}|${serviceId}`;
+    if (!seen.has(k)) seen.set(k, plateChoices(data, person, date, serviceId));
+    return seen.get(k) ?? null;
+  };
+  for (const sp of [...data.specials].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (sp.date < from || sp.date > last) continue;
+    const c = choicesOf(sp.date, sp.serviceId);
+    if (!c) continue;
+    const skip = data.log.find(
+      (e) =>
+        e.action === "Leave" &&
+        e.personId === person.id &&
+        e.date === sp.date &&
+        (e.serviceId === null || e.serviceId === sp.serviceId),
+    );
+    if (sp.mode === "replace") {
+      if (c.special?.id !== sp.id) continue;
+      out.push({
+        special: sp,
+        mode: "replace",
+        joined: false,
+        skipEntryId: skip?.id ?? null,
+        skipping: c.skipping,
+        joinEntryId: null,
+      });
+      continue;
+    }
+    const mine = c.optIns.find((o) => o.special.id === sp.id);
+    const join = data.log.find(
+      (e) => e.action === "Join" && e.personId === person.id && e.specialId === sp.id,
+    );
+    if (!mine && !c.skipping) continue;
+    out.push({
+      special: sp,
+      mode: "optin",
+      joined: mine?.joined ?? false,
+      skipEntryId: skip?.id ?? null,
+      skipping: c.skipping,
+      joinEntryId: join?.id ?? null,
+    });
+  }
+  return out;
+}

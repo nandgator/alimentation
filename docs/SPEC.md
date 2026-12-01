@@ -21,7 +21,7 @@ Smruti, and more later).
 | Role     | Who               | Can see                                                                          | Can do                                                                               |
 | -------- | ----------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Admin    | Owner             | Everything                                                                       | Catalogue, menu, prices, people, holidays, settlements, month close, resolve queries |
-| Supplier | Maple             | All consumers' bills, meals, payments, claims; total receivable                  | Log "Supplier Off" days; confirm/dispute payment claims                              |
+| Cook     | Maple             | All consumers' bills, meals, payments, claims; total receivable                  | Log "Supplier Off" days; confirm/dispute payment claims                              |
 | Consumer | Jovial, Smruti, … | **Only their own** bill, daily meals, payments, claim status; current rates/menu | Log their own exceptions; submit payment claims                                      |
 
 Hard privacy rule: a consumer must never be able to read another consumer's rows, through the UI
@@ -30,9 +30,9 @@ Hard privacy rule: a consumer must never be able to read another consumer's rows
 ## 3. Billing rules (domain logic)
 
 A kitchen says what it serves, as data. Nothing in the rules below knows a dish by name; **Veg**,
-**Non Veg**, **Chapati** and **Bhakri** appear only in the worked example (§3.9, §10, §11), which is
-one kitchen's catalogue like any other. Only the behaviour is fixed: two kinds of item and four log
-actions.
+**Non Veg**, **Chapati** and **Bhakri** appear only in the worked example (§3.8a, §10, §11), which
+is one kitchen's catalogue like any other. Only the behaviour is fixed: two kinds of item and four
+log actions.
 
 ### 3.1 Catalogue, services, menu and rate card
 
@@ -59,8 +59,8 @@ never overlap.
 
 **Menu.** A **menu** row has `effective_from` and a note, and says, for each service, which meal it
 serves on each weekday (a weekday with no cell is not served by that service) and which other items
-it **offers**: the meals a person may switch to and the add-ons they may ask for. Every working day
-(§3.2) needs a meal from at least one service.
+it **offers**: the add-ons (extras) they may ask for. Every working day (§3.2) needs a meal from at
+least one service.
 
 **Rate card.** A **rate card** row has `effective_from`, a price in paise for each item, optionally
 a different price for one item in one service (an _override_), a `monthly_fee` and a note. Only a
@@ -93,22 +93,23 @@ anything not logged means the default.
 
 There are four actions. What each applies to is the kitchen's own catalogue and services.
 
-| Action       | Who logs                                    | Scope                                                    | Effect                                               |
-| ------------ | ------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------- |
-| Leave        | Consumer (for self)                         | The whole day (default), or one service                  | No meal there; ₹0, or the leave charge of §3.6       |
-| Switch       | Consumer                                    | One service, to another meal that service offers         | That service's meal and its price change for the day |
-| Extra        | Consumer                                    | One service, an add-on it offers, qty 1 to the `max_qty` | + qty × the add-on's price                           |
-| Supplier Off | Supplier only; applies to **all** consumers | The whole day (default), or one service                  | No meal for anyone that day, or in that service      |
+| Action       | Who logs                                                       | Scope                                                              | Effect                                             |
+| ------------ | -------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------- |
+| Leave        | Consumer (for self)                                            | The whole day (default), or one service                            | No meal there; ₹0, or the leave charge of §3.6     |
+| Plate        | Consumer, or the cook for anyone (the kitchen's rule says who) | One service, a dish swapped for one the plate allows, or a portion | The plate and its price change for the day (§3.8a) |
+| Join         | Consumer, or the cook for anyone                               | One service, a special that people sign up to                      | The special is served to that person (§3.8a)       |
+| Extra        | Consumer                                                       | One service, an add-on it offers, qty 1 to the `max_qty`           | + qty × the add-on's price                         |
+| Supplier Off | Supplier only; applies to **all** consumers                    | The whole day (default), or one service                            | No meal for anyone that day, or in that service    |
 
 Validation rules:
 
 - No day outside the working days.
 - A date is required, and the person must be enrolled in the service on it.
-- A Switch or Extra names a service and an item that service **offers** in the menu in force; the
-  item is not retired and the quantity does not exceed its `max_qty`.
+- A Plate names a dish on the plate in force and a swap that plate offers; an Extra names an addon
+  the menu in force offers; the item is not retired and the quantity does not exceed its `max_qty`.
 - A service must be served that weekday.
 - Qty is required for Extra and not allowed otherwise.
-- At most one Switch per person, day and service, and one Extra per item.
+- At most one Plate change per person, day, service and dish, and one Extra per item.
 - A whole-day Leave (or Supplier Off) and a single-service one on the same day cannot both stand
   (`OVERLAPPING_SCOPE`); two of the same scope are a duplicate.
 - A consumer can only log for themselves.
@@ -125,8 +126,9 @@ which the person is not active is one row with no service.
 - `basis` = **Actual** if date ≤ today, **Projected** if date > today.
 - Precedence per row: Holiday, then Supplier Off (whole day or that service), then Leave (whole day
   or that service), then Meal.
-- On a Meal row the meal is the menu's, replaced by the latest Switch for that service. Extras sum
-  per item. A Switch or Extra never affects another service.
+- On a Meal row the plate is the menu meal's (or a replace special's), with the person's regular
+  changes and then their one-day Plate entries applied (§3.8a). Extras sum per item. A Plate or
+  Extra never affects another service.
 - `row_total` = meal price + add-ons; it is 0 when status ≠ Meal, apart from a leave charge.
 
 ### 3.6 Monthly statement (per month × consumer)
@@ -136,7 +138,8 @@ which the person is not active is one row with no service.
 - **Amounts:**
   - meals_amt and add_on_amt come from the daily ledger.
   - leave_amt = the leave charge: `leave.chargeBps` of the price of the meal that service would have
-    served (after Switches), rounded for each row. Zero by default.
+    served (after plate changes; on a special day, see §3.8a), rounded for each row. Zero by
+    default.
   - fee_amt = the rate card's `monthly_fee` if the number of days with a Meal row ≥ `minDays`. The
     card is the one in force on the 1st of the month (or on the first Meal day if the first card
     starts mid-month).
@@ -199,12 +202,39 @@ over its limits; no operator route removes months (`DESIGN.md` section 5.18).
 A kitchen is made either with money or without it, and the choice is **fixed** once it is made. A
 kitchen without money counts meals and does not price them. It keeps its catalogue, services,
 enrolments and menu (these carry no price), people and roles, holidays, working days, leave and
-exception logging with its cut-off, Supplier Off, add-ons as counts (never priced), the Daily and
+exception logging with its cut-off, Supplier Off, extras as counts (never priced), the Daily and
 Dashboard screens as counts per item, history and audit, export, move, agent keys for reading and
 logging, and invitations. A month close is a plain **lock** of the month: the `month_close` row has
 no `billed` amount. It does not have a rate card, a bill, a claim, a decision, a reversal, a
 settlement, a balance, or the four rules about money (leave charge, monthly fee, payments, rate card
 back-dating). The database refuses to hold any of them (`DESIGN.md` §5.16).
+
+### 3.8a Plates, specials and regular changes
+
+A **meal** is an occasion ("Lunch"); a **plate** says what is on it: dish lines, each with a usual
+quantity, whether the portion may change, and the dishes it may be swapped for. Plates are dated and
+never edited, like menus. A **whole-meal alternative** (khichdi instead of thali) is a plate with
+one dish line and a swap, not a second meal. Each meal is priced **one price for the plate** (a swap
+adds the difference of the dishes' prices; a smaller portion earns a credit only if the plate says
+so; every line clamps at zero) or **by adding up its dishes**. A meal priced two ways in a month is
+two statement lines.
+
+A person's plate on a day is built in layers, each merged into the one below: the plate of the meal
+(the special's if one replaces the menu's), then their **regular changes** (a swap or portion from a
+date until they end it), then their **one-day Plate entries**. A change that cannot apply (a dish
+not on the plate, a swap not offered, a portion that is fixed) is set aside and shown, never
+silently dropped. Who may make a change is a kitchen rule: only the cook or an admin, an ask the
+cook answers, or the person directly.
+
+A **special** is a meal on one date that replaces the menu's for everyone, or that people **Join**.
+It has a lead time (`specials.leadHours`; default the exception cut-off, else 24 hours): a special
+made later is **late**, and everyone may skip it free.
+
+**Leave on a special day.** A person on leave is charged the leave charge on the special's price
+only if the special was created before the leave was logged or last changed (the leave's logged or
+last-changed time, never its date, since leaves can be changed until month end) and the special is
+not late. In every other case the leave is charged on the menu meal, as before; for a late special
+it is free.
 
 ### 3.9 Worked example: the home kitchen
 
@@ -265,7 +295,7 @@ menu_days(menu_id, service_id, weekday 0..6, meal_id)           -- no row = not 
 rate_cards(id, effective_from date unique, monthly_fee int, note text)   -- only in a kitchen that tracks money
 rate_prices(card_id, item_id, service_id null, amount int)      -- null service = the price in every service
 holidays(id, name, date date, location text, classification text, confirmed bool)
-log_entries(id, date date, person_id null, all_consumers bool, action enum('Leave','Switch','Extra','Supplier Off'),
+log_entries(id, date date, person_id null, all_consumers bool, action enum('Leave','Plate','Extra','Join','Supplier Off'),
             service_id null, item_id null, qty int null, note, logged_by uuid, logged_at timestamptz)
 claims(id uuid, consumer_id, paid_at timestamptz, for_month date, amount int, method, ref_note, created_at)
 claim_decisions(claim_id uuid PRIMARY KEY, decision enum('Confirmed','Disputed'), note, decided_by, decided_at)
@@ -282,9 +312,10 @@ Constraints that carry the rules:
   parent's transaction.
 - A menu day refers to a meal the same service offers (a composite foreign key), and only to an item
   of kind meal.
-- A log entry's item and kind are a foreign key to the catalogue. A Switch needs a service and a
-  meal, an Extra a service, an add-on and a qty; Leave and Supplier Off take neither item nor qty.
-- One Leave, one Supplier Off, one Switch per scope and day, and one Extra per item, by unique
+- A log entry's item and kind are a foreign key to the catalogue. A Plate needs a service, a dish
+  and a swap or a portion, a Join a special, an Extra a service, an addon and a qty; Leave and
+  Supplier Off take neither item nor qty.
+- One Leave, one Supplier Off, one Plate change per dish and day, and one Extra per item, by unique
   indexes (a whole-day entry has a null service, and nulls count as equal). A trigger refuses a
   whole-day entry beside a single-service one.
 - A log entry is refused for a retired item, a qty above the item's `max_qty`, a service the person
@@ -380,7 +411,7 @@ every role use the same logic.
 
 ## 10. Seed data
 
-The home kitchen of §3.9, as `homeKitchenSeed()`:
+The home kitchen of §3.8a, as `homeKitchenSeed()`:
 
 - People:
   - Admin (owner).
@@ -389,8 +420,8 @@ The home kitchen of §3.9, as `homeKitchenSeed()`:
   - Smruti (consumer, from 2026-10-01).
 - Service: Lunch. Enrolment: Jovial and Smruti in Lunch from 2026-10-01.
 - Items: Veg and Non Veg (meals, plate); Chapati and Bhakri (add-ons, piece, at most 20).
-- Menu and rate cards: as in §3.9.
-- Holidays: as in §3.9.
+- Menu and rate cards: as in §3.8a.
+- Holidays: as in §3.8a.
 - Log entries:
   - 2026-10-01, Jovial, Extra, Lunch, Bhakri, qty 2.
   - 2026-10-16, Smruti, Leave, whole day, note "WFH".
@@ -417,9 +448,9 @@ Other tests:
   October is unchanged; November reprices (18 working days, **₹3,060** with nothing logged).
 - **Mid-month card choice:** a day uses the card in force on that date.
 - **Three services:** a fixture with three services and awkward prices (an override in one service,
-  a whole-day Leave, a Switch and an Extra in one service, a one-service Supplier Off, leave charged
-  per row) is worked out by hand and must match to the paisa. The monthly fee counts days: a person
-  who eats two services on one day with `minDays` 2 is not charged.
+  a whole-day Leave, a Plate change and an Extra in one service, a one-service Supplier Off, leave
+  charged per row) is worked out by hand and must match to the paisa. The monthly fee counts days: a
+  person who eats two services on one day with `minDays` 2 is not charged.
 - **Rename and retire change no bill:** renaming or retiring an item leaves every ledger and
   statement identical.
 - **Without money:** the same run gives the same counts, per item, with no price read.

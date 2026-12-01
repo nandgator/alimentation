@@ -8,7 +8,7 @@
 export interface StarterItem {
   /** Only a name in this starter, to say which meal is served where. */
   key: string;
-  kind: "meal" | "addon";
+  kind: "meal" | "dish" | "addon";
   name: string;
   unit: string;
   maxQty?: number;
@@ -18,8 +18,8 @@ export interface StarterService {
   name: string;
   /** The meal served on each working day, by item key. */
   meal: string;
-  /** The other items this service offers, by item key. */
-  also: string[];
+  /** The add-ons this service offers as extras, by item key. */
+  extras: string[];
 }
 
 export interface Starter {
@@ -34,13 +34,13 @@ export const STARTERS: readonly Starter[] = [
   {
     id: "home",
     title: "Home lunch",
-    about: "One lunch a day, a veg or a non-veg plate, with chapati and bhakri as extras.",
-    services: [{ name: "Lunch", meal: "veg", also: ["nonveg", "chapati", "bhakri"] }],
+    about: "One lunch a day, a veg or a non-veg plate, with roti and curd as extras.",
+    services: [{ name: "Lunch", meal: "veg", extras: ["roti", "curd"] }],
     items: [
       { key: "veg", kind: "meal", name: "Veg", unit: "plate" },
       { key: "nonveg", kind: "meal", name: "Non Veg", unit: "plate" },
-      { key: "chapati", kind: "addon", name: "Chapati", unit: "piece" },
-      { key: "bhakri", kind: "addon", name: "Bhakri", unit: "piece" },
+      { key: "roti", kind: "addon", name: "Roti", unit: "piece" },
+      { key: "curd", kind: "addon", name: "Curd", unit: "cup" },
     ],
   },
   {
@@ -48,9 +48,9 @@ export const STARTERS: readonly Starter[] = [
     title: "Mess",
     about: "Breakfast, lunch and dinner, each its own service, with curd as an extra.",
     services: [
-      { name: "Breakfast", meal: "breakfast", also: [] },
-      { name: "Lunch", meal: "thali", also: ["khichdi", "curd"] },
-      { name: "Dinner", meal: "thali", also: ["khichdi", "curd"] },
+      { name: "Breakfast", meal: "breakfast", extras: [] },
+      { name: "Lunch", meal: "thali", extras: ["curd"] },
+      { name: "Dinner", meal: "thali", extras: ["curd"] },
     ],
     items: [
       { key: "breakfast", kind: "meal", name: "Breakfast", unit: "plate" },
@@ -116,20 +116,20 @@ export async function applyStarter(api: StarterApi, base: string, starter: Start
     return found;
   };
   const days: Record<string, Record<string, string>> = {};
-  const offered: Record<string, string[]> = {};
+  const extras: Record<string, string[]> = {};
   starter.services.forEach((sv, i) => {
     const serviceId = serviceIds[i] as string;
     days[serviceId] = Object.fromEntries(
       boot.policy.workingDays.map((d) => [String(d), id(sv.meal)]),
     );
-    offered[serviceId] = [...new Set([sv.meal, ...sv.also])].map(id);
+    extras[serviceId] = [...new Set(sv.extras)].map(id);
   });
   // From the first of the month, as the people and the prices are: a menu that began today would leave the
   // days before it with no meal, and a bill for the month would be missing them.
   await api.post(`${base}/menus`, {
     effectiveFrom: `${boot.today.slice(0, 7)}-01`,
     days,
-    offered,
+    extras,
     note: null,
   });
 }

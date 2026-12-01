@@ -7,10 +7,11 @@ import type {
   Service,
 } from "@alimentation/core";
 import { date } from "./format.ts";
-import { ACTION_WORD, changeTitle, skipTitle } from "./words.ts";
+import { ACTION_WORD, skipTitle } from "./words.ts";
 
 /** What a kitchen calls things. Every screen reads names from here, so a rename shows everywhere at once. */
-export type Words = Pick<BootstrapDto, "catalogue" | "services">;
+export type Words = Pick<BootstrapDto, "catalogue" | "services"> &
+  Partial<Pick<BootstrapDto, "specials">>;
 
 /** Whether a retired thing is gone by `date`. It goes on the date it was retired, and that day is not served. */
 export const retiredBy = (x: { archivedOn: IsoDate | null }, date: IsoDate): boolean =>
@@ -74,7 +75,7 @@ export function menuStartsAfter(menus: readonly MenuVersion[], date: IsoDate): I
 export const beforeMenuWords = (start: IsoDate): string =>
   `Your menu starts on ${date(start)}, so days before that are not counted. Set an earlier start under Menu.`;
 
-/** `2 Chapati`, `1 Chapati`: a quantity of an add-on. */
+/** `2 Roti`, `1 Roti`: a quantity of an add-on. */
 export const quantity = (w: Words, itemId: string, qty: number): string =>
   `${qty} ${itemName(w, itemId)}`;
 
@@ -86,11 +87,41 @@ export function describeEntry(w: Words, e: LogEntryDto): string {
       return skipTitle(where);
     case "Supplier Off":
       return `${ACTION_WORD["Supplier Off"]}${where}`;
-    case "Switch":
-      return changeTitle(itemName(w, e.itemId), where);
+    case "Plate":
+      return `${ACTION_WORD.Plate}: ${plateChangeWords(w, e)}${where}`;
     case "Extra":
       return `${ACTION_WORD.Extra} ${itemName(w, e.itemId)}${where}`;
+    case "Join": {
+      const special = w.specials?.find((s) => s.id === e.specialId);
+      return `${ACTION_WORD.Join} ${special ? itemName(w, special.mealId) : "a special"}${where}`;
+    }
   }
+}
+
+/**
+ * What a change to one slot of a plate does, in a few words: "Curry for Egg curry", "Rice: none", "Roti ×5", "Curry for Egg
+ * curry, 2". The slot is the dish on the plate; a swap names what replaces it; a portion says how much.
+ */
+export function plateChangeWords(
+  w: Words,
+  c: { itemId: string | null; swapTo: string | null; qty: number | null },
+): string {
+  const slot = itemName(w, c.itemId);
+  const swapped = c.swapTo !== null && c.swapTo !== c.itemId;
+  const left = swapped ? `${slot} for ${itemName(w, c.swapTo)}` : slot;
+  if (c.qty === null) return swapped ? left : `${slot}, as on the menu`;
+  if (c.qty === 0) return `${left}: none`;
+  return swapped ? `${left}, ${c.qty}` : `${slot} ×${c.qty}`;
+}
+
+/** Whether a name is already taken by an item of this kind, live or retired, and which: the match ignores case and spacing. */
+export function sameName(
+  w: Words,
+  kind: CatalogueItem["kind"],
+  name: string,
+): CatalogueItem | undefined {
+  const key = name.trim().replace(/\s+/g, " ").toLowerCase();
+  return w.catalogue.find((i) => i.kind === kind && i.name.toLowerCase() === key);
 }
 
 /** The rows of a month by day, without the days nobody was eating. */

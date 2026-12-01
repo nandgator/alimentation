@@ -88,19 +88,27 @@ import {
   CreateMenu,
   CreateOrganisation,
   CreatePerson,
+  CreatePlate,
   CreatePolicy,
   CreateRateCard,
+  CreateRequest,
   CreateService,
   CreateSettlement,
+  CreateSpecial,
+  CreateStanding,
   CreateWorkspace,
   DecideClaim,
+  DecideRequest,
+  DeleteSpecialQuery,
   DevLogin,
+  EndStanding,
   ImportHolidays,
   ImportPeople,
   ImportPeopleQuery,
   InvitePerson,
   JoinOrganisation,
   LedgerQuery,
+  LogBatch,
   LogBody,
   LogQuery,
   MAX_ARCHIVE_UPLOAD_BYTES,
@@ -113,18 +121,25 @@ import {
   OrganisationKitchen,
   OrganisationMember,
   PageQuery,
+  PlateQuery,
+  PlatesQuery,
   PrepareRetention,
+  PrepQuery,
+  RequestsQuery,
   RetentionWindow,
   ReverseClaim,
   ROLE_ORDER,
   SetEnrolments,
   SetLimits,
   SetLocale,
+  SpecialsQuery,
+  StandingQuery,
   StatementsQuery,
   UpdateHoliday,
   UpdateItem,
   UpdatePerson,
   UpdateService,
+  UpdateSpecial,
 } from "./schemas.ts";
 import { SECURITY_HEADERS } from "./security.ts";
 import { type Actor, resolveActors } from "./workspace/context.ts";
@@ -1037,6 +1052,14 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return c.body(null, 204);
   });
 
+  // The invitations that have a link out and are neither used nor expired, so the people list can say "Link made".
+  w.get("/people/invites", async (c) => {
+    if (!c.get("roles").includes("admin")) throw forbidden("Only an admin can do that.");
+    const found = await deps.control.pendingInvites(c.get("handle").row.id);
+    return c.json(
+      found.map((i) => ({ personId: i.personId, email: i.email, expiresAt: i.expiresAt })),
+    );
+  });
   w.get("/people/:id/role", async (c) =>
     c.json({ role: await svc(c).roleOf(who(c), c.req.param("id")) }),
   );
@@ -1163,9 +1186,82 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     c.json({ issues: await svc(c).checkLog(who(c), await parse(c, LogBody)) }),
   );
   w.post("/log", async (c) => saved(c, await svc(c).addLog(who(c), await parse(c, LogBody)), 201));
+  w.post("/log/batch", async (c) =>
+    saved(c, await svc(c).addLogBatch(who(c), (await parse(c, LogBatch)).entries), 201),
+  );
   w.delete("/log/:id", async (c) => {
     await svc(c).removeLog(who(c), c.req.param("id"));
     return saved(c, undefined, 204);
+  });
+
+  w.get("/plates", async (c) => {
+    const q = PlatesQuery.parse(c.req.query());
+    return c.json(await svc(c).listPlates(who(c), q.meal));
+  });
+  w.post("/plates", async (c) =>
+    saved(c, await svc(c).addPlate(who(c), await parse(c, CreatePlate)), 201),
+  );
+
+  w.get("/specials", async (c) => {
+    const q = SpecialsQuery.parse(c.req.query());
+    return c.json(await svc(c).listSpecials(who(c), q));
+  });
+  w.post("/specials", async (c) =>
+    saved(c, await svc(c).addSpecials(who(c), await parse(c, CreateSpecial)), 201),
+  );
+  w.patch("/specials/:id", async (c) => {
+    const b = await parse(c, UpdateSpecial);
+    return saved(c, await svc(c).updateSpecial(who(c), c.req.param("id"), b));
+  });
+  w.delete("/specials/:id", async (c) => {
+    const q = DeleteSpecialQuery.parse(c.req.query());
+    await svc(c).deleteSpecial(who(c), c.req.param("id"), q.force !== undefined);
+    return saved(c, undefined, 204);
+  });
+
+  w.get("/standing", async (c) => {
+    const q = StandingQuery.parse(c.req.query());
+    return c.json(await svc(c).listStanding(who(c), q.person));
+  });
+  w.post("/standing", async (c) =>
+    saved(c, await svc(c).addStanding(who(c), await parse(c, CreateStanding)), 201),
+  );
+  w.patch("/standing/:id", async (c) => {
+    const b = await parse(c, EndStanding);
+    return saved(c, await svc(c).endStanding(who(c), c.req.param("id"), b.to));
+  });
+  w.delete("/standing/:id", async (c) => {
+    await svc(c).deleteStanding(who(c), c.req.param("id"));
+    return saved(c, undefined, 204);
+  });
+
+  w.get("/requests", async (c) => {
+    const q = RequestsQuery.parse(c.req.query());
+    return c.json(await svc(c).listRequests(who(c), q.status));
+  });
+  w.post("/requests", async (c) =>
+    saved(c, await svc(c).addRequest(who(c), await parse(c, CreateRequest)), 201),
+  );
+  w.post("/requests/:id/decide", async (c) => {
+    const b = await parse(c, DecideRequest);
+    return saved(c, await svc(c).decideRequest(who(c), c.req.param("id"), b.decision, b.note));
+  });
+  w.post("/requests/:id/withdraw", async (c) => {
+    await svc(c).withdrawRequest(who(c), c.req.param("id"));
+    return saved(c, undefined, 204);
+  });
+  w.post("/requests/:id/void", async (c) => {
+    await svc(c).voidRequest(who(c), c.req.param("id"));
+    return saved(c, undefined, 204);
+  });
+
+  w.get("/plate", async (c) => {
+    const q = PlateQuery.parse(c.req.query());
+    return c.json(await svc(c).plate(who(c), q));
+  });
+  w.get("/prep", async (c) => {
+    const q = PrepQuery.parse(c.req.query());
+    return c.json(await svc(c).prep(who(c), q.date));
   });
 
   w.get("/statements", async (c) => {
@@ -1402,6 +1498,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       services?: KitchenWords["services"] & { id: string }[];
       catalogue?: KitchenWords["catalogue"];
       enrolments?: { serviceId: string; activeFrom: string; activeTo: string | null }[];
+      specials?: { id: string; date: string; serviceId: string; mealId: string; mode: string }[];
     };
     /** The kitchen's answer as JSON, or the error to give back in its words. */
     const read = async (pathAndQuery: string) => {
@@ -1484,6 +1581,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
               me: { personId: b.me?.personId ?? "" },
               services: b.services ?? [],
               catalogue: b.catalogue ?? [],
+              specials: b.specials ?? [],
             } satisfies McpBoot);
             if (!made.ok)
               return c.json(

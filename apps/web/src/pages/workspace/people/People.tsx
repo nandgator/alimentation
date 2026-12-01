@@ -11,6 +11,7 @@ import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
 import {
+  accountState,
   canInvite,
   detailLine,
   groupPeople,
@@ -104,8 +105,13 @@ function PeopleList() {
       {
         id: "account",
         header: "Account",
-        sort: (m) => accountStatus(m),
-        cell: (m) => <StatusBadge status={accountStatus(m)} label={accountLabel(m)} />,
+        sort: (m) => accountStatus(m, dialogs.invites),
+        cell: (m) => (
+          <StatusBadge
+            status={accountStatus(m, dialogs.invites)}
+            label={accountLabel(m, dialogs.invites)}
+          />
+        ),
       },
       {
         id: "from",
@@ -120,7 +126,7 @@ function PeopleList() {
           ),
       },
     ],
-    [ws.base, several, eats],
+    [ws.base, several, eats, dialogs.invites],
   );
 
   const exportButton = (
@@ -219,7 +225,12 @@ function PeopleList() {
             [m.roles.map((r) => ROLE_LABEL[r]).join(", "), several ? eats(m) : ""]
               .filter(Boolean)
               .join(" · "),
-          trailing: (m) => <StatusBadge status={accountStatus(m)} label={accountLabel(m)} />,
+          trailing: (m) => (
+            <StatusBadge
+              status={accountStatus(m, dialogs.invites)}
+              label={accountLabel(m, dialogs.invites)}
+            />
+          ),
         }}
         rowActions={(m) => (
           <>
@@ -228,7 +239,7 @@ function PeopleList() {
             </DropdownMenuItem>
             {canInvite(m) && !isDisabled(m) ? (
               <DropdownMenuItem disabled={!ws.writable} onClick={() => dialogs.invite(m)}>
-                Invite
+                {accountState(m, dialogs.invites) === "link-made" ? "New link" : "Invite"}
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuSeparator />

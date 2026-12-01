@@ -1,4 +1,4 @@
-import { type LogChoice, logChoices } from "@alimentation/core";
+import { type ChoiceData, type LogChoice, logChoices } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   allowedActions,
@@ -18,8 +18,21 @@ const choice = {
   leaveLunch: { action: "Leave", serviceId: "lunch" },
   leaveDinner: { action: "Leave", serviceId: "dinner" },
   offWhole: { action: "Supplier Off", serviceId: null },
-  switchLunch: { action: "Switch", serviceId: "lunch", itemId: "khichdi" },
-  switchDinner: { action: "Switch", serviceId: "dinner", itemId: "khichdi" },
+  plateLunch: {
+    action: "Plate",
+    serviceId: "lunch",
+    itemId: "curry",
+    swaps: ["egg"],
+    maxQty: null,
+  },
+  plateDinner: {
+    action: "Plate",
+    serviceId: "dinner",
+    itemId: "curry",
+    swaps: ["egg"],
+    maxQty: null,
+  },
+  joinLunch: { action: "Join", serviceId: "lunch", specialId: "sp1", itemId: "fry" },
   extraLunch: { action: "Extra", serviceId: "lunch", itemId: "curd", maxQty: 4 },
   extraDinner: { action: "Extra", serviceId: "dinner", itemId: "curd", maxQty: 4 },
   extraDinnerTea: { action: "Extra", serviceId: "dinner", itemId: "tea", maxQty: 9 },
@@ -28,16 +41,17 @@ const choice = {
 const one: LogChoice[] = [
   choice.leaveWhole,
   choice.offWhole,
-  choice.switchLunch,
+  choice.plateLunch,
   choice.extraLunch,
+  choice.joinLunch,
 ];
 const three: LogChoice[] = [
   choice.leaveWhole,
   choice.leaveLunch,
   choice.leaveDinner,
   choice.offWhole,
-  choice.switchLunch,
-  choice.switchDinner,
+  choice.plateLunch,
+  choice.plateDinner,
   choice.extraLunch,
   choice.extraDinner,
   choice.extraDinnerTea,
@@ -46,7 +60,7 @@ const all = allowedActions("admin");
 
 describe("the log form, built from the legal choices", () => {
   it("offers a kitchen with one service no service control at all", () => {
-    for (const action of ["Leave", "Switch", "Extra"] as const) {
+    for (const action of ["Leave", "Plate", "Extra", "Join"] as const) {
       const v = resolveForm(one, all, { action });
       expect(v.showScope).toBe(false);
       expect(v.showService).toBe(false);
@@ -69,7 +83,7 @@ describe("the log form, built from the legal choices", () => {
     );
   });
 
-  it("asks for a service on a switch or an extra when there are two or more, and only offers what that service offers", () => {
+  it("asks for a service on a plate change or an extra when there are two or more, and only offers what that service offers", () => {
     const v = resolveForm(three, all, { action: "Extra", serviceId: "dinner" });
     expect(v.showService).toBe(true);
     expect(v.items).toEqual(["curd", "tea"]);
@@ -87,13 +101,16 @@ describe("the log form, built from the legal choices", () => {
   });
 
   it("leaves Supplier Off to the supplier and the admin, and takes it away from a member", () => {
-    expect(allowedActions("consumer")).toEqual(["Leave", "Switch", "Extra"]);
-    expect(allowedActions("supplier")).toEqual(["Supplier Off"]);
-    expect(allowedActions("admin")).toEqual(["Leave", "Switch", "Extra", "Supplier Off"]);
+    expect(allowedActions("consumer")).toEqual(["Leave", "Plate", "Extra", "Join"]);
+    expect(allowedActions("supplier")).toEqual(["Plate", "Supplier Off"]);
+    expect(allowedActions("admin")).toEqual(["Leave", "Plate", "Extra", "Join", "Supplier Off"]);
     expect(resolveForm(three, allowedActions("consumer"), {}).actions).not.toContain(
       "Supplier Off",
     );
-    expect(resolveForm(three, allowedActions("supplier"), {}).actions).toEqual(["Supplier Off"]);
+    expect(resolveForm(three, allowedActions("supplier"), {}).actions).toEqual([
+      "Plate",
+      "Supplier Off",
+    ]);
   });
 
   it("offers nothing when nothing is legal", () => {
@@ -112,40 +129,72 @@ describe("the log form, built from the legal choices", () => {
   });
 
   it("works from the engine's own choices for a real menu", () => {
-    const catalogue = [
-      { id: "thali", kind: "meal", name: "Thali", unit: "plate", maxQty: 20, archivedOn: null },
-      { id: "khichdi", kind: "meal", name: "Khichdi", unit: "plate", maxQty: 20, archivedOn: null },
-      { id: "curd", kind: "addon", name: "Curd", unit: "cup", maxQty: 6, archivedOn: null },
-    ] as const;
-    const services = [{ id: "meals", name: "Meals", position: 0, archivedOn: null }];
-    const menu = {
-      id: "m",
-      effectiveFrom: "2026-04-01",
-      days: { meals: { 1: "thali" } },
-      offered: { meals: ["thali", "khichdi", "curd"] },
-      note: null,
-    };
-    const person = { id: "p", activeFrom: "2026-04-01", activeTo: null };
-    const enrol = [{ personId: "p", serviceId: "meals", activeFrom: "2026-04-01", activeTo: null }];
-    // 2026-10-05 is a Monday.
-    const v = resolveForm(logChoices(menu, catalogue, services, person, "2026-10-05", enrol), all, {
-      action: "Switch",
+    const item = (id: string, kind: string, name: string, maxQty: number) => ({
+      id,
+      kind,
+      name,
+      unit: "plate",
+      maxQty,
+      archivedOn: null,
     });
+    const data = {
+      catalogue: [
+        item("thali", "meal", "Thali", 1),
+        item("curry", "dish", "Curry", 1),
+        item("egg", "dish", "Egg curry", 1),
+        item("curd", "addon", "Curd", 6),
+      ],
+      menus: [
+        {
+          id: "m",
+          effectiveFrom: "2026-04-01",
+          days: { meals: { 1: "thali" } },
+          extras: { meals: ["curd"] },
+          note: null,
+        },
+      ],
+      plates: [
+        {
+          id: "pl",
+          mealId: "thali",
+          effectiveFrom: "2026-04-01",
+          pricing: "plate",
+          lessCredits: true,
+          lines: [{ dishId: "curry", qty: 1, portion: false, swaps: ["egg"], variants: {} }],
+          note: null,
+        },
+      ],
+      specials: [],
+      standing: [],
+      log: [],
+      services: [{ id: "meals", name: "Meals", position: 0, archivedOn: null }],
+      enrolments: [{ personId: "p", serviceId: "meals", activeFrom: "2026-04-01", activeTo: null }],
+    } as unknown as ChoiceData;
+    const person = { id: "p", activeFrom: "2026-04-01", activeTo: null };
+    // 2026-10-05 is a Monday.
+    const v = resolveForm(logChoices(data, person, "2026-10-05"), all, { action: "Plate" });
     expect(v.showService).toBe(false);
-    expect(v.items).toEqual(["khichdi"]);
+    expect(v.items).toEqual(["curry"]);
     // Tuesday has no cell: nothing to log.
-    expect(
-      resolveForm(logChoices(menu, catalogue, services, person, "2026-10-06", enrol), all, {})
-        .action,
-    ).toBeNull();
+    expect(resolveForm(logChoices(data, person, "2026-10-06"), all, {}).action).toBeNull();
   });
 });
 
 describe("what a person means to do", () => {
   it("offers each role only the intents it may act on", () => {
-    expect(intentsFor("consumer")).toEqual(["skip", "extra", "switch"]);
-    expect(intentsFor("admin")).toEqual(["skip", "extra", "switch", "off"]);
-    expect(intentsFor("supplier")).toEqual(["off"]);
+    expect(intentsFor("consumer")).toEqual(["skip", "plate", "extra", "join"]);
+    expect(intentsFor("admin")).toEqual(["skip", "plate", "extra", "join", "off"]);
+    expect(intentsFor("supplier")).toEqual(["plate", "off"]);
+  });
+
+  it("follows the kitchen's rule for who changes a plate", () => {
+    // Under "staff" the cook records everything and a member cannot change a plate.
+    expect(intentsFor("consumer", "staff")).toEqual(["skip", "extra", "join"]);
+    expect(intentsFor("supplier", "staff")).toEqual(["plate", "extra", "join", "off"]);
+    // Under "request" a member still opens the sheet (it asks); the cook does not record extras for them.
+    expect(intentsFor("consumer", "request")).toEqual(["skip", "plate", "extra", "join"]);
+    expect(intentsFor("supplier", "request")).toEqual(["plate", "off"]);
+    expect(intentsFor("supplier", "direct")).toEqual(["plate", "off"]);
   });
 
   it("reads what an intent can be asked for from the legal choices", () => {
@@ -166,8 +215,9 @@ describe("what a person means to do", () => {
         { itemId: "tea", maxQty: 9 },
       ],
     });
-    expect(intentOptions(three, "switch").items.lunch).toEqual([
-      { itemId: "khichdi", maxQty: null },
+    expect(intentOptions(three, "plate").items.lunch).toEqual([{ itemId: "curry", maxQty: null }]);
+    expect(intentOptions(one, "join").items.lunch).toEqual([
+      { itemId: "sp1", maxQty: null, mealId: "fry" },
     ]);
     expect(intentOptions([], "skip").none).toBe(true);
     expect(intentOptions([choice.leaveWhole], "extra").none).toBe(true);
@@ -215,13 +265,15 @@ describe("the entries a form stands for", () => {
     expect(b).toMatchObject({ personId: null, allConsumers: true, action: "Supplier Off" });
   });
 
-  it("sends an extra with its quantity, and a switch with none", () => {
+  it("sends an extra with its quantity, and a sign-up to a special with the special", () => {
     const e = { ...v, serviceId: "lunch", itemId: "curd", qty: "3" };
     expect(bodiesFor("extra", e, intentOptions(three, "extra"))).toEqual([
       expect.objectContaining({ action: "Extra", serviceId: "lunch", itemId: "curd", qty: 3 }),
     ]);
     expect(bodiesFor("extra", { ...e, qty: "" }, intentOptions(three, "extra"))[0]?.qty).toBe(1);
-    expect(bodiesFor("switch", e, intentOptions(three, "switch"))[0]?.qty).toBeNull();
+    expect(bodiesFor("join", { ...e, itemId: "sp1" }, intentOptions(one, "join"))[0]).toMatchObject(
+      { action: "Join", serviceId: "lunch", itemId: null, qty: null, specialId: "sp1" },
+    );
   });
 });
 

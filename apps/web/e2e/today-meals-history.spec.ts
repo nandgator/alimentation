@@ -15,7 +15,10 @@ async function seed(owner: Page, member: Page, tag: string) {
   const api = owner.request;
   await api.post("/api/workspaces", { data: { slug, name: `Meals ${tag}`, alsoSupplier: true } });
   const w = `/api/w/${slug}`;
-  await seedHome(api, slug);
+  // The prices start in the month before: a plate's own prices are a card from today, and today may be the first.
+  const d = new Date();
+  const from = new Date(d.getFullYear(), d.getMonth() - 1, 1).toLocaleDateString("en-CA");
+  await seedHome(api, slug, { from });
   const made = await api.post(`${w}/people`, {
     data: { name: "Jovial", role: "consumer", activeFrom: firstOfMonth() },
   });
@@ -135,6 +138,143 @@ test.describe("Today", () => {
     await expect(page).toHaveURL(/date=/);
     await page.getByRole("button", { name: "Today", exact: true }).click();
     await expect(page).not.toHaveURL(/date=/);
+    await member.close();
+  });
+});
+
+test.describe("Specials", () => {
+  test("a special the cook serves to those who sign up: the cook signs one person up, the member joins from Home, both with Undo", async ({
+    page,
+    browser,
+  }, info) => {
+    test.setTimeout(240_000);
+    const member: BrowserContext = await browser.newContext({ ...info.project.use });
+    const mp = await member.newPage();
+    const { slug, w } = await seed(page, mp, "special");
+    const boot = (await (await page.request.get(`${w}/bootstrap`)).json()) as {
+      today: string;
+      services: { id: string }[];
+    };
+    const d = new Date(`${boot.today}T00:00:00Z`);
+    do d.setUTCDate(d.getUTCDate() + 1);
+    while ([0, 6].includes(d.getUTCDay()));
+    const day = d.toISOString().slice(0, 10);
+    const fry = (
+      await (
+        await page.request.post(`${w}/catalogue`, {
+          data: { kind: "meal", name: "Fish fry", unit: "plate", maxQty: 1 },
+        })
+      ).json()
+    ).id as string;
+    const made = await page.request.post(`${w}/specials`, {
+      data: {
+        serviceId: boot.services[0]?.id,
+        mealId: fry,
+        mode: "optin",
+        amount: 7000,
+        dates: [day],
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+
+    // The cook sees the special on the day, and signs Jovial up from the row.
+    await page.goto(`/w/${slug}/today?date=${day}`);
+    await expect(page.getByText(/Fish fry for those who sign up/)).toBeVisible();
+    await page.getByRole("button", { name: "Sign up Jovial for Fish fry" }).click();
+    await expect(page.getByText("Jovial is signed up for Fish fry.")).toBeVisible();
+    await expect(page.getByText("Fish fry joins 1")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("button", { name: "Sign up Jovial for Fish fry" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // The member sees it on Home and counts themselves in; Undo takes it back.
+    await mp.goto(`/w/${slug}`);
+    const card = mp.getByRole("region", { name: "Specials" }).or(mp.getByLabel("Specials"));
+    await expect(card.getByText("Fish fry")).toBeVisible();
+    await card.getByRole("button", { name: "Count me in" }).click();
+    await expect(mp.getByText("You are in for Fish fry.")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Joined" })).toBeVisible();
+    await mp.getByRole("button", { name: "Undo" }).click();
+    await expect(card.getByRole("button", { name: "Count me in" })).toBeVisible();
+    await member.close();
+  });
+});
+
+test.describe("Plates", () => {
+  test("the cook changes one person's plate from the roll, and skips several people at once", async ({
+    page,
+    browser,
+  }, info) => {
+    test.setTimeout(240_000);
+    const member: BrowserContext = await browser.newContext({ ...info.project.use });
+    const mp = await member.newPage();
+    const { slug, w } = await seed(page, mp, "plate");
+    const boot = (await (await page.request.get(`${w}/bootstrap`)).json()) as {
+      today: string;
+      catalogue: { id: string; name: string; kind: string }[];
+    };
+    const dish = async (name: string) =>
+      (
+        await (
+          await page.request.post(`${w}/catalogue`, {
+            data: { kind: "dish", name, unit: "bowl", maxQty: 2 },
+          })
+        ).json()
+      ).id as string;
+    const curry = await dish("Curry");
+    const egg = await dish("Egg curry");
+    const meals = boot.catalogue.filter((c) => c.kind === "meal");
+    for (const [n, meal] of meals.entries()) {
+      // The first plate brings the dishes' prices (one new rate card); the others find them in force.
+      const made = await page.request.post(`${w}/plates`, {
+        data: {
+          mealId: meal.id,
+          effectiveFrom: boot.today,
+          pricing: "plate",
+          lessCredits: true,
+          lines: [{ dishId: curry, qty: 1, portion: false, swaps: [egg] }],
+          ...(n === 0
+            ? {
+                prices: [
+                  { itemId: curry, serviceId: null, amount: 0 },
+                  { itemId: egg, serviceId: null, amount: 3000 },
+                ],
+              }
+            : {}),
+        },
+      });
+      expect(made.ok(), await made.text()).toBe(true);
+    }
+    const d = new Date(`${boot.today}T00:00:00Z`);
+    do d.setUTCDate(d.getUTCDate() + 1);
+    while ([0, 6].includes(d.getUTCDay()));
+    const day = d.toISOString().slice(0, 10);
+
+    await page.goto(`/w/${slug}/today?date=${day}`);
+    await page.getByRole("button", { name: "Change Jovial's plate" }).click();
+    const dialog = page.getByRole("dialog", { name: "Change a plate" });
+    await dialog.getByRole("button", { name: "Egg curry" }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(/Jovial's plate changed/)).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "On the plate" }).getByText("Egg curry"),
+    ).toBeVisible();
+    await expect(page.getByText(/1 plate · Egg curry 1/)).toBeVisible();
+
+    // Select mode: tick the person, skip them in one batch, undo.
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Select Jovial" }).click();
+    await expect(page.getByText("1 person selected")).toBeVisible();
+    await page
+      .getByRole("toolbar", { name: "Selected people" })
+      .getByRole("button", { name: "Skip" })
+      .click();
+    await expect(page.getByText(/1 person skipping/)).toBeVisible();
+    // The plate change's toast is still up; the newest is first.
+    await page.getByRole("button", { name: "Undo" }).first().click();
+    await expect(page.getByText(/1 person skipping/)).toBeHidden();
     await member.close();
   });
 });

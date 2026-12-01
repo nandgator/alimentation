@@ -70,6 +70,8 @@ export function firstMonthWithData(data: EngineData): Month | null {
     ...data.settlements.map((s) => s.forMonth),
     ...data.closes.map((c) => c.forMonth),
     ...data.log.map((e) => monthOf(e.date)),
+    ...data.specials.map((x) => monthOf(x.date)),
+    ...data.standing.map((x) => monthOf(x.from)),
   ];
   if (months.length === 0) return null;
   // Stryker disable next-line EqualityOperator: two equal months are one month, whichever is taken
@@ -231,6 +233,10 @@ export function dropBefore(data: EngineData, through: Month): EngineData {
   return {
     ...data,
     log: data.log.filter((e) => e.date > end),
+    // Specials go with their month, sign-ups (log rows) with them. A regular change that ended inside the
+    // cut goes; one that is still open, or runs on past it, stays whole, because the later months need it.
+    specials: data.specials.filter((x) => x.date > end),
+    standing: data.standing.filter((x) => x.to === null || x.to > end),
     claims,
     decisions: data.decisions.filter((d) => kept.has(d.claimId)),
     settlements: data.settlements.filter((s) => s.forMonth > through),

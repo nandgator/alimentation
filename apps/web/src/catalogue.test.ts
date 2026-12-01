@@ -9,6 +9,7 @@ import {
   menuStartsAfter,
   priceWords,
   retiredBy,
+  sameName,
   severalServices,
   shownItems,
   standing,
@@ -50,7 +51,10 @@ const entry = (patch: Partial<LogEntryDto>): LogEntryDto => ({
   action: "Leave",
   serviceId: null,
   itemId: null,
+  swapTo: null,
   qty: null,
+  specialId: null,
+  requestId: null,
   note: null,
   loggedBy: "p",
   loggedAt: "2026-10-04T10:00:00Z",
@@ -85,7 +89,7 @@ describe("what a kitchen calls things", () => {
       id,
       effectiveFrom,
       days: {},
-      offered: {},
+      extras: {},
       note: null,
     });
     const menus = [menu("b", "2026-11-01"), menu("a", "2026-04-01")];
@@ -99,7 +103,7 @@ describe("what a kitchen calls things", () => {
       id,
       effectiveFrom,
       days: {},
-      offered: {},
+      extras: {},
       note: null,
     });
     const menus = [menu("b", "2026-11-12"), menu("a", "2026-11-05")];
@@ -127,8 +131,25 @@ describe("what a kitchen calls things", () => {
       "Skip · Lunch",
     );
     expect(
-      describeEntry(willow, entry({ action: "Switch", serviceId: "lunch", itemId: "thali" })),
-    ).toBe("Change to Thali · Lunch");
+      describeEntry(
+        willow,
+        entry({ action: "Plate", serviceId: "lunch", itemId: "thali", swapTo: "curd" }),
+      ),
+    ).toBe("Change: Thali for Curd · Lunch");
+    expect(
+      describeEntry(willow, entry({ action: "Plate", serviceId: "lunch", itemId: "curd", qty: 0 })),
+    ).toBe("Change: Curd: none · Lunch");
+    expect(
+      describeEntry(willow, entry({ action: "Plate", serviceId: "lunch", itemId: "curd", qty: 3 })),
+    ).toBe("Change: Curd ×3 · Lunch");
+    expect(
+      describeEntry(
+        { ...willow, specials: [{ id: "s1", mealId: "thali" } as never] },
+        entry({ action: "Join", serviceId: "lunch", specialId: "s1" }),
+      ),
+    ).toBe("Join Thali · Lunch");
+    expect(sameName(willow, "addon", "  curd ")?.id).toBe("curd");
+    expect(sameName(willow, "dish", "Curd")).toBeUndefined();
     expect(
       describeEntry(willow, entry({ action: "Supplier Off", allConsumers: true, personId: null })),
     ).toBe("Kitchen off");

@@ -10,35 +10,82 @@ description:
 Nothing in Alimentation assumes what you cook. You tell it, once, and every screen, bill and log
 form then uses your own words. This page is for the admin.
 
-## Items: meals and add-ons
+## Items: meals, dishes and extras
 
-Open **Catalogue** and choose **Add an item**. An item is one of two kinds:
+Open **Setup**, then **What you serve**, and choose **Add an item**. An item is one of three kinds:
 
-- a **meal** is what a service serves on a day: a plate of something;
-- an **add-on** is something a member asks for on top of the meal, in a number: a piece, a cup.
+- a **meal** is an occasion on the menu: _Lunch_, _Thali_, _Breakfast_. It is what a service serves
+  on a day;
+- a **dish** is something that goes on a plate: _Curry_, _Rice_, _Dal_. A dish can be swapped for
+  another, or taken in a smaller portion;
+- an **extra** is something a member asks for on top of the plate, in a number: a piece, a cup.
 
-| Field                 | What to put                                                            |
-| --------------------- | ---------------------------------------------------------------------- |
-| **Kind**              | _Meal_ or _Add-on_.                                                    |
-| **Name**              | What your people call it.                                              |
-| **Counted in**        | The unit: plate, piece, cup.                                           |
-| **Most in one entry** | For an add-on, the largest number a member may log at once (up to 99). |
+| Field                 | What to put                                                              |
+| --------------------- | ------------------------------------------------------------------------ |
+| **Kind**              | _Meal_, _Dish_ or _Extra_.                                               |
+| **Name**              | What your people call it.                                                |
+| **Counted in**        | The unit: plate, piece, cup.                                             |
+| **Most in one entry** | For an extra or a dish, the largest number a member may take (up to 99). |
 
 The kind, the unit and the largest number **cannot be changed** after the item is made. The name
-can. If the food is different, make a new item: _"new food means a new item"_.
+can. If the food is different, make a new item: _"new food means a new item"_. Names are not shared
+between kinds: one name cannot be both a meal and a dish.
 
 > [!TIP] **Rename** fixes a typo or a better name. Old bills and the History show the current name,
 > and the amounts do not change, because they follow the item, not its name. **Retire** takes an
-> item out of the pickers from today. It cannot be undone, and its name stays taken. Nothing is ever
-> deleted, so a bill from last year can still say what it was for.
+> item out of the pickers from today. Nothing is ever deleted, so a bill from last year can still
+> say what it was for.
 
-You cannot retire an item while a menu in force from today on still offers it. Make a new menu
-without it first.
+You cannot retire an item while a menu or a plate in force from today on still uses it. For a dish,
+**Retire** lists each plate and each regular change that still names it, with a button to take it
+off from a date.
+
+### The plate of a meal
+
+A meal on its own is one thing at one price. To say what is **on** it, give it a **plate**: open the
+meal's row action **Plate…**, or open it on the menu form under **Plates on this menu**. A plate is
+a list of dish lines. For each line you say:
+
+- the **dish** and how many go on the plate by default (_Usually_);
+- whether a person **can change how much** (a smaller or a larger portion);
+- what it **can swap for**: other dishes a person may have instead. A swap may carry a **label**,
+  such as _Non veg_, so that one tap applies every swap with that label to a plate.
+
+A plate applies **from a date**, like the menu, and is never edited: a new one replaces it from its
+date. A plate that starts in the future can still be changed until then.
+
+### How a meal is priced
+
+Each meal has its own pricing mode, chosen on its plate (a kitchen without money has no mode, since
+nothing is priced):
+
+- **One price for the plate.** The meal has a price. A swap or a portion changes it only if the
+  dishes involved have prices of their own, and **Charge less when someone takes less** says whether
+  a smaller portion earns a credit. This is how a simple home kitchen works.
+- **Add up the dishes.** The meal has no price of its own: each dish has one, and the bill adds up
+  the dishes on the plate. A swap costs the swapped-in dish instead of the one it replaces.
+
+The statement groups each meal by how it was priced, so a mode changed in mid-month shows as two
+lines.
+
+### A whole-meal alternative is a one-dish plate
+
+A kitchen often says "lunch is a thali, or khichdi if you prefer". Model it like this, and not as
+two meals the member picks between:
+
+- the **meal** is the occasion: _Lunch_;
+- the **dishes** are what is served: _Thali_, _Khichdi_;
+- the plate of _Lunch_ has one line, _Thali ×1_, with _Khichdi_ as a swap.
+
+In **Add up the dishes** mode each of the two has its own price, so there is no duplicate "Thali"
+meal. The editor has a shortcut, **This meal has choices**, that makes this plate for you. The
+starters ("Home lunch", "Mess") are built the same way.
 
 ## Services
 
 A **service** is a time of day you serve: Lunch, or Breakfast, Lunch and Dinner. A kitchen needs
-one. Open **Catalogue** and use **Add a service**; you can rename or retire a service like an item.
+one. Open **What you serve** and use **Add a service**; you can rename or retire a service like an
+item.
 
 A kitchen with one service shows no service controls anywhere: not in the menu, not in the log, not
 on People. They appear when you add a second service.
@@ -52,24 +99,27 @@ month that is closed cannot be touched.
 
 Open **Menu** and choose **New menu**. It is a grid with a row for each weekday and a column for
 each service. Choose a meal, or **Not served**, in each cell. Every working day must be served by at
-least one service. Under it, tick **Also offered** (or **Offered in** each service when there are
-several): the other meals a member may switch to, and the add-ons they may ask for.
+least one service. Under it, **Extras** (or **Extras in** each service when there are several) are
+the extras a member may ask for. A meal's plate, with what a member may swap, is set in **Plates on
+this menu**, beneath the grid.
 
 A menu applies **from a date** and is never edited: add a new one when it changes. Past months keep
 the menu they had.
 
 ## Prices
 
-Only a kitchen that tracks money has **Prices**. Choose **New prices**. The form lists every item
-your menus offer, with a field for each price, and a **Monthly fee** at the bottom.
+Only a kitchen that tracks money has **Prices**. Choose **New prices**. The form lists what your
+menus need priced, grouped by meal: the meal's price in one-price mode, or its dishes in add-up
+mode, then the extras, with a **Monthly fee** at the bottom. A special that carries its own price is
+listed read-only.
 
 - If one item costs more in one service (a dinner plate dearer than a lunch plate), open **Different
   price in a service** on its line and give that service its own price.
 - The monthly fee is one amount for the kitchen. It is charged once a month to a member who ate on
   at least the number of **days** your rules say (the first day, by default). A member who eats two
   services on one day has eaten on one day.
-- Every offered item needs a price before the kitchen can bill. The dashboard says which are
-  missing: **Price 3 items to start billing: ...**.
+- Every item that needs a price must have one before the kitchen can bill. The dashboard says which
+  are missing: **Price 3 items to start billing: ...**.
 
 Prices apply from a date and are never edited, like the menu.
 
@@ -78,3 +128,20 @@ Prices apply from a date and are never edited, like the menu.
 A kitchen that only counts meals has its items, services and menu already. When it is moved into a
 kitchen that tracks money, they arrive as they were, and the dashboard asks you to price exactly
 those items. See [A kitchen without money](/guides/admin/a-kitchen-without-money/).
+
+## Specials
+
+A **special** is a meal made for one day that is not on the menu, such as a festival lunch. The cook
+or an admin adds it from **Today** with **Add a special**, and chooses how it is served:
+
+- **People sign up.** Only those who join get it, and everyone else keeps their usual meal. Use it
+  for something extra that not everyone wants.
+- **Everyone gets it.** It replaces the day's meal for everyone. Skips and one-day plate changes
+  already made still apply.
+
+A special may carry a price of its own; a kitchen without money has none. A special is never a
+second visit to "override" the menu: adding it is the whole job.
+
+**Due in time.** A special made later than the **Specials are due** rule (by default the exceptions
+cut-off, else 24 hours before its day) is **late**. Everyone may skip a late special **free**, since
+they had no fair chance to plan. See [The rules of a kitchen](/guides/admin/kitchen-rules/).

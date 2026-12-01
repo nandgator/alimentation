@@ -20,6 +20,10 @@ export const SPAN_TABLES: readonly { table: string; where: string }[] = [
   { table: "settlement", where: "for_month <= $1::date" },
   { table: "month_close", where: "for_month <= $1::date" },
   { table: "log_entry", where: "on_date < ($1::date + interval '1 month')::date" },
+  // A regular change goes only once it has ended inside the span; one still running stays whole.
+  { table: "standing_change", where: "to_date < ($1::date + interval '1 month')::date" },
+  { table: "special", where: "on_date < ($1::date + interval '1 month')::date" },
+  { table: "plate_request", where: "on_date < ($1::date + interval '1 month')::date" },
 ];
 
 /** The tables that leave, as the tables to compact afterwards: the span's and no others. */

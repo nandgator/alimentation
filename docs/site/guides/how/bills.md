@@ -13,13 +13,14 @@ while the month is open) and when a kitchen moves, so they always agree.
 
 ## The ingredients
 
-**The catalogue** is what the kitchen serves: meals, and add-ons that people ask for on top of a
-meal. **A service** is a time of day it serves (Lunch, Dinner); a kitchen has one or more. **A
-menu** says which meal each service serves on each working day. **A rate card** has the price of
-each item (sometimes a different price in one service) and a flat monthly fee. The menu and the rate
-card each apply **from a date**. A day uses the latest of each that started on or before it. A
-kitchen needs both before it can bill. (A kitchen without money has a menu and no rate card; see
-[A kitchen without money](/guides/admin/a-kitchen-without-money/).)
+**The catalogue** is what the kitchen serves: meals (the occasions), the dishes that go on their
+plates, and extras that people ask for on top. **A plate** says which dishes make up a meal, which
+can be swapped and which portions can change. **A service** is a time of day it serves (Lunch,
+Dinner); a kitchen has one or more. **A menu** says which meal each service serves on each working
+day. **A rate card** has the price of each item (sometimes a different price in one service) and a
+flat monthly fee. The menu and the rate card each apply **from a date**. A day uses the latest of
+each that started on or before it. A kitchen needs both before it can bill. (A kitchen without money
+has a menu and no rate card; see [A kitchen without money](/guides/admin/a-kitchen-without-money/).)
 
 **Working days** are Monday to Friday unless the kitchen's rules say otherwise. A day that is not a
 working day has no meal and no bill.
@@ -39,16 +40,40 @@ exceptions.
 
 ## Exceptions
 
-| Entry            | Effect on that day                                                                                                   |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
-| **Leave**        | No meal. Costs nothing, or a fixed share of the meal if your kitchen says so. For the whole day, or for one service. |
-| **Switch**       | The meal in one service changes to another it offers, and so does its price, for that day.                           |
-| **Extra** ×n     | Adds n × the add-on's price, in one service. n is 1 up to the most the kitchen allows.                               |
-| **Supplier Off** | No meal for **anyone** that day, or in one service.                                                                  |
+| Entry              | Effect on that day                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| **Skip** (a leave) | No meal. Costs nothing, or a fixed share of the meal if your kitchen says so. For the whole day, or for one service.   |
+| **Plate change**   | A dish is swapped for another the plate allows, or taken in a smaller or larger portion. The price follows the dishes. |
+| **Extra** ×n       | Adds n × the extra's price, in one service. n is 1 up to the most the kitchen allows.                                  |
+| **Join**           | Signs up for a special that is only for those who sign up.                                                             |
+| **Kitchen off**    | No meal for **anyone** that day, or in one service.                                                                    |
 
-A service's total for a day is the price of its meal plus its extras, or nothing on a leave day, a
-holiday, a supplier-off day, or a day the person is not billed. A day with two services is two
-amounts that add up, and a switch or an extra in one never touches the other.
+A **regular change** is a plate change that stands from a date, until it is ended. A day's own
+change wins over a regular one, and both follow the plate of the day: if a special replaced the
+meal, a regular change still applies to a dish the special has, and is otherwise set aside.
+
+A service's total for a day is the price of its plate plus its extras, or nothing on a skip day, a
+holiday, a kitchen-off day, or a day the person is not billed. A day with two services is two
+amounts that add up, and a change or an extra in one never touches the other.
+
+### How a plate is priced
+
+Each meal is priced one of two ways, chosen for that meal:
+
+- **One price for the plate.** The meal's price. A swap adds the difference between the two dishes'
+  prices, and a smaller portion takes off its share only if the meal lets it (**Charge less when
+  someone takes less**). A swap that makes the meal cost less than nothing stops at zero.
+- **Add up the dishes.** Each dish on the plate has its own price, and the meal is their sum, after
+  swaps and portions.
+
+### Specials, and a skip on a special day
+
+A **special** replaces the day's meal for everyone, or is joined by those who sign up. A member on
+leave is charged the leave charge on the **special's** price only if the special was already
+announced when the leave was logged (or last changed), and was announced at least the lead time
+before its day. A leave is judged by when it was logged, not by its date, because leaves can be
+changed until month end. If the special was made late, everyone may skip it free. In every other
+case the leave charge is on the menu meal, as before.
 
 ## The monthly fee
 
@@ -65,28 +90,29 @@ date** is the bill counting only the days that have happened.
 ## A month, worked through
 
 Take an example kitchen with one service. It serves a veg meal at ₹120 and a non-veg meal at ₹150,
-and an add-on, chapati, at ₹10 a piece, and charges ₹30 a month. The menu is veg on Monday, Tuesday
-and Thursday, and non-veg on Wednesday and Friday. March 2027 has 23 working days: 14 veg days and 9
+and an extra, roti, at ₹10 a piece, and charges ₹30 a month. The menu is veg on Monday, Tuesday and
+Thursday, and non-veg on Wednesday and Friday. March 2027 has 23 working days: 14 veg days and 9
 non-veg days.
 
-| Line                                | Working              |     Amount |
-| ----------------------------------- | -------------------- | ---------: |
-| Veg meals                           | 14 × ₹120            |     ₹1,680 |
-| Non-veg meals                       | 9 × ₹150             |     ₹1,350 |
-| Monthly fee                         | once                 |        ₹30 |
-| **If nobody logs anything**         |                      | **₹3,060** |
-| A leave on a Friday (a non-veg day) | less ₹150            |      −₹150 |
-| A Tuesday switched to non-veg       | ₹150 instead of ₹120 |       +₹30 |
-| Two extra chapatis on one day       | 2 × ₹10              |       +₹20 |
-| **The member's bill**               |                      | **₹2,960** |
+| Line                                                 | Working              |     Amount |
+| ---------------------------------------------------- | -------------------- | ---------: |
+| Veg meals                                            | 14 × ₹120            |     ₹1,680 |
+| Non-veg meals                                        | 9 × ₹150             |     ₹1,350 |
+| Monthly fee                                          | once                 |        ₹30 |
+| **If nobody logs anything**                          |                      | **₹3,060** |
+| A leave on a Friday (a non-veg day)                  | less ₹150            |      −₹150 |
+| A Tuesday with the curry swapped for the non-veg one | ₹150 instead of ₹120 |       +₹30 |
+| Two extra rotis on one day                           | 2 × ₹10              |       +₹20 |
+| **The member's bill**                                |                      | **₹2,960** |
 
 The home page lets you try exactly this, on today's calendar.
 
 ## What a bill lists
 
-A bill lists each item by its own name and how many: _Veg × 14_, _Chapati × 2_, then the monthly
-fee. You can check it against your own count. Renaming an item later changes the word on old bills
-and never their amounts.
+A bill lists each meal by its own name and how many: _Veg × 14_, then the swaps and portions under
+it, then any specials, then extras such as _Roti × 2_, then the monthly fee. A meal priced two ways
+in one month is two lines, _Veg (one price)_ and _Veg (priced by dish)_. You can check it against
+your own count. Renaming an item later changes the word on old bills and never their amounts.
 
 ## The status of a bill
 
@@ -95,7 +121,7 @@ Each month's bill carries one status, the first that applies:
 1. **Changed after close**: the month was closed and a meal has changed since.
 2. **Query open**: a payment was disputed and not yet settled.
 3. **Settled**: paid in full.
-4. **Awaiting confirmation**: a claim is waiting for the supplier.
+4. **Awaiting confirmation**: a claim is waiting for the cook.
 5. **Part paid**: some has been paid.
 6. **Due**: the month has ended and nothing is paid.
 7. **Projected**: the month has not ended.

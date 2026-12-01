@@ -14,23 +14,26 @@ throughout.
 
 ## Input
 
-```ts file=packages/core/src/engine.ts#L35-L66
+```ts file=packages/core/src/engine.ts#L48-L85
 
 ```
 
 The kitchen's own date (`today`, in its own time zone, so the engine reads no clock), the rules in
-force (`policies`, effective-dated), what the kitchen serves (`catalogue` of meals and add-ons, and
-`services`), which services each member takes and from when (`enrolments`), what is served (`menus`,
-effective-dated: per service, a meal for each weekday and the items it offers), the prices
-(`rateCards`, empty for a kitchen without money), whether the kitchen tracks money at all
-(`moneyEnabled`), the holidays (confirmed or tentative), the people (a role, and for members their
-billed dates), and what has happened: the exceptions in the `log` (the four actions: leave, switch,
-extra, supplier off), the payment `claims` with one `decision` each (voided by a reversal), the
-`settlements` (payments, queries, resolutions), and the `closes` that freeze what a person was
-billed. The engine knows two kinds of item and four log actions and nothing else about food: every
-name, unit and price comes from this data, by id. `prepare(data)` indexes it once (holidays by date,
-log by person and date, the supplier's off days, enrolments by person, decisions by claim, closes by
-person and month) and returns a `Prepared`, which every other call takes.
+force (`policies`, effective-dated), what the kitchen serves (`catalogue` of meals, dishes and
+extras, and `services`), which services each member takes and from when (`enrolments`), what is
+served (`menus`, effective-dated: per service, a meal for each weekday and the extras it offers),
+what each meal is made of (`plates`, effective-dated: dish lines with their swaps, portions and a
+pricing mode), the `specials` served on one date, the `standing` changes a person makes until they
+end them, the prices (`rateCards`, empty for a kitchen without money), whether the kitchen tracks
+money at all (`moneyEnabled`), the holidays (confirmed or tentative), the people (a role, and for
+members their billed dates), and what has happened: the exceptions in the `log` (five actions:
+`Leave`, `Plate`, `Extra`, `Join` and `Supplier Off`), the payment `claims` with one `decision` each
+(voided by a reversal), the `settlements` (payments, queries, resolutions), and the `closes` that
+freeze what a person was billed. The engine knows three kinds of item and five log actions and
+nothing else about food: every name, unit and price comes from this data, by id. `prepare(data)`
+indexes it once (holidays by date, log by person and date, the kitchen-off days, enrolments by
+person, decisions by claim, closes by person and month) and returns a `Prepared`, which every other
+call takes.
 
 ## One day
 
@@ -47,17 +50,36 @@ plain words. A row's `status` is the first of:
 | -------------- | ------------------------------------------------------------------------------------------------------ |
 | `Inactive`     | The person is not billed that day (before `activeFrom`, or after `activeTo`).                          |
 | `Holiday`      | A holiday counts that day: any holiday under `holidays.count = 'all'`, otherwise only a confirmed one. |
-| `Supplier Off` | The supplier marked the kitchen off for that date, for the whole day or for that service.              |
+| `Supplier Off` | The cook marked the kitchen off for that date, for the whole day or for that service.                  |
 | `Leave`        | The person has a leave entry for the whole day or for that service. Leave beats a meal.                |
 | `Meal`         | Otherwise.                                                                                             |
 
-On a meal row the meal starts as the menu's meal for that service and weekday. Several entries on
-one day combine as: **the latest switch for that service wins; extras add up by item.** A switch or
-an extra never reaches another service. The row's total is the meal's price plus `quantity × price`
-for each add-on. The price of an item in a service is the exact `(item, service)` line of the rate
-card if there is one, otherwise the `(item, any service)` line, otherwise `EngineError('NO_PRICE')`;
-a price of zero is a price. On a leave row the total is `leave.chargeBps` of the price of the meal
-that service would have served, after any switch (nothing by default), rounded for each row.
+On a meal row the plate is resolved in layers, each merged into the one below field by field
+(`plate.ts`, `resolvePlate`): the **plate** of the meal (the special's if one replaces the menu's
+meal on that date, otherwise the menu meal's plate in force), then the person's **regular changes**
+(`standing`) that cover the date, then the person's **day changes** (`Plate` entries on that date).
+A swap must be one the plate offers and a portion must be one the dish allows; a change that cannot
+apply is set aside and reported on the row in `ignored`, with a reason (`NOT_ON_PLATE`,
+`SWAP_NOT_OFFERED`, `PORTION_FIXED`, `ARCHIVED` or `CLAMPED`). Regular changes carry onto a special
+day by dish id. Extras add up by item, and a `Join` signs a person up to an opt-in special. A change
+or an extra never reaches another service.
+
+The price follows the meal's pricing mode. In **plate** mode the meal has a price and each swap adds
+the difference between the two dishes' prices, a smaller portion takes off its share only if the
+plate's `lessCredits` says so, and each line is clamped at zero; a `capAdjust` floors the meal at
+zero. In **sum** mode the meal is the sum of its dishes' prices, after swaps and portions. The price
+of an item in a service is the exact `(item, service)` line of the rate card if there is one,
+otherwise the `(item, any service)` line; a price of zero is a price. A **missing** price does not
+throw: the row and the statement carry the ids in `unpriced` and bill what has a price, so a screen
+can say "waiting for prices". `closeSnapshot` and `dueAutoCloses` still throw `NO_PRICE`, so a
+partial bill is never frozen.
+
+On a leave row the total is `leave.chargeBps` of a price, rounded for each row. Which price: on a
+day with a special, the **special's** only if the special is not `late` and the leave's
+`changedAt ?? loggedAt` is at or after the special's `createdAt`; a `late` special (one made less
+than the lead time, `specials.leadHours`, before its day; see `isLateSpecial`) lets everyone skip it
+free; otherwise the leave is charged on the menu meal. The rule judges the leave by when it was
+logged or last changed, not by its date, because a leave can be changed until the month ends.
 
 `basis` is `Actual` for a date up to and including `today`, and `Projected` after it.
 
@@ -78,22 +100,23 @@ kitchen without money can be checked on a kitchen that tracks it and has no pric
 
 `buildStatements(prepared, personIds, months)` returns a `Statement` for each person and month:
 
-| Field                                       | Meaning                                                                                                                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `counts`                                    | `meals` (servings: one for each meal row), `leave` (service slots on leave), `items` (meal rows by item id) and `addOns` (quantity by item id).  |
-| `mealsAmount`, `addOnAmount`, `leaveAmount` | Summed from the day ledgers.                                                                                                                     |
-| `feeAmount`                                 | The rate card's monthly fee, once, if the person had a meal row on at least `monthlyFee.minDays` different days; none if `monthlyFee` is `null`. |
-| `lines`                                     | One for each item the person had: the item, how many and what it came to, meals then add-ons. The leave charge and the fee are not lines.        |
-| `liveTotal`                                 | The sum of the four amounts above, as the records stand now.                                                                                     |
-| `actualToDate`                              | The same, counting only `Actual` days.                                                                                                           |
-| `closed`, `billed`                          | Whether a close exists, and the amount: the frozen one if closed, otherwise `liveTotal`.                                                         |
-| `changedAfterClose`                         | `liveTotal − close.billed` while closed, else 0.                                                                                                 |
-| `paid`                                      | Confirmed claims for the month, plus settlement payments. Voided decisions do not count.                                                         |
-| `claimedPending`                            | Claims for the month with no decision.                                                                                                           |
-| `openQueries`                               | `max(0, queries + disputed claims − resolutions)`.                                                                                               |
-| `balance`                                   | `billed − paid`.                                                                                                                                 |
-| `earlierUnpaid`                             | The sum of every earlier month's balance, walked from the person's first month.                                                                  |
-| `basis`                                     | `Actual` once the month has ended, `Projected` before.                                                                                           |
+| Field                                       | Meaning                                                                                                                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `counts`                                    | `meals` (servings: one for each meal row), `leave` (service slots on leave), `items` (meal rows by item id), `dishes`, `swaps`, `optIns` and `addOns` (quantity by item id).                      |
+| `mealsAmount`, `addOnAmount`, `leaveAmount` | Summed from the day ledgers.                                                                                                                                                                      |
+| `feeAmount`                                 | The rate card's monthly fee, once, if the person had a meal row on at least `monthlyFee.minDays` different days; none if `monthlyFee` is `null`.                                                  |
+| `lines`                                     | Grouped by `(meal, pricing)`: `meal`, `swap`, `portion`, `dish`, `special`, `optin`, `extra` and `cap` lines, which sum to meals, opt-ins and extras. The leave charge and the fee are not lines. |
+| `unpriced`                                  | Ids of items the person used that have no price yet.                                                                                                                                              |
+| `liveTotal`                                 | The sum of the four amounts above, as the records stand now.                                                                                                                                      |
+| `actualToDate`                              | The same, counting only `Actual` days.                                                                                                                                                            |
+| `closed`, `billed`                          | Whether a close exists, and the amount: the frozen one if closed, otherwise `liveTotal`.                                                                                                          |
+| `changedAfterClose`                         | `liveTotal − close.billed` while closed, else 0.                                                                                                                                                  |
+| `paid`                                      | Confirmed claims for the month, plus settlement payments. Voided decisions do not count.                                                                                                          |
+| `claimedPending`                            | Claims for the month with no decision.                                                                                                                                                            |
+| `openQueries`                               | `max(0, queries + disputed claims − resolutions)`.                                                                                                                                                |
+| `balance`                                   | `billed − paid`.                                                                                                                                                                                  |
+| `earlierUnpaid`                             | The sum of every earlier month's balance, walked from the person's first month.                                                                                                                   |
+| `basis`                                     | `Actual` once the month has ended, `Projected` before.                                                                                                                                            |
 
 ### Status
 
@@ -119,11 +142,13 @@ any later edit.
 
 ## What a person may log
 
-`logChoices(menu, catalogue, services, person, date, enrolments)` is a pure function that lists
-every entry that could legally be made for a person on a date: the whole-day or per-service Leave
-and Supplier Off, the meals each service lets a person switch to, and the add-ons it offers with
-their largest quantity. It leaves out retired items and services not served or not taken that day.
-The log form, the MCP help text and the CSV importer all start from it.
+`logChoices(data, person, date)` is a pure function that lists every entry that could legally be
+made for a person on a date: the whole-day or per-service skip, the extras each service offers with
+their largest quantity, and the specials they may join. `plateChoices(...)` lists what a person may
+change on their plate for a date: the swappable dishes, their options and the portions allowed.
+`prepFor(p, date)` is the cook's prep: how many plates of which dishes for a date, after every
+change. Both leave out retired items and services not served or not taken that day. The log form,
+the MCP help text and the CSV importer all start from them.
 
 ## Why in TypeScript and not in SQL views
 

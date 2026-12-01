@@ -405,6 +405,9 @@ class ParityFailed extends Error {}
 
 const LOCKED = [
   "log_entry",
+  "special",
+  "plate_request",
+  "standing_change",
   "claim",
   "claim_decision",
   "claim_reversal",

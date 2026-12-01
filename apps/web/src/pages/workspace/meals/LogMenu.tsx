@@ -2,6 +2,7 @@ import {
   CalendarOffIcon,
   ChevronDownIcon,
   PlusIcon,
+  SparklesIcon,
   UtensilsCrossedIcon,
   WheatIcon,
 } from "lucide-react";
@@ -14,12 +15,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Intent } from "../../../logForm.ts";
-import { INTENT_COPY } from "./LogDialog.tsx";
+import { INTENT_COPY } from "./intents.ts";
 
 const ICON = {
   skip: CalendarOffIcon,
   extra: PlusIcon,
-  switch: UtensilsCrossedIcon,
+  plate: UtensilsCrossedIcon,
+  join: SparklesIcon,
   off: WheatIcon,
 } as const;
 export const intentIcon = (i: Intent) => ICON[i];

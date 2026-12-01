@@ -8,8 +8,8 @@ description: The words Alimentation uses, in one place.
 **Actual.** A day that has already happened, and a bill counting only such days. The opposite of
 _projected_.
 
-**Add-on.** An item a member asks for on top of the meal, in a number (a piece, a cup). It is logged
-as an _Extra_. The kitchen names its add-ons.
+**Extra.** An item a member asks for on top of the plate, in a number (a piece, a cup). The kitchen
+names its extras.
 
 **Admin.** The role that runs the books: people, prices, rules, holidays, corrections and closing.
 
@@ -21,19 +21,19 @@ reads it. Everyone else has their own **History**.
 **Billed.** The amount a month was frozen at when it was closed. Before the close, it is the live
 total.
 
-**Catalogue.** What a kitchen serves: its meals and add-ons, each with a name and a unit. Items can
-be renamed and retired, never deleted.
+**Catalogue.** What a kitchen serves: its meals, dishes and extras, each with a name and a unit.
+Items can be renamed and retired, never deleted.
 
 **Changed after close.** A flag on a closed month when a meal has changed since the close. It shows
 the difference and never alters the bill.
 
 **Claim.** A member's statement that they paid, with an amount, a month and a method. It is
-_pending_ until the supplier decides.
+_pending_ until the cook decides.
 
 **Close.** Freezing what each person is billed for a month that has ended. Meals and leave freeze;
 payments do not.
 
-**Decision.** The supplier's answer to a claim: _confirmed_ or _disputed_. One per claim, final, and
+**Decision.** The cook's answer to a claim: _confirmed_ or _disputed_. One per claim, final, and
 reversible only by the admin.
 
 **Default meal.** The meal the menu serves on a working day. Everyone gets it unless they log an
@@ -44,10 +44,10 @@ exception.
 **Entry.** One thing someone wrote down: an exception, a claim, a decision or a settlement. It is
 what the free tier counts. The default meals are not entries.
 
-**Exception.** A change to a day's default meal: _Leave_, a _Switch_ or an _Extra_. The kitchen
-being off is the supplier's exception, _Supplier Off_.
+**Exception.** A change to a day's default meal: _Leave_, a _Plate_ change or an _Extra_. The
+kitchen being off is the cook's exception, _Kitchen off_.
 
-**Item.** A meal or an add-on in the catalogue.
+**Item.** A meal, a dish or an extra in the catalogue.
 
 **Kitchen without money.** A kitchen made to count meals only, with no prices, bills or payments.
 Chosen when the kitchen is made, and never changed.
@@ -77,6 +77,6 @@ kitchen that tracks money has them.
 **Settlement.** An entry the admin makes on a member's bill: a _Payment_, a _Query_, or a _Query
 Resolved_.
 
-**Supplier.** The role that cooks and decides claims.
+**Cook.** The role that cooks and decides claims.
 
 **Working day.** A day the kitchen serves a meal, Monday to Friday by default.

@@ -2,10 +2,10 @@ import type { CatalogueItem, MenuVersion, Service } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   gridFrom,
+  mealsOnGrid,
   menuBody,
-  offeredWith,
   setCell,
-  toggleOffered,
+  setExtras,
   unservedDays,
   unservedWords,
 } from "./menuGrid.ts";
@@ -26,7 +26,7 @@ const last: MenuVersion = {
   id: "m",
   effectiveFrom: "2026-04-01",
   days: { lunch: { 1: "thali", 2: "gone" }, dinner: { 1: "khichdi" } },
-  offered: { lunch: ["thali", "curd", "gone"], dinner: ["khichdi"] },
+  extras: { lunch: ["curd", "gone"] },
   note: null,
 };
 
@@ -34,7 +34,8 @@ describe("the menu grid", () => {
   it("starts from the last menu, leaving out items that are no longer offered", () => {
     const g = gridFrom(last, services, items);
     expect(g.cells.lunch).toEqual({ 1: "thali" });
-    expect(g.offered.lunch).toEqual(["thali", "curd"]);
+    expect(g.extras.lunch).toEqual(["curd"]);
+    expect(g.extras.dinner).toEqual([]);
     expect(gridFrom(null, services, items).cells.dinner).toEqual({});
   });
 
@@ -56,27 +57,42 @@ describe("the menu grid", () => {
     expect(unservedDays(g, ["lunch"], [1, 2])).toEqual([2]);
   });
 
-  it("always offers the meals it serves, once", () => {
+  it("lists the meals on the grid once, in the order they are first used", () => {
     let g = gridFrom(null, services, items);
+    g = setCell(g, "lunch", 2, "khichdi");
     g = setCell(g, "lunch", 1, "thali");
-    g = toggleOffered(g, "lunch", "thali", true);
-    g = toggleOffered(g, "lunch", "curd", true);
-    expect(offeredWith(g, "lunch")).toEqual(["thali", "curd"]);
-    g = toggleOffered(g, "lunch", "curd", false);
-    expect(offeredWith(g, "lunch")).toEqual(["thali"]);
+    g = setCell(g, "dinner", 1, "thali");
+    expect(mealsOnGrid(g, ["lunch", "dinner"], [1, 2])).toEqual(["thali", "khichdi"]);
+    expect(mealsOnGrid(g, ["dinner"], [1, 2])).toEqual(["thali"]);
   });
 
-  it("sends only the days the kitchen cooks and the services shown", () => {
+  it("keeps each extra once", () => {
+    const g = setExtras(gridFrom(null, services, items), "lunch", ["curd", "curd"]);
+    expect(g.extras.lunch).toEqual(["curd"]);
+  });
+
+  it("sends only the days the kitchen cooks and the services shown, with the extras and what was made with it", () => {
     let g = gridFrom(null, services, items);
     g = setCell(g, "lunch", 1, "thali");
     g = setCell(g, "lunch", 6, "thali");
-    g = toggleOffered(g, "lunch", "curd", true);
+    g = setExtras(g, "lunch", ["curd"]);
     expect(menuBody(g, ["lunch", "dinner"], [1, 2], "2026-11-01", " ")).toEqual({
       effectiveFrom: "2026-11-01",
       days: { lunch: { "1": "thali" } },
-      offered: { lunch: ["thali", "curd"] },
+      extras: { lunch: ["curd"] },
       note: null,
     });
+    const more = menuBody(g, ["lunch"], [1], "2026-11-01", "note", {
+      plates: [{ mealId: "thali" }],
+      newItems: [{ ref: "new:1" }],
+      prices: [],
+    });
+    expect(more).toMatchObject({
+      note: "note",
+      plates: [{ mealId: "thali" }],
+      newItems: [{ ref: "new:1" }],
+    });
+    expect(more).not.toHaveProperty("prices");
   });
 });
 

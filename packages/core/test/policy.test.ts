@@ -12,16 +12,21 @@ import {
   PolicySchema,
   policyForMonth,
   policyOn,
+  policyView,
   rateCardStartAllowed,
   rupees,
   STATUS_LABEL,
+  withoutMoneyRules,
 } from "../src/index.ts";
 import {
   BHAKRI,
   CARD_APR,
   CARD_NOV,
   CHAPATI,
+  CHOICE,
   close,
+  DISH_NON_VEG,
+  DISH_VEG,
   type entry,
   extraOf,
   JOVIAL,
@@ -224,25 +229,25 @@ describe("rules change what is billed", () => {
 });
 
 describe("same-day entries combine predictably", () => {
-  it("leave beats everything; the latest switch wins; extras add up", () => {
+  it("leave beats everything; the latest swap wins; extras add up", () => {
     const d = "2026-10-07"; // Wednesday, Non Veg
     const at = (n: number) => `2026-10-01T10:0${n}:00Z`;
     const run = (log: ReturnType<typeof entry>[]) =>
-      ledgerMonth(prep({ log }), JOVIAL, "2026-10").find((x) => x.date === d)!;
+      ledgerMonth(prep({ ...CHOICE, log }), JOVIAL, "2026-10").find((x) => x.date === d)!;
 
     expect(
       run([
         switchOf(d, "jovial", VEG, { loggedAt: at(1) }),
         switchOf(d, "jovial", NON_VEG, { loggedAt: at(2) }),
       ]),
-    ).toMatchObject({ mealId: NON_VEG, mealPrice: rupees(170) });
+    ).toMatchObject({ plate: [{ dishId: DISH_NON_VEG }], mealPrice: rupees(170) });
 
     expect(
       run([
         switchOf(d, "jovial", NON_VEG, { loggedAt: at(1) }),
         switchOf(d, "jovial", VEG, { loggedAt: at(2) }),
       ]),
-    ).toMatchObject({ mealId: VEG, mealPrice: rupees(150) });
+    ).toMatchObject({ plate: [{ dishId: DISH_VEG }], mealPrice: rupees(150) });
 
     expect(
       run([
@@ -270,10 +275,14 @@ describe("same-day entries combine predictably", () => {
     const at = "2026-10-01T10:00:00Z";
     const a = switchOf(d, "jovial", VEG, { id: "a", loggedAt: at });
     const b = switchOf(d, "jovial", NON_VEG, { id: "b", loggedAt: at });
-    const one = ledgerMonth(prep({ log: [a, b] }), JOVIAL, "2026-10").find((x) => x.date === d)!;
-    const two = ledgerMonth(prep({ log: [b, a] }), JOVIAL, "2026-10").find((x) => x.date === d)!;
+    const one = ledgerMonth(prep({ ...CHOICE, log: [a, b] }), JOVIAL, "2026-10").find(
+      (x) => x.date === d,
+    )!;
+    const two = ledgerMonth(prep({ ...CHOICE, log: [b, a] }), JOVIAL, "2026-10").find(
+      (x) => x.date === d,
+    )!;
     expect(one).toEqual(two);
-    expect(one.mealId).toBe(NON_VEG);
+    expect(one.plate[0]!.dishId).toBe(DISH_NON_VEG);
   });
 
   it("a Supplier Off beats a consumer leave and a holiday beats a Supplier Off", () => {
@@ -358,5 +367,38 @@ describe("month range for the picker", () => {
 
   it("is just the current month when nobody is billed yet", () => {
     expect(monthRange(prep({ people: [], today: "2026-10-24" }))).toEqual(["2026-10"]);
+  });
+});
+
+describe("the rules about plates are not about money", () => {
+  it("default to a person who may change their own plate, the exception cut-off for a special's lead time, and a cook who does not edit plates", () => {
+    expect(DEFAULT_POLICY.plateChanges).toEqual({ who: "direct" });
+    expect(DEFAULT_POLICY.specials).toEqual({ leadHours: null });
+    expect(DEFAULT_POLICY.cookEdits).toEqual({ plates: false });
+  });
+  it("are strict, and bounded", () => {
+    const ok = (patch: object) => PolicySchema.safeParse({ ...DEFAULT_POLICY, ...patch }).success;
+    expect(ok({ plateChanges: { who: "request" } })).toBe(true);
+    expect(ok({ plateChanges: { who: "nobody" } })).toBe(false);
+    expect(ok({ plateChanges: { who: "staff", extra: 1 } })).toBe(false);
+    expect(ok({ specials: { leadHours: 0 } })).toBe(true);
+    expect(ok({ specials: { leadHours: 720 } })).toBe(true);
+    expect(ok({ specials: { leadHours: 721 } })).toBe(false);
+    expect(ok({ specials: { leadHours: 1.5 } })).toBe(false);
+    expect(ok({ cookEdits: { plates: "yes" } })).toBe(false);
+    // A policy from before they existed is not one this build takes: nothing is live, so nothing is migrated.
+    const { plateChanges: _p, ...old } = DEFAULT_POLICY;
+    expect(PolicySchema.safeParse(old).success).toBe(false);
+  });
+  it("stay as they were in a kitchen without money, and are shown in every kitchen", () => {
+    const doc = {
+      ...DEFAULT_POLICY,
+      plateChanges: { who: "staff" as const },
+      cookEdits: { plates: true },
+    };
+    expect(withoutMoneyRules(doc).plateChanges).toEqual({ who: "staff" });
+    expect(withoutMoneyRules(doc).cookEdits).toEqual({ plates: true });
+    expect(policyView(doc, false).plateChanges).toEqual({ who: "staff" });
+    expect(policyView(doc, false)).not.toHaveProperty("leave");
   });
 });

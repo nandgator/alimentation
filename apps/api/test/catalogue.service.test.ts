@@ -193,7 +193,7 @@ describe("the home kitchen, set up through the service", () => {
     await fx.svc.addMenu(fx.admin, {
       effectiveFrom: "2026-11-01",
       days: { [ids.lunch]: { 1: ids.veg, 2: ids.veg, 3: ids.nonVeg, 4: ids.veg, 5: ids.nonVeg } },
-      offered: { [ids.lunch]: [ids.veg, ids.nonVeg, ids.bhakri] },
+      extras: { [ids.lunch]: [ids.bhakri] },
     });
     // The new menu leaves it off, but the one in force today still offers it until November.
     expect(
@@ -223,7 +223,7 @@ describe("the home kitchen, set up through the service", () => {
   });
 
   it("refuses a menu that names what does not exist, serves no working day, or orphans an entry", async () => {
-    const one = { effectiveFrom: "2026-12-01", offered: { [ids.lunch]: [ids.veg, ids.nonVeg] } };
+    const one = { effectiveFrom: "2026-12-01", extras: { [ids.lunch]: [] as string[] } };
     const week = { 1: ids.veg, 2: ids.veg, 3: ids.veg, 4: ids.veg, 5: ids.veg };
     const unknown = "00000000-0000-4000-8000-00000000dead";
     expect(
@@ -255,7 +255,7 @@ describe("the home kitchen, set up through the service", () => {
           fx.svc.addMenu(fx.admin, {
             effectiveFrom: "2026-10-01",
             days: { [ids.lunch]: week },
-            offered: { [ids.lunch]: [ids.veg, ids.nonVeg] },
+            extras: { [ids.lunch]: [] as string[] },
           }),
         ),
       ),
@@ -334,7 +334,7 @@ describe("a kitchen with a lunch and a dinner", () => {
     await svc.addMenu(admin, {
       effectiveFrom: "2026-04-01",
       days: { [lunch]: week, [dinner]: week },
-      offered: { [lunch]: [veg, nonVeg, curd], [dinner]: [veg, nonVeg] },
+      extras: { [lunch]: [curd], [dinner]: [] },
     });
     await svc.addRateCard(admin, {
       effectiveFrom: "2026-04-01",
@@ -445,7 +445,7 @@ describe("a kitchen with a lunch and a dinner", () => {
     await fx.svc.addLog(smruti, entry(smruti, "2026-11-19", { serviceId: dinner }));
     await fx.svc.addLog(
       smruti,
-      entry(smruti, "2026-11-20", { action: "Switch", serviceId: lunch, itemId: veg }),
+      entry(smruti, "2026-11-20", { action: "Extra", serviceId: lunch, itemId: curd, qty: 1 }),
     );
     const nov = await rows(smruti, "2026-11");
     const on = (date: string) =>
@@ -462,13 +462,16 @@ describe("a kitchen with a lunch and a dinner", () => {
         [dinner, "Leave", null],
       ]),
     );
-    // A switch in one service does not reach the other.
+    // An extra in one service does not reach the other.
     expect(on("2026-11-20")).toEqual(
       expect.arrayContaining([
-        [lunch, "Meal", veg],
+        [lunch, "Meal", nonVeg],
         [dinner, "Meal", nonVeg],
       ]),
     );
+    const day = nov.filter((r) => r.date === "2026-11-20");
+    expect(day.find((r) => r.serviceId === lunch)?.addOns).toHaveLength(1);
+    expect(day.find((r) => r.serviceId === dinner)?.addOns).toHaveLength(0);
   });
 
   it("prices a service differently where the card says so, and only from the card's day", async () => {
@@ -503,6 +506,9 @@ describe("a kitchen with a lunch and a dinner", () => {
       exceptionCutoff: null,
       payments: "claim_confirm",
       rateCards: { backdating: "current_month" },
+      plateChanges: { who: "direct" },
+      specials: { leadHours: null },
+      cookEdits: { plates: false },
     });
     fx.clock.now = at("2026-11-15T06:00:00Z");
     await fx.svc.closeMonth(fx.admin, "2026-10", jovial.personId);
@@ -631,7 +637,7 @@ describe("what the kitchen asks for while it is not set up", () => {
       await svc.addMenu(admin, {
         effectiveFrom: "2026-04-01",
         days: { [lunch]: { 1: rice, 2: rice, 3: dal, 4: rice, 5: dal } },
-        offered: { [lunch]: [rice, dal] },
+        extras: { [lunch]: [] },
       });
       const hint = async () =>
         (await svc.bootstrap(admin, ["admin"])).setup.find((h) => h.code === "rate_card");

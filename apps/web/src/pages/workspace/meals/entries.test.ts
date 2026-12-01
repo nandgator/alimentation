@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Words } from "../../../catalogue.ts";
 import { byDay, entryTitle, lateWords } from "./entries.ts";
 
-const item = (id: string, name: string, kind: "meal" | "addon") => ({
+const item = (id: string, name: string, kind: "meal" | "dish" | "addon") => ({
   id,
   kind,
   name,
@@ -11,7 +11,12 @@ const item = (id: string, name: string, kind: "meal" | "addon") => ({
   maxQty: 9,
   archivedOn: null,
 });
-const catalogue = [item("curd", "Curd", "addon"), item("rice", "Rice", "meal")];
+const catalogue = [
+  item("curd", "Curd", "addon"),
+  item("rice", "Rice", "dish"),
+  item("dal", "Dal", "dish"),
+  item("fry", "Fish fry", "meal"),
+];
 const lunch = { id: "lunch", name: "Lunch", position: 0, archivedOn: null };
 const dinner = { id: "dinner", name: "Dinner", position: 1, archivedOn: null };
 const one: Words = { catalogue, services: [lunch] };
@@ -35,11 +40,44 @@ describe("an entry in words", () => {
       "Extra: 2 Curd · Dinner",
     );
     expect(
-      entryTitle(one, { action: "Switch", serviceId: "lunch", itemId: "rice", qty: null }),
-    ).toBe("Change to Rice");
+      entryTitle(one, {
+        action: "Plate",
+        serviceId: "lunch",
+        itemId: "dal",
+        swapTo: "rice",
+        qty: null,
+      }),
+    ).toBe("Change: Dal for Rice");
+    expect(
+      entryTitle(two, {
+        action: "Plate",
+        serviceId: "dinner",
+        itemId: "curd",
+        swapTo: null,
+        qty: 5,
+      }),
+    ).toBe("Change: Curd ×5 · Dinner");
     expect(
       entryTitle(one, { action: "Supplier Off", serviceId: null, itemId: null, qty: null }),
     ).toBe("Kitchen off");
+  });
+
+  it("names the special a sign-up is for", () => {
+    const w: Words = {
+      ...one,
+      specials: [
+        { id: "s1", mealId: "fry", serviceId: "lunch", date: "2026-11-27", mode: "optin" },
+      ] as unknown as NonNullable<Words["specials"]>,
+    };
+    expect(
+      entryTitle(w, {
+        action: "Join",
+        serviceId: "lunch",
+        itemId: null,
+        qty: null,
+        specialId: "s1",
+      }),
+    ).toBe("Join: Fish fry");
   });
 
   it("says how late an entry was added", () => {
@@ -58,7 +96,10 @@ describe("entries by day", () => {
     action: "Leave",
     serviceId: null,
     itemId: null,
+    swapTo: null,
     qty: null,
+    specialId: null,
+    requestId: null,
     note: null,
     loggedBy: "x",
     loggedAt: `2026-11-01T0${id}:00:00Z`,

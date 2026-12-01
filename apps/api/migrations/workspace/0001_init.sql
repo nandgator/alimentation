@@ -142,7 +142,7 @@ CREATE TABLE policy_version (
 );
 
 -- What a kitchen serves and when, as data with stable ids. Names, units and prices are the kitchen's own; only
--- two item kinds (a meal, an add-on) and four log actions are fixed. Nothing here carries a price, so every
+-- three item kinds (a meal, a dish, an add-on) and five log actions are fixed. Nothing here carries a price, so every
 -- kitchen has it whether or not it tracks money. Nothing is deleted: a service or an item is retired from a
 -- date, once, and the rows that name it keep naming it.
 CREATE TABLE service (
@@ -158,7 +158,7 @@ CREATE UNIQUE INDEX service_name ON service (lower(name));
 
 CREATE TABLE catalogue_item (
   id         uuid PRIMARY KEY DEFAULT uuidv7(),
-  kind       text NOT NULL CHECK (kind IN ('meal', 'addon')),
+  kind       text NOT NULL CHECK (kind IN ('meal', 'dish', 'addon')),
   name       text NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
   unit       text NOT NULL CHECK (length(unit) BETWEEN 1 AND 20),
   max_qty    integer NOT NULL DEFAULT 20 CHECK (max_qty BETWEEN 1 AND 99),
@@ -191,12 +191,15 @@ CREATE TABLE menu (
   created_by uuid
 );
 
--- What a service offers: the meals one can switch to and the add-ons one can ask for.
+-- What a service offers as extras: the add-ons one can ask for. (The table keeps its name; a meal is no longer
+-- offered, it is served on a weekday, and a whole-meal alternative is a swap on its plate.)
 CREATE TABLE menu_offer (
   menu_id    uuid NOT NULL REFERENCES menu (id),
   service_id uuid NOT NULL REFERENCES service (id),
-  item_id    uuid NOT NULL REFERENCES catalogue_item (id),
-  PRIMARY KEY (menu_id, service_id, item_id)
+  item_id    uuid NOT NULL,
+  item_kind  text NOT NULL DEFAULT 'addon' CHECK (item_kind = 'addon'),
+  PRIMARY KEY (menu_id, service_id, item_id),
+  FOREIGN KEY (item_id, item_kind) REFERENCES catalogue_item (id, kind)
 );
 
 -- No row means that service is not served on that weekday.
@@ -207,8 +210,51 @@ CREATE TABLE menu_day (
   meal_id    uuid NOT NULL,
   meal_kind  text NOT NULL DEFAULT 'meal' CHECK (meal_kind = 'meal'),
   PRIMARY KEY (menu_id, service_id, weekday),
-  FOREIGN KEY (menu_id, service_id, meal_id) REFERENCES menu_offer (menu_id, service_id, item_id),
   FOREIGN KEY (meal_id, meal_kind) REFERENCES catalogue_item (id, kind)
+);
+
+-- What a meal is made of and how it is priced, from a date: dated like a menu, and with no amount in it, so every
+-- kitchen has it. A version is written in one transaction with its lines and swaps. One whose date is still ahead
+-- may be replaced (deleted and written again) until its day comes; after that it is history.
+CREATE TABLE plate_version (
+  id             uuid PRIMARY KEY DEFAULT uuidv7(),
+  meal_id        uuid NOT NULL,
+  meal_kind      text NOT NULL DEFAULT 'meal' CHECK (meal_kind = 'meal'),
+  effective_from date NOT NULL,
+  -- Inert in a kitchen without money.
+  pricing        text NOT NULL DEFAULT 'plate' CHECK (pricing IN ('plate', 'sum')),
+  less_credits   boolean NOT NULL DEFAULT true,
+  note           text,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  created_by     uuid,
+  FOREIGN KEY (meal_id, meal_kind) REFERENCES catalogue_item (id, kind),
+  UNIQUE (meal_id, effective_from)
+);
+CREATE INDEX plate_version_meal ON plate_version (meal_id, effective_from);
+
+CREATE TABLE plate_line (
+  plate_id  uuid NOT NULL REFERENCES plate_version (id) ON DELETE CASCADE,
+  position  integer NOT NULL CHECK (position >= 0),
+  dish_id   uuid NOT NULL,
+  dish_kind text NOT NULL DEFAULT 'dish' CHECK (dish_kind = 'dish'),
+  qty       integer NOT NULL CHECK (qty BETWEEN 0 AND 99),
+  portion   boolean NOT NULL,
+  FOREIGN KEY (dish_id, dish_kind) REFERENCES catalogue_item (id, kind),
+  PRIMARY KEY (plate_id, dish_id)
+);
+
+CREATE TABLE plate_swap (
+  plate_id  uuid NOT NULL,
+  dish_id   uuid NOT NULL,
+  position  integer NOT NULL CHECK (position >= 0),
+  swap_to   uuid NOT NULL,
+  swap_kind text NOT NULL DEFAULT 'dish' CHECK (swap_kind = 'dish'),
+  -- An optional label ("Non veg"), so one tap can apply every swap that carries it. The server stays slot-based.
+  variant   text CHECK (variant IS NULL OR length(variant) BETWEEN 1 AND 30),
+  FOREIGN KEY (plate_id, dish_id) REFERENCES plate_line (plate_id, dish_id) ON DELETE CASCADE,
+  FOREIGN KEY (swap_to, swap_kind) REFERENCES catalogue_item (id, kind),
+  CHECK (swap_to <> dish_id),
+  PRIMARY KEY (plate_id, dish_id, swap_to)
 );
 
 -- Prices only. A kitchen that does not track money has none (see guard_money).
@@ -241,31 +287,137 @@ CREATE TABLE holiday (
 );
 CREATE INDEX holiday_on_date ON holiday (on_date);
 
+-- A meal served on one date in one service outside the menu. `replace` is for everyone who takes the service;
+-- `optin` comes on top, and only those who join are served it (and pay). At most one replaces the meal of a
+-- service and day; any number may be opted into, one per meal.
+CREATE TABLE special (
+  id         uuid PRIMARY KEY DEFAULT uuidv7(),
+  on_date    date NOT NULL,
+  service_id uuid NOT NULL REFERENCES service (id),
+  meal_id    uuid NOT NULL,
+  meal_kind  text NOT NULL DEFAULT 'meal' CHECK (meal_kind = 'meal'),
+  mode       text NOT NULL CHECK (mode IN ('replace', 'optin')),
+  -- The price of one special plate; null means it is priced like any meal. A kitchen without money has none.
+  amount     bigint CHECK (amount IS NULL OR (amount >= 0 AND amount <= 10000000000)),
+  -- Made inside the lead time: everyone on it may skip with no leave charge. Decided once by the server.
+  late       boolean NOT NULL DEFAULT false,
+  note_enc   enc_blob,
+  created_by uuid NOT NULL REFERENCES person (id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (meal_id, meal_kind) REFERENCES catalogue_item (id, kind),
+  UNIQUE (id, mode),
+  UNIQUE (on_date, service_id, meal_id)
+);
+CREATE UNIQUE INDEX special_one_replace ON special (on_date, service_id) WHERE mode = 'replace';
+
+-- A person's ask to change a plate, for a kitchen whose rule is that the cook decides. Nothing here changes a
+-- bill until it is accepted, and then what it made (a log entry or a regular change) carries its id. `ends_id` and
+-- `result_id` are plain ids, so that no cycle ties asks to what they made.
+CREATE TABLE plate_request (
+  id              uuid PRIMARY KEY DEFAULT uuidv7(),
+  person_id       uuid NOT NULL REFERENCES person (id),
+  kind            text NOT NULL CHECK (kind IN ('day', 'standing', 'end')),
+  -- day: the day. standing: the first day. end: the last day of the regular change.
+  on_date         date NOT NULL,
+  to_date         date CHECK (to_date IS NULL OR to_date >= on_date),
+  service_id      uuid REFERENCES service (id),
+  dish_id         uuid,
+  dish_kind       text GENERATED ALWAYS AS (CASE WHEN dish_id IS NULL THEN NULL ELSE 'dish' END) STORED,
+  swap_to         uuid,
+  swap_kind       text GENERATED ALWAYS AS (CASE WHEN swap_to IS NULL THEN NULL ELSE 'dish' END) STORED,
+  qty             integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 99),
+  ends_id         uuid,
+  note_enc        enc_blob,
+  requested_by    uuid NOT NULL REFERENCES person (id),
+  requested_at    timestamptz NOT NULL DEFAULT now(),
+  status          text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'withdrawn')),
+  decided_by      uuid REFERENCES person (id),
+  decided_at      timestamptz,
+  decision_note_enc enc_blob,
+  result_id       uuid,
+  FOREIGN KEY (dish_id, dish_kind) REFERENCES catalogue_item (id, kind),
+  FOREIGN KEY (swap_to, swap_kind) REFERENCES catalogue_item (id, kind),
+  CHECK (CASE kind
+    WHEN 'day' THEN service_id IS NOT NULL AND dish_id IS NOT NULL AND ends_id IS NULL AND to_date IS NULL
+                    AND (swap_to IS NOT NULL OR qty IS NOT NULL)
+    WHEN 'standing' THEN dish_id IS NOT NULL AND ends_id IS NULL AND (swap_to IS NOT NULL OR qty IS NOT NULL)
+    WHEN 'end' THEN ends_id IS NOT NULL AND dish_id IS NULL AND swap_to IS NULL AND qty IS NULL AND to_date IS NULL
+  END),
+  CHECK (status NOT IN ('accepted', 'declined') OR (decided_by IS NOT NULL AND decided_at IS NOT NULL))
+);
+CREATE INDEX plate_request_person ON plate_request (person_id, on_date);
+CREATE INDEX plate_request_pending ON plate_request (status) WHERE status = 'pending';
+
+-- A regular change: a person's own swap or portion, for every day a plate holds the dish, until it ends. It is
+-- configuration and not log: it ends by setting `to_date`, and is never edited otherwise. `swap_to` equal to the
+-- dish means "as on the menu" from a date.
+CREATE TABLE standing_change (
+  id         uuid PRIMARY KEY DEFAULT uuidv7(),
+  person_id  uuid NOT NULL REFERENCES person (id),
+  -- Null: every service the person takes.
+  service_id uuid REFERENCES service (id),
+  dish_id    uuid NOT NULL,
+  dish_kind  text NOT NULL DEFAULT 'dish' CHECK (dish_kind = 'dish'),
+  swap_to    uuid,
+  swap_kind  text GENERATED ALWAYS AS (CASE WHEN swap_to IS NULL THEN NULL ELSE 'dish' END) STORED,
+  qty        integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 99),
+  from_date  date NOT NULL,
+  to_date    date CHECK (to_date IS NULL OR to_date >= from_date),
+  note_enc   enc_blob,
+  set_by     uuid NOT NULL REFERENCES person (id),
+  set_at     timestamptz NOT NULL DEFAULT now(),
+  request_id uuid REFERENCES plate_request (id),
+  FOREIGN KEY (dish_id, dish_kind) REFERENCES catalogue_item (id, kind),
+  FOREIGN KEY (swap_to, swap_kind) REFERENCES catalogue_item (id, kind),
+  CHECK (swap_to IS NOT NULL OR qty IS NOT NULL)
+);
+CREATE INDEX standing_change_person ON standing_change (person_id, dish_id);
+
 CREATE TABLE log_entry (
   id            uuid PRIMARY KEY DEFAULT uuidv7(),
   on_date       date NOT NULL,
   person_id     uuid REFERENCES person (id),
   all_consumers boolean NOT NULL DEFAULT false,
-  action        text NOT NULL CHECK (action IN ('Leave', 'Switch', 'Extra', 'Supplier Off')),
-  -- Null means the whole day. Leave and Supplier Off may be either; Switch and Extra name the one service.
+  action        text NOT NULL CHECK (action IN ('Leave', 'Plate', 'Extra', 'Join', 'Supplier Off')),
+  -- Null means the whole day. Leave and Supplier Off may be either; Plate, Extra and Join name the one service.
   service_id    uuid REFERENCES service (id),
+  -- Plate: the dish on the plate that is changed (the slot). Extra: the add-on. Otherwise null.
   item_id       uuid,
   item_kind     text,
-  qty           integer CHECK (qty IS NULL OR qty BETWEEN 1 AND 99),
+  -- Plate: the dish served instead of the slot's. Null keeps the slot's dish.
+  swap_to       uuid,
+  swap_kind     text GENERATED ALWAYS AS (CASE WHEN swap_to IS NULL THEN NULL ELSE 'dish' END) STORED,
+  -- Plate: the portion (0 to the dish's largest), or null to keep it. Extra: how many.
+  qty           integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 99),
+  -- Join: the opt-in special joined.
+  special_id    uuid,
+  special_mode  text CHECK (special_mode IS NULL OR special_mode = 'optin'),
+  -- Set when the entry was made by accepting an ask.
+  request_id    uuid REFERENCES plate_request (id),
   note_enc      enc_blob,
   logged_by     uuid NOT NULL REFERENCES person (id),
   logged_at     timestamptz NOT NULL DEFAULT now(),
+  -- When the entry was last changed after it was logged (a skip may be changed until its month closes). A skip
+  -- is judged by when the person last decided it. Set by the database on an update; null while never changed.
+  changed_at    timestamptz,
   FOREIGN KEY (item_id, item_kind) REFERENCES catalogue_item (id, kind),
+  FOREIGN KEY (swap_to, swap_kind) REFERENCES catalogue_item (id, kind),
+  FOREIGN KEY (special_id, special_mode) REFERENCES special (id, mode),
   CHECK ((item_id IS NULL) = (item_kind IS NULL)),
+  CHECK ((special_id IS NULL) = (special_mode IS NULL)),
   -- Supplier Off is for everyone and for no one in particular; all else is for one person.
   CHECK ((action = 'Supplier Off') = all_consumers),
   CHECK ((person_id IS NULL) = all_consumers),
   -- coalesce, because a CHECK that comes out null passes.
   CHECK (CASE action
-    WHEN 'Leave' THEN item_id IS NULL AND qty IS NULL
-    WHEN 'Supplier Off' THEN item_id IS NULL AND qty IS NULL
-    WHEN 'Switch' THEN service_id IS NOT NULL AND coalesce(item_kind = 'meal', false) AND qty IS NULL
-    WHEN 'Extra' THEN service_id IS NOT NULL AND coalesce(item_kind = 'addon', false) AND qty IS NOT NULL
+    WHEN 'Leave' THEN item_id IS NULL AND qty IS NULL AND swap_to IS NULL AND special_id IS NULL
+    WHEN 'Supplier Off' THEN item_id IS NULL AND qty IS NULL AND swap_to IS NULL AND special_id IS NULL
+    WHEN 'Plate' THEN service_id IS NOT NULL AND coalesce(item_kind = 'dish', false)
+                      AND (swap_to IS NOT NULL OR qty IS NOT NULL) AND special_id IS NULL
+    WHEN 'Extra' THEN service_id IS NOT NULL AND coalesce(item_kind = 'addon', false)
+                      AND qty IS NOT NULL AND qty >= 1 AND swap_to IS NULL AND special_id IS NULL
+    WHEN 'Join' THEN service_id IS NOT NULL AND item_id IS NULL AND special_id IS NOT NULL
+                     AND qty IS NULL AND swap_to IS NULL
   END)
 );
 CREATE INDEX log_entry_person_date ON log_entry (person_id, on_date);
@@ -275,8 +427,11 @@ CREATE UNIQUE INDEX log_one_leave ON log_entry (on_date, person_id, service_id) 
   WHERE action = 'Leave';
 CREATE UNIQUE INDEX log_one_off ON log_entry (on_date, service_id) NULLS NOT DISTINCT
   WHERE action = 'Supplier Off';
-CREATE UNIQUE INDEX log_one_switch ON log_entry (on_date, person_id, service_id) WHERE action = 'Switch';
+-- One change to a slot of a person's plate on a day, and one sign-up per person and special.
+CREATE UNIQUE INDEX log_one_plate ON log_entry (on_date, person_id, service_id, item_id) WHERE action = 'Plate';
+CREATE UNIQUE INDEX log_one_join ON log_entry (person_id, special_id) WHERE action = 'Join';
 CREATE UNIQUE INDEX log_one_extra ON log_entry (on_date, person_id, service_id, item_id) WHERE action = 'Extra';
+CREATE INDEX log_entry_special ON log_entry (special_id) WHERE special_id IS NOT NULL;
 
 CREATE TABLE claim (
   id          uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -390,6 +545,11 @@ BEGIN
     WHEN 'settlement' THEN (r ->> 'for_month')::date
     WHEN 'month_close' THEN (r ->> 'for_month')::date
     WHEN 'log_entry' THEN date_trunc('month', (r ->> 'on_date')::date)::date
+    WHEN 'special' THEN date_trunc('month', (r ->> 'on_date')::date)::date
+    WHEN 'plate_request' THEN date_trunc('month', (r ->> 'on_date')::date)::date
+    -- A regular change leaves with a cut only once it has ended: the month it ended in. One that is still open
+    -- has none, and is never removed.
+    WHEN 'standing_change' THEN date_trunc('month', (r ->> 'to_date')::date)::date
     WHEN 'claim_decision' THEN (SELECT c.for_month FROM claim c WHERE c.id = (r ->> 'claim_id')::uuid)
     WHEN 'claim_reversal' THEN (SELECT c.for_month FROM claim c WHERE c.id = (r ->> 'claim_id')::uuid)
     WHEN 'audit_log' THEN
@@ -415,7 +575,8 @@ DECLARE
   ctx text;
 BEGIN
   IF cut IS NULL OR tbl IS NULL
-     OR tbl <> ALL (ARRAY['audit_log', 'claim_reversal', 'claim_decision', 'claim', 'settlement', 'month_close', 'log_entry']) THEN
+     OR tbl <> ALL (ARRAY['audit_log', 'claim_reversal', 'claim_decision', 'claim', 'settlement', 'month_close', 'log_entry',
+                          'special', 'plate_request', 'standing_change']) THEN
     RETURN false;
   END IF;
   IF is_app_session() OR current_user IS DISTINCT FROM (SELECT value FROM meta WHERE key = 'platform_role') THEN
@@ -489,18 +650,61 @@ CREATE FUNCTION enrolment_locked(p_person uuid, lo date, hi date) RETURNS boolea
          AND (app_role() IS DISTINCT FROM 'admin' OR close_blocks_admin(c.for_month)))
   $$;
 
+-- Who may change a plate in the kitchen on a day: 'staff' (only the cook or admin records it), 'request' (the
+-- person asks and the cook accepts) or 'direct' (the person sets it). Judged on the day the change is for.
+CREATE FUNCTION plate_rule(d date) RETURNS text
+  LANGUAGE sql STABLE
+  AS $$ SELECT coalesce(policy_on(d) -> 'plateChanges' ->> 'who', 'direct') $$;
+
+-- Whether the kitchen lets the cook add dishes and swap options to a plate (prices stay with the admin).
+CREATE FUNCTION cook_edits_plates() RETURNS boolean
+  LANGUAGE sql STABLE
+  AS $$ SELECT coalesce((policy_on(workspace_today()) -> 'cookEdits' ->> 'plates')::boolean, false) $$;
+
+-- The meal a service serves on a date: the special that replaces it, else the menu's cell. Null when none.
+CREATE FUNCTION meal_served(p_service uuid, d date) RETURNS uuid
+  LANGUAGE sql STABLE
+  AS $$
+    SELECT coalesce(
+      (SELECT s.meal_id FROM special s WHERE s.on_date = d AND s.service_id = p_service AND s.mode = 'replace'),
+      (SELECT md.meal_id FROM menu_day md
+        WHERE md.service_id = p_service AND md.weekday = extract(dow FROM d)::int
+          AND md.menu_id = (SELECT m.id FROM menu m WHERE m.effective_from <= d ORDER BY m.effective_from DESC LIMIT 1)))
+  $$;
+
+-- The version of a meal's plate in force on a date. Null when the meal has none.
+CREATE FUNCTION plate_in_force(p_meal uuid, d date) RETURNS uuid
+  LANGUAGE sql STABLE
+  AS $$ SELECT id FROM plate_version WHERE meal_id = p_meal AND effective_from <= d ORDER BY effective_from DESC LIMIT 1 $$;
+
 CREATE FUNCTION stamp_log_entry() RETURNS trigger
   LANGUAGE plpgsql AS $$
 DECLARE
   who record;
   it record;
+  line record;
+  target record;
+  plate uuid;
+  max_allowed integer;
+  slot_kind text;
 BEGIN
   IF TG_OP = 'INSERT' AND is_app_session() THEN
     NEW.logged_by := app_person();
     NEW.logged_at := now();
+    NEW.changed_at := NULL;
   END IF;
   IF TG_OP = 'UPDATE' AND (NEW.logged_by <> OLD.logged_by OR NEW.logged_at <> OLD.logged_at) THEN
     RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: who logged an entry, and when, cannot change' USING ERRCODE = 'P0001';
+  END IF;
+  -- A change after the entry was first logged is dated by the database, and a skip is judged by it.
+  IF TG_OP = 'UPDATE' AND is_app_session() THEN
+    IF NEW.changed_at IS DISTINCT FROM OLD.changed_at THEN
+      RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: when an entry was changed is the database''s to say' USING ERRCODE = 'P0001';
+    END IF;
+    -- (A generated column is not computed yet in a trigger that runs before the row is written.)
+    IF (to_jsonb(NEW) - 'changed_at' - 'swap_kind') IS DISTINCT FROM (to_jsonb(OLD) - 'changed_at' - 'swap_kind') THEN
+      NEW.changed_at := now();
+    END IF;
   END IF;
 
   IF TG_OP <> 'DELETE' THEN
@@ -525,21 +729,68 @@ BEGIN
       -- An item that does not exist is the foreign key's to refuse, and an entry with no service where one
       -- is needed is the shape check's.
       IF FOUND THEN
+        slot_kind := it.kind;
         IF it.archived_on IS NOT NULL AND it.archived_on <= NEW.on_date THEN
           RAISE EXCEPTION 'ALIMENTATION_RULE: % is no longer served on %', it.name, NEW.on_date USING ERRCODE = 'P0001';
         END IF;
-        IF NEW.qty > it.max_qty THEN
-          RAISE EXCEPTION 'ALIMENTATION_RULE: at most % of % at a time', it.max_qty, it.name USING ERRCODE = 'P0001';
-        END IF;
-        IF NEW.service_id IS NOT NULL AND NOT EXISTS (
-             SELECT 1 FROM menu_offer o
-              WHERE o.menu_id = (SELECT m.id FROM menu m WHERE m.effective_from <= NEW.on_date
-                                  ORDER BY m.effective_from DESC LIMIT 1)
-                AND o.service_id = NEW.service_id AND o.item_id = NEW.item_id) THEN
-          RAISE EXCEPTION 'ALIMENTATION_RULE: % is not offered by that service on %', it.name, NEW.on_date USING ERRCODE = 'P0001';
+        -- An item named as the wrong kind is the foreign key's to refuse, and says so in its own words.
+        IF NEW.action = 'Extra' AND NEW.item_kind IS NOT DISTINCT FROM it.kind THEN
+          IF NEW.qty > it.max_qty THEN
+            RAISE EXCEPTION 'ALIMENTATION_RULE: at most % of % at a time', it.max_qty, it.name USING ERRCODE = 'P0001';
+          END IF;
+          IF NEW.service_id IS NOT NULL AND NOT EXISTS (
+               SELECT 1 FROM menu_offer o
+                WHERE o.menu_id = (SELECT m.id FROM menu m WHERE m.effective_from <= NEW.on_date
+                                    ORDER BY m.effective_from DESC LIMIT 1)
+                  AND o.service_id = NEW.service_id AND o.item_id = NEW.item_id) THEN
+            RAISE EXCEPTION 'ALIMENTATION_RULE: % is not offered by that service on %', it.name, NEW.on_date USING ERRCODE = 'P0001';
+          END IF;
         END IF;
       END IF;
     END IF;
+
+    -- A change to a plate names a dish that is on the plate served to that service that day (the replace
+    -- special's meal, else the menu's), and a swap and a portion that plate allows.
+    IF NEW.action = 'Plate' AND NEW.service_id IS NOT NULL AND NEW.item_id IS NOT NULL
+       AND NEW.item_kind = 'dish' AND slot_kind = 'dish' THEN
+      plate := plate_in_force(meal_served(NEW.service_id, NEW.on_date), NEW.on_date);
+      SELECT * INTO line FROM plate_line WHERE plate_id = plate AND dish_id = NEW.item_id;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: that dish is not on the plate on %', NEW.on_date USING ERRCODE = 'P0001';
+      END IF;
+      max_allowed := (SELECT max_qty FROM catalogue_item WHERE id = NEW.item_id);
+      IF NEW.swap_to IS NOT NULL AND NEW.swap_to <> NEW.item_id THEN
+        IF NOT EXISTS (SELECT 1 FROM plate_swap WHERE plate_id = plate AND dish_id = NEW.item_id AND swap_to = NEW.swap_to) THEN
+          RAISE EXCEPTION 'ALIMENTATION_RULE: the plate does not offer that swap' USING ERRCODE = 'P0001';
+        END IF;
+        SELECT * INTO target FROM catalogue_item WHERE id = NEW.swap_to;
+        IF target.archived_on IS NOT NULL AND target.archived_on <= NEW.on_date THEN
+          RAISE EXCEPTION 'ALIMENTATION_RULE: % is no longer served on %', target.name, NEW.on_date USING ERRCODE = 'P0001';
+        END IF;
+        max_allowed := target.max_qty;
+      END IF;
+      IF NEW.qty IS NOT NULL THEN
+        IF NOT line.portion THEN
+          RAISE EXCEPTION 'ALIMENTATION_RULE: the portion of that dish is fixed' USING ERRCODE = 'P0001';
+        END IF;
+        IF NEW.qty > max_allowed THEN
+          RAISE EXCEPTION 'ALIMENTATION_RULE: at most % of that dish at a time', max_allowed USING ERRCODE = 'P0001';
+        END IF;
+      END IF;
+      -- Who may change a plate is the kitchen's rule for the day. An ask that was accepted is recorded by the
+      -- cook or the admin, so it is never the person's own change.
+      IF TG_OP = 'INSERT' AND is_app_session() AND app_role() = 'consumer' AND plate_rule(NEW.on_date) <> 'direct' THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: in this kitchen the cook records changes to a plate' USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
+
+    -- A sign-up names an opt-in special of that day and service.
+    IF NEW.action = 'Join' AND NEW.special_id IS NOT NULL AND NOT EXISTS (
+         SELECT 1 FROM special x WHERE x.id = NEW.special_id AND x.on_date = NEW.on_date
+                                   AND x.service_id = NEW.service_id AND x.mode = 'optin') THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: there is no such special to join on %', NEW.on_date USING ERRCODE = 'P0001';
+    END IF;
+
     -- A whole day and one of its services cannot both be left, or both be off. The unique indexes see
     -- the same scope twice; this sees a whole day against a part. Serialised, so that two writers
     -- who cannot see each other's row do not both pass.
@@ -671,6 +922,12 @@ BEGIN
   IF is_app_session() THEN
     IF TG_TABLE_NAME = 'rate_price' THEN
       SELECT created_at INTO made FROM rate_card WHERE id = NEW.card_id;
+      -- A price for an item made in this same transaction is no change to history (nothing was ever priced
+      -- for it), so it may join a card that already starts that day.
+      IF made IS DISTINCT FROM now()
+         AND (SELECT created_at FROM catalogue_item WHERE id = NEW.item_id) = now() THEN
+        RETURN NEW;
+      END IF;
     ELSE
       SELECT created_at INTO made FROM menu WHERE id = NEW.menu_id;
     END IF;
@@ -686,6 +943,346 @@ CREATE TRIGGER menu_day_same_transaction BEFORE INSERT ON menu_day
   FOR EACH ROW EXECUTE FUNCTION guard_same_transaction();
 CREATE TRIGGER rate_price_same_transaction BEFORE INSERT ON rate_price
   FOR EACH ROW EXECUTE FUNCTION guard_same_transaction();
+
+-- Plates: dated like a menu, written in one transaction with their lines and swaps, and never edited. One whose
+-- date is still ahead may be replaced (deleted and written again): until its day comes nothing was billed by it.
+CREATE FUNCTION guard_plate_change() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  made date;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: % is append-only', TG_TABLE_NAME USING ERRCODE = 'P0001';
+  END IF;
+  IF NOT is_app_session() THEN
+    RETURN OLD;
+  END IF;
+  IF TG_TABLE_NAME = 'plate_version' THEN
+    made := OLD.effective_from;
+  ELSE
+    -- A line or a swap goes with its version, which has already gone when this is a cascade.
+    SELECT effective_from INTO made FROM plate_version WHERE id = OLD.plate_id;
+    IF NOT FOUND THEN
+      RETURN OLD;
+    END IF;
+  END IF;
+  IF made <= workspace_today() THEN
+    RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: a plate that has come into force is history and cannot be changed' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN OLD;
+END $$;
+CREATE TRIGGER plate_version_append_only BEFORE UPDATE OR DELETE ON plate_version
+  FOR EACH ROW EXECUTE FUNCTION guard_plate_change();
+CREATE TRIGGER plate_line_append_only BEFORE UPDATE OR DELETE ON plate_line
+  FOR EACH ROW EXECUTE FUNCTION guard_plate_change();
+CREATE TRIGGER plate_swap_append_only BEFORE UPDATE OR DELETE ON plate_swap
+  FOR EACH ROW EXECUTE FUNCTION guard_plate_change();
+
+-- Lines and swaps are added only in the transaction that made their version, so a plate cannot be extended behind
+-- the append-only rule. (The owner, who imports a moved kitchen, keeps what the file says.)
+CREATE FUNCTION guard_plate_same_transaction() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  made timestamptz;
+BEGIN
+  IF is_app_session() THEN
+    SELECT created_at INTO made FROM plate_version WHERE id = NEW.plate_id;
+    IF made IS DISTINCT FROM now() THEN
+      RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: % can only be added in the transaction that made its plate', TG_TABLE_NAME USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER plate_line_same_transaction BEFORE INSERT ON plate_line
+  FOR EACH ROW EXECUTE FUNCTION guard_plate_same_transaction();
+CREATE TRIGGER plate_swap_same_transaction BEFORE INSERT ON plate_swap
+  FOR EACH ROW EXECUTE FUNCTION guard_plate_same_transaction();
+
+-- A plate begins after the last closed month, lists dishes that are not retired on its first day, each at most
+-- its largest portion, and who made it is the server's word.
+CREATE FUNCTION stamp_plate_version() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF is_app_session() THEN
+    NEW.created_by := app_person();
+    NEW.created_at := now();
+    IF EXISTS (SELECT 1 FROM month_close c WHERE c.for_month >= date_trunc('month', NEW.effective_from)::date) THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: a new plate cannot start in a month that has already closed' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER plate_version_stamp BEFORE INSERT ON plate_version
+  FOR EACH ROW EXECUTE FUNCTION stamp_plate_version();
+
+CREATE FUNCTION stamp_plate_line() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  d date := (SELECT effective_from FROM plate_version WHERE id = NEW.plate_id);
+  it record;
+BEGIN
+  IF TG_TABLE_NAME = 'plate_line' THEN
+    SELECT * INTO it FROM catalogue_item WHERE id = NEW.dish_id;
+    IF NEW.qty > it.max_qty THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: at most % of % on a plate', it.max_qty, it.name USING ERRCODE = 'P0001';
+    END IF;
+  ELSE
+    SELECT * INTO it FROM catalogue_item WHERE id = NEW.swap_to;
+  END IF;
+  IF is_app_session() AND it.archived_on IS NOT NULL AND it.archived_on <= d THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: % is no longer served on %', it.name, d USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER plate_line_stamp BEFORE INSERT ON plate_line
+  FOR EACH ROW EXECUTE FUNCTION stamp_plate_line();
+CREATE TRIGGER plate_swap_stamp BEFORE INSERT ON plate_swap
+  FOR EACH ROW EXECUTE FUNCTION stamp_plate_line();
+
+-- A plate may not leave a logged change of a day it governs without something to stand on: every Plate entry
+-- on or after its first day (and before the next version) must still name a dish on the plate, a swap it offers
+-- and a portion it allows. Checked at commit, when the version and its lines are all there. The twin of the
+-- engine's PLATE_ORPHANS_LOG.
+CREATE FUNCTION plate_orphans(p_plate uuid) RETURNS integer
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+  AS $$
+    WITH v AS (SELECT id, meal_id, effective_from FROM plate_version WHERE id = p_plate),
+    span AS (
+      SELECT v.id, v.meal_id, v.effective_from AS lo,
+             (SELECT min(n.effective_from) FROM plate_version n
+               WHERE n.meal_id = v.meal_id AND n.effective_from > v.effective_from) AS hi
+        FROM v)
+    SELECT count(*)::int
+      FROM log_entry e, span
+     WHERE e.action = 'Plate' AND e.on_date >= span.lo AND (span.hi IS NULL OR e.on_date < span.hi)
+       AND meal_served(e.service_id, e.on_date) = span.meal_id
+       AND NOT EXISTS (
+         SELECT 1 FROM plate_line l
+          WHERE l.plate_id = span.id AND l.dish_id = e.item_id
+            AND (e.swap_to IS NULL OR e.swap_to = e.item_id
+                 OR EXISTS (SELECT 1 FROM plate_swap w WHERE w.plate_id = l.plate_id AND w.dish_id = l.dish_id AND w.swap_to = e.swap_to))
+            AND (e.qty IS NULL OR l.portion))
+  $$;
+
+CREATE FUNCTION check_plate_orphans() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF is_app_session() AND EXISTS (SELECT 1 FROM plate_version WHERE id = NEW.id) AND plate_orphans(NEW.id) > 0 THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: a change somebody logged for a day that plate governs would no longer fit it' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER plate_version_orphans AFTER INSERT ON plate_version
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_plate_orphans();
+
+-- A special: made by the cook or the admin for a day the kitchen serves that service, and while the month is
+-- open. Once made it keeps its day, service and meal; its mode, price and note may change (not to replace while
+-- people have joined: the foreign key from their entries sees to that). Made late is the server's word.
+CREATE FUNCTION stamp_special() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  d date := CASE WHEN TG_OP = 'DELETE' THEN OLD.on_date ELSE NEW.on_date END;
+  it record;
+BEGIN
+  IF TG_OP = 'INSERT' AND is_app_session() THEN
+    NEW.created_by := app_person();
+    NEW.created_at := now();
+  END IF;
+  IF TG_OP = 'UPDATE' AND (NEW.on_date, NEW.service_id, NEW.meal_id, NEW.created_by, NEW.created_at)
+       IS DISTINCT FROM (OLD.on_date, OLD.service_id, OLD.meal_id, OLD.created_by, OLD.created_at) THEN
+    RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: a special keeps its day, service and meal; remove it and make another' USING ERRCODE = 'P0001';
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NOT is_working_day(d) THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is not a working day', d USING ERRCODE = 'P0001';
+    END IF;
+    IF NOT EXISTS (
+         SELECT 1 FROM menu_day md
+          WHERE md.service_id = NEW.service_id AND md.weekday = extract(dow FROM d)::int
+            AND md.menu_id = (SELECT m.id FROM menu m WHERE m.effective_from <= d ORDER BY m.effective_from DESC LIMIT 1)) THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: that service is not served on %', d USING ERRCODE = 'P0001';
+    END IF;
+    IF EXISTS (SELECT 1 FROM holiday h
+                WHERE h.on_date = d
+                  AND (h.confirmed OR coalesce(policy_on(date_trunc('month', d)::date) -> 'holidays' ->> 'count', 'confirmed') = 'all')) THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is a holiday', d USING ERRCODE = 'P0001';
+    END IF;
+    SELECT * INTO it FROM catalogue_item WHERE id = NEW.meal_id;
+    IF it.archived_on IS NOT NULL AND it.archived_on <= d THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is no longer served on %', it.name, d USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  IF is_app_session() AND month_closed(d, NULL) AND (app_role() <> 'admin' OR close_blocks_admin(d)) THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER special_stamp BEFORE INSERT OR UPDATE OR DELETE ON special
+  FOR EACH ROW EXECUTE FUNCTION stamp_special();
+
+-- A kitchen without money prices no special, whoever is writing (the owner who imports one included).
+CREATE FUNCTION guard_special_money() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.amount IS NOT NULL AND NOT money_enabled() THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: this kitchen does not track money' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER special_guard_money BEFORE INSERT OR UPDATE ON special
+  FOR EACH ROW EXECUTE FUNCTION guard_special_money();
+
+-- A regular change: for a consumer, once at a time per dish (a change for every service overlaps one for a single
+-- service), and a closed month stays as it was. It is ended by setting its last day, never extended, and one that
+-- has not begun may be removed. Modelled on stamp_person_service.
+CREATE FUNCTION stamp_standing_change() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  who record;
+  far constant date := '9999-12-31';
+  lo date;
+  hi date;
+BEGIN
+  IF TG_OP = 'INSERT' AND is_app_session() THEN
+    NEW.set_by := app_person();
+    NEW.set_at := now();
+  END IF;
+  -- The hand-over of old months lets go of the ask a kept change came from (it does so as the platform, inside
+  -- archive_cut_apply, with the cut named in a setting); nothing else may change anything but the last day.
+  IF TG_OP = 'UPDATE' AND (is_app_session() OR nullif(current_setting('alimentation.archiving', true), '') IS NULL) THEN
+    IF (to_jsonb(NEW) - 'to_date' - 'swap_kind') IS DISTINCT FROM (to_jsonb(OLD) - 'to_date' - 'swap_kind') THEN
+      RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: a regular change is only ever ended; stop it and make another' USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.to_date IS NULL OR (OLD.to_date IS NOT NULL AND NEW.to_date >= OLD.to_date) THEN
+      RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: a regular change can end sooner but never run longer' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  IF TG_OP = 'UPDATE' AND NOT is_app_session() AND nullif(current_setting('alimentation.archiving', true), '') IS NOT NULL THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    IF is_app_session() AND OLD.from_date <= workspace_today() THEN
+      RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: a regular change that has begun is ended, not removed' USING ERRCODE = 'P0001';
+    END IF;
+  ELSE
+    SELECT * INTO who FROM person_billing(NEW.person_id);
+    IF who.role IS DISTINCT FROM 'consumer' THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: only consumers have a regular change' USING ERRCODE = 'P0001';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+      PERFORM pg_advisory_xact_lock(hashtextextended('standing' || NEW.person_id::text || NEW.dish_id::text, 0));
+      IF EXISTS (
+           SELECT 1 FROM standing_change x
+            WHERE x.person_id = NEW.person_id AND x.dish_id = NEW.dish_id AND x.id <> NEW.id
+              AND (x.service_id IS NULL OR NEW.service_id IS NULL OR x.service_id = NEW.service_id)
+              AND x.from_date <= coalesce(NEW.to_date, far) AND NEW.from_date <= coalesce(x.to_date, far)) THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: that person already has a regular change for that dish on some of those days' USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
+  END IF;
+
+  IF is_app_session() THEN
+    IF TG_OP = 'INSERT' THEN
+      IF enrolment_locked(NEW.person_id, NEW.from_date, NEW.to_date) THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
+      END IF;
+    ELSIF TG_OP = 'DELETE' THEN
+      IF enrolment_locked(OLD.person_id, OLD.from_date, OLD.to_date) THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
+      END IF;
+    ELSE
+      lo := NEW.to_date + 1;
+      hi := OLD.to_date;
+      IF enrolment_locked(NEW.person_id, lo, hi) THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER standing_change_stamp BEFORE INSERT OR UPDATE OR DELETE ON standing_change
+  FOR EACH ROW EXECUTE FUNCTION stamp_standing_change();
+
+-- An ask: made by the person for themselves, only where the kitchen's rule is that the cook decides. It then moves
+-- one way: the person may withdraw it while it is pending, the cook or the admin may accept or decline it (not
+-- into a closed month), and the admin may void a decision, which makes it pending again. Nothing else changes.
+CREATE FUNCTION stamp_plate_request() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  staff boolean := app_role() IN ('admin', 'supplier');
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF is_app_session() THEN
+      NEW.requested_by := app_person();
+      NEW.requested_at := now();
+      NEW.status := 'pending';
+      NEW.decided_by := NULL;
+      NEW.decided_at := NULL;
+      NEW.decision_note_enc := NULL;
+      NEW.result_id := NULL;
+      IF NEW.person_id <> app_person() THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: a person asks for themselves' USING ERRCODE = 'P0001';
+      END IF;
+      IF plate_rule(NEW.on_date) <> 'request' THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: in this kitchen a plate is not changed by asking' USING ERRCODE = 'P0001';
+      END IF;
+      IF month_closed(NEW.on_date, NEW.person_id) THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    IF is_app_session() THEN
+      RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: an ask is withdrawn, not removed' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN OLD;
+  END IF;
+  -- UPDATE: the ask itself never changes, only what became of it.
+  IF (to_jsonb(NEW) - 'status' - 'decided_by' - 'decided_at' - 'decision_note_enc' - 'result_id' - 'dish_kind' - 'swap_kind')
+     IS DISTINCT FROM (to_jsonb(OLD) - 'status' - 'decided_by' - 'decided_at' - 'decision_note_enc' - 'result_id' - 'dish_kind' - 'swap_kind') THEN
+    RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: an ask cannot be edited; withdraw it and ask again' USING ERRCODE = 'P0001';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND is_app_session() THEN
+    IF OLD.status = 'pending' AND NEW.status = 'withdrawn' THEN
+      IF OLD.person_id <> app_person() AND app_role() <> 'admin' THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: only the person who asked can withdraw it' USING ERRCODE = 'P0001';
+      END IF;
+    ELSIF OLD.status = 'pending' AND NEW.status IN ('accepted', 'declined') THEN
+      IF NOT staff THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: only the cook or the admin decides an ask' USING ERRCODE = 'P0001';
+      END IF;
+      NEW.decided_by := app_person();
+      NEW.decided_at := now();
+      IF NEW.status = 'accepted' AND month_closed(OLD.on_date, OLD.person_id)
+         AND (app_role() <> 'admin' OR close_blocks_admin(OLD.on_date)) THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
+      END IF;
+    ELSIF OLD.status IN ('accepted', 'declined') AND NEW.status = 'pending' THEN
+      IF app_role() <> 'admin' THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: only the admin can void a decision' USING ERRCODE = 'P0001';
+      END IF;
+      IF month_closed(OLD.on_date, OLD.person_id) AND close_blocks_admin(OLD.on_date) THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
+      END IF;
+      NEW.decided_by := NULL;
+      NEW.decided_at := NULL;
+      NEW.decision_note_enc := NULL;
+      NEW.result_id := NULL;
+    ELSE
+      RAISE EXCEPTION 'ALIMENTATION_RULE: that ask cannot go from % to %', OLD.status, NEW.status USING ERRCODE = 'P0001';
+    END IF;
+  ELSIF is_app_session() AND (NEW.decided_by IS DISTINCT FROM OLD.decided_by OR NEW.decision_note_enc IS DISTINCT FROM OLD.decision_note_enc
+          OR NEW.result_id IS DISTINCT FROM OLD.result_id) THEN
+    -- The note and the result are written in the same statement as the decision, or by whoever decided.
+    IF NOT staff OR OLD.status = 'pending' THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: an ask is changed by deciding it' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER plate_request_stamp BEFORE INSERT OR UPDATE OR DELETE ON plate_request
+  FOR EACH ROW EXECUTE FUNCTION stamp_plate_request();
 
 CREATE FUNCTION stamp_decision() RETURNS trigger
   LANGUAGE plpgsql AS $$
@@ -789,6 +1386,18 @@ CREATE TRIGGER holiday_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE O
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER log_entry_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON log_entry
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER plate_version_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON plate_version
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER plate_line_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON plate_line
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER plate_swap_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON plate_swap
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER special_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON special
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER standing_change_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON standing_change
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER plate_request_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON plate_request
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER claim_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON claim
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER claim_decision_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON claim_decision
@@ -829,7 +1438,9 @@ BEGIN
   SELECT row_cap INTO cap FROM workspace;
   IF cap IS NOT NULL AND
      (SELECT (SELECT count(*) FROM log_entry) + (SELECT count(*) FROM claim)
-           + (SELECT count(*) FROM settlement) + (SELECT count(*) FROM claim_decision)) >= cap THEN
+           + (SELECT count(*) FROM settlement) + (SELECT count(*) FROM claim_decision)
+           + (SELECT count(*) FROM special) + (SELECT count(*) FROM standing_change)
+           + (SELECT count(*) FROM plate_request)) >= cap THEN
     RAISE EXCEPTION 'ALIMENTATION_QUOTA: this workspace is at its limit of % records', cap USING ERRCODE = 'P0001';
   END IF;
   RETURN NEW;
@@ -838,6 +1449,9 @@ CREATE TRIGGER log_entry_cap BEFORE INSERT ON log_entry FOR EACH ROW EXECUTE FUN
 CREATE TRIGGER claim_cap BEFORE INSERT ON claim FOR EACH ROW EXECUTE FUNCTION enforce_row_cap();
 CREATE TRIGGER settlement_cap BEFORE INSERT ON settlement FOR EACH ROW EXECUTE FUNCTION enforce_row_cap();
 CREATE TRIGGER claim_decision_cap BEFORE INSERT ON claim_decision FOR EACH ROW EXECUTE FUNCTION enforce_row_cap();
+CREATE TRIGGER special_cap BEFORE INSERT ON special FOR EACH ROW EXECUTE FUNCTION enforce_row_cap();
+CREATE TRIGGER standing_change_cap BEFORE INSERT ON standing_change FOR EACH ROW EXECUTE FUNCTION enforce_row_cap();
+CREATE TRIGGER plate_request_cap BEFORE INSERT ON plate_request FOR EACH ROW EXECUTE FUNCTION enforce_row_cap();
 
 -- ---------------------------------------------------------------------------
 -- Audit trail: every change to the records people care about, written by the
@@ -886,6 +1500,14 @@ CREATE TRIGGER rate_price_audit AFTER INSERT OR UPDATE OR DELETE ON rate_price
 CREATE TRIGGER holiday_audit AFTER INSERT OR UPDATE OR DELETE ON holiday
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
 CREATE TRIGGER log_entry_audit AFTER INSERT OR UPDATE OR DELETE ON log_entry
+  FOR EACH ROW EXECUTE FUNCTION audit_row('id');
+CREATE TRIGGER plate_version_audit AFTER INSERT OR UPDATE OR DELETE ON plate_version
+  FOR EACH ROW EXECUTE FUNCTION audit_row('id');
+CREATE TRIGGER special_audit AFTER INSERT OR UPDATE OR DELETE ON special
+  FOR EACH ROW EXECUTE FUNCTION audit_row('id');
+CREATE TRIGGER standing_change_audit AFTER INSERT OR UPDATE OR DELETE ON standing_change
+  FOR EACH ROW EXECUTE FUNCTION audit_row('id');
+CREATE TRIGGER plate_request_audit AFTER INSERT OR UPDATE OR DELETE ON plate_request
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
 CREATE TRIGGER claim_audit AFTER INSERT OR UPDATE OR DELETE ON claim
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
@@ -961,6 +1583,12 @@ ALTER TABLE rate_card ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rate_price ENABLE ROW LEVEL SECURITY;
 ALTER TABLE holiday ENABLE ROW LEVEL SECURITY;
 ALTER TABLE log_entry ENABLE ROW LEVEL SECURITY;
+ALTER TABLE plate_version ENABLE ROW LEVEL SECURITY;
+ALTER TABLE plate_line ENABLE ROW LEVEL SECURITY;
+ALTER TABLE plate_swap ENABLE ROW LEVEL SECURITY;
+ALTER TABLE special ENABLE ROW LEVEL SECURITY;
+ALTER TABLE standing_change ENABLE ROW LEVEL SECURITY;
+ALTER TABLE plate_request ENABLE ROW LEVEL SECURITY;
 ALTER TABLE claim ENABLE ROW LEVEL SECURITY;
 ALTER TABLE claim_decision ENABLE ROW LEVEL SECURITY;
 ALTER TABLE claim_reversal ENABLE ROW LEVEL SECURITY;
@@ -991,7 +1619,11 @@ CREATE POLICY service_admin_update ON service FOR UPDATE
   USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
 
 CREATE POLICY item_read ON catalogue_item FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY item_admin_insert ON catalogue_item FOR INSERT WITH CHECK (app_role() = 'admin');
+-- The cook adds a meal when making a special (the server allows no other use of it), and a dish when the kitchen
+-- lets them edit plates. Never an extra, and never a price.
+CREATE POLICY item_admin_insert ON catalogue_item FOR INSERT WITH CHECK (
+  app_role() = 'admin'
+  OR (app_role() = 'supplier' AND (kind = 'meal' OR (kind = 'dish' AND cook_edits_plates()))));
 CREATE POLICY item_admin_update ON catalogue_item FOR UPDATE
   USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
 
@@ -1022,15 +1654,68 @@ CREATE POLICY holiday_admin_write ON holiday FOR ALL
 CREATE POLICY log_read ON log_entry FOR SELECT USING (
   app_role() IN ('admin', 'supplier')
   OR (app_role() = 'consumer' AND (person_id = app_person() OR all_consumers)));
+-- The admin records anything. The cook records a plate or a sign-up for anyone, and an extra for someone
+-- when the kitchen's rule is that the cook records everything. A member records their own skips, extras and
+-- sign-ups, and their own plate when the kitchen's rule lets them (the stamp trigger checks that).
 CREATE POLICY log_insert ON log_entry FOR INSERT WITH CHECK (
   app_role() = 'admin'
-  OR (app_role() = 'consumer' AND person_id = app_person() AND action <> 'Supplier Off')
-  OR (app_role() = 'supplier' AND action = 'Supplier Off'));
+  OR (app_role() = 'consumer' AND person_id = app_person() AND action IN ('Leave', 'Plate', 'Extra', 'Join'))
+  OR (app_role() = 'supplier' AND (
+        action IN ('Supplier Off', 'Plate', 'Join')
+        OR (action = 'Extra' AND plate_rule(on_date) = 'staff'))));
 CREATE POLICY log_update ON log_entry FOR UPDATE
-  USING (app_role() = 'admin' OR logged_by = app_person())
-  WITH CHECK (app_role() = 'admin' OR logged_by = app_person());
+  USING (app_role() = 'admin' OR logged_by = app_person()
+         OR (app_role() = 'supplier' AND action IN ('Plate', 'Extra', 'Join')))
+  WITH CHECK (app_role() = 'admin' OR logged_by = app_person()
+         OR (app_role() = 'supplier' AND action IN ('Plate', 'Extra', 'Join')));
 CREATE POLICY log_delete ON log_entry FOR DELETE
-  USING (app_role() = 'admin' OR logged_by = app_person());
+  USING (app_role() = 'admin' OR logged_by = app_person()
+         OR (app_role() = 'supplier' AND action IN ('Plate', 'Extra', 'Join')));
+
+-- What a meal is made of: everyone reads it; the admin writes it, and the cook when the kitchen lets them edit
+-- plates. A plate still ahead is replaced by deleting it and writing it again.
+CREATE POLICY plate_version_read ON plate_version FOR SELECT USING (app_role() IS NOT NULL);
+CREATE POLICY plate_version_insert ON plate_version FOR INSERT WITH CHECK (
+  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+CREATE POLICY plate_version_delete ON plate_version FOR DELETE USING (
+  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+CREATE POLICY plate_line_read ON plate_line FOR SELECT USING (app_role() IS NOT NULL);
+CREATE POLICY plate_line_insert ON plate_line FOR INSERT WITH CHECK (
+  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+CREATE POLICY plate_line_delete ON plate_line FOR DELETE USING (
+  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+CREATE POLICY plate_swap_read ON plate_swap FOR SELECT USING (app_role() IS NOT NULL);
+CREATE POLICY plate_swap_insert ON plate_swap FOR INSERT WITH CHECK (
+  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+CREATE POLICY plate_swap_delete ON plate_swap FOR DELETE USING (
+  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+
+-- Specials are the kitchen's, so everyone reads them (the server sends a price only to those it is for).
+CREATE POLICY special_read ON special FOR SELECT USING (app_role() IS NOT NULL);
+CREATE POLICY special_write ON special FOR ALL
+  USING (app_role() IN ('admin', 'supplier')) WITH CHECK (app_role() IN ('admin', 'supplier'));
+
+-- A regular change is read by the person it is for and by staff. Staff write any; a member writes their own only
+-- when the kitchen's rule lets them, and may end their own whatever the rule (ending only reduces what differs).
+CREATE POLICY standing_read ON standing_change FOR SELECT USING (
+  app_role() IN ('admin', 'supplier') OR person_id = app_person());
+CREATE POLICY standing_insert ON standing_change FOR INSERT WITH CHECK (
+  app_role() IN ('admin', 'supplier')
+  OR (app_role() = 'consumer' AND person_id = app_person() AND plate_rule(from_date) = 'direct'));
+CREATE POLICY standing_update ON standing_change FOR UPDATE
+  USING (app_role() IN ('admin', 'supplier') OR person_id = app_person())
+  WITH CHECK (app_role() IN ('admin', 'supplier') OR person_id = app_person());
+CREATE POLICY standing_delete ON standing_change FOR DELETE USING (
+  app_role() IN ('admin', 'supplier') OR person_id = app_person());
+
+-- An ask is read by the person and by staff; made by the person; moved on by the trigger.
+CREATE POLICY request_read ON plate_request FOR SELECT USING (
+  app_role() IN ('admin', 'supplier') OR person_id = app_person());
+CREATE POLICY request_insert ON plate_request FOR INSERT WITH CHECK (
+  app_role() = 'consumer' AND person_id = app_person());
+CREATE POLICY request_update ON plate_request FOR UPDATE
+  USING (app_role() IN ('admin', 'supplier') OR person_id = app_person())
+  WITH CHECK (app_role() IN ('admin', 'supplier') OR person_id = app_person());
 
 CREATE POLICY claim_read ON claim FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR consumer_id = app_person());
@@ -1092,6 +1777,7 @@ BEGIN
   EXECUTE format('GRANT EXECUTE ON FUNCTION app_role(), app_person(), is_app_session(), workspace_today(), '
                  'policy_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), '
                  'enrolled_on(uuid, uuid, date), enrolment_locked(uuid, date, date), '
+                 'plate_rule(date), cook_edits_plates(), meal_served(uuid, date), plate_in_force(uuid, date), plate_orphans(uuid), '
                  'resolve_actor(uuid), bind_account(uuid, uuid), system_close_month(date, uuid, integer, bigint), schema_version() TO %I', app);
 END $$;
 
@@ -1110,6 +1796,12 @@ SELECT grant_to_app('SELECT, INSERT', 'rate_card');
 SELECT grant_to_app('SELECT, INSERT', 'rate_price');
 SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'holiday');
 SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'log_entry');
+SELECT grant_to_app('SELECT, INSERT, DELETE', 'plate_version');
+SELECT grant_to_app('SELECT, INSERT, DELETE', 'plate_line');
+SELECT grant_to_app('SELECT, INSERT, DELETE', 'plate_swap');
+SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'special');
+SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'standing_change');
+SELECT grant_to_app('SELECT, INSERT, UPDATE', 'plate_request');
 SELECT grant_to_app('SELECT, INSERT, DELETE', 'claim');
 SELECT grant_to_app('SELECT, INSERT', 'claim_decision');
 SELECT grant_to_app('SELECT, INSERT', 'claim_reversal');
@@ -1297,6 +1989,14 @@ BEGIN
 END $$;
 CREATE TRIGGER log_entry_0_refuse_archived BEFORE INSERT OR UPDATE ON log_entry
   FOR EACH ROW EXECUTE FUNCTION refuse_archived('on_date');
+CREATE TRIGGER special_0_refuse_archived BEFORE INSERT OR UPDATE ON special
+  FOR EACH ROW EXECUTE FUNCTION refuse_archived('on_date');
+CREATE TRIGGER plate_request_0_refuse_archived BEFORE INSERT OR UPDATE ON plate_request
+  FOR EACH ROW EXECUTE FUNCTION refuse_archived('on_date');
+-- A regular change that begins in a month that was handed over cannot be made. (It may end later: the update
+-- of its last day is not a write into the past.)
+CREATE TRIGGER standing_change_0_refuse_archived BEFORE INSERT ON standing_change
+  FOR EACH ROW EXECUTE FUNCTION refuse_archived('from_date');
 CREATE TRIGGER claim_0_refuse_archived BEFORE INSERT OR UPDATE ON claim
   FOR EACH ROW EXECUTE FUNCTION refuse_archived('for_month');
 CREATE TRIGGER settlement_0_refuse_archived BEFORE INSERT OR UPDATE ON settlement
@@ -1323,7 +2023,13 @@ CREATE FUNCTION archive_slice_hash(p_through date) RETURNS text
     'month_close', (SELECT coalesce(string_agg(to_jsonb(x)::text, E'\n' ORDER BY x.for_month, x.consumer_id), '') FROM month_close x
                      WHERE x.for_month <= p_through),
     'log_entry', (SELECT coalesce(string_agg(to_jsonb(x)::text, E'\n' ORDER BY x.id), '') FROM log_entry x
-                   WHERE x.on_date < (p_through + interval '1 month')::date)
+                   WHERE x.on_date < (p_through + interval '1 month')::date),
+    'special', (SELECT coalesce(string_agg(to_jsonb(x)::text, E'\n' ORDER BY x.id), '') FROM special x
+                 WHERE x.on_date < (p_through + interval '1 month')::date),
+    'plate_request', (SELECT coalesce(string_agg(to_jsonb(x)::text, E'\n' ORDER BY x.id), '') FROM plate_request x
+                       WHERE x.on_date < (p_through + interval '1 month')::date),
+    'standing_change', (SELECT coalesce(string_agg(to_jsonb(x)::text, E'\n' ORDER BY x.id), '') FROM standing_change x
+                         WHERE x.to_date < (p_through + interval '1 month')::date)
   ), 'UTF8')), 'hex')
 $$;
 
@@ -1352,8 +2058,8 @@ BEGIN
   IF is_app_session() THEN
     RAISE EXCEPTION 'ALIMENTATION_ARCHIVE_FORBIDDEN: only the platform may hand months over' USING ERRCODE = 'P0001';
   END IF;
-  LOCK TABLE log_entry, claim, claim_decision, claim_reversal, settlement, month_close, audit_log,
-             person, archive_cut, opening_balance IN SHARE ROW EXCLUSIVE MODE;
+  LOCK TABLE log_entry, special, plate_request, standing_change, claim, claim_decision, claim_reversal, settlement,
+             month_close, audit_log, person, archive_cut, opening_balance IN SHARE ROW EXCLUSIVE MODE;
   SELECT money_enabled INTO money FROM workspace;
   IF money IS NULL THEN
     RAISE EXCEPTION 'ALIMENTATION_ARCHIVE_REFUSED: not_a_workspace' USING ERRCODE = 'P0001';
@@ -1426,6 +2132,10 @@ BEGIN
   END IF;
 
   PERFORM set_config('alimentation.archiving', p_through::text, true);
+  -- A regular change that carries on past the cut keeps its own days; the ask it came from goes with its month,
+  -- so it forgets which it was.
+  UPDATE standing_change SET request_id = NULL
+   WHERE request_id IN (SELECT id FROM plate_request WHERE on_date < (p_through + interval '1 month')::date);
   -- The audit rows go first, while the rows they describe are still here to say which month they are of.
   FOR t, w IN
     SELECT * FROM (VALUES
@@ -1435,7 +2145,10 @@ BEGIN
       ('claim', 'for_month <= $1'),
       ('settlement', 'for_month <= $1'),
       ('month_close', 'for_month <= $1'),
-      ('log_entry', 'on_date < ($1 + interval ''1 month'')::date')
+      ('log_entry', 'on_date < ($1 + interval ''1 month'')::date'),
+      ('standing_change', 'to_date < ($1 + interval ''1 month'')::date'),
+      ('special', 'on_date < ($1 + interval ''1 month'')::date'),
+      ('plate_request', 'on_date < ($1 + interval ''1 month'')::date')
     ) AS v(t, w)
   LOOP
     EXECUTE format('DELETE FROM %I WHERE %s', t, w) USING p_through;

@@ -5,19 +5,28 @@ import {
   isMoneyStatement,
   type LogEntryDto,
   type MealStatementDto,
+  plateChoices,
   type StatementDto,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
-import { Money, PageHeader, PageSkeleton, StatusBadge, toast } from "@/components/app";
+import {
+  Money,
+  PageHeader,
+  PageSkeleton,
+  PlateSummary,
+  StatusBadge,
+  toast,
+} from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useIsNarrow } from "@/hooks/use-media-query";
-import { ApiFailure, api } from "../../../api.ts";
-import { everSeveral } from "../../../catalogue.ts";
+import { api } from "../../../api.ts";
+import { everSeveral, itemName, serviceName } from "../../../catalogue.ts";
 import { ago, monthLong, plural } from "../../../format.ts";
+import { type PlateRule, requestWords } from "../../../plates.ts";
 import { sentence } from "../../../words.ts";
 import { dueOf, statusFor, weekdayDay } from "../bills/figures.ts";
 import { CardHeading } from "../bills/StatCard.tsx";
@@ -25,9 +34,14 @@ import { StatementBody } from "../bills/StatementCard.tsx";
 import { useApi } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
 import { kindOf, pieces } from "../history/feed.ts";
+import { type ChoiceSource, useChoiceData } from "../meals/choiceData.ts";
+import { asksFor, leaveScope, plateOf } from "../meals/dayPlate.ts";
+import { PlateDialog } from "../meals/PlateDialog.tsx";
+import { useAsks } from "../meals/useAsks.ts";
 import { PayDialog } from "../payments/PayDialog.tsx";
+import { relativeDay, shortDay } from "../today/days.ts";
 import { SharesTotals } from "./SharesTotals.tsx";
-import { type DaySlot, daySlots } from "./today.ts";
+import { type DaySlot, nextDays, upcomingSpecials } from "./today.ts";
 
 /** The hero: what the person owes, in one sentence, with the one thing to do about it. */
 function Hero({ statement: s }: { statement: StatementDto | undefined }) {
@@ -72,7 +86,6 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
             ) : due > 0 ? (
               <>
                 You owe <Money paise={due} />
-                {s.earlierUnpaid <= 0 ? ` for ${month}` : ""}
               </>
             ) : due < 0 ? (
               <Money paise={-due} credit />
@@ -130,7 +143,10 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
 function MealsHero({ statement: s }: { statement: MealStatementDto | undefined }) {
   const { boot } = useWorkspace();
   const month = monthLong(boot.currentMonth);
-  const extras = s ? Object.values(s.counts.addOns).reduce((a, n) => a + n, 0) : 0;
+  const sum = (r: Record<string, number>) => Object.values(r).reduce((a, n) => a + n, 0);
+  const extras = s ? sum(s.counts.addOns) : 0;
+  const changes = s ? sum(s.counts.swaps) : 0;
+  const specials = s ? sum(s.counts.optIns) : 0;
   return (
     <Card aria-labelledby="hero-title">
       <CardHeader>
@@ -144,7 +160,14 @@ function MealsHero({ statement: s }: { statement: MealStatementDto | undefined }
       {s ? (
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            {plural(s.counts.leave, "skipped day")} · {plural(extras, "extra")}
+            {[
+              plural(s.counts.leave, "skipped day"),
+              plural(extras, "extra"),
+              changes > 0 ? plural(changes, "plate change") : null,
+              specials > 0 ? `${plural(specials, "special")} joined` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             {s.basis === "Projected" ? ". Projected to month end." : "."}
           </p>
         </CardContent>
@@ -153,66 +176,106 @@ function MealsHero({ statement: s }: { statement: MealStatementDto | undefined }
   );
 }
 
-/** Today and tomorrow, with a Skip on each meal that is still to come. A skip acts at once and offers Undo. */
-function NextMeals() {
+/** What the reader's own changes need: their rule, the choice data of the next two weeks, and a way to write. */
+interface Own {
+  me: { id: string; name: string; activeFrom: IsoDate | null; activeTo: IsoDate | null } | null;
+  src: ChoiceSource;
+  rule: PlateRule;
+}
+
+/** A Skip or Join at once, with Undo; and taking one back. They share what is written and what is said. */
+function useOwnEntries(src: ChoiceSource) {
   const ws = useWorkspace();
-  const { boot } = ws;
-  const tomorrow = addDays(boot.today as IsoDate, 1);
-  const log = useApi<LogEntryDto[]>(`${ws.api}/log?from=${boot.today}&to=${tomorrow}`);
   const [busy, setBusy] = useState<string | null>(null);
-  const me = boot.me.personId;
-  const several = everSeveral(boot);
-
-  const days = [boot.today as IsoDate, tomorrow].map((date) => ({
-    date,
-    label: date === boot.today ? "Today" : "Tomorrow",
-    // A service the person does not take has no row.
-    slots: daySlots(boot, date, log.data ?? [], me).filter(
-      (s) => s.state !== "served" || s.eating > 0,
-    ),
-  }));
-
-  async function skip(date: IsoDate, label: string, slot: DaySlot) {
-    setBusy(`${date}${slot.serviceId}`);
+  const run = async (key: string, f: () => Promise<void>) => {
+    setBusy(key);
     try {
-      const { data } = await api.post<{ id: string }>(`${ws.api}/log`, {
-        date,
-        personId: me,
-        allConsumers: false,
-        action: "Leave",
-        serviceId: several ? slot.serviceId : null,
-        itemId: null,
-        qty: null,
-      });
-      log.reload();
-      toast.undo(sentence(`skipped ${slot.serviceName} ${label.toLowerCase()}`), async () => {
+      await f();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That did not work. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  /** Writes an entry and offers Undo (which deletes it). */
+  const add = (key: string, body: Record<string, unknown>, message: string) =>
+    run(key, async () => {
+      const { data } = await api.post<{ id: string }>(`${ws.api}/log`, body);
+      src.refresh();
+      toast.undo(message, async () => {
         try {
           await api.del(`${ws.api}/log/${data.id}`);
-          log.reload();
+          src.refresh();
         } catch (e) {
           toast.error(e instanceof Error ? e.message : "Could not undo that.");
         }
       });
-    } catch (e) {
-      toast.error(e instanceof ApiFailure ? e.message : "Could not skip that meal.");
-    } finally {
-      setBusy(null);
-    }
-  }
+    });
+  /** Deletes an entry and offers Undo (which writes it again). */
+  const take = (key: string, entry: LogEntryDto, message: string) =>
+    run(key, async () => {
+      await api.del(`${ws.api}/log/${entry.id}`);
+      src.refresh();
+      toast.undo(message, async () => {
+        try {
+          await api.post(`${ws.api}/log`, {
+            date: entry.date,
+            personId: entry.personId,
+            allConsumers: false,
+            action: entry.action,
+            serviceId: entry.serviceId,
+            itemId: entry.itemId,
+            swapTo: entry.swapTo,
+            qty: entry.qty,
+            specialId: entry.specialId,
+            note: entry.note,
+          });
+          src.refresh();
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : "Could not undo that.");
+        }
+      });
+    });
+  return { busy, add, take, writable: ws.writable };
+}
 
-  async function eatAgain(date: IsoDate, slot: DaySlot) {
-    if (!slot.leaveEntryId) return;
-    setBusy(`${date}${slot.serviceId}`);
-    try {
-      await api.del(`${ws.api}/log/${slot.leaveEntryId}`);
-      log.reload();
-      toast.success(`${slot.serviceName} is back on`);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not change that.");
-    } finally {
-      setBusy(null);
-    }
-  }
+/**
+ * The next days the person eats (not "Lunch · not served" on a weekend), each meal with what is on the plate. Skip acts
+ * at once with Undo. Change opens the plate sheet where the kitchen lets members change a plate; where the cook
+ * records changes it says so, and a change that waits for the cook shows as an ask that can be withdrawn.
+ */
+function NextMeals({ me, src, rule }: Own) {
+  const ws = useWorkspace();
+  const { boot } = ws;
+  const today = boot.today as IsoDate;
+  const own = useOwnEntries(src);
+  const asks = useAsks(src.refresh);
+  const [changing, setChanging] = useState<{ date: IsoDate; serviceId: string } | null>(null);
+  const several = everSeveral(boot);
+  const data = src.data;
+  const days = nextDays(boot, today, src.log.data ?? [], boot.me.personId, 2);
+  const label = (d: IsoDate) => (d === today ? "Today" : relativeDay(d, today));
+
+  const skip = (date: IsoDate, slot: DaySlot) => {
+    if (!data || !me) return;
+    void own.add(
+      `${date}${slot.serviceId}`,
+      {
+        date,
+        personId: me.id,
+        allConsumers: false,
+        action: "Leave",
+        serviceId: leaveScope(data, me, date, slot.serviceId),
+        itemId: null,
+        qty: null,
+      },
+      sentence(`skipped ${slot.serviceName} ${label(date).toLowerCase()}`),
+    );
+  };
+  const eatAgain = (date: IsoDate, slot: DaySlot) => {
+    const entry = (src.log.data ?? []).find((e) => e.id === slot.leaveEntryId);
+    if (entry) void own.take(`${date}${slot.serviceId}`, entry, `${slot.serviceName} is back on.`);
+  };
 
   return (
     <Card aria-labelledby="next-title">
@@ -222,71 +285,135 @@ function NextMeals() {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {log.loading ? (
+        {!src.log.data && !src.log.error ? (
           <PageSkeleton loading variant="list" />
         ) : !boot.menu ? (
           <p className="text-sm text-muted-foreground">There is no menu yet.</p>
+        ) : days.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing is served in the next two weeks.</p>
         ) : (
           <div className="flex flex-col gap-4">
             {days.map((d) => (
-              <section key={d.date} aria-label={d.label}>
-                <h3 className="text-sm font-medium text-muted-foreground">{d.label}</h3>
-                {d.slots.length === 0 ? (
-                  <p className="py-2 text-sm text-muted-foreground">Nothing is served.</p>
-                ) : (
-                  <ul className="divide-y">
-                    {d.slots.map((s) => (
-                      <li
-                        key={s.serviceId}
-                        className="flex items-center justify-between gap-3 py-2"
-                      >
-                        <span className="min-w-0">
-                          <span className="font-medium">{s.serviceName}</span>
-                          {s.mealName ? (
-                            <span className="text-muted-foreground"> · {s.mealName}</span>
-                          ) : null}
-                          {s.state === "holiday" ? (
-                            <span className="block text-sm text-muted-foreground">
-                              Holiday: {s.holiday}
-                            </span>
-                          ) : s.state === "off" ? (
-                            <span className="block text-sm text-muted-foreground">Not cooking</span>
-                          ) : s.state === "none" ? (
-                            <span className="text-sm text-muted-foreground"> · not served</span>
-                          ) : null}
-                        </span>
-                        {s.state === "served" ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={!ws.writable || busy === `${d.date}${s.serviceId}`}
-                            aria-label={`Skip ${s.serviceName} ${d.label.toLowerCase()}`}
-                            onClick={() => void skip(d.date, d.label, s)}
-                          >
-                            Skip
-                          </Button>
-                        ) : s.state === "leave" ? (
-                          <span className="flex items-center gap-2">
-                            <span className="text-sm text-muted-foreground">Skipped</span>
-                            {s.leaveEntryId ? (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={!ws.writable || busy === `${d.date}${s.serviceId}`}
-                                aria-label={`Eat ${s.serviceName} ${d.label.toLowerCase()} after all`}
-                                onClick={() => void eatAgain(d.date, s)}
-                              >
-                                Undo
-                              </Button>
+              <section key={d.date} aria-label={label(d.date)}>
+                <h3 className="text-sm font-medium text-muted-foreground">
+                  {label(d.date)}
+                  {d.date !== today && label(d.date) !== shortDay(d.date) ? (
+                    <span className="font-normal"> · {shortDay(d.date)}</span>
+                  ) : null}
+                </h3>
+                <ul className="divide-y">
+                  {d.slots.map((s) => {
+                    const choices = data && me ? plateChoices(data, me, d.date, s.serviceId) : null;
+                    const plate = data && me ? plateOf(data, me, d.date, s.serviceId) : null;
+                    const mine = asksFor(boot.requests, boot.me.personId, d.date);
+                    const mealId = choices?.mealId ?? s.mealId;
+                    const options = !!choices?.slots.some(
+                      (x) => x.swaps.length > 0 || x.maxQty !== null,
+                    );
+                    return (
+                      <li key={s.serviceId} className="flex flex-col gap-2 py-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="min-w-0">
+                            {several ? <span className="font-medium">{s.serviceName}</span> : null}
+                            {mealId ? (
+                              <span className={several ? "text-muted-foreground" : "font-medium"}>
+                                {several ? " · " : ""}
+                                {itemName(boot, mealId)}
+                                {choices?.special ? (
+                                  <span className="font-normal text-muted-foreground">
+                                    {" "}
+                                    (a special, instead of {itemName(boot, choices.menuMealId)})
+                                  </span>
+                                ) : null}
+                              </span>
+                            ) : null}
+                            {s.state === "holiday" ? (
+                              <span className="block text-sm text-muted-foreground">
+                                Holiday: {s.holiday}
+                              </span>
+                            ) : s.state === "off" ? (
+                              <span className="block text-sm text-muted-foreground">
+                                Not cooking
+                              </span>
                             ) : null}
                           </span>
+                          {s.state === "served" ? (
+                            <span className="flex shrink-0 items-center gap-2">
+                              {rule !== "staff" && options ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={!ws.writable}
+                                  aria-label={`Change your plate for ${s.serviceName} ${label(d.date).toLowerCase()}`}
+                                  onClick={() =>
+                                    setChanging({ date: d.date, serviceId: s.serviceId })
+                                  }
+                                >
+                                  Change
+                                </Button>
+                              ) : null}
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={!ws.writable || own.busy === `${d.date}${s.serviceId}`}
+                                aria-label={`Skip ${s.serviceName} ${label(d.date).toLowerCase()}`}
+                                onClick={() => skip(d.date, s)}
+                              >
+                                Skip
+                              </Button>
+                            </span>
+                          ) : s.state === "leave" ? (
+                            <span className="flex items-center gap-2">
+                              <span className="text-sm text-muted-foreground">Skipped</span>
+                              {s.leaveEntryId ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={!ws.writable || own.busy === `${d.date}${s.serviceId}`}
+                                  aria-label={`Eat ${s.serviceName} ${label(d.date).toLowerCase()} after all`}
+                                  onClick={() => eatAgain(d.date, s)}
+                                >
+                                  Undo
+                                </Button>
+                              ) : null}
+                            </span>
+                          ) : null}
+                        </div>
+                        {s.state === "served" && plate && plate.lines.length > 0 ? (
+                          <PlateSummary words={boot} plate={plate} />
                         ) : null}
+                        {s.state === "served"
+                          ? mine
+                              .filter((r) => r.serviceId === null || r.serviceId === s.serviceId)
+                              .map((r) => (
+                                <div
+                                  key={r.id}
+                                  className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+                                >
+                                  <StatusBadge status="pending" label="Asked, waiting" />
+                                  <span>{requestWords(boot, r, today)}</span>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={!ws.writable || asks.busyId === r.id}
+                                    onClick={() => void asks.withdraw(r.id)}
+                                  >
+                                    Withdraw
+                                  </Button>
+                                </div>
+                              ))
+                          : null}
                       </li>
-                    ))}
-                  </ul>
-                )}
+                    );
+                  })}
+                </ul>
               </section>
             ))}
+            {rule === "staff" ? (
+              <p className="text-sm text-muted-foreground">
+                Your cook records plate changes. Tell them what you would like.
+              </p>
+            ) : null}
             <Button
               variant="link"
               className="h-auto self-start p-0"
@@ -297,6 +424,147 @@ function NextMeals() {
             </Button>
           </div>
         )}
+      </CardContent>
+      {changing && data ? (
+        <PlateDialog
+          open
+          onOpenChange={(o) => !o && setChanging(null)}
+          data={data}
+          person={me ? { ...me } : null}
+          date={changing.date}
+          serviceId={changing.serviceId}
+          onChanged={src.refresh}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
+/**
+ * The specials coming up for the person: one they may join ("Fish fry, Fri 4 Dec · ₹70" with "Count me in") and one
+ * the cook serves to everyone ("Sat 5 Dec: Biryani instead of Thali" with "Skip it"). Each acts at once and offers Undo.
+ * Shown above the next meals when one is within two days.
+ */
+function Specials({ me, src }: Own) {
+  const ws = useWorkspace();
+  const { boot } = ws;
+  const today = boot.today as IsoDate;
+  const own = useOwnEntries(src);
+  const data = src.data;
+  const list = data && me ? upcomingSpecials(data, me, today) : [];
+  if (list.length === 0 || !me) return null;
+  return (
+    <Card aria-labelledby="specials-title">
+      <CardHeader>
+        <CardTitle>
+          <CardHeading id="specials-title">Specials</CardHeading>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y">
+          {list.map((u) => {
+            const sp = u.special;
+            const meal = itemName(boot, sp.mealId);
+            const when = `${relativeDay(sp.date, today)}${relativeDay(sp.date, today) === shortDay(sp.date) ? "" : ` · ${shortDay(sp.date)}`}`;
+            const where = everSeveral(boot) ? ` · ${serviceName(boot, sp.serviceId)}` : "";
+            const key = sp.id;
+            const entries = src.log.data ?? [];
+            return (
+              <li key={sp.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <span className="font-medium">{meal}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {u.mode === "replace"
+                      ? `${when}${where}: instead of ${itemName(boot, data ? (plateChoices(data, me, sp.date, sp.serviceId)?.menuMealId ?? null) : null)}`
+                      : `${when}${where}`}
+                    {ws.money && sp.amount !== null ? (
+                      <>
+                        {" · "}
+                        <Money paise={sp.amount} />
+                      </>
+                    ) : null}
+                    {sp.late && u.mode === "replace" ? " · skip it free" : ""}
+                  </span>
+                </span>
+                {u.mode === "optin" ? (
+                  u.skipping ? (
+                    <span className="text-sm text-muted-foreground">Skipping</span>
+                  ) : (
+                    <Button
+                      variant={u.joined ? "secondary" : "outline"}
+                      size="sm"
+                      aria-pressed={u.joined}
+                      disabled={!ws.writable || own.busy === key}
+                      onClick={() => {
+                        const join = entries.find((e) => e.id === u.joinEntryId);
+                        if (u.joined && join) void own.take(key, join, `You are off ${meal}.`);
+                        else
+                          void own.add(
+                            key,
+                            {
+                              date: sp.date,
+                              personId: me.id,
+                              allConsumers: false,
+                              action: "Join",
+                              serviceId: sp.serviceId,
+                              itemId: null,
+                              specialId: sp.id,
+                              qty: null,
+                            },
+                            `You are in for ${meal}.`,
+                          );
+                      }}
+                    >
+                      {u.joined ? "Joined" : "Count me in"}
+                    </Button>
+                  )
+                ) : u.skipping ? (
+                  <span className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">Skipped</span>
+                    {u.skipEntryId && entries.some((e) => e.id === u.skipEntryId) ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!ws.writable || own.busy === key}
+                        onClick={() => {
+                          const e = entries.find((x) => x.id === u.skipEntryId);
+                          if (e) void own.take(key, e, `${meal} is back on for you.`);
+                        }}
+                      >
+                        Undo
+                      </Button>
+                    ) : null}
+                  </span>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!ws.writable || own.busy === key || !data}
+                    onClick={() =>
+                      data
+                        ? void own.add(
+                            key,
+                            {
+                              date: sp.date,
+                              personId: me.id,
+                              allConsumers: false,
+                              action: "Leave",
+                              serviceId: leaveScope(data, me, sp.date, sp.serviceId),
+                              itemId: null,
+                              qty: null,
+                            },
+                            `Skipped ${meal} on ${shortDay(sp.date)}.`,
+                          )
+                        : undefined
+                    }
+                  >
+                    Skip it
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </CardContent>
     </Card>
   );
@@ -400,6 +668,21 @@ export function ConsumerHome() {
   const { boot } = ws;
   const mine = boot.statements.find((s) => s.personId === boot.me.personId);
   const money = mine && isMoneyStatement(mine) ? mine : undefined;
+  const today = boot.today as IsoDate;
+  const src = useChoiceData(today, addDays(today, 14));
+  const person = boot.people.find((p) => p.id === boot.me.personId);
+  const own: Own = {
+    me: person
+      ? {
+          id: person.id,
+          name: person.name,
+          activeFrom: person.activeFrom,
+          activeTo: person.activeTo,
+        }
+      : null,
+    src,
+    rule: boot.policy.plateChanges?.who ?? "direct",
+  };
   return (
     <>
       <PageHeader
@@ -414,7 +697,10 @@ export function ConsumerHome() {
           <MealsHero statement={mine && !isMoneyStatement(mine) ? mine : undefined} />
         )}
         <div className="grid items-start gap-4 lg:grid-cols-2">
-          <NextMeals />
+          <div className="flex flex-col gap-4">
+            <Specials {...own} />
+            <NextMeals {...own} />
+          </div>
           <div className="flex flex-col gap-4">
             {ws.money && money ? <ThisMonth statement={money} /> : null}
             <SharesTotals />

@@ -69,7 +69,7 @@ describe("who may log what", () => {
     );
     expect(codes(checkLogEntry(p, consumer, off(), NOW))).toContain("ROLE_CANNOT");
   });
-  it("lets the supplier mark the kitchen off and nothing else", () => {
+  it("lets the supplier mark the kitchen off and change a plate, and nothing else", () => {
     expect(checkLogEntry(p, supplier, off(), NOW)).toEqual([]);
     expect(codes(checkLogEntry(p, supplier, leave(), NOW))).toContain("ROLE_CANNOT");
   });
@@ -245,6 +245,14 @@ describe("changing or removing an entry", () => {
       "ONLY_AUTHOR",
     ]);
   });
+  it("lets the cook take back a member's plate, extra or sign-up, but not a skip", () => {
+    const cook: Actor = { personId: "cook", role: "supplier" };
+    for (const action of ["Plate", "Extra", "Join"] as const)
+      expect(
+        codes(checkLogChange(p, cook, { ...mine, action, loggedBy: "jovial" }, NOW), "error"),
+      ).not.toContain("ONLY_AUTHOR");
+    expect(codes(checkLogChange(p, cook, mine, NOW))).toEqual(["ONLY_AUTHOR"]);
+  });
   it("applies the closed-month rule to changes as well", () => {
     expect(
       codes(checkLogChange(prep({ closes: [close()] }), consumer, mine, NOW), "error"),
@@ -408,7 +416,7 @@ describe("menus", () => {
   const menu = (effectiveFrom: string, days = MENU_APR.days) => ({
     effectiveFrom,
     days,
-    offered: MENU_APR.offered,
+    extras: MENU_APR.extras,
   });
   const p = prep({ today: "2026-10-20" });
   it("accepts a menu for a future month with a service on every working day", () => {

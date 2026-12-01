@@ -4,14 +4,16 @@ import { useMemo } from "react";
 import { DataTable, EmptyState } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { chartMonths, monthShort } from "../bills/figures.ts";
+import { chartMonths, monthShort, servedRows } from "../bills/figures.ts";
 import { MonthlyChart } from "../bills/MonthlyChart.tsx";
 import { CardHeading, StatCard } from "../bills/StatCard.tsx";
 import { useApi } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
 
 const isMeals = (s: StatementDto | MealStatementDto): s is MealStatementDto => !("billed" in s);
-const extrasOf = (s: MealStatementDto) => Object.values(s.counts.addOns).reduce((a, n) => a + n, 0);
+const extrasOf = (s: MealStatementDto) =>
+  Object.values(s.counts.addOns).reduce((a, n) => a + n, 0) +
+  Object.values(s.counts.optIns).reduce((a, n) => a + n, 0);
 const sum = (xs: readonly MealStatementDto[], f: (s: MealStatementDto) => number) =>
   xs.reduce((a, s) => a + f(s), 0);
 
@@ -30,6 +32,7 @@ export function MealsOverview({ eating }: { eating: number }) {
     const here = all.filter((s) => s.month === m);
     return here.length > 0 && here.every((s) => s.basis === "Projected");
   });
+  const served = useMemo(() => servedRows(boot, mine), [boot, mine]);
   if (mine.length === 0) return null;
   return (
     <div className="flex flex-col gap-4">
@@ -80,6 +83,34 @@ export function MealsOverview({ eating }: { eating: number }) {
         </CardContent>
       </Card>
 
+      {served.length > 0 ? (
+        <Card aria-labelledby="served-title">
+          <CardHeader>
+            <CardTitle>
+              <CardHeading id="served-title">What was served in {monthShort(month)}</CardHeading>
+            </CardTitle>
+            <CardDescription>
+              Each meal as many times as it was served, then what people changed and added.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="flex flex-col divide-y">
+              {served.map((r) => (
+                <li key={r.key} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                  <span className="min-w-0">
+                    {r.label}
+                    {r.group === "Meals" ? null : (
+                      <span className="ml-2 text-xs text-muted-foreground">{r.group}</span>
+                    )}
+                  </span>
+                  <span className="font-medium tabular-nums">{r.count}</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <section aria-label="People" className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Who ate in {monthShort(month)}</h2>
         <DataTable<MealStatementDto>
@@ -112,7 +143,7 @@ export function MealsOverview({ eating }: { eating: number }) {
             },
             {
               id: "extras",
-              header: "Extras",
+              header: "Extras and specials",
               align: "end",
               sort: extrasOf,
               cell: extrasOf,

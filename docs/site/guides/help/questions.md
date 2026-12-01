@@ -8,7 +8,7 @@ description: Short answers to the questions people ask first.
 ## Do I log every meal?
 
 No. Everyone is billed for the day's meal unless they say otherwise. You log only exceptions: leave,
-a switched dish, extras.
+a swapped dish or smaller portion, extras, a special you join.
 
 ## Can I rename a dish, or take one off the menu?
 
@@ -24,7 +24,7 @@ the meal the menu says. It turns into the actual bill when the month ends.
 ## I forgot to log a leave. Is it too late?
 
 Not until the month is closed. You can add it for a day that has passed. It will show as **Late**,
-with the number of days, so the supplier can see when it was added. If the month is closed, ask the
+with the number of days, so the cook can see when it was added. If the month is closed, ask the
 admin.
 
 ## Why does the form say "late"?
@@ -32,11 +32,11 @@ admin.
 It is telling you, before you press **Add**, that the day has gone. It is not a refusal. It is so
 nobody can say later that they did not know the entry would show.
 
-## The supplier has not confirmed my payment. What now?
+## The cook has not confirmed my payment. What now?
 
 Wait, and nothing is lost. A pending claim never counts as paid and never counts against you, and
-**Payments** shows how long it has waited. The supplier can decide it any time, even after the month
-has closed.
+**Payments** shows how long it has waited. The cook can decide it any time, even after the month has
+closed.
 
 ## Can the admin change my entries?
 
@@ -44,10 +44,10 @@ The admin runs the books, so yes, they can add and remove entries. They cannot d
 recorded with their role, and you can see it in your **History**: _"The admin removed your Leave
 entry for 14-Oct-2026."_
 
-## Can the supplier confirm a payment I did not make?
+## Can the cook confirm a payment I did not make?
 
-The supplier decides what they received. If they confirm money that never arrived, it is recorded
-under their role and visible to you.
+The cook decides what they received. If they confirm money that never arrived, it is recorded under
+their role and visible to you.
 
 ## Can another member see my days or my bills?
 
@@ -55,13 +55,27 @@ No. The database does not return another member's rows, whatever is asked for.
 
 ## I made a mistake in a claim
 
-While it is **Pending**, **Withdraw** it and file a new one. After the supplier has decided, only
-the admin can reverse the decision, with a reason.
+While it is **Pending**, **Withdraw** it and file a new one. After the cook has decided, only the
+admin can reverse the decision, with a reason.
 
 ## Why can't I change a day in an earlier month?
 
 That month has been **closed**. Closing freezes meals and leave. Ask the admin; a change they make
 is flagged as made after the close, with the difference.
+
+## Why did my skip cost something on a special day?
+
+A special replaced the meal for everyone that day. If it was announced before you logged your leave,
+and at least the kitchen's lead time before its day, the leave charge is on the special's price. If
+it was made late, you skip it free. Otherwise the charge is on the usual meal. A leave is judged by
+when you logged or last changed it, not by its date. See
+[The rules of a kitchen](/guides/admin/kitchen-rules/).
+
+## I asked to change my plate. Why has nothing happened?
+
+Your kitchen's rule is that people ask and the cook answers. The ask shows as _Asked, waiting_ on
+**Home** and in **My log** until the cook accepts or declines it. You can **Withdraw** it. If it is
+not answered in time it lapses.
 
 ## Does a leave day cost anything?
 
@@ -70,8 +84,8 @@ what yours does.
 
 ## What is the "Acting as" switch?
 
-You hold two roles, usually admin and supplier, because you run the kitchen and cook. The switch
-chooses which one you are using right now.
+You hold two roles, usually admin and cook, because you run the kitchen and cook. The switch chooses
+which one you are using right now.
 
 ## Can I change the theme?
 
@@ -91,8 +105,8 @@ action, and nothing is lost.
 
 ## Who can see the notes I write?
 
-You, the supplier and the admin. They are encrypted in the database, and the service holds the keys
-that unlock them: see [who can read what](/guides/fair/privacy/).
+You, the cook and the admin. They are encrypted in the database, and the service holds the keys that
+unlock them: see [who can read what](/guides/fair/privacy/).
 
 ## Why can't I record a payment for a very old month?
 

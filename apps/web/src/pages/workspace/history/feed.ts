@@ -2,10 +2,33 @@ import { type HistoryEventDto, symbolPrefix } from "@alimentation/core";
 import { date, formatLocale, month } from "../../../format.ts";
 import { inWords } from "../../../words.ts";
 
-export type Kind = "bill" | "payment" | "meal" | "menu" | "people" | "other";
+export type Kind =
+  | "bill"
+  | "payment"
+  | "meal"
+  | "regular"
+  | "ask"
+  | "special"
+  | "menu"
+  | "people"
+  | "other";
 
 /** What a sentence of the trail is about, from its words: the server words each row, and a row has no type of its own. */
 export function kindOf(text: string): Kind {
+  // A change to one day's plate, and a sign-up to a special, are meal changes; the sentence may mention "an ask".
+  if (/changed the plate|plate change|\bsigned .*up for\b|\bsign-up\b/i.test(text)) return "meal";
+  // A special the cook or admin serves on a day, instead of the usual meal or for those who sign up.
+  if (/\bspecial on\b|instead of the usual meal|for those who sign up/i.test(text))
+    return "special";
+  // A regular change: a standing swap or portion, and its end.
+  if (/regular change|^From \S+ .*\b(?:has|have) /i.test(text)) return "regular";
+  // An ask for a plate change, and what the cook did with it.
+  if (
+    /\basked (?:for|to)\b|\bask (?:for|to)\b|\b(?:accepted|declined|withdrew|put) .*\bask\b/i.test(
+      text,
+    )
+  )
+    return "ask";
   if (/\bclaim|\bpayment\b|\bquery\b/i.test(text)) return "payment";
   if (
     /to the kitchen|place in the kitchen|details\.|billing dates|meal dates|imported people/i.test(
@@ -16,7 +39,7 @@ export function kindOf(text: string): Kind {
   if (/\bbill\b|\b(closed|reopened)\b|added prices|monthly fee/i.test(text)) return "bill";
   if (/\blogged\b|kitchen-off|marked the kitchen off|\bentry for\b/i.test(text)) return "meal";
   if (
-    /\bmenu\b|what the kitchen serves|\bservice\b|holiday|rules|renamed|retired|to take |place in /i.test(
+    /\bmenu\b|\bplate (?:from|is made)|what the kitchen serves|plate is made of|\bservice\b|holiday|rules|renamed|retired|to take |place in /i.test(
       text,
     )
   )
@@ -113,8 +136,9 @@ export function groupByDay(events: readonly HistoryEventDto[], timeZone: string)
 }
 
 export type Filter = "all" | "bills" | "payments" | "meals";
-export const FILTER_KIND: Record<Exclude<Filter, "all">, Kind> = {
-  bills: "bill",
-  payments: "payment",
-  meals: "meal",
+/** What each chip shows: Meals takes in everything about what is eaten, regular changes, asks and specials too. */
+export const FILTER_KIND: Record<Exclude<Filter, "all">, readonly Kind[]> = {
+  bills: ["bill"],
+  payments: ["payment"],
+  meals: ["meal", "regular", "ask", "special"],
 };

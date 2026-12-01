@@ -18,6 +18,7 @@ import {
   monthStart,
   must,
   type Person,
+  type PlateVersion,
   parseDate,
   prepare,
   type RateCard,
@@ -40,16 +41,26 @@ export const SAMPLE_PERSON: Person = {
   activeTo: null,
 };
 
-/** What the sample mess serves: two meals and two add-ons, in one service. */
+/** What the sample mess serves: two meals, the two curries a plate can hold, and one add-on, in one service. */
 export const SAMPLE_ITEMS: CatalogueItem[] = [
   { id: "veg", kind: "meal", name: "Veg", unit: "plate", maxQty: 20, archivedOn: null },
   { id: "nonveg", kind: "meal", name: "Non Veg", unit: "plate", maxQty: 20, archivedOn: null },
-  { id: "chapati", kind: "addon", name: "Chapati", unit: "piece", maxQty: 20, archivedOn: null },
-  { id: "bhakri", kind: "addon", name: "Bhakri", unit: "piece", maxQty: 20, archivedOn: null },
+  { id: "vegcurry", kind: "dish", name: "Veg curry", unit: "bowl", maxQty: 2, archivedOn: null },
+  {
+    id: "chickencurry",
+    kind: "dish",
+    name: "Chicken curry",
+    unit: "bowl",
+    maxQty: 2,
+    archivedOn: null,
+  },
+  { id: "roti", kind: "addon", name: "Roti", unit: "piece", maxQty: 20, archivedOn: null },
 ];
 const VEG = "veg";
 const NON_VEG = "nonveg";
-const CHAPATI = "chapati";
+const VEG_CURRY = "vegcurry";
+const CHICKEN_CURRY = "chickencurry";
+const ROTI = "roti";
 
 export const SAMPLE_SERVICE: Service = {
   id: "lunch",
@@ -64,8 +75,10 @@ export const SAMPLE_CARD: RateCard = {
   prices: [
     { itemId: VEG, serviceId: null, amount: rupees(120) },
     { itemId: NON_VEG, serviceId: null, amount: rupees(150) },
-    { itemId: CHAPATI, serviceId: null, amount: rupees(10) },
-    { itemId: "bhakri", serviceId: null, amount: rupees(20) },
+    // A curry is priced only so that swapping one for the other moves the bill by the difference.
+    { itemId: VEG_CURRY, serviceId: null, amount: rupees(40) },
+    { itemId: CHICKEN_CURRY, serviceId: null, amount: rupees(70) },
+    { itemId: ROTI, serviceId: null, amount: rupees(10) },
   ],
   monthlyFee: rupees(30),
   note: null,
@@ -77,9 +90,31 @@ export const SAMPLE_MENU: MenuVersion = {
   days: {
     [SAMPLE_SERVICE.id]: { 1: VEG, 2: VEG, 3: NON_VEG, 4: VEG, 5: NON_VEG },
   },
-  offered: { [SAMPLE_SERVICE.id]: SAMPLE_ITEMS.map((i) => i.id) },
+  extras: { [SAMPLE_SERVICE.id]: [ROTI] },
   note: null,
 };
+
+/** Each meal is a plate of one curry that can be swapped for the other, at one price for the plate. */
+export const SAMPLE_PLATES: PlateVersion[] = [
+  {
+    id: "plate-veg",
+    mealId: VEG,
+    effectiveFrom: "2000-01-01",
+    pricing: "plate",
+    lessCredits: true,
+    lines: [{ dishId: VEG_CURRY, qty: 1, portion: false, swaps: [CHICKEN_CURRY] }],
+    note: null,
+  },
+  {
+    id: "plate-nonveg",
+    mealId: NON_VEG,
+    effectiveFrom: "2000-01-01",
+    pricing: "plate",
+    lessCredits: true,
+    lines: [{ dishId: CHICKEN_CURRY, qty: 1, portion: false, swaps: [VEG_CURRY] }],
+    note: null,
+  },
+];
 
 /** What the sample mess calls an item. */
 export const itemLabel = (id: string | null): string =>
@@ -114,12 +149,12 @@ export const MONTH_NAMES = [
 ] as const;
 
 /** What a day can be, in the order a tap steps through them. */
-export const MARKS = ["meal", "leave", "switch", "chapati"] as const;
+export const MARKS = ["meal", "leave", "swap", "extra"] as const;
 export type Mark = (typeof MARKS)[number];
 export type Marks = Readonly<Record<IsoDate, Mark>>;
 
-/** Extra chapatis a "chapati" day carries. */
-export const CHAPATIS = 2;
+/** Extra rotis an "extra" day carries. */
+export const EXTRAS = 2;
 
 export function nextMark(m: Mark | undefined): Mark {
   return must(MARKS[(MARKS.indexOf(m ?? "meal") + 1) % MARKS.length]);
@@ -183,11 +218,11 @@ export function nthWorkingDay(from: IsoDate, n: number): IsoDate {
  */
 export function startingMarks(today: IsoDate): Marks {
   return {
-    [nthWorkingDay(today, -6)]: "chapati",
+    [nthWorkingDay(today, -6)]: "extra",
     [nthWorkingDay(today, -3)]: "leave",
     [nthWorkingDay(today, 2)]: "leave",
-    [nthWorkingDay(today, 4)]: "switch",
-    [nthWorkingDay(today, 7)]: "chapati",
+    [nthWorkingDay(today, 4)]: "swap",
+    [nthWorkingDay(today, 7)]: "extra",
   };
 }
 
@@ -196,6 +231,7 @@ function entry(
   action: LogEntry["action"],
   itemId: string | null,
   qty: number | null,
+  swapTo: string | null = null,
 ): LogEntry {
   return {
     id: `${date}-${action}`,
@@ -203,9 +239,12 @@ function entry(
     personId: SAMPLE_PERSON.id,
     allConsumers: false,
     action,
-    serviceId: action === "Switch" || action === "Extra" ? SAMPLE_SERVICE.id : null,
+    serviceId: action === "Plate" || action === "Extra" ? SAMPLE_SERVICE.id : null,
     itemId,
+    swapTo,
     qty,
+    specialId: null,
+    requestId: null,
     note: null,
     loggedBy: SAMPLE_PERSON.id,
     loggedAt: `${addDays(date, -1)}T09:00:00Z`,
@@ -222,10 +261,13 @@ export function board(marks: Marks, today: IsoDate, month: Month): Board {
   const log: LogEntry[] = [];
   for (const [date, mark] of Object.entries(marks)) {
     if (mark === "leave") log.push(entry(date, "Leave", null, null));
-    if (mark === "chapati") log.push(entry(date, "Extra", CHAPATI, CHAPATIS));
-    if (mark === "switch") {
+    if (mark === "extra") log.push(entry(date, "Extra", ROTI, EXTRAS));
+    if (mark === "swap") {
+      // The curry on the day's plate becomes the other one.
       const served = SAMPLE_MENU.days[SAMPLE_SERVICE.id]?.[weekdayOf(date)];
-      log.push(entry(date, "Switch", served === VEG ? NON_VEG : VEG, null));
+      const [slot, other] =
+        served === VEG ? [VEG_CURRY, CHICKEN_CURRY] : [CHICKEN_CURRY, VEG_CURRY];
+      log.push(entry(date, "Plate", slot, null, other));
     }
   }
   // Billed from the first of last month, so the month before this one can be looked at too.
@@ -246,6 +288,9 @@ export function board(marks: Marks, today: IsoDate, month: Month): Board {
     services: [SAMPLE_SERVICE],
     enrolments: [enrolment],
     menus: [SAMPLE_MENU],
+    plates: SAMPLE_PLATES,
+    specials: [],
+    standing: [],
     policies: [{ effectiveFrom: "2000-01-01", doc: DEFAULT_POLICY }],
     rateCards: [SAMPLE_CARD],
     holidays: [],

@@ -197,12 +197,12 @@ measure first (section 3, item 2).
 
 The billing logic is a pure TypeScript package with no I/O: the policy, catalogue, services,
 enrolments, menus, rate cards, holidays, log, claims, decisions, settlements, closes and today in,
-ledger rows and statements out. The engine is food-agnostic: it knows two kinds of item (meal and
-add-on) and four log actions, and reads every name, unit and price from the kitchen's data (section
-5.17). A kitchen that does not track money (section 5.16) has no rate cards, claims, decisions or
-settlements, and the engine counts for it and never prices. It runs on the server, in the browser
-(for the offline "projected" view and the log form's live hint), and inside the migration verifier,
-so all three always agree. Amounts are integers in paise.
+ledger rows and statements out. The engine is food-agnostic: it knows three kinds of item (meal,
+dish and addon) and five log actions, and reads every name, unit and price from the kitchen's data
+(section 5.17). A kitchen that does not track money (section 5.16) has no rate cards, claims,
+decisions or settlements, and the engine counts for it and never prices. It runs on the server, in
+the browser (for the offline "projected" view and the log form's live hint), and inside the
+migration verifier, so all three always agree. Amounts are integers in paise.
 
 The spec suggested SQL views. A TypeScript engine was chosen because per-workspace rules (section
 5.5) are far easier to express and test there, and because the migration check needs to recompute
@@ -223,7 +223,7 @@ its first day.
 | Month close             | `manual`, or `auto` N days after month end                                                | manual         |
 | Edits after close       | `flag` (show "changed after close"), `block` (refuse), or `reprice` (billed follows live) | flag           |
 | Exception cut-off       | none, or must be logged N days before at HH:MM                                            | none           |
-| Payments\*              | `claim_confirm` (consumer claims, supplier decides) or `direct` (supplier records)        | claim_confirm  |
+| Payments\*              | `claim_confirm` (consumer claims, the cook decides) or `direct` (the cook records)        | claim_confirm  |
 | Rate card back-dating\* | `none`, `current_month`, `unrestricted`                                                   | current_month  |
 
 \* A rule about money. A kitchen that does not track money (section 5.16) is not shown these four,
@@ -701,18 +701,19 @@ one and moves its meals in.
 ### 5.17 Catalogue and services (ADR-18)
 
 A kitchen declares what it serves and when, as data with stable ids. Names, units and prices are
-free-form per kitchen. Only behaviour is fixed in code: two item kinds (`meal` and `addon`) and four
-log actions (Leave, Switch, Extra, Supplier Off). No dish is named in the engine, the database, the
-API, the MCP server or the app. The kitchen the rules were first written for is the **seed**
-(`homeKitchenSeed()` in `packages/core/test/seed.ts`), which reproduces `SPEC.md` section 11 to the
-paisa, and the first **starter** a new kitchen can begin from (`apps/web/src/starters.ts`).
+free-form per kitchen. Only behaviour is fixed in code: three item kinds (`meal`, `dish` and
+`addon`) and five log actions (Leave, Plate, Extra, Join, Supplier Off; section 5.19). No dish is
+named in the engine, the database, the API, the MCP server or the app. The kitchen the rules were
+first written for is the **seed** (`homeKitchenSeed()` in `packages/core/test/seed.ts`), which
+reproduces `SPEC.md` section 11 to the paisa, and the first **starter** a new kitchen can begin from
+(`apps/web/src/starters.ts`).
 
 | Question                           | Decision                                                                                                                                                                                                                                                                                                 |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Fixed list or free-form names      | Free-form names on immutable ids. An item's `kind`, `unit` and `max_qty` cannot change; its name can, and the rename is audited.                                                                                                                                                                         |
 | Service days and prices            | A service runs on a weekday only if the menu has a cell for it; `policy.workingDays` stays the kitchen's outer envelope. Prices are per item, with an optional `(item, service)` override. One-service kitchens never see the override.                                                                  |
 | Leave and Supplier Off scope       | The whole day by default (`service_id` null), or one service.                                                                                                                                                                                                                                            |
-| Switch and Extra scope             | Always one service, because they change one plate. One Switch per person, day and service; one Extra per item.                                                                                                                                                                                           |
+| Plate and Extra scope              | Always one service, because they change one plate. One Plate change per person, day, service and dish; one Extra per item. (Switch is retired: a whole-meal alternative is a swap on a one-dish plate, section 5.19.)                                                                                    |
 | Whole-day and service on one day   | A whole-day Leave beside a service Leave (or Supplier Off likewise) is refused, by a trigger and by `validate.ts` (`OVERLAPPING_SCOPE`). An index cannot see null against non-null.                                                                                                                      |
 | Monthly fee                        | Counts days with at least one Meal row: `policy.monthlyFee.minDays` replaces the old count of meals. Three services must not reach the threshold three times faster. For one service it is the same rule.                                                                                                |
 | Bill display                       | Statement lines are per item, with the monthly fee on its own line. Daily is one row per day, expanding to per-service sub-rows only with two or more services.                                                                                                                                          |
@@ -725,29 +726,30 @@ paisa, and the first **starter** a new kitchen can begin from (`apps/web/src/sta
 **Schema** (migration `0001`, edited in place). `service` and `catalogue_item` (caps of 6 and 60 in
 `limits.ts`, names unique case-insensitively, never deleted, `archived_on` settable once);
 `person_service` (dated, no overlap per person and service, a change touching a closed month refused
-as a log entry is); `menu`, `menu_offer` and `menu_day` (what a service offers, and what it serves
-on a weekday, by composite foreign key to the offer); `rate_card` with `monthly_fee` and
-`rate_price` (item, optional service, amount; unique with nulls equal). Menus, rate cards and their
-children are append-only and a child is inserted only in its parent's transaction. `log_entry` holds
-`action`, `service_id`, `item_id` and `item_kind` (a composite foreign key to the catalogue, so a
-Switch can only name a meal and an Extra only an add-on) and `qty`. `stamp_log_entry` refuses a
-retired item, a `qty` above the item's `max_qty`, a person not enrolled on that date, an item the
-menu in force does not offer, and a whole-day entry beside a service one. RLS changes only where a
-policy named the old `change` column, and the privacy rule stays keyed on `person_id`;
-`person_service` is readable by the admin, by the supplier and, for a consumer, by their own rows.
+as a log entry is); `menu`, `menu_offer` and `menu_day` (the extras a service offers, and what it
+serves on a weekday (any meal)); `rate_card` with `monthly_fee` and `rate_price` (item, optional
+service, amount; unique with nulls equal). Menus, rate cards and their children are append-only and
+a child is inserted only in its parent's transaction. `log_entry` holds `action`, `service_id`,
+`item_id` and `item_kind` (a composite foreign key to the catalogue, so an Extra can only name an
+addon, a Plate a dish) and `qty`. `stamp_log_entry` refuses a retired item, a `qty` above the item's
+`max_qty`, a person not enrolled on that date, an item the menu in force does not offer, and a
+whole-day entry beside a service one. RLS changes only where a policy named the old `change` column,
+and the privacy rule stays keyed on `person_id`; `person_service` is readable by the admin, by the
+supplier and, for a consumer, by their own rows.
 
 **Engine.** One `LedgerRow` for each (person, date, service); a service gets a row only if the
 person is enrolled that date and the menu has a cell for that weekday. Precedence per row is
-Holiday, Supplier Off (the whole day or that service), Leave, then Meal; a Meal row is the menu's
-meal replaced by the latest Switch for that service, and a Switch or Extra never leaks to another
-service. Prices are looked up as the exact `(item, service)` line, then `(item, any)`, else
+Holiday, Supplier Off (the whole day or that service), Leave, then Meal; a Meal row is the plate of
+the day's meal with the person's changes applied (section 5.19), and a Plate or Extra never leaks to
+another service. Prices are looked up as the exact `(item, service)` line, then `(item, any)`, else
 `NO_PRICE`; the meals-only path never reads a card. The leave charge is `chargeBps` of the price of
-the meal after switches, rounded for each row. A statement has counts (`meals` as servings, `leave`
-as service slots, `items` and `addOns` by item id), the four amounts and `lines` per item. The fee
-is charged when the distinct dates with a Meal row reach `monthlyFee.minDays`, on the card in force
-on the 1st (or on the first Meal date if the first card starts mid-month); the Actual variant counts
-Actual dates only. A pure `logChoices` lists the legal entries for a person and date and is what the
-log form, the MCP help and the CSV importer start from.
+the meal after plate changes (or the special's, section 5.19), rounded for each row. A statement has
+counts (`meals` as servings, `leave` as service slots, `items` and `addOns` by item id), the four
+amounts and `lines` per item. The fee is charged when the distinct dates with a Meal row reach
+`monthlyFee.minDays`, on the card in force on the 1st (or on the first Meal date if the first card
+starts mid-month); the Actual variant counts Actual dates only. A pure `logChoices` lists the legal
+entries for a person and date and is what the log form, the MCP help and the CSV importer start
+from.
 
 **Validation.** `validate.ts` has the codes `UNKNOWN_SERVICE`, `UNKNOWN_ITEM`, `ITEM_KIND`,
 `ITEM_ARCHIVED`, `ITEM_NOT_OFFERED`, `SERVICE_NOT_SERVED`, `NOT_ENROLLED`, `OVERLAPPING_SCOPE`,
@@ -776,27 +778,28 @@ prices, and setup then lists exactly the items to price. Money into meals-only i
 import still needs an empty target.
 
 **Web.** A Catalogue page (admin, any kitchen) for services and items; Menu (a weekday-by-service
-grid with an "offered" list) and Prices (generated from the offered items, a monthly-fee field, a
-per-line "Different price in a service") as separate screens; a log form built from `logChoices`,
-with the service picker shown only for two or more services and Leave defaulting to "Whole day"; a
-service checklist with from-dates on People; Daily and Dashboard columns from the catalogue.
+grid with an extras list and a plate for each meal) and Prices (generated from the offered items, a
+monthly-fee field, a per-line "Different price in a service") as separate screens; a log form built
+from `logChoices`, with the service picker shown only for two or more services and Leave defaulting
+to "Whole day"; a service checklist with from-dates on People; Daily and Dashboard columns from the
+catalogue.
 
 **Tests.** The golden master was captured from the engine before the change (the seed plus about 300
 seeded random scenarios) and the new engine reproduces it by item-id mapping. A three-service
 fixture with awkward prices is worked by hand to kill the mutants that matter (override and default
-swapped, a whole-day Leave applied to one service, a Switch leaking into another service, a Supplier
-Off zeroing every service, leave rounded per day, the fee counting servings, an unenrolled service
-billed, the `maxQty` and date boundaries). Properties: renaming or retiring leaves ledgers and
-statements identical, input order is irrelevant, the item counts of meals sum to the servings, and a
-meals-only run counts what the money run counts. Postgres tests cover each check, index and trigger,
-RLS per role and `guard_money` on `rate_price`.
+swapped, a whole-day Leave applied to one service, a Plate change leaking into another service, a
+Supplier Off zeroing every service, leave rounded per day, the fee counting servings, an unenrolled
+service billed, the `maxQty` and date boundaries). Properties: renaming or retiring leaves ledgers
+and statements identical, input order is irrelevant, the item counts of meals sum to the servings,
+and a meals-only run counts what the money run counts. Postgres tests cover each check, index and
+trigger, RLS per role and `guard_money` on `rate_price`.
 
 **Decisions the owner could still reverse.** The fee counts days, and is one kitchen-wide amount.
-One Switch per serving and one Extra row per item per serving. Past history shows the current item
-name. Menu and rate card are single dated records across services. The per-service price override.
-Whole-day leave as the default scope. Kitchen-wide working days and cut-off (a per-service cut-off
-would reference service ids). Dated enrolment, defaulting to every service. Archive, never delete.
-Starters in the web client only.
+One Plate change per dish and serving and one Extra row per item per serving. Past history shows the
+current item name. Menu and rate card are single dated records across services. The per-service
+price override. Whole-day leave as the default scope. Kitchen-wide working days and cut-off (a
+per-service cut-off would reference service ids). Dated enrolment, defaulting to every service.
+Archive, never delete. Starters in the web client only.
 
 **ADR-18: per-kitchen catalogue and services.** _Context._ Two dishes, two extras and the log-change
 strings were hard-coded, and a kitchen could serve only once a day. _Decision._ Replace them with
@@ -944,6 +947,55 @@ platform never holds the archive; the archived past is immutable and late paymen
 live month. The cost is one deliberate exception to the append-only rule (sections 5.6 and 5.8 for
 keys and usage, 5.10 for wipe, which is the other whole-database deletion) and a file the admin must
 keep.
+
+### 5.19 The meal model: plates, specials and asks (ADR-20)
+
+A meal used to be one item at one price, and a "Switch" replaced it with another meal. That could
+not say "the same lunch with the curry swapped" or "half the rice", and it made every whole-meal
+alternative a second meal. The meal model replaces it. Nothing was live, so migration `0001` was
+edited in place and no data was migrated.
+
+| Question                | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Item kinds              | `meal` (an occasion on the menu), `dish` (a line on a plate) and `addon` (an extra, asked for on top). Names are unique across kinds, so one name cannot be a meal and a dish.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| What a meal is made of  | A **plate**: a dated `plate_version` of `plate_line`s (dish, usual quantity, whether the portion may change) each with `plate_swap`s (the dishes it may become, in order, with an optional label such as "Non veg"). A meal with no plate is one price and no dishes.                                                                                                                                                                                                                                                                                                                 |
+| Whole-meal alternatives | **A whole-meal alternative is a one-dish plate.** The meal is the occasion ("Lunch"), the dishes are what is served ("Thali"), and "Khichdi" is a swap of the Thali line. The editor has a shortcut, "This meal has choices", and the starters are written this way.                                                                                                                                                                                                                                                                                                                  |
+| Pricing mode, per meal  | `plate` (one price for the meal; a swap adds the difference of the dishes' prices; a portion earns a credit only when `lessCredits` is set; each line clamps at zero and a `capAdjust` floors the meal) or `sum` (the meal is the sum of its dishes). The statement groups by `(meal, pricing)`.                                                                                                                                                                                                                                                                                      |
+| Overrides               | A **standing change** (a person's own swap or portion from a date until it is ended) and a one-day **Plate** log entry. Layers merge field by field: the plate, then standing changes, then day changes. There is no kitchen-wide plate entry; a replace special covers "everyone today", and bulk edits use `POST /log/batch`, which refuses the whole batch if any entry fails.                                                                                                                                                                                                     |
+| Who may change a plate  | A kitchen rule, `policy.plateChanges.who`: `staff`, `request` (an ask the cook accepts, declines or lets lapse) or `direct`. It is shown in every kitchen and evaluated on the date of the change. `policy.cookEdits.plates` (default off) lets the cook add dishes and swap options.                                                                                                                                                                                                                                                                                                 |
+| Specials                | A `special` is a meal served on one date, `replace` (everyone, instead of the menu meal) or `optin` (those who `Join`). At most one replace special per service and day. It may carry its own price, which a kitchen without money cannot. The cook chooses the mode in one dialog.                                                                                                                                                                                                                                                                                                   |
+| Leave on a special day  | The leave charge is on the **special's** price only when the special is not `late` and the leave's `changed_at` (else `logged_at`) is not before the special's `created_at`; a `late` special (made less than `policy.specials.leadHours` before its day, default the exception cut-off else 24 hours) lets everyone skip it free; in every other case the charge is on the menu meal. The leave is judged by when it was logged or last changed, not by its date, because leaves can be changed until month end. The database stamps `changed_at` only when an entry really changes. |
+| Money mode              | Fixed per kitchen when it is made. A money-off kitchen stores the plate rules at their defaults, hides pricing and `lessCredits`, and a bundle that tracks money goes into it only after a dry run that lists what would be dropped (prices on specials among them) and the admin types the kitchen's name.                                                                                                                                                                                                                                                                           |
+| Missing prices          | The engine does not throw: a row carries `unpriced` item ids and bills what has a price, so a screen can say "Waiting for prices". Closing a month still throws `NO_PRICE`, so a partial bill is never frozen.                                                                                                                                                                                                                                                                                                                                                                        |
+| Chapati and Bhakri      | They are data, like any name. Nothing in the code or the app special-cases them; the home page's sample kitchen has Veg, Non Veg and Roti.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| The word for the role   | The screens, guides and messages say **cook**. The stored value of the role stays `supplier`, and the log action `Supplier Off` is shown as "Kitchen off".                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+**Schema.** `plate_version`, `plate_line`, `plate_swap`, `special`, `plate_request` and
+`standing_change`; `log_entry` gains `swap_to`, `special_id`, `request_id` and `changed_at`, and its
+actions are `Leave`, `Plate`, `Extra`, `Join` and `Supplier Off`. `menu_offer` holds extras only. A
+plate in the future is replaced by deleting and re-inserting it in one transaction; one in force is
+history. A deferred check refuses a plate that would leave a logged change with nothing to stand on.
+Row-level security lets the cook record any Plate and Join and make specials, lets a member end
+their own regular change, and follows `plateChanges.who` for an Extra or Plate for someone else.
+Ending an enrolment or deactivating a person ends their regular changes in the same transaction.
+
+**Engine and validation.** `plate.ts` resolves a plate; ignored changes carry a reason
+(`NOT_ON_PLATE`, `SWAP_NOT_OFFERED`, `PORTION_FIXED`, `ARCHIVED`, `CLAMPED`) and are shown, never
+silently dropped. `validate.ts` adds `checkLogBatch`, `checkSpecial`, `checkPlate`, `checkStanding`,
+`checkRequest` and `checkPlateDecision`. `prepFor` is the cook's prep for a date.
+
+**API, MCP and web.** `/plates`, `/plate`, `/specials`, `/log/batch`, `/standing`, `/requests` (with
+`decide`, `withdraw` and `void`) and `/prep`. New dishes and prices can be created inline from
+`/plates`, `/menus` and `/specials` with `new:` references, in the same transaction. An agent may
+ask and may set a regular change only with an end date. Today shows the roll with plate, extra and
+join per person, a select mode with batch actions, the prep line, specials and the asks; Home shows
+a person's next meals and specials; People lists regular changes and the usual plate; Bills groups
+lines by `(meal, pricing)`.
+
+**Decisions the owner could still reverse.** Specials only replace the menu meal or are joined;
+there are no kitchen-wide plate entries. A cook who is not an admin cannot add dishes unless the
+rule is on. `checkLogChange` still blocks a cook from undoing someone else's Plate entry although
+the database allows it.
 
 ## 6. Technology
 

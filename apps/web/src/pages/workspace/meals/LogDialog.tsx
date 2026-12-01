@@ -5,15 +5,14 @@ import {
   type Issue,
   type LogEntryDto,
   logChoices,
-  type MenuVersion,
   monthStart,
   weekdayOf,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef } from "react";
 import { z } from "zod";
-import { ApiFailure, api, getJson, postJson } from "@/api";
-import { CountInput, DateField, FormDialog, FormField, toast, useAppForm } from "@/components/app";
+import { ApiFailure, api, postJson } from "@/api";
+import { CountInput, FormDialog, FormField, toast, useAppForm } from "@/components/app";
 import { AppForm } from "@/components/app/form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -29,6 +28,7 @@ import {
   serviceName,
 } from "../../../catalogue.ts";
 import {
+  allowedActions,
   bodiesFor,
   INTENT_ACTION,
   type Intent,
@@ -41,39 +41,12 @@ import {
   WHOLE_DAY,
 } from "../../../logForm.ts";
 import { useWorkspace } from "../context.tsx";
-import { dayChips, relativeDay } from "../today/days.ts";
-import { useFetch } from "../today/useFetch.ts";
-
-export const INTENT_COPY: Record<
-  Intent,
-  {
-    title: string;
-    /** What the button that opens it says. */
-    action: string;
-    submit: string;
-    busy: string;
-  }
-> = {
-  skip: { title: "Skip a meal", action: "Skip a meal", submit: "Skip", busy: "Skipping…" },
-  extra: { title: "Add an extra", action: "Add an extra", submit: "Add", busy: "Adding…" },
-  switch: { title: "Change a meal", action: "Change a meal", submit: "Change", busy: "Changing…" },
-  off: {
-    title: "Kitchen off",
-    action: "Mark the kitchen off",
-    submit: "Mark the kitchen off",
-    busy: "Saving…",
-  },
-};
-
-/** The intent a logged entry came from, so Edit opens the right form. */
-export const intentOfEntry = (e: Pick<LogEntryDto, "action">): Intent =>
-  e.action === "Leave"
-    ? "skip"
-    : e.action === "Extra"
-      ? "extra"
-      : e.action === "Switch"
-        ? "switch"
-        : "off";
+import { relativeDay } from "../today/days.ts";
+import { ChangePlateDialog } from "./ChangePlateDialog.tsx";
+import { useChoiceData } from "./choiceData.ts";
+import { DayChoice } from "./DayChoice.tsx";
+import { nextWorkingDay } from "./dates.ts";
+import { INTENT_COPY } from "./intents.ts";
 
 export interface LogDialogProps {
   open: boolean;
@@ -100,16 +73,6 @@ function fieldOf(code: string): Field {
   return "date";
 }
 
-/** The first working day from `from`, so a form opens on a day that can be logged. */
-export function nextWorkingDay(from: IsoDate, workingDays: readonly number[]): IsoDate {
-  let d = from;
-  for (let i = 0; i < 7; i++, d = addDays(d, 1)) {
-    const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
-    if (workingDays.includes(wd)) return d;
-  }
-  return from;
-}
-
 const asBody = (e: LogEntryDto): LogBody => ({
   date: e.date,
   personId: e.personId,
@@ -117,7 +80,9 @@ const asBody = (e: LogEntryDto): LogBody => ({
   action: e.action,
   serviceId: e.serviceId,
   itemId: e.itemId,
+  swapTo: e.swapTo,
   qty: e.qty,
+  specialId: e.specialId,
   note: e.note,
 });
 
@@ -128,14 +93,22 @@ const asBody = (e: LogEntryDto): LogBody => ({
  * would refuse for its shape; what the rules refuse (a day already logged, a closed month) is checked as the person
  * chooses and shown under the field it is about.
  */
-export function LogDialog({
-  open,
-  onOpenChange,
-  intent,
-  defaults,
-  editing,
-  onLogged,
-}: LogDialogProps) {
+export function LogDialog(props: LogDialogProps) {
+  // A plate is changed with the plate sheet, whoever opens it and from wherever.
+  if (props.intent === "plate")
+    return (
+      <ChangePlateDialog
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        defaults={props.defaults}
+        editing={props.editing}
+        onChanged={() => props.onLogged?.()}
+      />
+    );
+  return <EntryDialog {...props} />;
+}
+
+function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }: LogDialogProps) {
   const ws = useWorkspace();
   const { boot } = ws;
   const formId = useId();
@@ -146,9 +119,6 @@ export function LogDialog({
   );
   const today = boot.today as IsoDate;
   const copy = INTENT_COPY[intent];
-
-  const menus = useFetch("menus", () => getJson<MenuVersion[]>(`${ws.api}/menus`), open);
-  const known = menus.data ?? (boot.menu ? [boot.menu] : []);
 
   const initial = useMemo((): LogFormValues => {
     const first = nextWorkingDay(
@@ -162,7 +132,7 @@ export function LogDialog({
         ? [editing.serviceId ?? WHOLE_DAY]
         : (defaults?.serviceIds ?? []).slice(0, intent === "skip" || intent === "off" ? 9 : 1),
       serviceId: editing?.serviceId ?? defaults?.serviceIds?.[0] ?? "",
-      itemId: editing?.itemId ?? "",
+      itemId: editing?.specialId ?? editing?.itemId ?? "",
       qty: String(editing?.qty ?? 1),
       note: editing?.note ?? "",
     };
@@ -202,9 +172,10 @@ export function LogDialog({
             v.scope.length === 0
           )
             bad("scope", "Choose which meal, or the whole day.");
-          if (n.intent === "extra" || n.intent === "switch") {
+          if (n.intent === "extra" || n.intent === "join") {
             if (!v.serviceId) bad("serviceId", "Choose which meal it is for.");
-            if (!v.itemId) bad("itemId", "Choose an item.");
+            if (!v.itemId)
+              bad("itemId", n.intent === "join" ? "Choose a special." : "Choose an item.");
           }
           if (n.intent === "extra") {
             const q = Number(v.qty);
@@ -221,33 +192,27 @@ export function LogDialog({
 
   const forPerson = mayPick ? personId : boot.me.personId;
   const person = boot.people.find((p) => p.id === forPerson);
-  const menu = menuIn(known, date as IsoDate);
+  const src = useChoiceData(date as IsoDate, date as IsoDate, open && !!date);
+  const known = src.known ?? (boot.menu ? [boot.menu] : []);
   const menuStart = menuStartsAfter(known, date as IsoDate);
-  const choices = useMemo(
-    () =>
+  const loading = open && !!date && src.data === null && !src.log.error;
+  const choices = useMemo(() => {
+    const data = src.data;
+    if (!data) return [];
+    const may = allowedActions(ws.role, boot.policy.plateChanges?.who ?? "direct");
+    const all =
       intent === "off"
-        ? unionChoices(
-            consumers.map((p) =>
-              logChoices(menu, boot.catalogue, boot.services, p, date as IsoDate, boot.enrolments),
-            ),
-          )
+        ? unionChoices(consumers.map((p) => logChoices(data, p, date as IsoDate)))
         : person
-          ? logChoices(
-              menu,
-              boot.catalogue,
-              boot.services,
-              person,
-              date as IsoDate,
-              boot.enrolments,
-            )
-          : [],
-    [intent, menu, boot.catalogue, boot.services, boot.enrolments, consumers, person, date],
-  );
+          ? logChoices(data, person, date as IsoDate)
+          : [];
+    return all.filter((c) => may.includes(c.action));
+  }, [src.data, intent, consumers, person, date, ws.role, boot.policy.plateChanges]);
   const options = useMemo(() => intentOptions(choices, intent), [choices, intent]);
   const max = options.items[serviceId]?.find((i) => i.itemId === itemId)?.maxQty ?? null;
   need.current = { mayPick, intent, services: options.services, max };
   const waitingForPerson = mayPick && !personId;
-  const nothing = !waitingForPerson && options.none && !menuStart;
+  const nothing = !waitingForPerson && !loading && options.none && !menuStart;
   const serviceIds = useMemo(() => boot.services.map((s) => s.id), [boot.services]);
   /** Why the kitchen serves nothing on a day, or null; the chips and the refusal both say it. */
   const closedReason = (iso: IsoDate) =>
@@ -289,7 +254,7 @@ export function LogDialog({
       scope.length === 0
     )
       return [];
-    if ((intent === "extra" || intent === "switch") && (!serviceId || !itemId)) return [];
+    if ((intent === "extra" || intent === "join") && (!serviceId || !itemId)) return [];
     const v = { personId: forPerson, date, scope, serviceId, itemId, qty, note: "" };
     return bodiesFor(intent, v, options);
   }, [date, mayPick, personId, nothing, options, intent, scope, serviceId, itemId, qty, forPerson]);
@@ -312,7 +277,7 @@ export function LogDialog({
     placed.current = now;
   }, [issues]);
   const warnings = issues.filter((i) => i.severity === "warning");
-  const blocked = issues.some((i) => i.severity === "error") || nothing || !!menuStart;
+  const blocked = issues.some((i) => i.severity === "error") || nothing || !!menuStart || loading;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh form each time it opens
   useEffect(() => {
@@ -364,15 +329,20 @@ export function LogDialog({
         ? `${who}Skipped ${meals} ${day}.`
         : intent === "extra"
           ? `${who}${v.qty} ${itemName(boot, v.itemId)} added ${day}.`
-          : intent === "switch"
-            ? `${who}Changed to ${itemName(boot, v.itemId)} ${day}.`
+          : intent === "join"
+            ? `${who}Joined ${joinName(v.itemId)} ${day}.`
             : `Kitchen off ${day}.`;
     toast.undo(message, undo);
   };
 
-  const needsMeal = intent === "extra" || intent === "switch";
+  const joinName = (specialId: string) => {
+    const hit = Object.values(options.items)
+      .flat()
+      .find((i) => i.itemId === specialId);
+    return hit?.mealId ? itemName(boot, hit.mealId) : "the special";
+  };
+  const needsMeal = intent === "extra" || intent === "join";
   const mealsOffered = needsMeal ? Object.keys(options.items) : options.services;
-  const chips = dayChips(today, 8);
   const lastDay = addDays(today, 120);
   const firstDay = monthStart(addMonths(boot.currentMonth, -1));
 
@@ -414,37 +384,18 @@ export function LogDialog({
 
         <FormField name="date" label="Which day?">
           {(f) => (
-            <div className="flex flex-col gap-2">
-              <div role="group" aria-label="Days" className="flex flex-wrap gap-2">
-                {chips.map((c) => (
-                  <Button
-                    key={c.iso}
-                    type="button"
-                    variant={f.value === c.iso ? "default" : "outline"}
-                    aria-pressed={f.value === c.iso}
-                    disabled={f.value !== c.iso && closedReason(c.iso) !== null}
-                    title={f.value !== c.iso ? (closedReason(c.iso) ?? undefined) : undefined}
-                    onClick={() => f.onChange(c.iso)}
-                  >
-                    {c.label}
-                  </Button>
-                ))}
-              </div>
-              <DateField
-                id={f.id}
-                aria-invalid={f["aria-invalid"]}
-                aria-describedby={f["aria-describedby"]}
-                value={f.value}
-                onChange={f.onChange}
-                onBlur={f.onBlur}
-                min={firstDay}
-                max={lastDay}
-                today={today}
-                presets={false}
-                label="Choose another day"
-                placeholder="Another day"
-              />
-            </div>
+            <DayChoice
+              id={f.id}
+              invalid={f["aria-invalid"]}
+              describedBy={f["aria-describedby"]}
+              value={f.value}
+              onChange={f.onChange}
+              onBlur={f.onBlur}
+              today={today}
+              min={firstDay}
+              max={lastDay}
+              closedReason={closedReason}
+            />
           )}
         </FormField>
 
@@ -458,9 +409,13 @@ export function LogDialog({
               {closedReason(date as IsoDate) ??
                 (intent === "off"
                   ? "The menu does not serve anyone on this day."
-                  : notEatingWords(
-                      person?.id === boot.me.personId ? "you" : (person?.name ?? "This person"),
-                    ))}
+                  : choices.length > 0 && intent === "join"
+                    ? "No special is open to join that day."
+                    : choices.length > 0 && intent === "extra"
+                      ? "No extras are offered that day."
+                      : notEatingWords(
+                          person?.id === boot.me.personId ? "you" : (person?.name ?? "This person"),
+                        ))}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -517,12 +472,15 @@ export function LogDialog({
         ) : null}
 
         {needsMeal && (options.items[serviceId]?.length ?? 0) > 0 ? (
-          <FormField name="itemId" label={intent === "switch" ? "Change to" : "What do you want?"}>
+          <FormField
+            name="itemId"
+            label={intent === "join" ? "Which special?" : "What do you want?"}
+          >
             {(f) => (
               <NativeSelect {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
                 {options.items[serviceId]?.map((i) => (
                   <NativeSelectOption key={i.itemId} value={i.itemId}>
-                    {itemName(boot, i.itemId)}
+                    {itemName(boot, i.mealId ?? i.itemId)}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>

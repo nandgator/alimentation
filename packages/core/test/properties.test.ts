@@ -18,18 +18,23 @@ import {
   BHAKRI,
   CARD_APR,
   CARD_NOV,
-  CATALOGUE,
   CHAPATI,
+  CHOICE,
   close,
   JOVIAL,
   LUNCH,
   NON_VEG,
   policyWith,
-  prep,
+  prep as prepare,
   SERVICES,
+  switchOf,
   VEG,
+  withDishPrices,
   withPrice,
 } from "./fixtures.ts";
+
+/** The home kitchen, with each meal a plate of one dish that may be swapped for the other's. */
+const prep = (over: Parameters<typeof prepare>[0] = {}) => prepare({ ...CHOICE, ...over });
 
 const OCT = daysBetween(monthStart("2026-10"), monthEnd("2026-10")).filter(
   (d) => weekdayOf(d) >= 1 && weekdayOf(d) <= 5,
@@ -43,12 +48,26 @@ const CHANGES: Change[] = [
   "Extra Bhakri",
 ];
 
-const SHAPE: Record<Change, Pick<LogEntry, "action" | "serviceId" | "itemId">> = {
-  Leave: { action: "Leave", serviceId: null, itemId: null },
-  "Switch Veg": { action: "Switch", serviceId: LUNCH, itemId: VEG },
-  "Switch Non Veg": { action: "Switch", serviceId: LUNCH, itemId: NON_VEG },
-  "Extra Chapati": { action: "Extra", serviceId: LUNCH, itemId: CHAPATI },
-  "Extra Bhakri": { action: "Extra", serviceId: LUNCH, itemId: BHAKRI },
+const SHAPE = (
+  change: Change,
+  date: string,
+): Pick<LogEntry, "action" | "serviceId" | "itemId" | "swapTo"> => {
+  const sw = (meal: string) => {
+    const { action, serviceId, itemId, swapTo } = switchOf(date, "jovial", meal);
+    return { action, serviceId, itemId, swapTo };
+  };
+  switch (change) {
+    case "Leave":
+      return { action: "Leave", serviceId: null, itemId: null, swapTo: null };
+    case "Switch Veg":
+      return sw(VEG);
+    case "Switch Non Veg":
+      return sw(NON_VEG);
+    case "Extra Chapati":
+      return { action: "Extra", serviceId: LUNCH, itemId: CHAPATI, swapTo: null };
+    case "Extra Bhakri":
+      return { action: "Extra", serviceId: LUNCH, itemId: BHAKRI, swapTo: null };
+  }
 };
 
 const logArb = fc
@@ -67,8 +86,10 @@ const logArb = fc
       date: r.day,
       personId: "jovial",
       allConsumers: false,
-      ...SHAPE[r.change],
+      ...SHAPE(r.change, r.day),
       qty: r.change.startsWith("Extra") ? r.qty : null,
+      specialId: null,
+      requestId: null,
       note: null,
       loggedBy: "jovial",
       loggedAt: `2026-09-30T10:${String(r.minute).padStart(2, "0")}:00Z`,
@@ -88,11 +109,16 @@ describe("statement invariants over arbitrary logs", () => {
         const s = buildStatements(p, ["jovial"], ["2026-10"])[0]!;
         const daily = days.reduce((a, d) => a + d.rowTotal, 0);
         expect(daily + s.feeAmount).toBe(s.liveTotal);
-        expect(s.mealsAmount + s.addOnAmount + s.leaveAmount).toBe(daily);
+        expect(s.mealsAmount + s.optInAmount + s.addOnAmount + s.leaveAmount).toBe(daily);
         expect(s.counts.meals).toBe(days.filter((d) => d.status === "Meal").length);
         // The meal items add up to the servings, and the lines add up to the bill less leave and fee.
         expect(Object.values(s.counts.items).reduce((a, b) => a + b, 0)).toBe(s.counts.meals);
-        expect(s.lines.reduce((a, l) => a + l.amount, 0)).toBe(s.mealsAmount + s.addOnAmount);
+        expect(s.lines.reduce((a, l) => a + l.amount, 0)).toBe(
+          s.mealsAmount + s.optInAmount + s.addOnAmount,
+        );
+        // Nothing was left unpriced, and what was swapped is counted as the dishes served.
+        expect(s.unpriced).toEqual([]);
+        expect(Object.values(s.counts.dishes).reduce((a, b) => a + b, 0)).toBe(s.counts.meals);
       }),
       RUNS,
     );
@@ -122,7 +148,10 @@ describe("statement invariants over arbitrary logs", () => {
           action: "Leave",
           serviceId: null,
           itemId: null,
+          swapTo: null,
           qty: null,
+          specialId: null,
+          requestId: null,
           note: null,
           loggedBy: "jovial",
           loggedAt: "2026-10-01T00:00:00Z",
@@ -145,7 +174,10 @@ describe("statement invariants over arbitrary logs", () => {
           action: "Supplier Off",
           serviceId: null,
           itemId: null,
+          swapTo: null,
           qty: null,
+          specialId: null,
+          requestId: null,
           note: null,
           loggedBy: "maple",
           loggedAt: "2026-10-01T00:00:00Z",
@@ -192,8 +224,9 @@ describe("statement invariants over arbitrary logs", () => {
             id: "later",
             effectiveFrom: from,
           };
-          expect(stmt({ log, rateCards: [CARD_APR, later] })).toEqual(
-            stmt({ log, rateCards: [CARD_APR] }),
+          const first = withDishPrices(CARD_APR);
+          expect(stmt({ log, rateCards: [first, later] })).toEqual(
+            stmt({ log, rateCards: [first] }),
           );
         },
       ),
@@ -222,12 +255,15 @@ describe("what the engine does not look at", () => {
   it("a rename, an archive or a reordering of the catalogue changes no ledger and no statement", () => {
     fc.assert(
       fc.property(logArb, fc.nat(), (log, n) => {
-        const renamed = CATALOGUE.map((it, i) => ({
-          ...it,
-          name: `${it.name}-${n}`,
-          unit: "box",
-          archivedOn: i % 2 === 0 ? "2026-10-10" : null,
-        })).reverse();
+        const renamed = CHOICE.catalogue
+          .map((it, i) => ({
+            ...it,
+            name: `${it.name}-${n}`,
+            unit: "box",
+            // A dish swapped in and retired afterwards is served as the plate's own: not what this is about.
+            archivedOn: i % 2 === 0 && it.kind !== "dish" ? "2026-10-10" : null,
+          }))
+          .reverse();
         const services = SERVICES.map((sv) => ({
           ...sv,
           name: `renamed ${n}`,
@@ -351,7 +387,7 @@ describe("money invariants over arbitrary claims and settlements", () => {
           }));
           const p = prep({
             settlements,
-            rateCards: [CARD_APR, CARD_NOV],
+            rateCards: [withDishPrices(CARD_APR), withDishPrices(CARD_NOV)],
             today: "2027-01-05",
             log: [],
             policies: [policyWith({})],
