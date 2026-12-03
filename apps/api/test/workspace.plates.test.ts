@@ -661,10 +661,15 @@ describe("what a meal is made of", () => {
         );
       });
     expect(await outcome(make())).toBe("42501");
-    // The policy that applies is the one in force today, so it must start on a day no fixture row uses.
-    const fixtureDays = ["2026-01-01", "2026-12-01", "2027-01-01"];
-    if (fixtureDays.includes((await q(`SELECT workspace_today()::text AS d`)).rows[0]!.d))
-      await q(`UPDATE workspace SET time_zone = 'Pacific/Kiritimati'`);
+    // The policy that applies is the one in force today, so it must start on a day no policy row uses: try the
+    // time zones a day apart until today is such a day.
+    for (const tz of ["UTC", "Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+      await q(`UPDATE workspace SET time_zone = $1`, [tz]);
+      const taken = await q(
+        `SELECT 1 FROM policy_version WHERE effective_from = workspace_today()`,
+      );
+      if (taken.rows.length === 0) break;
+    }
     await q(
       `INSERT INTO policy_version (effective_from, doc) VALUES (workspace_today(), '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"flag"},"plateChanges":{"who":"direct"},"cookEdits":{"plates":true}}')`,
     );
