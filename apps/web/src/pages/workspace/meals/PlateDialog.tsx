@@ -13,6 +13,7 @@ import {
   changesFrom,
   PLATE_ROUTES,
   type PlateRule,
+  plateCost,
   requestBodies,
   type SheetActor,
   type SlotChangeBody,
@@ -21,6 +22,7 @@ import {
   submitLabel,
 } from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
+import { AddOptionDialog } from "./AddOptionDialog.tsx";
 import { dayWrites, type Eater, plateChangeSummary, platesOf, servedCount } from "./dayPlate.ts";
 import { ClearingAlert, useSpecialForm } from "./SpecialForm.tsx";
 
@@ -93,6 +95,7 @@ export function PlateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [special, setSpecial] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh sheet each time it opens
   useEffect(() => {
@@ -218,130 +221,145 @@ export function PlateDialog({
   const title = actor === "member" ? "Change your plate" : "Change a plate";
 
   return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={title}
-      description={`${person && actor !== "member" ? `${person.name} · ` : ""}${weekday(date, "long")} ${dayMonth(date)}${several && here ? ` · ${serviceName(boot, sv)}` : ""}`}
-      formId={formId}
-      submitLabel={label ?? "Close"}
-      busyLabel={rule === "request" && actor === "member" ? "Asking…" : "Saving…"}
-      submitting={busy}
-      submitDisabled={label === null ? false : changes.length === 0 || !ws.writable}
-      dirty={Object.keys(edits).length > 0}
-      onDiscard={() => setEdits({})}
-    >
-      {/* The sheet has a button of its own at the foot; the dialog's footer is the one used here. */}
-      <form
-        id={formId}
-        className="flex flex-col gap-4 [&_[data-slot=plate-sheet]>button:last-child]:hidden"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (label === null) onOpenChange(false);
-          else void send(changes, scope);
-        }}
+    <>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={title}
+        description={`${person && actor !== "member" ? `${person.name} · ` : ""}${weekday(date, "long")} ${dayMonth(date)}${several && here ? ` · ${serviceName(boot, sv)}` : ""}`}
+        formId={formId}
+        submitLabel={label ?? "Close"}
+        busyLabel={rule === "request" && actor === "member" ? "Asking…" : "Saving…"}
+        submitting={busy}
+        submitDisabled={label === null ? false : changes.length === 0 || !ws.writable}
+        dirty={Object.keys(edits).length > 0}
+        onDiscard={() => setEdits({})}
       >
-        {plates.length > 1 ? (
-          <ToggleGroup
-            variant="outline"
-            aria-label="Meal"
-            value={[sv]}
-            onValueChange={(v: string[]) => {
-              if (v[0]) {
-                setChosen(v[0]);
-                setEdits({});
-              }
-            }}
-          >
-            {plates.map((p) => (
-              <ToggleGroupItem key={p.serviceId} value={p.serviceId}>
-                {serviceName(boot, p.serviceId)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        ) : null}
-        {header}
-        {!person || !data ? null : !here ? (
-          <Alert>
-            <AlertDescription>
-              {actor === "member" ? "You are" : `${name} is`} not served that day.
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <PlateSheet
-            plate={here.plate}
-            words={boot}
-            edits={edits}
-            onEdits={setEdits}
-            scope={scope}
-            onScope={setScope}
-            from={from}
-            onFrom={setFrom}
-            until={until}
-            onUntil={setUntil}
-            today={today}
-            rule={rule}
-            actor={actor}
-            busy={busy}
-            onSubmit={(c, how) => void send(c, how)}
-          >
-            {staff && ws.writable ? (
-              <Collapsible open={special} onOpenChange={setSpecial}>
-                <CollapsibleTrigger
-                  render={<Button type="button" variant="ghost" size="sm" className="-ml-2" />}
-                >
-                  <SparklesIcon aria-hidden="true" data-icon="inline-start" />
-                  Something not on the plate? Serve a special
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <div className="flex flex-col gap-4 pt-3">
-                    <p className="text-sm text-muted-foreground">
-                      An opt-in special signs up {name} and stays open for others to join.
-                    </p>
-                    <SpecialFields
-                      value={sf.draft}
-                      onChange={sf.setDraft}
-                      date={date}
-                      today={today}
-                      catalogue={boot.catalogue}
-                      newItems={sf.newItems}
-                      onNewItems={sf.setNewItems}
-                      usualMeal={usual}
-                      people={data ? servedCount(data, consumers, date, sv) : 0}
-                      withMoney={ws.money}
-                    />
-                    {sf.clearing ? (
-                      <ClearingAlert
-                        message={sf.clearing}
-                        busy={sf.busy}
-                        onClear={() => void sf.save(true)}
-                        onCancel={sf.dismissClearing}
+        {/* The sheet has a button of its own at the foot; the dialog's footer is the one used here. */}
+        <form
+          id={formId}
+          className="flex flex-col gap-4 [&_[data-slot=plate-sheet]>button:last-child]:hidden"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (label === null) onOpenChange(false);
+            else void send(changes, scope);
+          }}
+        >
+          {plates.length > 1 ? (
+            <ToggleGroup
+              variant="outline"
+              aria-label="Meal"
+              value={[sv]}
+              onValueChange={(v: string[]) => {
+                if (v[0]) {
+                  setChosen(v[0]);
+                  setEdits({});
+                }
+              }}
+            >
+              {plates.map((p) => (
+                <ToggleGroupItem key={p.serviceId} value={p.serviceId}>
+                  {serviceName(boot, p.serviceId)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          ) : null}
+          {header}
+          {!person || !data ? null : !here ? (
+            <Alert>
+              <AlertDescription>
+                {actor === "member" ? "You are" : `${name} is`} not served that day.
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <PlateSheet
+              plate={here.plate}
+              words={boot}
+              edits={edits}
+              onEdits={setEdits}
+              scope={scope}
+              onScope={setScope}
+              from={from}
+              onFrom={setFrom}
+              until={until}
+              onUntil={setUntil}
+              today={today}
+              rule={rule}
+              actor={actor}
+              busy={busy}
+              total={ws.money ? (e) => plateCost(here.plate, e, boot.rateCard) : undefined}
+              onAddOption={actor === "admin" && ws.writable ? setAdding : undefined}
+              onSubmit={(c, how) => void send(c, how)}
+            >
+              {staff && ws.writable ? (
+                <Collapsible open={special} onOpenChange={setSpecial}>
+                  <CollapsibleTrigger
+                    render={<Button type="button" variant="ghost" size="sm" className="-ml-2" />}
+                  >
+                    <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+                    Something not on the plate? Serve a special
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <div className="flex flex-col gap-4 pt-3">
+                      <p className="text-sm text-muted-foreground">
+                        An opt-in special signs up {name} and stays open for others to join.
+                      </p>
+                      <SpecialFields
+                        value={sf.draft}
+                        onChange={sf.setDraft}
+                        date={date}
+                        today={today}
+                        catalogue={boot.catalogue}
+                        newItems={sf.newItems}
+                        onNewItems={sf.setNewItems}
+                        usualMeal={usual}
+                        people={data ? servedCount(data, consumers, date, sv) : 0}
+                        withMoney={ws.money}
                       />
-                    ) : null}
-                    {sf.error ? (
-                      <Alert variant="destructive">
-                        <AlertDescription>{sf.error}</AlertDescription>
-                      </Alert>
-                    ) : null}
-                    <Button
-                      type="button"
-                      disabled={sf.busy || sf.draft.mealId === null}
-                      onClick={() => void sf.save()}
-                    >
-                      Serve it
-                    </Button>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            ) : null}
-          </PlateSheet>
-        )}
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-      </form>
-    </FormDialog>
+                      {sf.clearing ? (
+                        <ClearingAlert
+                          message={sf.clearing}
+                          busy={sf.busy}
+                          onClear={() => void sf.save(true)}
+                          onCancel={sf.dismissClearing}
+                        />
+                      ) : null}
+                      {sf.error ? (
+                        <Alert variant="destructive">
+                          <AlertDescription>{sf.error}</AlertDescription>
+                        </Alert>
+                      ) : null}
+                      <Button
+                        type="button"
+                        disabled={sf.busy || sf.draft.mealId === null}
+                        onClick={() => void sf.save()}
+                      >
+                        Serve it
+                      </Button>
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              ) : null}
+            </PlateSheet>
+          )}
+          {error ? (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+        </form>
+      </FormDialog>
+      {adding && here ? (
+        <AddOptionDialog
+          plate={here.plate}
+          slotId={adding}
+          onClose={() => setAdding(null)}
+          onDone={() => {
+            setAdding(null);
+            onChanged();
+          }}
+        />
+      ) : null}
+    </>
   );
 }

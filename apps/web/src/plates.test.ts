@@ -13,6 +13,7 @@ import {
   newLine,
   newSpecialDraft,
   plateBody,
+  plateCost,
   plateEntries,
   plateNeeds,
   repeatDates,
@@ -389,5 +390,52 @@ describe("what is sent to the server", () => {
     expect(requestWords(w, { ...base, kind: "standing", to: "2026-12-20" }, "2026-12-01")).toMatch(
       /Every day from .* until /,
     );
+  });
+});
+
+describe("what a plate costs", () => {
+  const card = (prices: [string, number][]) => ({
+    id: "c",
+    effectiveFrom: "2026-12-01" as const,
+    monthlyFee: 0,
+    note: null,
+    prices: prices.map(([itemId, amount]) => ({ itemId, serviceId: null, amount })),
+  });
+  const plateCard = card([
+    ["thali", 10000],
+    ["curry", 6000],
+    ["egg", 4000],
+    ["paneer", 9000],
+    ["rice", 1000],
+  ]);
+
+  it("is the plate's price, and what a swap and a portion add to it", () => {
+    expect(plateCost(plate, {}, plateCard)).toEqual({ now: 10000, usual: 10000 });
+    expect(plateCost(plate, { curry: { swapTo: "paneer" }, rice: { qty: 3 } }, plateCard)).toEqual({
+      now: 10000 + 3000 + 1000,
+      usual: 10000,
+    });
+  });
+
+  it("charges less for a cheaper swap only where the plate allows it", () => {
+    expect(plateCost(plate, { curry: { swapTo: "egg" } }, plateCard)?.now).toBe(8000);
+    const strict = { ...plate, lessCredits: false };
+    expect(plateCost(strict, { curry: { swapTo: "egg" } }, plateCard)?.now).toBe(10000);
+  });
+
+  it("adds up the dishes under sum pricing, and uses a special's own amount", () => {
+    const sum = { ...plate, pricing: "sum" as const };
+    expect(plateCost(sum, {}, plateCard)).toEqual({ now: 8000, usual: 8000 });
+    const special = {
+      id: "s",
+      mealId: "thali",
+      amount: 15000,
+    } as unknown as ResolvedPlate["special"];
+    expect(plateCost({ ...plate, special }, {}, plateCard)?.now).toBe(15000);
+  });
+
+  it("says nothing without a card, or when a price is missing", () => {
+    expect(plateCost(plate, {}, null)).toBeNull();
+    expect(plateCost(plate, { curry: { swapTo: "paneer" } }, card([["thali", 10000]]))).toBeNull();
   });
 });

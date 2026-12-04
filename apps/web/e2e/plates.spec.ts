@@ -45,6 +45,10 @@ test("a plate is changed for one day and then for every day: the cook sees both,
         .click();
       const dialog = k.member.getByRole("dialog", { name: "Change your plate" });
       await dialog.getByRole("button", { name: "Egg curry" }).click();
+      await expect(
+        dialog.getByText(/^Today: /),
+        "a money kitchen shows what the plate costs",
+      ).toBeVisible();
       await expectAccessible(k.member, "change your plate");
       await dialog.getByRole("button", { name: "Save" }).click();
       await expect(dialog).toBeHidden();

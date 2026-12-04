@@ -134,6 +134,8 @@ export type IssueCode =
   | "REASON_REQUIRED"
   | "NOT_DECIDED"
   | "ALREADY_VOID"
+  | "ONLY_DECIDER"
+  | "DECISION_DAY_PASSED"
   | "ONLY_AUTHOR"
   | "BACKDATED_RATE_CARD"
   | "BACKDATED_MENU";
@@ -694,17 +696,27 @@ export function checkDecision(
   return [];
 }
 
-/** Only the admin can undo a decision, and says why. */
+/**
+ * The admin can undo any decision, and says why. The cook can take back their own decision, on the day they made
+ * it and before the claim's month is closed.
+ */
 export function checkReversal(
   p: Prepared,
   actor: Actor,
   claimId: string,
   reason: string | null,
 ): Issue[] {
-  if (actor.role !== "admin") return [err("ROLE_CANNOT", MSG.roleCannot5)];
+  if (actor.role === "consumer") return [err("ROLE_CANNOT", MSG.roleCannot5)];
   const d = p.decisionByClaim.get(claimId);
   if (!d) return [err("NOT_DECIDED", MSG.notDecided)];
   if (d.voided) return [err("ALREADY_VOID", MSG.alreadyVoid)];
+  if (actor.role === "supplier") {
+    if (d.decidedBy !== actor.personId) return [err("ONLY_DECIDER", MSG.notYourDecision)];
+    if (d.decidedOn !== p.data.today) return [err("DECISION_DAY_PASSED", MSG.decisionDayPassed)];
+    const claim = p.data.claims.find((c) => c.id === claimId);
+    if (claim && isMonthClosed(p, claim.consumerId, claim.forMonth))
+      return [err("MONTH_CLOSED", MSG.monthClosed)];
+  }
   if (reason === null || reason.trim() === "") return [err("REASON_REQUIRED", MSG.reasonRequired2)];
   return [];
 }

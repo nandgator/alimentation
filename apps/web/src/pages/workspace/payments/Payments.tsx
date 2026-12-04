@@ -23,7 +23,15 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
 import { ClaimsTable } from "./ClaimsTable.tsx";
-import { coveredByClaims, dueOf, inTab, isTab, TABS, type TabValue } from "./claims.ts";
+import {
+  coveredByClaims,
+  dueOf,
+  inTab,
+  isTab,
+  TABS,
+  type TabValue,
+  takeBackDecision,
+} from "./claims.ts";
 import { DecideDialog, type DecideMode } from "./DecideDialog.tsx";
 import { PayDialog } from "./PayDialog.tsx";
 import { useClaims } from "./useClaims.ts";
@@ -89,6 +97,17 @@ function PaymentsScreen() {
     claims.reload();
   };
 
+  /** The Undo on a decision's toast: takes it back, and says if the day or the month has made that too late. */
+  const undoDecision = async (id: string) => {
+    try {
+      await takeBackDecision(ws.api, id);
+      toast.success("Taken back. The claim shows as Reversed.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not undo that.");
+    }
+    refresh();
+  };
+
   const actions = {
     confirm: (c: ClaimDto) =>
       void postJson(
@@ -97,8 +116,10 @@ function PaymentsScreen() {
         "supplier",
       ).then(
         () => {
-          toast.success(`Confirmed ${money(c.amount)} from ${ws.nameOf(c.consumerId)}.`);
           refresh();
+          toast.undo(`Confirmed ${money(c.amount)} from ${ws.nameOf(c.consumerId)}.`, () =>
+            undoDecision(c.id),
+          );
         },
         (e: Error) => toast.error(e.message),
       ),

@@ -260,6 +260,8 @@ export interface Decision {
   note: string | null;
   decidedBy: string;
   decidedAt: string;
+  /** The kitchen's date of `decidedAt`. Without it the cook's own take-back cannot tell the day. */
+  decidedOn?: IsoDate;
   /** Set when an admin reversed the decision. A voided decision counts for nothing. */
   voided: boolean;
 }

@@ -2197,10 +2197,11 @@ export const OPERATIONS: Operation[] = [
     path: "/api/w/:slug/claims/:id/reversal",
     tag: "Payments",
     summary: "Reverse a decided claim",
-    who: "Admin",
+    who: "The admin, or the cook for their own decision",
     kitchen: true,
     money: true,
-    description: "Only for a decided claim that has not been reversed.",
+    description:
+      "Only for a decided claim that has not been reversed, with a reason (up to 500 characters). The admin may reverse any decision. The cook (send `X-Acting-As: supplier`) may take back only a decision they made, only on the day they made it (the kitchen’s day), and not once the claim’s month is closed for that member; otherwise `422 invalid` with `ONLY_DECIDER`, `DECISION_DAY_PASSED` or `MONTH_CLOSED`. The decision stays on record and the claim shows as `Reversed`; it cannot be decided again. Send `X-Want-Patch: 1` to be answered with the kitchen as it now stands (`patch`, `patchAt`).",
     params: { id: ID },
     body: ReverseClaim,
     ok: { status: 201, description: "Reversed." },
@@ -2897,6 +2898,8 @@ export const ISSUE_CODES: [string, string][] = [
   ["REASON_REQUIRED", "A reason is required."],
   ["NOT_DECIDED", "There is no decision to reverse."],
   ["ALREADY_VOID", "The decision was already reversed."],
+  ["ONLY_DECIDER", "Only the cook who made the decision can take it back."],
+  ["DECISION_DAY_PASSED", "The cook can take a decision back only on the day it was made."],
   ["ONLY_AUTHOR", "Only the person who made it can change it."],
   ["LATE_ENTRY", "Warning. The day has passed, so the entry is marked late."],
   ["HOLIDAY", "Warning. The day is a holiday, so no meal is billed anyway."],
@@ -2933,6 +2936,17 @@ Every \`POST\`, \`PATCH\` and \`DELETE\` is refused with 403 if its \`Origin\` i
 ## Who is asking
 
 Inside a kitchen the server resolves the signed-in account to the **person** and **roles** it holds there (one login can hold more than one, for example admin and supplier). \`X-Acting-As\` chooses among them; without it the highest is used. The choice is the caller’s, but a role the person does not hold is ignored.
+
+## Saves that answer with the kitchen
+
+A request that writes inside a kitchen (a \`POST\`, \`PATCH\`, \`PUT\` or \`DELETE\` under \`/api/w/:slug\` that answers with a save) may send \`X-Want-Patch: 1\`. The save is then answered with the kitchen as it now stands, so a page need not ask again: the save’s own result (\`{ id }\`, \`{ id, warnings }\`, …) plus two fields.
+
+| Field | Meaning |
+| --- | --- |
+| \`patch\` | What \`GET /bootstrap\` would say now, for the person and role that made the save. \`null\` when the save is done but the kitchen could not be read just then: ask \`GET /bootstrap\` again. |
+| \`patchAt\` | When the kitchen was read, in milliseconds since 1970. A caller that applies several patches keeps the one with the greater \`patchAt\`. |
+
+A save that has nothing to say (204) answers \`200\` with just \`{ patch, patchAt }\` when asked this way. Without the header, or with any other value, the answer is as documented on each route. An agent or a script need not send it.
 
 ## Formats
 

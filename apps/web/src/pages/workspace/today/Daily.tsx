@@ -42,7 +42,7 @@ import { PlateDialog } from "../meals/PlateDialog.tsx";
 import { SpecialDialog } from "../meals/SpecialForm.tsx";
 import { useAsks } from "../meals/useAsks.ts";
 import { AsksSheet } from "./AsksSheet.tsx";
-import { longDay, relativeDay, shortDay } from "./days.ts";
+import { longDay, offDay, relativeDay, shortDay } from "./days.ts";
 import { LoadError } from "./LoadError.tsx";
 import { Prep } from "./Prep.tsx";
 import { RollRowView, type RowMay } from "./RollRowView.tsx";
@@ -745,11 +745,20 @@ export function Daily() {
           value={near.includes(date) ? [date] : []}
           onValueChange={(v: string[]) => v[0] && setDate(v[0])}
         >
-          {near.map((d) => (
-            <ToggleGroupItem key={d} value={d}>
-              {relativeDay(d, today)}
-            </ToggleGroupItem>
-          ))}
+          {near.map((d) => {
+            const off = offDay(d, boot.policy, boot.holidays);
+            return (
+              <ToggleGroupItem
+                key={d}
+                value={d}
+                aria-label={off ? `${relativeDay(d, today)}, closed: ${off}` : undefined}
+                title={off ? `Closed: ${off}` : undefined}
+                className={off ? "text-muted-foreground line-through" : undefined}
+              >
+                {relativeDay(d, today)}
+              </ToggleGroupItem>
+            );
+          })}
         </ToggleGroup>
         <DateField
           value={date}
@@ -757,6 +766,7 @@ export function Daily() {
           today={today}
           presets={false}
           label="Choose a day"
+          isClosed={(d) => offDay(d as IsoDate, boot.policy, boot.holidays) !== null}
           className="w-auto"
         />
       </div>

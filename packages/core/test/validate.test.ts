@@ -355,11 +355,54 @@ describe("the supplier decides once", () => {
   it("can be reversed only by the admin, once, with a reason", () => {
     const decided = prep({ claims: [claim()], decisions: [decision()] });
     expect(checkReversal(decided, admin, "claim-1", "paid twice")).toEqual([]);
-    expect(codes(checkReversal(decided, supplier, "claim-1", "x"))).toEqual(["ROLE_CANNOT"]);
+    expect(codes(checkReversal(decided, consumer, "claim-1", "x"))).toEqual(["ROLE_CANNOT"]);
     expect(codes(checkReversal(decided, admin, "claim-1", " "))).toEqual(["REASON_REQUIRED"]);
     expect(codes(checkReversal(pending, admin, "claim-1", "x"))).toEqual(["NOT_DECIDED"]);
     const reversed = prep({ claims: [claim()], decisions: [decision({ voided: true })] });
     expect(codes(checkReversal(reversed, admin, "claim-1", "x"))).toEqual(["ALREADY_VOID"]);
+  });
+});
+
+describe("the cook takes back their own decision", () => {
+  const today = "2026-10-26";
+  const own = (over = {}) =>
+    prep({
+      today,
+      claims: [claim()],
+      decisions: [decision({ decidedBy: "maple", decidedOn: today, ...over })],
+    });
+  it("accepts it on the day, from the cook who decided, with a reason", () => {
+    expect(checkReversal(own(), supplier, "claim-1", "taken back")).toEqual([]);
+    expect(codes(checkReversal(own(), supplier, "claim-1", " "))).toEqual(["REASON_REQUIRED"]);
+  });
+  it("refuses another cook's decision", () => {
+    const other: Actor = { personId: "other-cook", role: "supplier" };
+    expect(codes(checkReversal(own(), other, "claim-1", "x"))).toEqual(["ONLY_DECIDER"]);
+  });
+  it("refuses it the day after, and when the day is unknown, yet the admin still may", () => {
+    const old = own({ decidedOn: "2026-10-25" });
+    expect(codes(checkReversal(old, supplier, "claim-1", "x"))).toEqual(["DECISION_DAY_PASSED"]);
+    expect(codes(checkReversal(own({ decidedOn: undefined }), supplier, "claim-1", "x"))).toEqual([
+      "DECISION_DAY_PASSED",
+    ]);
+    expect(checkReversal(old, admin, "claim-1", "x")).toEqual([]);
+  });
+  it("refuses it once the claim's month is closed", () => {
+    const closed = prep({
+      today,
+      claims: [claim()],
+      decisions: [decision({ decidedBy: "maple", decidedOn: today })],
+      closes: [close({ consumerId: "jovial", forMonth: "2026-10" })],
+    });
+    expect(codes(checkReversal(closed, supplier, "claim-1", "x"))).toEqual(["MONTH_CLOSED"]);
+  });
+  it("refuses a decision already reversed, or none at all", () => {
+    expect(codes(checkReversal(own({ voided: true }), supplier, "claim-1", "x"))).toEqual([
+      "ALREADY_VOID",
+    ]);
+    expect(
+      codes(checkReversal(prep({ today, claims: [claim()] }), supplier, "claim-1", "x")),
+    ).toEqual(["NOT_DECIDED"]);
   });
 });
 

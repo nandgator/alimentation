@@ -36,6 +36,7 @@ export function DateField({
   today,
   placeholder = "Choose a date",
   label = "Choose a date",
+  isClosed,
   className,
   ...props
 }: {
@@ -48,6 +49,8 @@ export function DateField({
   placeholder?: string;
   /** Names the calendar for assistive technology. */
   label?: string;
+  /** Days to mark as not working (shown struck through, still pickable): a weekly off or a holiday. */
+  isClosed?: (iso: string) => boolean;
 } & Omit<ComponentProps<typeof Button>, "value" | "onChange" | "children">) {
   const [open, setOpen] = useState(false);
   const narrow = useIsNarrow();
@@ -85,6 +88,8 @@ export function DateField({
         selected={value ? dateOf(value) : undefined}
         defaultMonth={value ? dateOf(value) : dateOf(now)}
         onSelect={(d) => d && pick(isoOf(d))}
+        modifiers={isClosed ? { closed: (d: Date) => isClosed(isoOf(d)) } : undefined}
+        modifiersClassNames={{ closed: "[&>button]:text-muted-foreground [&>button]:line-through" }}
         disabled={[
           ...(min ? [{ before: dateOf(min) }] : []),
           ...(max ? [{ after: dateOf(max) }] : []),

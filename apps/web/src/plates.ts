@@ -9,12 +9,14 @@ import type {
   PlatePricing,
   PlateRequest,
   PlateVersion,
+  RateCard,
   RequestStatus,
   ResolvedLine,
   ResolvedPlate,
   Special,
   SpecialMode,
 } from "@alimentation/core";
+import { priceOf } from "@alimentation/core";
 import {
   itemName,
   plateChangeWords,
@@ -257,6 +259,59 @@ export function appliedLine(
   e: SlotEdit | undefined,
 ): { dishId: string; qty: number } {
   return { dishId: e?.swapTo ?? l.dishId, qty: e?.qty ?? l.qty };
+}
+
+/**
+ * What a plate costs in a money kitchen, by the engine's own rule: plate pricing is the plate's price (or its special's
+ * amount) plus what swaps and portions add, never below zero; sum pricing is every dish's price times its quantity.
+ * `now` has the edits applied; `usual` is the plate as the menu has it. Null when a price the sum needs is missing
+ * (the engine would not bill it either) or the special's amount was not sent to this reader.
+ */
+export function plateCost(
+  plate: ResolvedPlate,
+  edits: SlotEdits,
+  card: RateCard | null | undefined,
+): { now: number; usual: number } | null {
+  if (!card) return null;
+  const sp = plate.special;
+  if (sp && sp.amount === undefined) return null;
+  const price = (id: string) => priceOf(card, id, plate.serviceId, plate.date);
+  const pricing = sp && sp.amount !== null ? "plate" : plate.pricing;
+  const cost = (served: (l: ResolvedLine) => { dishId: string; qty: number }): number => {
+    if (pricing !== "plate") {
+      let sum = 0;
+      for (const l of plate.lines) {
+        const s = served(l);
+        sum += price(s.dishId) * s.qty;
+      }
+      return sum;
+    }
+    let diffs = 0;
+    for (const l of plate.lines) {
+      const s = served(l);
+      if (s.dishId === l.slotId && s.qty === l.defaultQty) continue;
+      let swap = s.dishId === l.slotId ? 0 : (price(s.dishId) - price(l.slotId)) * l.defaultQty;
+      let portion = (s.qty - l.defaultQty) * price(s.dishId);
+      if (!plate.lessCredits && swap + portion < 0) {
+        if (swap > 0 && portion < 0) portion = -swap;
+        else if (swap < 0 && portion > 0) swap = -portion;
+        else {
+          swap = 0;
+          portion = 0;
+        }
+      }
+      diffs += swap + portion;
+    }
+    return Math.max(0, (sp?.amount ?? price(plate.mealId)) + diffs);
+  };
+  try {
+    return {
+      now: cost((l) => appliedLine(l, edits[l.slotId])),
+      usual: cost((l) => ({ dishId: l.slotId, qty: l.defaultQty })),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** A change the sheet would write: `swapTo` null keeps the slot's dish; `qty` null keeps the portion. */

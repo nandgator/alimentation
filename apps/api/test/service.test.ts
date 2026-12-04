@@ -1,4 +1,4 @@
-import { type Policy, rupees } from "@alimentation/core";
+import { localNow, type Month, type Policy, rupees } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "../src/workspace/context.ts";
 import { ApiError } from "../src/workspace/errors.ts";
@@ -271,10 +271,10 @@ describe("paying: claim, confirm, dispute, reverse", () => {
     ).toBe(403);
   });
 
-  it("lets only the admin reverse a decision, with a reason, after which it counts for nothing", async () => {
+  it("lets the admin reverse a decision, with a reason, after which it counts for nothing", async () => {
     const claims = await fx.svc.listClaims(fx.admin);
     const confirmed = claims.find((c) => c.status === "Confirmed")!;
-    expect((await thrown(fx.svc.reverse(fx.supplier, confirmed.id, "x"))).code).toBe("invalid");
+    expect((await thrown(fx.svc.reverse(jovial, confirmed.id, "x"))).code).toBe("invalid");
     expect((await thrown(fx.svc.reverse(fx.admin, confirmed.id, " "))).code).toBe("invalid");
     await fx.svc.reverse(fx.admin, confirmed.id, "entered twice");
     const s = await statement(jovial);
@@ -284,6 +284,57 @@ describe("paying: claim, confirm, dispute, reverse", () => {
       reversalReason: "entered twice",
     });
     expect((await thrown(fx.svc.reverse(fx.admin, confirmed.id, "again"))).code).toBe("invalid");
+  });
+});
+
+describe("the cook takes back their own decision", () => {
+  let fx: Fixture;
+  let jovial: Actor;
+  let smruti: Actor;
+  beforeAll(async () => {
+    fx = await makeFixture();
+    ({ jovial, smruti } = await seedSpec(fx));
+    // The database stamps a decision with the real time, so the kitchen's day is the real day too.
+    fx.clock.now = new Date();
+  });
+  afterAll(async () => fx.close());
+
+  const thisMonth = () => localNow(fx.clock.now, "Asia/Kolkata").date.slice(0, 7) as Month;
+  const claimFor = async (who: Actor) =>
+    (
+      await fx.svc.addClaim(who, {
+        consumerId: who.personId,
+        paidAt: localNow(fx.clock.now, "Asia/Kolkata").date,
+        forMonth: thisMonth(),
+        amount: rupees(100),
+        method: "UPI",
+      })
+    ).id;
+
+  it("reverses a confirm the same day, so it counts for nothing and cannot be decided again", async () => {
+    const id = await claimFor(jovial);
+    await fx.svc.decide(fx.supplier, id, "Confirmed", null);
+    await fx.svc.reverse(fx.supplier, id, "Taken back by the cook.");
+    expect((await fx.svc.listClaims(jovial)).find((c) => c.id === id)).toMatchObject({
+      status: "Reversed",
+      reversalReason: "Taken back by the cook.",
+    });
+    expect((await thrown(fx.svc.decide(fx.supplier, id, "Confirmed", null))).code).toBe("invalid");
+  });
+
+  it("reverses a dispute the same day too", async () => {
+    const id = await claimFor(smruti);
+    await fx.svc.decide(fx.supplier, id, "Disputed", "not received");
+    await fx.svc.reverse(fx.supplier, id, "Taken back by the cook.");
+    expect((await fx.svc.listClaims(smruti)).find((c) => c.id === id)?.status).toBe("Reversed");
+  });
+
+  it("does not let a member, or a cook who did not decide it, take a decision back", async () => {
+    const id = await claimFor(jovial);
+    await fx.svc.decide(fx.supplier, id, "Confirmed", null);
+    expect((await thrown(fx.svc.reverse(jovial, id, "mine"))).code).toBe("invalid");
+    const other: Actor = { personId: fx.admin.personId, role: "supplier" };
+    expect((await thrown(fx.svc.reverse(other, id, "not mine"))).code).toBe("invalid");
   });
 });
 

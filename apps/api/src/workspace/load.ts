@@ -351,7 +351,9 @@ export async function loadEngineData(
       : none,
     moneyEnabled
       ? tx.query<R>(
-          `SELECT d.claim_id, d.decision, d.decided_by, d.decided_at, (r.claim_id IS NOT NULL) AS voided
+          `SELECT d.claim_id, d.decision, d.decided_by, d.decided_at,
+                (d.decided_at AT TIME ZONE (SELECT time_zone FROM workspace))::date AS decided_on,
+                (r.claim_id IS NOT NULL) AS voided
          FROM claim_decision d LEFT JOIN claim_reversal r ON r.claim_id = d.claim_id`,
         )
       : none,
@@ -433,6 +435,7 @@ export async function loadEngineData(
         note: null,
         decidedBy: d.decided_by,
         decidedAt: d.decided_at,
+        decidedOn: d.decided_on,
         voided: d.voided,
       }),
     ),

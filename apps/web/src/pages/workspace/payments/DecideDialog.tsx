@@ -6,6 +6,7 @@ import { AppForm, FormDialog, FormField, toast, useAppForm } from "@/components/
 import { Textarea } from "@/components/ui/textarea";
 import { money, monthLong } from "@/format";
 import { useWorkspace } from "../context.tsx";
+import { takeBackDecision } from "./claims.ts";
 
 export type DecideMode = "dispute" | "reverse";
 
@@ -75,7 +76,18 @@ export function DecideDialog({
               "supplier",
             );
           else await postJson(`${ws.api}/claims/${claim.id}/reversal`, { reason });
-          toast.success(dispute ? `Disputed ${what}.` : `Reversed ${what}.`);
+          if (dispute) {
+            const id = claim.id;
+            toast.undo(`Disputed ${what}.`, async () => {
+              try {
+                await takeBackDecision(ws.api, id);
+                toast.success("Taken back. The claim shows as Reversed.");
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : "Could not undo that.");
+              }
+              onDone();
+            });
+          } else toast.success(`Reversed ${what}.`);
           onDone();
           onClose();
         }}

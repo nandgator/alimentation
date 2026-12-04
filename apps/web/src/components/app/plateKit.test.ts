@@ -135,6 +135,15 @@ describe("the plate kit renders", () => {
     const staff = html(h(PlateSheet, { ...props, rule: "staff" }));
     expect(staff).not.toContain("Ask the cook");
     expect(staff).toContain("cook records plate changes");
+    const money = html(
+      h(PlateSheet, { ...props, rule: "direct", total: () => ({ now: 14600, usual: 10000 }) }),
+    );
+    expect(money).toContain("usually");
+    expect(html(h(PlateSheet, { ...props, rule: "direct" }))).not.toContain("usually");
+    expect(html(h(PlateSheet, { ...props, rule: "direct" }))).not.toContain("Add another option");
+    expect(html(h(PlateSheet, { ...props, rule: "direct", onAddOption: noop }))).toContain(
+      "Add another option",
+    );
   });
 
   it("the summary, special fields and request list", () => {

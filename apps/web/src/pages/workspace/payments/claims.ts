@@ -8,6 +8,7 @@ import {
   type PayMethod,
   type StatementDto,
 } from "@alimentation/core";
+import { postJson } from "@/api";
 import type { Status } from "@/components/app";
 
 /** The tabs of the admin's and the cook's list. A claim is on exactly one of them, and on All as well. */
@@ -101,3 +102,10 @@ export function rememberMethod(slug: string, method: PayMethod): void {
     // Not remembering is harmless.
   }
 }
+
+/** What the books say when the cook takes back a decision from the Undo on its toast. */
+export const TAKE_BACK_REASON = "Taken back by the cook.";
+
+/** The cook takes back their own decision on a claim: the same request the admin's Reverse makes, with the cook's hat on. */
+export const takeBackDecision = (api: string, claimId: string) =>
+  postJson(`${api}/claims/${claimId}/reversal`, { reason: TAKE_BACK_REASON }, "supplier");

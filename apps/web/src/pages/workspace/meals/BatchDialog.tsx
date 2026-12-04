@@ -9,7 +9,13 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { itemName, serviceName, severalServices } from "../../../catalogue.ts";
 import { dayMonth, plural, weekday } from "../../../format.ts";
 import { intentOptions } from "../../../logForm.ts";
-import { changesFrom, PLATE_ROUTES, type PlateLogBody, type SlotEdits } from "../../../plates.ts";
+import {
+  changesFrom,
+  PLATE_ROUTES,
+  type PlateLogBody,
+  plateCost,
+  type SlotEdits,
+} from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
 import { batchRefusals, batchWrites, plateChangeSummary, sharedPlate } from "./dayPlate.ts";
 
@@ -228,6 +234,7 @@ export function BatchDialog({
               rule="direct"
               actor="cook"
               busy={busy}
+              total={ws.money ? (e) => plateCost(plate, e, boot.rateCard) : undefined}
               onSubmit={() => void send()}
             />
           ) : (

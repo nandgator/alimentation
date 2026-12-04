@@ -455,7 +455,7 @@ CREATE TABLE claim_decision (
   CHECK (decision <> 'Disputed' OR note_enc IS NOT NULL)
 );
 
--- Only the admin can undo a decision, and says why. The decision row itself stays.
+-- The admin (any decision) or the cook (their own, the same day) can undo a decision, and says why. The decision row itself stays.
 CREATE TABLE claim_reversal (
   claim_id    uuid PRIMARY KEY REFERENCES claim_decision (claim_id),
   reason_enc  enc_blob NOT NULL,
@@ -1734,7 +1734,14 @@ CREATE POLICY decision_supplier_insert ON claim_decision FOR INSERT WITH CHECK (
 CREATE POLICY reversal_read ON claim_reversal FOR SELECT USING (
   app_role() IN ('admin', 'supplier')
   OR EXISTS (SELECT 1 FROM claim c WHERE c.id = claim_id AND c.consumer_id = app_person()));
-CREATE POLICY reversal_admin_insert ON claim_reversal FOR INSERT WITH CHECK (app_role() = 'admin');
+-- The admin reverses any decision. The cook takes back their own, on the day they made it.
+CREATE POLICY reversal_insert ON claim_reversal FOR INSERT WITH CHECK (
+  app_role() = 'admin'
+  OR (app_role() = 'supplier' AND EXISTS (
+    SELECT 1 FROM claim_decision d
+    WHERE d.claim_id = claim_reversal.claim_id
+      AND d.decided_by = app_person()
+      AND (d.decided_at AT TIME ZONE (SELECT time_zone FROM workspace))::date = workspace_today())));
 
 CREATE POLICY settlement_read ON settlement FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR consumer_id = app_person());

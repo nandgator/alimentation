@@ -1,5 +1,5 @@
 import type { ClaimDto, ClaimStatus } from "@alimentation/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   badgeOf,
   coveredByClaims,
@@ -7,6 +7,8 @@ import {
   inTab,
   rememberedMethod,
   rememberMethod,
+  TAKE_BACK_REASON,
+  takeBackDecision,
   totalOf,
   waited,
 } from "./claims.ts";
@@ -106,5 +108,40 @@ describe("the remembered method", () => {
   it("falls back to UPI where storage is missing", () => {
     expect(rememberedMethod("kitchen")).toBe("UPI");
     expect(() => rememberMethod("kitchen", "Cash")).not.toThrow();
+  });
+});
+
+describe("taking back a decision from its toast", () => {
+  it("posts a reversal for that claim, with a reason, as the cook", async () => {
+    const fetcher = vi.fn(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      await takeBackDecision("/api/w/x", "c1");
+      const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe("/api/w/x/claims/c1/reversal");
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(String(init.body))).toEqual({ reason: TAKE_BACK_REASON });
+      expect(JSON.stringify(init.headers).toLowerCase()).toContain("supplier");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says what the server refused, so the toast can show it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ error: { code: "invalid", message: "That month is closed." } }),
+            { status: 422 },
+          ),
+      ),
+    );
+    try {
+      await expect(takeBackDecision("/api/w/x", "c1")).rejects.toThrow("That month is closed.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -228,15 +228,15 @@ describe("decisions, settlements, prices and rules never change", () => {
     ).toBe("23503"); // and the key holds even for the owner
   });
 
-  it("lets only the admin reverse a decision, with a reason, once", async () => {
+  it("lets the admin reverse a decision, with a reason, once", async () => {
     const reason = fakeEnc("paid twice");
     expect(
       (
         await dbError(
           rows(
-            s.supplier,
+            s.jovial,
             `INSERT INTO claim_reversal (claim_id, reason_enc, reversed_by) VALUES ($1, $2, $3)`,
-            [s.claimS, reason, s.supplier.personId],
+            [s.claimS, reason, s.jovial.personId],
           ),
         )
       ).code,
@@ -260,6 +260,31 @@ describe("decisions, settlements, prices and rules never change", () => {
     ).toBe("23505");
     expect((await rows(s.jovial, "SELECT 1 FROM claim_reversal")).length).toBe(0); // hers, not his
     expect((await rows(s.smruti, "SELECT 1 FROM claim_reversal")).length).toBe(1);
+  });
+
+  it("lets the cook reverse their own decision of today, and no other", async () => {
+    const reason = fakeEnc("taken back");
+    const decided = async (decidedBy: string, daysAgo: number) => {
+      const id = randomUUID();
+      await ws.owner.query(
+        `INSERT INTO claim (id, consumer_id, paid_at, for_month, amount, method) VALUES ($1, $2, '2026-10-25', '2026-10-01', 100, 'UPI')`,
+        [id, s.jovial.personId],
+      );
+      await ws.owner.query(
+        `INSERT INTO claim_decision (claim_id, decision, decided_by, decided_at) VALUES ($1, 'Confirmed', $2, now() - make_interval(days => $3))`,
+        [id, decidedBy, daysAgo],
+      );
+      return id;
+    };
+    const reverse = (id: string) =>
+      rows(
+        s.supplier,
+        `INSERT INTO claim_reversal (claim_id, reason_enc, reversed_by) VALUES ($1, $2, $3)`,
+        [id, reason, s.supplier.personId],
+      );
+    expect((await dbError(reverse(await decided(s.admin.personId, 0)))).code).toBe("42501");
+    expect((await dbError(reverse(await decided(s.supplier.personId, 2)))).code).toBe("42501");
+    await reverse(await decided(s.supplier.personId, 0));
   });
 
   it("requires a reason to dispute and an amount to record a payment", async () => {
