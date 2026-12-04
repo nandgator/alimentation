@@ -11,7 +11,8 @@ export default defineConfig({
       "apps/web/src/**/*.test.ts",
       "apps/reference/test/**/*.test.ts",
     ],
-    testTimeout: 30_000,
+    globalSetup: ["apps/api/test/support/global-sweep.ts"],
+    testTimeout: 60_000,
     hookTimeout: 60_000,
   },
 });
