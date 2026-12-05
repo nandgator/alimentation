@@ -5,8 +5,14 @@ import {
   expectAccessible,
   expectNoSidewaysScroll,
   firstOfMonth,
+  shot,
   signIn,
 } from "./support.ts";
+
+// These work on what is served today, and the kitchen serves Monday to Friday.
+test.beforeEach(() => {
+  test.skip([0, 6].includes(new Date().getDay()), "needs a working day today");
+});
 
 /** A kitchen with a menu, and a consumer who has joined, made through the API. The owner is its admin and cook. */
 async function seed(owner: Page, member: Page, tag: string) {
@@ -116,6 +122,7 @@ test.describe("Today", () => {
     expect(off.ok()).toBe(true);
     await page.reload();
     await expect(page.getByText("The kitchen is off today")).toBeVisible();
+    await shot(page, info, "today-kitchen-off");
     await expect(page.getByText("On the menu:")).toHaveCount(0);
     await expect(page.getByText(/for this meal/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Mark the kitchen off" })).toHaveCount(0);
@@ -135,8 +142,13 @@ test.describe("Today", () => {
     const { slug } = await seed(page, await member.newPage(), "days");
     await page.goto(`/w/${slug}/today`);
     await page.getByRole("button", { name: "Tomorrow" }).click();
+    await shot(page, info, "today-tomorrow");
+    await page.getByRole("button", { name: /\d{4}$/ }).click();
+    await shot(page, info, "today-day-picker");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("grid")).toBeHidden();
     await expect(page).toHaveURL(/date=/);
-    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await page.getByRole("button", { name: /^Today/ }).click();
     await expect(page).not.toHaveURL(/date=/);
     await member.close();
   });
@@ -183,6 +195,7 @@ test.describe("Specials", () => {
     await page.getByRole("button", { name: "Sign up Jovial for Fish fry" }).click();
     await expect(page.getByText("Jovial is signed up for Fish fry.")).toBeVisible();
     await expect(page.getByText("Fish fry joins 1")).toBeVisible();
+    await shot(page, info, "special-signup-toast");
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(page.getByRole("button", { name: "Sign up Jovial for Fish fry" })).toHaveAttribute(
       "aria-pressed",
@@ -252,21 +265,37 @@ test.describe("Plates", () => {
     while ([0, 6].includes(d.getUTCDay()));
     const day = d.toISOString().slice(0, 10);
 
+    for (const name of ["Gentle", "Hearty", "Quiet"])
+      await page.request.post(`${w}/people`, {
+        data: { name, role: "consumer", activeFrom: firstOfMonth() },
+      });
     await page.goto(`/w/${slug}/today?date=${day}`);
     await page.getByRole("button", { name: "Change Jovial's plate" }).click();
     const dialog = page.getByRole("dialog", { name: "Change a plate" });
     await dialog.getByRole("button", { name: "Egg curry" }).click();
+    await shot(page, info, "plate-sheet-cook");
+    const more = dialog.getByRole("button", { name: /Add another option/ });
+    if (await more.count()) {
+      await more.first().click();
+      await shot(page, info, "plate-add-option");
+      await page
+        .getByRole("dialog", { name: /Another option for/ })
+        .getByRole("button", { name: "Cancel" })
+        .click();
+    }
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/Jovial's plate changed/)).toBeVisible();
     await expect(
       page.getByRole("list", { name: "On the plate" }).getByText("Egg curry"),
     ).toBeVisible();
     await expect(page.getByText(/1 plate · Egg curry 1/)).toBeVisible();
+    await shot(page, info, "roll-plate-changed");
 
     // Select mode: tick the person, skip them in one batch, undo.
     await page.getByRole("button", { name: "Select", exact: true }).click();
     await page.getByRole("checkbox", { name: "Select Jovial" }).click();
     await expect(page.getByText("1 person selected")).toBeVisible();
+    await shot(page, info, "roll-select-mode");
     await page
       .getByRole("toolbar", { name: "Selected people" })
       .getByRole("button", { name: "Skip" })

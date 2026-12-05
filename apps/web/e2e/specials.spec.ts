@@ -1,6 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 import { seedMeals, setRules, workingDayAfter } from "./meals.ts";
-import { expectAccessible } from "./support.ts";
+import { expectAccessible, shot } from "./support.ts";
+
+// These work on what is served today, and the kitchen serves Monday to Friday.
+test.beforeEach(() => {
+  test.skip([0, 6].includes(new Date().getDay()), "needs a working day today");
+});
 
 interface Row {
   date: string;
@@ -45,10 +50,12 @@ test("the cook adds a special in one dialog, serves everyone, takes it away agai
       await expect(dialog.getByText(/Instead of .* for 1 person/)).toBeVisible();
       await dialog.getByLabel("Price (optional)").fill("90");
       await expectAccessible(page, "add a special");
+      await shot(page, info, "special-dialog");
       await dialog.getByRole("button", { name: "Add the special" }).click();
       await expect(dialog).toBeHidden();
       // The page stays where the cook was, and the menu line says what is served instead.
       await expect(page.getByText(/Special:\s*Biryani/)).toBeVisible();
+      await shot(page, info, "special-served-today");
     });
 
     await test.step("Undo takes it away, and nothing was needed on the menu's meal", async () => {
@@ -146,6 +153,7 @@ test("a leave on a special day: charged on the special only if it came first and
       expect(await charge(late)).toBe(0);
       await page.goto(`/w/${k.slug}/today?date=${late}`);
       await expect(page.getByText("Everyone may skip free")).toBeVisible();
+      await shot(page, info, "leave-on-special");
     });
   } finally {
     await k.context.close();

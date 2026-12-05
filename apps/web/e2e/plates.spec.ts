@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { seedMeals, workingDayAfter } from "./meals.ts";
-import { expectAccessible } from "./support.ts";
+import { expectAccessible, shot } from "./support.ts";
+
+// These work on what is served today, and the kitchen serves Monday to Friday.
+test.beforeEach(() => {
+  test.skip([0, 6].includes(new Date().getDay()), "needs a working day today");
+});
 
 interface Row {
   date: string;
@@ -50,6 +55,7 @@ test("a plate is changed for one day and then for every day: the cook sees both,
         "a money kitchen shows what the plate costs",
       ).toBeVisible();
       await expectAccessible(k.member, "change your plate");
+      await shot(k.member, info, "plate-sheet-member");
       await dialog.getByRole("button", { name: "Save" }).click();
       await expect(dialog).toBeHidden();
       await expect
@@ -66,6 +72,7 @@ test("a plate is changed for one day and then for every day: the cook sees both,
       await page.goto(`/w/${k.slug}/today`);
       await expect(page.getByText(/Egg curry/).first()).toBeVisible();
       await expectAccessible(page, "today with a plate change");
+      await shot(page, info, "plate-today-roll");
     });
 
     await test.step("a regular change from a later day is kept on the person's page and moves each day after it", async () => {

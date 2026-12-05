@@ -502,6 +502,7 @@ export function Daily() {
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="-ml-2"
                     aria-label={`Take ${itemName(boot, s.replace.mealId)} off the day`}
                     onClick={() => s.replace && void removeSpecial(s.replace)}
                   >
@@ -529,6 +530,7 @@ export function Daily() {
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="-ml-2"
                     aria-label={`Take ${itemName(boot, sp.mealId)} off the day`}
                     onClick={() => void removeSpecial(sp)}
                   >

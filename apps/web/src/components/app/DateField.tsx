@@ -94,7 +94,7 @@ export function DateField({
           ...(min ? [{ before: dateOf(min) }] : []),
           ...(max ? [{ after: dateOf(max) }] : []),
         ]}
-        className="mx-auto p-0"
+        className={cn("mx-auto bg-transparent p-0", narrow && "[--cell-size:--spacing(11)]")}
       />
     </div>
   );

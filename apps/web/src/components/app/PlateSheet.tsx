@@ -233,7 +233,7 @@ export function PlateSheet({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="self-start"
+                    className="-ml-2 self-start"
                     onClick={() => onAddOption(l.slotId)}
                   >
                     <PlusIcon /> Add another option…
