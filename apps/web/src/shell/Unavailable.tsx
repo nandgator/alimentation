@@ -8,6 +8,7 @@ import {
   EmptyHeader,
   EmptyMedia,
 } from "@/components/ui/empty";
+import { ALL_KITCHENS } from "../kitchens.ts";
 
 /**
  * The answer to every address that is not for the person: a page that is not there, a screen of another
@@ -17,7 +18,7 @@ import {
 export function Unavailable({
   title,
   reason,
-  home = "/app",
+  home = ALL_KITCHENS,
   homeLabel = "Go to your home",
   showKitchens = true,
   onRetry,
@@ -62,7 +63,7 @@ export function Unavailable({
           {homeLabel}
         </Button>
         {showKitchens ? (
-          <Button variant="outline" nativeButton={false} render={<Link href="/app" />}>
+          <Button variant="outline" nativeButton={false} render={<Link href={ALL_KITCHENS} />}>
             All kitchens
           </Button>
         ) : null}

@@ -7,6 +7,7 @@ import {
   type KitchenFigures,
   probeAddress,
   slugify,
+  soleKitchen,
   sumOrganisation,
   totalsOf,
 } from "./kitchens.ts";
@@ -219,5 +220,23 @@ describe("addresses", () => {
         throw new Error("offline");
       }),
     ).toBe("unknown");
+  });
+});
+
+describe("soleKitchen", () => {
+  const one = { slug: "maple", state: "ACTIVE" };
+  it("opens the only running kitchen of a person who has nothing else to see", () => {
+    expect(soleKitchen({ workspaces: [one] }, false)).toBe("maple");
+  });
+  it("shows the list when asked, with several, with none, or when the kitchen is not running", () => {
+    expect(soleKitchen({ workspaces: [one] }, true)).toBeNull();
+    expect(soleKitchen({ workspaces: [one, { slug: "elm", state: "ACTIVE" }] }, false)).toBeNull();
+    expect(soleKitchen({ workspaces: [] }, false)).toBeNull();
+    expect(soleKitchen({}, false)).toBeNull();
+    expect(soleKitchen({ workspaces: [{ slug: "maple", state: "MOVED" }] }, false)).toBeNull();
+  });
+  it("keeps the list for a head office or an operator", () => {
+    expect(soleKitchen({ workspaces: [one], organisations: [{}] }, false)).toBeNull();
+    expect(soleKitchen({ workspaces: [one], operator: true }, false)).toBeNull();
   });
 });

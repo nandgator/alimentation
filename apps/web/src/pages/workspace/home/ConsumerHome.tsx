@@ -40,6 +40,7 @@ import { PlateDialog } from "../meals/PlateDialog.tsx";
 import { useAsks } from "../meals/useAsks.ts";
 import { PayDialog } from "../payments/PayDialog.tsx";
 import { relativeDay, shortDay } from "../today/days.ts";
+import { MenuCard } from "./MenuCard.tsx";
 import { SharesTotals } from "./SharesTotals.tsx";
 import { type DaySlot, nextDays, upcomingSpecials } from "./today.ts";
 
@@ -253,7 +254,7 @@ function NextMeals({ me, src, rule }: Own) {
   const [changing, setChanging] = useState<{ date: IsoDate; serviceId: string } | null>(null);
   const several = everSeveral(boot);
   const data = src.data;
-  const days = nextDays(boot, today, src.log.data ?? [], boot.me.personId, 2);
+  const days = nextDays(boot, today, src.log.data ?? [], boot.me.personId, 3);
   const label = (d: IsoDate) => (d === today ? "Today" : relativeDay(d, today));
 
   const skip = (date: IsoDate, slot: DaySlot) => {
@@ -641,7 +642,7 @@ function ThisMonth({ statement }: { statement: StatementDto }) {
                 />
               }
             >
-              <CardHeading>This month: {monthLong(boot.currentMonth)}</CardHeading>
+              <CardHeading>This month</CardHeading>
               <ChevronDownIcon
                 aria-hidden="true"
                 className={`size-4 transition-transform ${shown ? "rotate-180" : ""}`}
@@ -660,7 +661,7 @@ function ThisMonth({ statement }: { statement: StatementDto }) {
 }
 
 /**
- * The consumer's Home: what they owe above the fold, this month's bill folded under it, the next two days of meals
+ * The consumer's Home: what they owe above the fold, this month's bill folded under it, the next three days of meals
  * with a Skip on each, and the latest things done to their records.
  */
 export function ConsumerHome() {
@@ -700,6 +701,7 @@ export function ConsumerHome() {
           <div className="flex flex-col gap-4">
             <Specials {...own} />
             <NextMeals {...own} />
+            <MenuCard />
           </div>
           <div className="flex flex-col gap-4">
             {ws.money && money ? <ThisMonth statement={money} /> : null}

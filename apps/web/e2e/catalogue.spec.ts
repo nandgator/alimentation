@@ -138,8 +138,8 @@ test("a kitchen with one service has no service control on any screen of its day
     await closeDialog(page, menu);
 
     await page.goto(`/w/${slug}/setup/prices`);
-    await page.getByRole("button", { name: "New prices" }).first().click();
-    const prices = page.getByRole("dialog", { name: "New prices" });
+    await page.getByRole("button", { name: "Add prices" }).first().click();
+    const prices = page.getByRole("dialog", { name: "Add prices" });
     await expect(prices.getByLabel("Veg, per plate", { exact: true })).toBeVisible();
     await expectNone(page, "new prices");
     await expectAccessible(page, "new prices, one service");
@@ -241,8 +241,8 @@ test("a kitchen with three services has the controls, and each does what it says
 
   await test.step("a price can differ in one service", async () => {
     await page.goto(`/w/${slug}/setup/prices`);
-    await page.getByRole("button", { name: "New prices" }).first().click();
-    const dlg = page.getByRole("dialog", { name: "New prices" });
+    await page.getByRole("button", { name: "Add prices" }).first().click();
+    const dlg = page.getByRole("dialog", { name: "Add prices" });
     await dlg.getByText("Different price in a service").first().click();
     await dlg.getByLabel("Veg in Dinner", { exact: true }).fill("180");
     // From today: the month's first day already has its prices.

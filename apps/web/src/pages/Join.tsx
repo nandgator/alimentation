@@ -1,12 +1,14 @@
 import { MailPlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
-import { ApiFailure, postJson } from "@/api";
+import { ApiFailure, getJson, postJson } from "@/api";
 import { NotAvailable, PageHeader, toast } from "@/components/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { type InvitePreview, invitedTo, previewPath } from "../invitePreview.ts";
+import { ALL_KITCHENS } from "../kitchens.ts";
 import { useSession } from "../session.tsx";
 import { OutsideLayout } from "./outside/Layout.tsx";
 
@@ -51,6 +53,22 @@ export function Join() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | Error | null>(null);
 
+  // What the link is for, asked of the server before anyone signs in. A link that gives nothing back is shown as it
+  // was before: the join button still tells the truth when it is pressed.
+  const [preview, setPreview] = useState<InvitePreview | null>(null);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!token) return;
+    let live = true;
+    getJson<InvitePreview>(previewPath(token)).then(
+      (p) => live && setPreview(p),
+      (e) => live && setGone(e instanceof ApiFailure && e.status === 404),
+    );
+    return () => {
+      live = false;
+    };
+  }, [token]);
+
   // Keep the secret across the sign-in page, which drops the part after #.
   useEffect(() => {
     if (param || hash) keep.set(param || hash);
@@ -75,7 +93,7 @@ export function Join() {
       <OutsideLayout width="max-w-xl">
         <NotAvailable
           title="This invite link is incomplete"
-          backTo="/app"
+          backTo={ALL_KITCHENS}
           backLabel="Go to your kitchens"
         >
           Part of the link is missing. Ask your admin for a new one.
@@ -86,8 +104,25 @@ export function Join() {
   if (failure instanceof ApiFailure && failure.code === "invite_invalid")
     return (
       <OutsideLayout width="max-w-xl">
-        <NotAvailable title="This invite has expired" backTo="/app" backLabel="Go to your kitchens">
+        <NotAvailable
+          title="This invite has expired"
+          backTo={ALL_KITCHENS}
+          backLabel="Go to your kitchens"
+        >
           This invite has expired. Ask your admin for a new one.
+        </NotAvailable>
+      </OutsideLayout>
+    );
+
+  if (gone)
+    return (
+      <OutsideLayout width="max-w-xl">
+        <NotAvailable
+          title="This invite has expired"
+          backTo={ALL_KITCHENS}
+          backLabel="Go to your kitchens"
+        >
+          This invite has expired or was already used. Ask your admin for a new one.
         </NotAvailable>
       </OutsideLayout>
     );
@@ -96,14 +131,14 @@ export function Join() {
     <OutsideLayout width="max-w-md" centred>
       <div className="flex w-full flex-col gap-4">
         <PageHeader
-          title="Join a kitchen"
-          description="You were sent a link to join a kitchen."
+          title={preview ? `Join ${preview.kitchen}` : "Join a kitchen"}
+          description={preview ? invitedTo(preview) : "You were sent a link to join a kitchen."}
           className="mb-0"
         />
         <Card>
           <CardHeader>
             <MailPlusIcon className="size-6 text-primary" aria-hidden="true" />
-            <CardTitle>You have been invited</CardTitle>
+            <CardTitle>{preview ? preview.kitchen : "You have been invited"}</CardTitle>
             <CardDescription>
               Joining adds you to the kitchen with the role its admin chose for you. The link is for
               the email address it was sent to.

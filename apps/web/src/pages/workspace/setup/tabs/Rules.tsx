@@ -268,7 +268,7 @@ function RulesForm({
       ) : null}
 
       {money ? (
-        <GroupField label="New prices may start">
+        <GroupField label="Prices may start">
           {(labelId) => (
             <Segmented
               labelledBy={labelId}

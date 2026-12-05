@@ -6,6 +6,7 @@ import {
   type LogEntryDto,
   logChoices,
   monthStart,
+  noServiceCause,
   weekdayOf,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
@@ -30,11 +31,13 @@ import {
 import {
   allowedActions,
   bodiesFor,
+  dayRefusal,
   INTENT_ACTION,
   type Intent,
   intentOptions,
   type LogBody,
   type LogFormValues,
+  mealsOnWords,
   notEatingWords,
   unionChoices,
   unservedReason,
@@ -121,10 +124,8 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   const copy = INTENT_COPY[intent];
 
   const initial = useMemo((): LogFormValues => {
-    const first = nextWorkingDay(
-      ws.role === "consumer" && intent !== "off" ? addDays(today, 1) : today,
-      boot.policy.workingDays,
-    );
+    // Open on today (the first working day from it), not a later day: a person logs what is happening now.
+    const first = nextWorkingDay(today, boot.policy.workingDays);
     return {
       personId: editing?.personId ?? defaults?.personId ?? (mayPick ? "" : boot.me.personId),
       date: editing?.date ?? defaults?.date ?? first,
@@ -136,16 +137,7 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
       qty: String(editing?.qty ?? 1),
       note: editing?.note ?? "",
     };
-  }, [
-    editing,
-    defaults,
-    mayPick,
-    intent,
-    today,
-    ws.role,
-    boot.me.personId,
-    boot.policy.workingDays,
-  ]);
+  }, [editing, defaults, mayPick, intent, today, boot.me.personId, boot.policy.workingDays]);
 
   // What the current choices need, read by the schema at submit time.
   const need = useRef({ mayPick, intent, services: [] as string[], max: null as number | null });
@@ -214,11 +206,25 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   const waitingForPerson = mayPick && !personId;
   const nothing = !waitingForPerson && !loading && options.none && !menuStart;
   const serviceIds = useMemo(() => boot.services.map((s) => s.id), [boot.services]);
-  /** Why the kitchen serves nothing on a day, or null; the chips and the refusal both say it. */
+  const mealNames = useMemo(() => boot.services.map((s) => s.name), [boot.services]);
+  /** Why the kitchen serves nothing on a day, or null. */
   const closedReason = (iso: IsoDate) =>
     menuIn(known, iso)
-      ? unservedReason(weekdayOf(iso), boot.policy.workingDays, menuIn(known, iso), serviceIds)
+      ? unservedReason(
+          weekdayOf(iso),
+          boot.policy.workingDays,
+          menuIn(known, iso),
+          serviceIds,
+          mealNames,
+        )
       : null;
+  const who = person?.id === boot.me.personId ? "you" : (person?.name ?? "This person");
+  /** Why a day cannot be chosen, for the chips and the refusal: the kitchen's cause, or that the person is not eating. */
+  const unusable = (iso: IsoDate) =>
+    closedReason(iso) ??
+    (src.data && person && intent !== "off"
+      ? dayRefusal(noServiceCause(src.data, person, iso), weekdayOf(iso), who, mealNames)
+      : null);
 
   // Keep the choices legal as the person and the day change: drop a meal that is no longer served, and start an
   // extra or a change on the first item of its meal, so the common case is one tap fewer.
@@ -394,7 +400,7 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
               today={today}
               min={firstDay}
               max={lastDay}
-              closedReason={closedReason}
+              closedReason={unusable}
             />
           )}
         </FormField>
@@ -406,19 +412,30 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
         ) : nothing ? (
           <Alert>
             <AlertDescription>
-              {closedReason(date as IsoDate) ??
+              {unusable(date as IsoDate) ??
                 (intent === "off"
                   ? "The menu does not serve anyone on this day."
                   : choices.length > 0 && intent === "join"
                     ? "No special is open to join that day."
                     : choices.length > 0 && intent === "extra"
                       ? "No extras are offered that day."
-                      : notEatingWords(
-                          person?.id === boot.me.personId ? "you" : (person?.name ?? "This person"),
-                        ))}
+                      : notEatingWords(who))}
             </AlertDescription>
           </Alert>
-        ) : null}
+        ) : (
+          <MealOnDay
+            text={
+              date && !loading
+                ? mealsOnWords(
+                    menuIn(known, date as IsoDate),
+                    weekdayOf(date as IsoDate),
+                    boot.services,
+                    (id) => itemName(boot, id),
+                  )
+                : ""
+            }
+          />
+        )}
 
         {(intent === "skip" || intent === "off") && options.services.length > 0 ? (
           <FormField name="scope" label="Which meals?">
@@ -575,3 +592,12 @@ function useIssues(
 }
 
 export { INTENT_ACTION };
+
+/** The meal on the chosen day, so a person knows what they are skipping or changing. */
+function MealOnDay({ text }: { text: string }) {
+  return text ? (
+    <p className="text-sm text-muted-foreground">
+      On the menu: <span className="font-medium text-foreground">{text}</span>
+    </p>
+  ) : null;
+}

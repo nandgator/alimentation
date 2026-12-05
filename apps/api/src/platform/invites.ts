@@ -41,6 +41,23 @@ export async function createInvite(
   return { link: `${p.config.appOrigin}/join#${token}`, expiresAt: expiresAt.toISOString(), role };
 }
 
+/**
+ * What a person holding an invitation link may learn before signing in: the kitchen's name and the role offered, and
+ * nothing else (not the email, the person, the inviter or the address of the kitchen). A token that is unknown, used,
+ * expired or for a kitchen that is not running gives the same plain 404, so the answer says nothing about which.
+ */
+export async function previewInvite(
+  p: PlatformDeps,
+  token: string,
+): Promise<{ kitchen: string; role: Role }> {
+  const inv = token ? await p.control.inviteByHash(await hash(token)) : undefined;
+  const live = inv && !inv.acceptedAt && new Date(inv.expiresAt).getTime() >= p.now().getTime();
+  const handle = live ? await p.directory.byId(inv.workspaceId) : undefined;
+  if (!inv || !handle || handle.info.state !== "ACTIVE")
+    throw new ApiError(404, "not_found", "There is no such invitation.");
+  return { kitchen: handle.info.name, role: inv.role };
+}
+
 export async function acceptInvite(
   p: PlatformDeps,
   account: AccountRow,

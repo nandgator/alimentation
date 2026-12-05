@@ -207,8 +207,8 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await shot(page, info, "2-menu");
 
       await tab(page, "Prices").click();
-      await page.getByRole("button", { name: "New prices" }).first().click();
-      const dlg = page.getByRole("dialog", { name: "New prices" });
+      await page.getByRole("button", { name: "Add prices" }).first().click();
+      const dlg = page.getByRole("dialog", { name: "Add prices" });
       await pickDay(page, dlg.getByLabel("Applies from"), firstOfMonth());
       await dlg.getByLabel("Veg, per plate", { exact: true }).fill("150");
       await dlg.getByLabel("Non Veg, per plate").fill("170");

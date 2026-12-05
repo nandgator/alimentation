@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { Mark } from "../components/Mark.tsx";
+import { ALL_KITCHENS } from "../kitchens.ts";
 import { useWorkspace } from "../pages/workspace/context.tsx";
 import { ROLE_LABEL } from "../pages/workspace/sections.ts";
 import { useSession } from "../session.tsx";
@@ -68,7 +69,7 @@ export function KitchenSwitcher() {
           ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem nativeButton={false} render={<Link href="/app" />}>
+        <DropdownMenuItem nativeButton={false} render={<Link href={ALL_KITCHENS} />}>
           <LayoutGridIcon />
           All kitchens
         </DropdownMenuItem>
@@ -108,7 +109,7 @@ export function KitchenPanel({ onDone }: { onDone: () => void }) {
         variant="ghost"
         className="h-12 justify-start gap-3 px-3"
         nativeButton={false}
-        render={<Link href="/app" replace onClick={onDone} />}
+        render={<Link href={ALL_KITCHENS} replace onClick={onDone} />}
       >
         <LayoutGridIcon />
         All kitchens

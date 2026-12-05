@@ -21,12 +21,57 @@ export function unservedReason(
   workingDays: readonly number[],
   menu: { days: MenuVersion["days"] } | null,
   serviceIds: readonly string[],
+  /** The meals' own names, so the reason says "Lunch is not served on Saturdays" and not "Meals". */
+  mealNames: readonly string[] = [],
 ): string | null {
   const day = WEEKDAY_NAMES[weekday] ?? "that day";
-  if (!workingDays.includes(weekday)) return `Meals are not served on ${day}.`;
+  const what =
+    mealNames.length === 0
+      ? "Meals are"
+      : mealNames.length === 1
+        ? `${mealNames[0]} is`
+        : `${mealNames.slice(0, -1).join(", ")} and ${mealNames.at(-1)} are`;
+  if (!workingDays.includes(weekday)) return `${what} not served on ${day}.`;
   if (!menu || !serviceIds.some((id) => menu.days[id]?.[weekday] !== undefined))
-    return `The menu serves nothing on ${day}.`;
+    return mealNames.length > 0
+      ? `${what} not served on ${day}.`
+      : `The menu serves nothing on ${day}.`;
   return null;
+}
+
+/**
+ * Why a day cannot be picked, in the person's words, from the two causes of "nothing to log": the kitchen does not
+ * serve it ("Lunch is not served on Saturdays") or the person is not eating then ("You are not eating that day").
+ */
+export function dayRefusal(
+  cause: "unserved" | "not-eating" | null,
+  weekday: Weekday,
+  who: string,
+  mealNames: readonly string[],
+): string | null {
+  if (cause === null) return null;
+  if (cause === "not-eating") return notEatingWords(who);
+  const day = WEEKDAY_NAMES[weekday] ?? "that day";
+  const what = mealNames.length === 1 ? `${mealNames[0]} is` : "Meals are";
+  return `${what} not served on ${day}.`;
+}
+
+/**
+ * What the menu serves on a weekday, in the person's words: "Lunch: Veg", or "Lunch: Veg · Dinner: Dal" for
+ * several services; "" when the menu has nothing that day. A kitchen with one service is named by its meal alone.
+ */
+export function mealsOnWords(
+  menu: { days: MenuVersion["days"] } | null,
+  weekday: Weekday,
+  services: readonly { id: string; name: string }[],
+  mealName: (mealId: string) => string,
+): string {
+  if (!menu) return "";
+  const parts = services.flatMap((sv) => {
+    const meal = menu.days[sv.id]?.[weekday];
+    return meal === undefined ? [] : [{ sv, meal: mealName(meal) }];
+  });
+  return parts.map((p) => (services.length > 1 ? `${p.sv.name}: ${p.meal}` : p.meal)).join(" · ");
 }
 
 /** Why nothing can be logged for a person on a day the kitchen does serve: the one cause left. */

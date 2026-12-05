@@ -763,7 +763,7 @@ describe("what the documentation says is still what the app does", () => {
     expect(rules).toMatch(/Month close\*\*\s+\|[^|]+\|\s*Closed by the admin/);
     expect(rules).toMatch(/Entries after close\*\*\s+\|[^|]+\|\s*Allowed, and flagged/);
     expect(DEFAULT_POLICY.rateCards.backdating).toBe("current_month");
-    expect(rules).toMatch(/Rate cards may start\*\*\s+\|[^|]+\|\s*From the start of this month/);
+    expect(rules).toMatch(/Prices may start\*\*\s+\|[^|]+\|\s*From the start of this month/);
     expect(DEFAULT_POLICY.exceptionCutoff).toBeNull();
     expect(rules).toMatch(/Exceptions due\*\*\s+\|[^|]+\|\s*None\s/);
   });

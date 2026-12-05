@@ -74,7 +74,7 @@ function GroupHead({ group }: { group: PriceGroup }) {
 }
 
 /**
- * New prices from a date, one line for each item the menus offer. Where a kitchen has several services, an item
+ * Prices from a date, one line for each item the menus offer. Where a kitchen has several services, an item
  * can cost something else in one of them; a kitchen with one never sees that.
  */
 function PricesForm({
@@ -142,7 +142,7 @@ function PricesForm({
   return (
     <FormModal
       form={form}
-      title="New prices"
+      title="Add prices"
       description="Prices are never changed after the fact: new prices apply from their date onwards."
       submitLabel="Add prices"
       busyLabel="Adding…"
@@ -374,7 +374,7 @@ export function PricesTab() {
               onClick={() => setOpen(true)}
             >
               <PlusIcon aria-hidden="true" data-icon="inline-start" />
-              New prices
+              Add prices
             </Button>
           ) : undefined
         }
@@ -395,7 +395,7 @@ export function PricesTab() {
                     disabled={!ws.writable || !menus.data}
                     onClick={() => setOpen(true)}
                   >
-                    New prices
+                    Add prices
                   </Button>
                 )
               }

@@ -55,7 +55,7 @@ test("a person in several kitchens sees each one with its figures, and the figur
     ).status,
   ).toBe(201);
 
-  await page.goto("/app");
+  await page.goto("/app?all=1");
   await expect(page.getByRole("heading", { name: "Your kitchens" })).toBeVisible();
 
   const card = (name: string) =>
@@ -93,7 +93,7 @@ test("a person in one kitchen is shown nothing for several: no figures, no total
   page.on("request", (r) => {
     if (/\/api\/(w|organisations)\//.test(r.url())) asked.push(new URL(r.url()).pathname);
   });
-  await page.goto("/app");
+  await page.goto("/app?all=1");
   await expect(page.getByRole("heading", { name: "Only Mess" })).toBeVisible();
   await page.waitForLoadState("networkidle");
   // The list is as it was: the kitchen is asked about when it is opened, and not before.
@@ -267,6 +267,11 @@ test("the operator's page has its kitchens, people and settings, and is not for 
 }, info) => {
   const problems = watchPage(page);
   await signIn(page, "operator@example.org", "Operator");
+  // The list has something to search whatever ran before it.
+  await send(page, "/api/workspaces", {
+    slug: `op-${Date.now().toString(36)}`,
+    name: "Operator Check Mess",
+  });
   await page.goto("/app/operator");
   await expect(page.getByRole("heading", { name: "Operator", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Run housekeeping" })).toBeVisible();
@@ -300,10 +305,12 @@ test("the operator's page has its kitchens, people and settings, and is not for 
   await stranger.goto("/app/org/00000000-0000-4000-8000-000000000000");
   await expect(stranger.getByRole("heading", { name: "Organisation not found" })).toBeVisible();
   await stranger.goto("/join/not-a-real-invitation");
-  await stranger.getByRole("button", { name: "Join", exact: true }).click();
+  // The invitation is looked at as the page opens, so a bad one says so before anyone clicks.
   await expect(stranger.getByRole("heading", { name: "This invite has expired" })).toBeVisible();
   await expect(
-    stranger.getByText("This invite has expired. Ask your admin for a new one."),
+    stranger.getByText(
+      "This invite has expired or was already used. Ask your admin for a new one.",
+    ),
   ).toBeVisible();
   await other.close();
   expect(problems).toEqual([]);

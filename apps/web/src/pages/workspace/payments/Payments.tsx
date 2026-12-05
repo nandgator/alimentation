@@ -249,7 +249,7 @@ function PaymentsScreen() {
                 <EmptyState
                   icon={BanknoteIcon}
                   title="No payments yet"
-                  description="When you pay, tell the kitchen here. It shows as pending until the cook confirms it."
+                  description={`When you pay, tell the kitchen here. It shows as pending until ${ws.boot.roles.includes("supplier") ? "you confirm it as the cook" : "the cook confirms it"}.`}
                   action={
                     canPay ? (
                       <Button type="button" onClick={() => setPaying(true)}>

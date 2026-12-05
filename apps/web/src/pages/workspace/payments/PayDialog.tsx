@@ -111,7 +111,7 @@ export function PayDialog({
       title={forSelf ? "I paid" : "Record a payment"}
       description={
         forSelf
-          ? `${projected ? "The amount is your projected bill to the end of the month: change it to what you paid. " : ""}It shows as pending until the cook confirms it.`
+          ? `${projected ? "The amount is your projected bill to the end of the month: change it to what you paid. " : ""}It shows as pending until ${ws.boot.roles.includes("supplier") ? "you confirm it as the cook" : "the cook confirms it"}.`
           : ws.boot.roles.includes("supplier")
             ? "It is pending until you confirm it as the cook."
             : "It is pending until the cook confirms it."

@@ -108,7 +108,7 @@ the menu they had.
 
 ## Prices
 
-Only a kitchen that tracks money has **Prices**. Choose **New prices**. The form lists what your
+Only a kitchen that tracks money has **Prices**. Choose **Add prices**. The form lists what your
 menus need priced, grouped by meal: the meal's price in one-price mode, or its dishes in add-up
 mode, then the extras, with a **Monthly fee** at the bottom. A special that carries its own price is
 listed read-only.

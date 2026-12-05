@@ -471,6 +471,13 @@ export function Retention() {
   const [done, setDone] = useState<{ applied: Applied; arrears: number } | null>(null);
   const status = res.data;
   const step = stepOf(status?.offer ?? null);
+  // Nothing old enough, nothing handed over, nothing in the way: one note, not an empty card for each.
+  const nothingYet =
+    !!status &&
+    step === "choose" &&
+    !status.eligibleThrough &&
+    status.cuts.length === 0 &&
+    status.blockers.length === 0;
   return (
     <>
       <PageHeader
@@ -487,7 +494,14 @@ export function Retention() {
           {done ? <Done done={done.applied} arrears={done.arrears} /> : null}
           {status && !done ? (
             <>
-              {step === "choose" ? <Choose status={status} reload={res.reload} /> : null}
+              {nothingYet ? (
+                <p className="text-muted-foreground">
+                  {`Nothing is old enough to hand over yet. The last ${status.window.keepMonths} months always stay here.`}
+                </p>
+              ) : null}
+              {step === "choose" && !nothingYet ? (
+                <Choose status={status} reload={res.reload} />
+              ) : null}
               {step === "upload" ? <Upload status={status} reload={res.reload} /> : null}
               {step === "apply" ? (
                 <Apply
@@ -510,7 +524,7 @@ export function Retention() {
               ) : null}
             </>
           ) : null}
-          {status ? (
+          {status && !nothingYet ? (
             <Section title="Handed over so far">
               {status.cuts.length === 0 ? (
                 <p className="text-muted-foreground">

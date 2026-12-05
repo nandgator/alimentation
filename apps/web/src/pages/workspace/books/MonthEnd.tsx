@@ -208,7 +208,7 @@ export function CloseMonths() {
   return (
     <>
       <PageHeader
-        title="Month end"
+        title={word}
         description={
           ws.money
             ? "Closing freezes what each person is billed. Entries changed later show up as “changed after close” with the difference, and never alter the bill."

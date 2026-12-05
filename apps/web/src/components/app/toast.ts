@@ -9,6 +9,7 @@ interface ToastAction {
 interface ToastOptions {
   action?: ToastAction;
   description?: string;
+  duration?: number;
 }
 
 const base = { duration: DURATION, closeButton: true } as const;

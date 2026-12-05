@@ -204,3 +204,25 @@ export async function probeAddress(
     return "unknown";
   }
 }
+
+/** The list of kitchens, asked for by name: the way back to it that is not bounced into the only kitchen (U18). */
+export const ALL_KITCHENS = "/app?all=1";
+
+/**
+ * The kitchen to open straight away: the only one a person has, when it is running and they have no head office or
+ * operator page to see and did not ask for the list. Otherwise nothing, and the list shows.
+ */
+export function soleKitchen(
+  me: {
+    workspaces?: readonly { slug: string; state: string }[];
+    organisations?: readonly unknown[];
+    operator?: boolean;
+  },
+  askedForList: boolean,
+): string | null {
+  const list = me.workspaces ?? [];
+  const [only] = list;
+  if (askedForList || list.length !== 1 || !only || only.state !== "ACTIVE") return null;
+  if ((me.organisations?.length ?? 0) > 0 || me.operator) return null;
+  return only.slug;
+}

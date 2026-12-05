@@ -41,7 +41,7 @@ Open **Menu** and choose **New menu**. It asks which meal each service serves on
 and from which date, and which other items it offers. Everyone gets the day's meal unless they say
 otherwise.
 
-Then open **Prices** and choose **New prices**. It lists every item the menu offers.
+Then open **Prices** and choose **Add prices**. It lists every item the menu offers.
 
 | Field            | Meaning                                                                     |
 | ---------------- | --------------------------------------------------------------------------- |

@@ -265,7 +265,7 @@ export function DataTable<T extends RowData>({
       {hasSearch || facetCols.length > 0 || toolbar ? (
         <div className="flex flex-wrap items-center gap-2">
           {hasSearch ? (
-            <InputGroup className="w-full sm:max-w-xs">
+            <InputGroup className="w-full bg-transparent sm:max-w-xs">
               <InputGroupAddon>
                 <SearchIcon aria-hidden="true" />
               </InputGroupAddon>

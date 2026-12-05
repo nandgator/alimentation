@@ -130,8 +130,8 @@ export function FormDialog({
   const footer = (
     // design: the footer keeps clear of the home indicator, which only the browser can measure
     <div className="flex flex-row items-center justify-end gap-2 border-t bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      {/* Cancel is a text button, beside the primary one on a phone too: two stacked bars cost a quarter of the screen. */}
-      <Button type="button" variant="ghost" onClick={() => request(false)}>
+      {/* Cancel is a secondary button, beside the primary one on a phone too: two stacked bars cost a quarter of the screen. */}
+      <Button type="button" variant="secondary" onClick={() => request(false)}>
         {cancelLabel}
       </Button>
       <Button

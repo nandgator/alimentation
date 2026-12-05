@@ -212,7 +212,7 @@ export function ruleCards(current: PolicyView, money: boolean): RuleCard[] {
       },
       {
         id: "backdating",
-        title: "New prices may start",
+        title: "Prices may start",
         description: "How far back a new rate card can begin.",
         value:
           current.rateCards?.backdating === "none"

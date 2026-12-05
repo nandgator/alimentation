@@ -1,7 +1,7 @@
 import type { BootstrapDto } from "@alimentation/core";
 import { LandmarkIcon, PlusIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link } from "wouter";
+import { Link, Redirect, useSearch } from "wouter";
 import { api } from "@/api";
 import { EmptyState, Money, PageHeader, StatusBadge } from "@/components/app";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -17,7 +17,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { figuresOf, isRunning, type KitchenFigures, totalsOf } from "../kitchens.ts";
+import { figuresOf, isRunning, type KitchenFigures, soleKitchen, totalsOf } from "../kitchens.ts";
 import { useSession } from "../session.tsx";
 import { initials } from "../shell/account.tsx";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
@@ -97,6 +97,7 @@ const ROLE = { admin: "Admin", supplier: "Cook", consumer: "Consumer" } as const
 
 export function Places() {
   const { me } = useSession();
+  const asked = new URLSearchParams(useSearch()).has("all");
   const list = me?.workspaces ?? [];
   const active = list.filter((w) => w.state === "ACTIVE");
   const adminOf = active.filter((w) => w.roles.includes("admin"));
@@ -119,6 +120,9 @@ export function Places() {
     );
   }, []);
   const mayStart = !(privateInstance && !me?.operator);
+  // One kitchen and nothing else to see: open it. The switcher's "All kitchens" asks for the list and gets it.
+  const sole = me?.account ? soleKitchen(me, asked) : null;
+  if (sole) return <Redirect to={`/w/${sole}`} replace />;
   const newKitchen = (
     <Button nativeButton={false} render={<Link href="/app/new" />}>
       <PlusIcon aria-hidden="true" data-icon="inline-start" />

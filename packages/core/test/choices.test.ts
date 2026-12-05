@@ -3,6 +3,7 @@ import {
   type CatalogueItem,
   logChoices,
   type MenuVersion,
+  noServiceCause,
   plateChoices,
   priceNeeds,
   type Special,
@@ -392,5 +393,33 @@ describe("what needs a price", () => {
     ]);
     expect(CATALOGUE.length).toBe(4);
     expect(ENROLMENTS.length).toBeGreaterThan(0);
+  });
+});
+
+describe("noServiceCause", () => {
+  const why = (
+    date: string,
+    p: Partial<typeof JOVIAL> = {},
+    more: Partial<ReturnType<typeof data>> = {},
+  ) => noServiceCause(kitchen(more), { ...JOVIAL, ...p }, date);
+
+  it("is null on a day the person is served", () => {
+    expect(why("2026-10-07")).toBeNull();
+  });
+
+  it("says unserved on a weekday no service serves, and with no menu", () => {
+    expect(why("2026-10-10")).toBe("unserved"); // Saturday
+    expect(why("2026-10-07", {}, { menus: [] })).toBe("unserved");
+  });
+
+  it("says not-eating when the kitchen serves but the person does not take it or is not active", () => {
+    expect(why("2026-09-30")).toBe("not-eating"); // before the person starts
+    expect(why("2026-10-07", { activeTo: "2026-10-06" })).toBe("not-eating");
+    expect(why("2026-10-07", {}, { enrolments: [] })).toBe("not-eating");
+  });
+
+  it("agrees with logChoices: a cause exactly when nothing can be logged", () => {
+    for (const d of ["2026-10-06", "2026-10-07", "2026-10-10", "2026-09-30"])
+      expect(why(d) === null).toBe(logChoices(kitchen(), JOVIAL, d).length > 0);
   });
 });

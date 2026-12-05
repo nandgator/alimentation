@@ -795,6 +795,23 @@ export const OPERATIONS: Operation[] = [
     errors: [401, 403, 429, 503],
   },
   {
+    method: "get",
+    path: "/api/invites/preview",
+    tag: "The platform",
+    summary: "See what an invitation is for",
+    who: "Anyone who has the invitation link",
+    open: true,
+    description:
+      "Gives the kitchen’s name and the role the invitation offers, and nothing else, so the page the link opens can say what the person is joining before they sign in. Nothing is changed. A token that is unknown, used or expired, or for a kitchen that is not running, gets the same 404 with no detail.",
+    query: z.object({ token: z.string() }),
+    ok: {
+      status: 200,
+      description: "What the invitation is for.",
+      schema: object({ kitchen: string(), role: { enum: ["admin", "supplier", "consumer"] } }),
+    },
+    errors: [404],
+  },
+  {
     method: "post",
     path: "/api/invites/accept",
     tag: "The platform",

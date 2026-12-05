@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   allowedActions,
   bodiesFor,
+  dayRefusal,
   intentOptions,
   intentsFor,
   type LogFormValues,
+  mealsOnWords,
   notEatingWords,
   resolveForm,
   unionChoices,
@@ -290,5 +292,39 @@ describe("why a day cannot be logged", () => {
     expect(unservedReason(1, [1, 2, 3], menu, ["lunch"])).toBeNull();
     expect(notEatingWords("you")).toBe("You are not eating that day.");
     expect(notEatingWords("Asha")).toBe("Asha is not eating that day.");
+  });
+});
+
+describe("why a day is refused", () => {
+  it("names the meal when the kitchen does not serve it", () => {
+    expect(unservedReason(6, [1, 2, 3], null, ["lunch"], ["Lunch"])).toBe(
+      "Lunch is not served on Saturdays.",
+    );
+    expect(unservedReason(6, [1, 2, 3], null, ["a", "b"], ["Lunch", "Dinner"])).toBe(
+      "Lunch and Dinner are not served on Saturdays.",
+    );
+  });
+
+  it("tells the kitchen's cause from the person's", () => {
+    expect(dayRefusal("unserved", 6, "you", ["Lunch"])).toBe("Lunch is not served on Saturdays.");
+    expect(dayRefusal("not-eating", 6, "you", ["Lunch"])).toBe("You are not eating that day.");
+    expect(dayRefusal("not-eating", 3, "Asha", ["Lunch"])).toBe("Asha is not eating that day.");
+    expect(dayRefusal(null, 3, "you", ["Lunch"])).toBeNull();
+  });
+});
+
+describe("the meal on a day", () => {
+  const menu = { days: { lunch: { 1: "veg" }, dinner: { 1: "dal", 2: "rice" } } };
+  const name = (id: string) => ({ veg: "Veg", dal: "Dal", rice: "Rice" })[id] ?? id;
+  it("names each meal served that weekday", () => {
+    const two = [
+      { id: "lunch", name: "Lunch" },
+      { id: "dinner", name: "Dinner" },
+    ];
+    expect(mealsOnWords(menu, 1, two, name)).toBe("Lunch: Veg · Dinner: Dal");
+    expect(mealsOnWords(menu, 2, two, name)).toBe("Dinner: Rice");
+    expect(mealsOnWords(menu, 6, two, name)).toBe("");
+    expect(mealsOnWords(menu, 1, [{ id: "lunch", name: "Lunch" }], name)).toBe("Veg");
+    expect(mealsOnWords(null, 1, two, name)).toBe("");
   });
 });

@@ -110,10 +110,10 @@ Some things no software can settle, and Alimentation does not pretend to.
 
 A kitchen can be stricter or looser. In **Rates & rules**:
 
-| Dial                     | Stricter                                     | Looser                                     |
-| ------------------------ | -------------------------------------------- | ------------------------------------------ |
-| **Exceptions due**       | A cut-off, say 8 pm the day before.          | None, the default: any time, marked late.  |
-| **Month close**          | Closes by itself a few days after month end. | Closed by the admin, or never.             |
-| **Entries after close**  | Not allowed, even for the admin.             | Allowed and flagged, the default.          |
-| **Rate cards may start** | Only from today.                             | From the start of this month, or any date. |
-| **Payments**             | Member claims, cook confirms, the default.   | Recorded directly by the admin.            |
+| Dial                    | Stricter                                     | Looser                                     |
+| ----------------------- | -------------------------------------------- | ------------------------------------------ |
+| **Exceptions due**      | A cut-off, say 8 pm the day before.          | None, the default: any time, marked late.  |
+| **Month close**         | Closes by itself a few days after month end. | Closed by the admin, or never.             |
+| **Entries after close** | Not allowed, even for the admin.             | Allowed and flagged, the default.          |
+| **Prices may start**    | Only from today.                             | From the start of this month, or any date. |
+| **Payments**            | Member claims, cook confirms, the default.   | Recorded directly by the admin.            |

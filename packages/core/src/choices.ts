@@ -76,6 +76,31 @@ function servedServices(
     .filter((sv) => takes(data.enrolments, person.id, sv.id, date));
 }
 
+/** Why a person is served nothing on a day: the kitchen serves no meal that day, or it does but not to them. */
+export type NoServiceCause = "unserved" | "not-eating";
+
+/**
+ * Why `person` has nothing to log on `date`, or null when they are served something. "unserved": no menu, or the
+ * menu has no meal for any live service on that weekday. "not-eating": the kitchen serves a meal, but the person is
+ * not active that day or takes none of the services served. The two read differently ("Lunch is not served on
+ * Saturdays" against "You are not eating that day"), so callers say which.
+ */
+export function noServiceCause(
+  data: Pick<ChoiceData, "services" | "enrolments"> & PlateData,
+  person: Pick<Person, "id" | "activeFrom" | "activeTo">,
+  date: IsoDate,
+): NoServiceCause | null {
+  const ix = plateIndex(data);
+  const menu = menuAt(ix, date);
+  const wd = weekdayOf(date);
+  if (
+    !menu ||
+    !data.services.some((sv) => !archived(sv, date) && menu.days[sv.id]?.[wd] !== undefined)
+  )
+    return "unserved";
+  return servedServices(ix, data, person, date).length === 0 ? "not-eating" : null;
+}
+
 /** Whether `personId` has skipped `serviceId` on `date`, by a whole-day or a service Leave. */
 const isSkipping = (
   data: Pick<PlateData, "log">,

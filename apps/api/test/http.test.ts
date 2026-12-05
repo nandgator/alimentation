@@ -249,6 +249,39 @@ describe("invitations", () => {
     expect((await lateGuest.post("/api/invites/accept", { token: lateToken })).status).toBe(410);
   });
 
+  it("previews an invitation with the kitchen and role only, and a bad token with nothing", async () => {
+    p.clock.now = new Date("2026-10-24T06:00:00Z");
+    const owner = await p.signIn("owner-pv@example.org", "Owner");
+    await owner.post("/api/workspaces", { slug: "inv-prev", name: "Preview Kitchen" });
+    const person = (
+      await owner.post("/api/w/inv-prev/people", {
+        name: "Previewed",
+        role: "consumer",
+        activeFrom: "2026-10-01",
+      })
+    ).json.id;
+    const token = (
+      (await owner.post(`/api/w/inv-prev/people/${person}/invite`, { email: "pv@example.org" }))
+        .json.link as string
+    ).split("#")[1]!;
+    const anon = p.anonymous();
+    const seen = await anon.get(`/api/invites/preview?token=${encodeURIComponent(token)}`);
+    expect(seen.status).toBe(200);
+    expect(seen.json).toEqual({ kitchen: "Preview Kitchen", role: "consumer" });
+    for (const bad of ["", "x".repeat(40)]) {
+      const r = await anon.get(`/api/invites/preview?token=${bad}`);
+      expect(r.status).toBe(404);
+      expect(r.json).toEqual({
+        error: expect.objectContaining({ code: "not_found" }),
+      });
+      expect(JSON.stringify(r.json)).not.toMatch(/Preview Kitchen|pv@example|consumer/);
+    }
+    expect((await anon.get("/api/invites/preview")).status).toBe(404);
+    const guest = await p.signIn("pv@example.org", "Previewed");
+    expect((await guest.post("/api/invites/accept", { token })).status).toBe(200);
+    expect((await anon.get(`/api/invites/preview?token=${token}`)).status).toBe(404); // used
+  });
+
   it("lists the invitations with a link out, for the admin only", async () => {
     p.clock.now = new Date("2026-10-24T06:00:00Z");
     const owner = await p.signIn("owner3@example.org");

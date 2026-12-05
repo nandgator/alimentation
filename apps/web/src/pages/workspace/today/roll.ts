@@ -226,3 +226,50 @@ export function prepSummary(p: PrepService, w: Words, most = 6): string {
     " · ",
   );
 }
+
+/** The plate of one person as the prep needs it: the meal served and the dishes on it, with how many each. */
+export interface PrepPlate {
+  mealId: string;
+  lines: readonly { dishId: string; qty: number }[];
+}
+
+/** What one service must cook, counted from the roll: plates by meal, and dishes and extras by item. */
+export interface RollPrep {
+  plates: { id: string; n: number }[];
+  items: { id: string; n: number }[];
+}
+
+const countList = (m: Map<string, number>): { id: string; n: number }[] =>
+  [...m]
+    .filter(([, n]) => n > 0)
+    .map(([id, n]) => ({ id, n }))
+    .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id, "en"));
+
+/**
+ * The prep of one service from the roll rows alone: each person eating gives a plate of the meal they are served
+ * (the special's, with their swaps) and its dishes in their portions, plus their extras. A person on leave, or a
+ * kitchen that is off, gives nothing. Without plate data (`plateOf` absent or null for a person) the plate is the
+ * service's own meal and no dishes are counted.
+ */
+export function rollPrep(
+  s: Pick<RollService, "rows" | "mealId" | "replace" | "kitchenOff">,
+  plateOf?: (r: RollRow) => PrepPlate | null,
+): RollPrep {
+  const plates = new Map<string, number>();
+  const items = new Map<string, number>();
+  const add = (m: Map<string, number>, id: string, n: number) => m.set(id, (m.get(id) ?? 0) + n);
+  if (!s.kitchenOff)
+    for (const r of s.rows) {
+      if (r.state !== "eating") continue;
+      const p = plateOf?.(r) ?? null;
+      add(plates, p?.mealId ?? s.replace?.mealId ?? s.mealId, 1);
+      for (const l of p?.lines ?? []) add(items, l.dishId, l.qty);
+      for (const x of r.extras) add(items, x.itemId, x.qty);
+    }
+  return { plates: countList(plates), items: countList(items) };
+}
+
+/** "Veg 3 · Non Veg 1": a list of counts in words, or "" when there is none. */
+export function countWords(list: readonly { id: string; n: number }[], w: Words): string {
+  return list.map((x) => `${itemName(w, x.id)} ${x.n}`).join(" · ");
+}

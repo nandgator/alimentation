@@ -63,7 +63,7 @@ import {
   toolTitle,
 } from "./mcp-content.ts";
 import { schemaOf } from "./openapi.ts";
-import { acceptInvite, claimAutoInvites, createInvite } from "./platform/invites.ts";
+import { acceptInvite, claimAutoInvites, createInvite, previewInvite } from "./platform/invites.ts";
 import {
   capacityDetail,
   capacityNow,
@@ -529,6 +529,11 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     const made = await deps.control.askForPlace(a.email);
     return c.json({ status: made.approvedAt ? "approved" : "waiting" });
   });
+
+  // Open: the page that an invitation link lands on names the kitchen and role before anyone signs in.
+  app.get("/api/invites/preview", async (c) =>
+    c.json(await previewInvite(deps.platform, c.req.query("token") ?? "")),
+  );
 
   app.post("/api/invites/accept", async (c) => {
     const a = needAccount(c);

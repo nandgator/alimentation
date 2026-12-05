@@ -6,6 +6,7 @@ import { api, onKitchenPatch, setActingAs } from "../api.ts";
 import { useMedia } from "../home/motion.tsx";
 import { useLoad } from "../hooks/use-load.ts";
 import { KitchenTitle } from "../hooks/use-page-title.ts";
+import { ALL_KITCHENS } from "../kitchens.ts";
 import { type Workspace, WorkspaceProvider } from "../pages/workspace/context.tsx";
 import { homeOf, ROLE_LABEL, switchTarget } from "../pages/workspace/sections.ts";
 import { DesktopShell } from "./DesktopShell.tsx";
@@ -96,7 +97,7 @@ function Loaded({
           Boolean(boot.rateCard),
         ),
       );
-      toast(`Now viewing as ${ROLE_LABEL[role]}`);
+      toast(`Now viewing as ${ROLE_LABEL[role]}`, { duration: 2500 });
     },
     [base, boot.rateCard, boot.workspace.moneyEnabled, go, location, search, setAs, slug],
   );
@@ -184,7 +185,7 @@ function Kitchen({ slug }: { slug: string }) {
                 : res.error.message
         }
         showKitchens
-        home="/app"
+        home={ALL_KITCHENS}
         homeLabel="Your kitchens"
       />
     );

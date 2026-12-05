@@ -23,7 +23,7 @@ a sentence each.
 | **Payments**                    | _Member claims, cook confirms_, or _Recorded directly_.                                        | Member claims, cook confirms       |
 | **Month close**                 | _Never closed_, _Closed by the admin_, or _Closes by itself_ a number of days after month end. | Closed by the admin                |
 | **Entries after close**         | _Allowed, and flagged_, or _Not allowed_.                                                      | Allowed, and flagged               |
-| **Rate cards may start**        | _Only from today_, _From the start of this month_, or _Any date_.                              | From the start of this month       |
+| **Prices may start**            | _Only from today_, _From the start of this month_, or _Any date_.                              | From the start of this month       |
 | **Exceptions due**              | None, or a number of days before the day, by a time of day.                                    | None                               |
 | **Who can change a plate**      | _Only the cook or an admin_, _People ask, the cook answers_, or _People change it themselves_. | People change it themselves        |
 | **Specials are due**            | A number of hours before the day, or any time before it.                                       | The exceptions time, else 24 hours |
@@ -32,8 +32,7 @@ a sentence each.
 ## Notes on each
 
 > [!NOTE] A kitchen without money does not show **Charge on a leave day**, **Monthly fee applies
-> from**, **Payments** or **Rate cards may start**. They are about money, and such a kitchen has
-> none.
+> from**, **Payments** or **Prices may start**. They are about money, and such a kitchen has none.
 
 **Working days.** Some service must serve every working day. The menu form refuses a menu that
 leaves one out.
@@ -51,8 +50,8 @@ amounts the month had at that moment. See [Month end and catching up](/guides/ad
 reopened. With _Allowed, and flagged_, the admin can, and the change shows as **Changed after
 close**.
 
-**Rate cards may start.** This limits how far back a new price can reach. It cannot reach into a
-month that has already been closed.
+**Prices may start.** This limits how far back a new price can reach. It cannot reach into a month
+that has already been closed.
 
 **Exceptions due.** A member cannot log an exception after the cut-off. The admin still can, and it
 is marked late. With no cut-off, a member can add anything at any time before the close, and a late

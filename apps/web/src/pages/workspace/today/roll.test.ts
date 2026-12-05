@@ -1,6 +1,14 @@
 import type { LogEntryDto, MenuVersion, PrepService, Special } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
-import { buildRoll, headcount, prepGroups, prepSummary, type RollKitchen } from "./roll.ts";
+import {
+  buildRoll,
+  countWords,
+  headcount,
+  prepGroups,
+  prepSummary,
+  type RollKitchen,
+  rollPrep,
+} from "./roll.ts";
 
 // 2026-11-25 is a Wednesday.
 const DAY = "2026-11-25";
@@ -254,5 +262,71 @@ describe("the head count in words", () => {
     expect(headcount({ eating: 0, onLeave: 0, extras: 0, kitchenOff: true })).toBe(
       "The kitchen is off",
     );
+  });
+});
+
+describe("the prep counted from the roll", () => {
+  const rows = (list: [string, "eating" | "leave", { itemId: string; qty: number }[]?][]) =>
+    list.map(([id, state, extras]) => ({
+      person: person(id, id),
+      state,
+      leave: null,
+      extras: (extras ?? []).map((x) => ({ ...x, entries: [] })),
+      joins: [],
+      changes: [],
+    }));
+  const svc = (r: ReturnType<typeof rows>) => ({
+    rows: r,
+    mealId: "thali",
+    replace: null,
+    kitchenOff: false,
+  });
+
+  it("counts plates by meal and dishes by item, leaving out those on leave", () => {
+    const s = svc(
+      rows([
+        ["a", "eating"],
+        ["b", "eating"],
+        ["c", "eating"],
+        ["d", "leave"],
+      ]),
+    );
+    const plate = (r: { person: { id: string } }) =>
+      r.person.id === "c"
+        ? { mealId: "nonveg", lines: [{ dishId: "bhakri", qty: 2 }] }
+        : {
+            mealId: "veg",
+            lines: [
+              { dishId: "chapati", qty: 2 },
+              { dishId: "bhakri", qty: 0 },
+            ],
+          };
+    const p = rollPrep(s, plate);
+    expect(p.plates).toEqual([
+      { id: "veg", n: 2 },
+      { id: "nonveg", n: 1 },
+    ]);
+    expect(p.items).toEqual([
+      { id: "chapati", n: 4 },
+      { id: "bhakri", n: 2 },
+    ]);
+    expect(countWords(p.plates, { catalogue: [], services: [] })).toContain("2");
+  });
+
+  it("adds extras, and falls back to the menu's meal without plate data", () => {
+    const s = svc(
+      rows([
+        ["a", "eating", [{ itemId: "curd", qty: 2 }]],
+        ["b", "eating"],
+      ]),
+    );
+    const p = rollPrep(s);
+    expect(p.plates).toEqual([{ id: "thali", n: 2 }]);
+    expect(p.items).toEqual([{ id: "curd", n: 2 }]);
+  });
+
+  it("is empty when the kitchen is off", () => {
+    const s = { ...svc(rows([["a", "eating"]])), kitchenOff: true };
+    expect(rollPrep(s)).toEqual({ plates: [], items: [] });
   });
 });

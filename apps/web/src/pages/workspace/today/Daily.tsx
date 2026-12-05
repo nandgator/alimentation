@@ -46,7 +46,15 @@ import { longDay, offDay, relativeDay, shortDay } from "./days.ts";
 import { LoadError } from "./LoadError.tsx";
 import { Prep } from "./Prep.tsx";
 import { RollRowView, type RowMay } from "./RollRowView.tsx";
-import { buildRoll, type DayState, headcount, type RollRow, type RollService } from "./roll.ts";
+import {
+  buildRoll,
+  countWords,
+  type DayState,
+  headcount,
+  type RollRow,
+  type RollService,
+  rollPrep,
+} from "./roll.ts";
 import { useFetch } from "./useFetch.ts";
 
 /** A change that was refused moves its chip 2px and back, over 150ms, unless the person asks for no motion. */
@@ -484,6 +492,11 @@ export function Daily() {
       .filter((r) => !q || r.person.name.toLowerCase().includes(q))
       .filter((r) => !onlyChanged || changed(r));
     const p = prepOf(s);
+    const counted = rollPrep(s, plateAt);
+    const prepLine = [
+      ["Plates", countWords(counted.plates, words)],
+      ["Dishes", countWords(counted.items, words)],
+    ].filter(([, t]) => t);
     const people = s.rows.filter((r) => r.state === "eating").length;
     return (
       <div className="flex flex-col gap-4">
@@ -559,6 +572,16 @@ export function Daily() {
               <UsersIcon aria-hidden="true" className="size-5 text-muted-foreground" />
               {headcount(s)}
             </p>
+            {prepLine.length > 0 ? (
+              <div className="flex flex-col gap-0.5 text-sm" data-testid="prep-summary">
+                {prepLine.map(([label, text]) => (
+                  <p key={label}>
+                    <span className="font-medium">{label}: </span>
+                    {text}
+                  </p>
+                ))}
+              </div>
+            ) : null}
             {p ? <Prep prep={p} words={words} /> : null}
           </div>
         )}

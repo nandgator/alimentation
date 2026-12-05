@@ -96,7 +96,7 @@ export function ClaimsTable({
         <>
           {c.method}
           {c.refNote ? (
-            <span className="block max-w-48 text-xs break-words text-muted-foreground">
+            <span className="block text-xs [overflow-wrap:anywhere] text-muted-foreground">
               {c.refNote}
             </span>
           ) : null}
