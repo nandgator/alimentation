@@ -6,6 +6,11 @@ import { expectAccessible, firstOfMonth, signIn } from "./support.ts";
 const OTHER = `http://localhost:${process.env.E2E_OTHER_PORT ?? 18901}`;
 const OTHER_TOKEN = "e2e-migration-token-0123456789abcdef";
 
+// The special is put on a working day after today, and the kitchen serves Monday to Friday.
+test.beforeEach(() => {
+  test.skip([0, 6].includes(new Date().getDay()), "needs a working day today");
+});
+
 test("a money kitchen with plates and a priced special moves to a kitchen without money: the dry run lists what is left, the plates and the special arrive without a price", async ({
   page,
   browser,

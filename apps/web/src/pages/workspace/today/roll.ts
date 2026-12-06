@@ -31,6 +31,8 @@ export interface Extra {
   qty: number;
   /** The entries behind the quantity, so taking it away removes them all. */
   entries: LogEntryDto[];
+  /** The cook recorded some of it for the person (a kitchen where the cook records everything). */
+  byCook: boolean;
 }
 
 export interface RollRow {
@@ -96,6 +98,7 @@ export function buildRoll(
   if (!menu) return { day: { open: false, why: "no-menu" }, services: [] };
 
   const consumers = kitchen.people.filter((p) => p.role === "consumer" && activeOn(p, date));
+  const cooks = new Set(kitchen.people.filter((p) => p.role === "supplier").map((p) => p.id));
   const services = [...kitchen.services]
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
     .filter((s) => !(s.archivedOn !== null && s.archivedOn <= date))
@@ -138,8 +141,14 @@ export function buildRoll(
           const extras = new Map<string, Extra>();
           for (const e of mine) {
             if (e.action !== "Extra" || e.serviceId !== service.id || !e.itemId) continue;
-            const x = extras.get(e.itemId) ?? { itemId: e.itemId, qty: 0, entries: [] };
+            const x = extras.get(e.itemId) ?? {
+              itemId: e.itemId,
+              qty: 0,
+              entries: [],
+              byCook: false,
+            };
             x.qty += e.qty ?? 0;
+            if (e.loggedBy !== person.id && cooks.has(e.loggedBy)) x.byCook = true;
             x.entries.push(e);
             extras.set(e.itemId, x);
           }

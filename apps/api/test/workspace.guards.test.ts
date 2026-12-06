@@ -793,6 +793,7 @@ describe("[P1] nothing in the schema is open to everyone by accident", () => {
         "plate_in_force",
         "plate_orphans",
         "plate_rule",
+        "policy_billing_on",
         "policy_on",
         "record_person_import",
         "resolve_actor",

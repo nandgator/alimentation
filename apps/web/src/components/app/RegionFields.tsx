@@ -9,9 +9,8 @@ import {
   type Weekday,
 } from "@alimentation/core";
 import { useId } from "react";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { currencyCodes, currencyName, timeZoneNames } from "@/region";
 
 /** The English variants a kitchen can read its numbers and months in. Only English is written so far. */
@@ -49,6 +48,26 @@ const DATE_WORDS: Record<DateFormat, string> = {
   mdy: "month, day, year",
   ymd: "year, month, day",
 };
+
+/** The ways the runtime writes a currency: its own sign, the sign among others, and the code. The current one stays listed. */
+function symbolChoices(code: string, language: string, current: string): string[] {
+  const forms = (display: "narrowSymbol" | "symbol" | "code"): string => {
+    try {
+      return (
+        new Intl.NumberFormat(language, {
+          style: "currency",
+          currency: code,
+          currencyDisplay: display,
+        })
+          .formatToParts(0)
+          .find((p) => p.type === "currency")?.value ?? code
+      );
+    } catch {
+      return code;
+    }
+  };
+  return [...new Set([forms("narrowSymbol"), forms("symbol"), code, current])].filter(Boolean);
+}
 
 const languageName = (tag: string): string => {
   try {
@@ -117,7 +136,7 @@ export function RegionFields({
         <>
           <Field>
             <FieldLabel htmlFor={`${id}-currency`}>Currency</FieldLabel>
-            <NativeSelect
+            <Dropdown
               id={`${id}-currency`}
               className="w-full"
               disabled={disabled || lockedCurrency}
@@ -137,7 +156,7 @@ export function RegionFields({
                   {currencyName(c, "en")}
                 </option>
               ))}
-            </NativeSelect>
+            </Dropdown>
             <FieldDescription>
               {lockedCurrency
                 ? currencyLockedReason
@@ -147,20 +166,25 @@ export function RegionFields({
           <div className="grid grid-cols-2 gap-4">
             <Field>
               <FieldLabel htmlFor={`${id}-symbol`}>Symbol</FieldLabel>
-              <Input
+              <Dropdown
                 id={`${id}-symbol`}
-                value={value.currency.symbol}
-                maxLength={5}
+                className="w-full"
                 disabled={disabled || lockedCurrency}
-                onChange={(e) =>
-                  e.target.value.trim() !== "" &&
-                  set({ currency: { ...value.currency, symbol: e.target.value.trim() } })
-                }
-              />
+                value={value.currency.symbol}
+                onChange={(e) => set({ currency: { ...value.currency, symbol: e.target.value } })}
+              >
+                {symbolChoices(value.currency.code, value.language, value.currency.symbol).map(
+                  (c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ),
+                )}
+              </Dropdown>
             </Field>
             <Field>
-              <FieldLabel htmlFor={`${id}-places`}>Places after the point</FieldLabel>
-              <NativeSelect
+              <FieldLabel htmlFor={`${id}-places`}>Decimals</FieldLabel>
+              <Dropdown
                 id={`${id}-places`}
                 className="w-full"
                 disabled={disabled || lockedCurrency}
@@ -174,14 +198,14 @@ export function RegionFields({
                     {n}
                   </option>
                 ))}
-              </NativeSelect>
+              </Dropdown>
             </Field>
           </div>
         </>
       ) : null}
       <Field>
         <FieldLabel htmlFor={`${id}-language`}>Language and number style</FieldLabel>
-        <NativeSelect
+        <Dropdown
           id={`${id}-language`}
           className="w-full"
           disabled={disabled}
@@ -193,7 +217,7 @@ export function RegionFields({
               {languageName(l)}
             </option>
           ))}
-        </NativeSelect>
+        </Dropdown>
         <FieldDescription>
           Everything is written in English for now. This sets how numbers are grouped and months are
           spelled.
@@ -201,7 +225,7 @@ export function RegionFields({
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-zone`}>Time zone</FieldLabel>
-        <NativeSelect
+        <Dropdown
           id={`${id}-zone`}
           className="w-full"
           disabled={disabled}
@@ -213,14 +237,15 @@ export function RegionFields({
               {z.replace(/_/g, " ")}
             </option>
           ))}
-        </NativeSelect>
+        </Dropdown>
         <FieldDescription>
-          Where a day starts and ends. Changing it moves the cut-offs.
+          It decides what "today" is and when cut-offs and automatic closing fall. Changing it does
+          not move any recorded day.
         </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-week`}>Weeks start on</FieldLabel>
-        <NativeSelect
+        <Dropdown
           id={`${id}-week`}
           className="w-full"
           disabled={disabled}
@@ -232,14 +257,14 @@ export function RegionFields({
               {name}
             </option>
           ))}
-        </NativeSelect>
+        </Dropdown>
         <FieldDescription>
           The first column of a calendar. Working days are set separately, under Rules.
         </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-dates`}>Dates are written</FieldLabel>
-        <NativeSelect
+        <Dropdown
           id={`${id}-dates`}
           className="w-full"
           disabled={disabled}
@@ -251,11 +276,11 @@ export function RegionFields({
               {formatDay(SAMPLE_DAY, { ...value, dateFormat: f })} ({DATE_WORDS[f]})
             </option>
           ))}
-        </NativeSelect>
+        </Dropdown>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-fy`}>Financial year starts in</FieldLabel>
-        <NativeSelect
+        <Dropdown
           id={`${id}-fy`}
           className="w-full"
           disabled={disabled}
@@ -267,7 +292,7 @@ export function RegionFields({
               {name}
             </option>
           ))}
-        </NativeSelect>
+        </Dropdown>
         <FieldDescription>Books shows the year to date from here.</FieldDescription>
       </Field>
     </div>

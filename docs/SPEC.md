@@ -83,6 +83,30 @@ menus offer has a price.
   confirmed holidays count; tentative ones are kept but don't count.
 - A consumer is billed only between `active_from` and `active_to` (active_to optional).
 
+### 3.2a When a change to the rules applies
+
+A kitchen's rules are saved as versions, one document each, dated the day they are saved. One
+version carries every rule, but the rules are of two kinds, and each kind has its own start:
+
+- **Rules that leave a month's arithmetic alone** apply **from the day they are saved**: who may
+  change a plate, whether the cook may edit plates, how long before its day a special is due,
+  payments (claimed and confirmed, or recorded directly), month close (its mode, the days after the
+  month and what happens to later entries) and how far back a rate card may start. They are read as
+  of today, wherever they are used.
+- **Rules that change what a bill adds up to** apply **from the first of a month**: working days,
+  which holidays count, the monthly fee's minimum days, the leave charge and the exceptions cut-off.
+  A month is billed under the version whose billing rules start on or before its first day, so a
+  version saved in the middle of a month never reaches back into a bill that month already has. They
+  start this month while it is still open for everyone and no earlier version already starts its
+  billing rules on or after its first, and otherwise next month. A later first of a month may be
+  chosen.
+
+A version saved today may be **saved again today**: the second save replaces the first (the history
+and the audit trail keep both), so a small kitchen can correct what it just saved. A version from an
+earlier day is never changed, and two versions are never saved for one day. The database holds this:
+`policy_version` has `effective_from` (the day saved) and `billing_from` (the first of a month),
+only the version saved today can be updated, and only its rules and `billing_from`.
+
 ### 3.3 Default meal
 
 Every working day, each active consumer gets, for each service they take that is served that
@@ -308,6 +332,8 @@ Constraints that carry the rules:
 
 - Services and items are never deleted (no delete privilege); a retired one stays for history.
 - An item's `kind`, `unit` and `max_qty` cannot change; `archived_on` is set once.
+- Rules versions are append-only too, but for the one saved today, which may be replaced today
+  (§3.2a).
 - Menus, offers, days, rate cards and prices are append-only. A child row is inserted only in its
   parent's transaction.
 - A menu day refers to a meal the same service offers (a composite foreign key), and only to an item
@@ -363,7 +389,7 @@ every role use the same logic.
 - Settings: catalogue and services, menu, prices (rate cards), rules, people and the services each
   takes.
 - Holidays.
-- Settlements.
+- Corrections (the `settlements` table).
 - Month close.
 - Claims overview.
 - Audit log.

@@ -113,7 +113,15 @@ export const BundleSchema = z
       })
       .strict(),
     policies: z.array(
-      z.object({ effectiveFrom: date, doc: z.unknown(), createdBy: nullable(uuid) }).strict(),
+      z
+        .object({
+          effectiveFrom: date,
+          /** The first of the month its billing rules start, when that is not the first on or after `effectiveFrom`. */
+          billingFrom: date.optional(),
+          doc: z.unknown(),
+          createdBy: nullable(uuid),
+        })
+        .strict(),
     ),
     /** What the kitchen serves and when it serves it. Every kitchen has them, with or without money. */
     catalogue: z.array(
@@ -627,6 +635,9 @@ export function referenceProblems(b: BundleBody): string[] {
     if (new Set(xs.map((x) => x.effectiveFrom)).size !== xs.length)
       out.push(`${what}: two start on the same day`);
   };
+  if (b.policies.some((x) => x.billingFrom !== undefined && !x.billingFrom.endsWith("-01")))
+    out.push("policies: the rules that change a bill start on the first of a month");
+  dates("policies", b.policies);
   dates("menus", b.menus);
   dates("rateCards", b.rateCards);
 

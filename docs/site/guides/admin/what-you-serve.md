@@ -79,7 +79,8 @@ two meals the member picks between:
 
 In **Add up the dishes** mode each of the two has its own price, so there is no duplicate "Thali"
 meal. The editor has a shortcut, **This meal has choices**, that makes this plate for you. The
-starters ("Home lunch", "Mess") are built the same way.
+meal-time choices when a kitchen is made ("Only lunch", "Breakfast and dinner") are built the same
+way.
 
 ## Services
 

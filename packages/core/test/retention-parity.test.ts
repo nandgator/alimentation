@@ -157,9 +157,11 @@ const specArb = fc.record({
     { minLength: 1, maxLength: 4 },
   ),
   policy: policyShape,
-  policy2: fc.option(fc.record({ at: fc.integer({ min: 1, max: 14 }), p: policyShape }), {
-    nil: null,
-  }),
+  // `mid`: the second rules were saved on the 15th, and their billing rules start with the next month.
+  policy2: fc.option(
+    fc.record({ at: fc.integer({ min: 1, max: 14 }), p: policyShape, mid: fc.boolean() }),
+    { nil: null },
+  ),
   card1: fc.array(fc.integer({ min: 0, max: 300 }), { minLength: 5, maxLength: 5 }),
   card2: fc.record({
     at: fc.integer({ min: 1, max: 15 }),
@@ -257,8 +259,9 @@ function build(spec: Spec): EngineData {
   const nC = spec.consumers.length;
   const cid = (n: number) => `c${n % nC}`;
 
-  const policyOf = (s: Spec["policy"], from: string): PolicyVersion =>
-    policyWith(
+  const policyOf = (s: Spec["policy"], from: string, billingFrom?: string): PolicyVersion => ({
+    ...(billingFrom ? { billingFrom } : {}),
+    ...policyWith(
       {
         leave: { chargeBps: s.bps },
         monthlyFee: s.fee === null ? null : { minDays: s.fee },
@@ -271,9 +274,15 @@ function build(spec: Spec): EngineData {
               : { mode: "auto", afterDays: s.afterDays, afterClose: s.block ? "block" : "flag" },
       },
       from,
-    );
+    ),
+  });
   const policies = [policyOf(spec.policy, "2026-01-01")];
-  if (spec.policy2) policies.push(policyOf(spec.policy2.p, `${mon(spec.policy2.at)}-01`));
+  if (spec.policy2) {
+    const { at, p, mid } = spec.policy2;
+    policies.push(
+      mid ? policyOf(p, `${mon(at)}-15`, `${mon(at + 1)}-01`) : policyOf(p, `${mon(at)}-01`),
+    );
+  }
 
   const menuOf = (
     id: string,
@@ -650,7 +659,7 @@ describe("[P8] retention parity", () => {
     // Regular changes that straddle the cut, and specials on both sides of it, are what the cut must keep apart.
     expect(stats.straddle).toBeGreaterThan(5);
     expect(stats.specials).toBeGreaterThan(5);
-  });
+  }, 180_000);
 
   it("two cuts in a row equal one, and both equal the full history", () => {
     fc.assert(

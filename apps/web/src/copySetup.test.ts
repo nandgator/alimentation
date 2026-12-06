@@ -83,7 +83,6 @@ describe("copying a kitchen setup to another", () => {
     const plan = planCopy(source, kitchen(), ALL);
     expect(plan.steps.map((s) => s.kind)).toEqual([
       "rules",
-      "rules",
       "service",
       "item",
       "item",
@@ -95,12 +94,11 @@ describe("copying a kitchen setup to another", () => {
       "holiday",
       "holiday",
     ]);
-    // The rules in force now are dated from the first of this month in the kitchen they go to.
+    // The newest rules go over the other kitchen's, saved today there.
     expect(plan.steps[0]).toMatchObject({
       path: "/policies",
-      body: { effectiveFrom: "2026-11-01", doc: rules([1, 2, 3]) },
+      body: { doc: rules([1, 2]) },
     });
-    expect(plan.steps[1]).toMatchObject({ body: { effectiveFrom: "2027-01-01" } });
     expect(plan.already).toBe(0);
     expect(plan.left).toEqual([]);
     expect(plan.steps.filter((s) => s.kind === "holiday").map((s) => s.label)).toEqual([
@@ -153,7 +151,7 @@ describe("copying a kitchen setup to another", () => {
     const again = planCopy(source, after, ALL);
     expect(again.steps).toEqual([]);
     expect(again.left).toEqual([]);
-    // Two rules, a menu, two price lists and two holidays; the service and the items are not counted.
+    // One set of rules, a menu, two price lists and two holidays; the service and the items are not counted.
     expect(again.already).toBe(
       first.steps.filter((s) => !["service", "item"].includes(s.kind)).length,
     );
@@ -212,7 +210,7 @@ describe("copying a kitchen setup to another", () => {
     ]);
   });
 
-  it("does not replace prices or rules the other kitchen has set differently for the same day, and says why", () => {
+  it("does not replace prices the other kitchen has set differently for the same day, and says why", () => {
     const target = home("b", {
       rateCards: home("b").rateCards.map((c, i) =>
         i === 0 ? { ...c, prices: c.prices.map((l) => ({ ...l, amount: 9900 })) } : c,
@@ -222,14 +220,10 @@ describe("copying a kitchen setup to another", () => {
         { effectiveFrom: d("2027-01-01"), doc: rules([1, 2, 3, 4]) },
       ],
     });
-    const plan = planCopy(source, target, { ...NONE, prices: true, rules: true });
+    const plan = planCopy(source, target, { ...NONE, prices: true });
     expect(plan.steps).toEqual([]);
     expect(plan.already).toBe(1); // the November prices are the same
-    expect(plan.left.map((l) => l.label)).toEqual([
-      "Rules, from 1 Nov 2026",
-      "Rules, from 1 Jan 2027",
-      "Prices, from 1 Apr 2026",
-    ]);
+    expect(plan.left.map((l) => l.label)).toEqual(["Prices, from 1 Apr 2026"]);
     for (const l of plan.left) expect(l.why).toMatch(/different|differ/);
   });
 
@@ -260,7 +254,7 @@ describe("copying a kitchen setup to another", () => {
     const other = kitchen({ policies: [{ effectiveFrom: d("2026-01-01"), doc: rules([1]) }] });
     const plan = planCopy(source, other, only("rules"));
     expect(plan.steps[0]?.label).toMatch(/in place of its present rules/);
-    expect(plan.steps[0]).toMatchObject({ body: { effectiveFrom: "2026-11-01" } });
+    expect(plan.steps[0]).toMatchObject({ body: { doc: rules([1, 2]) } });
   });
 
   it("treats the same menu as the same however it was written, and does not replace one set differently", () => {
@@ -281,7 +275,6 @@ describe("copying a kitchen setup to another", () => {
     const toMeals = planCopy(source, meals, ALL);
     expect(toMeals.steps.map((s) => s.kind)).toEqual([
       "rules",
-      "rules",
       "service",
       "item",
       "item",
@@ -301,7 +294,6 @@ describe("copying a kitchen setup to another", () => {
     );
     expect(fromMeals.steps.map((s) => s.kind)).toEqual([
       "rules",
-      "rules",
       "service",
       "item",
       "item",
@@ -313,7 +305,7 @@ describe("copying a kitchen setup to another", () => {
     // The rules that arrive at a kitchen that tracks money bring its money rules with them.
     const rulesStep = fromMeals.steps[0];
     expect(rulesStep?.kind === "rules" && rulesStep.body.doc).toMatchObject({
-      workingDays: [1, 2, 3],
+      workingDays: [1, 2],
       leave: { chargeBps: 0 },
       payments: "claim_confirm",
     });
@@ -362,9 +354,8 @@ describe("copying a kitchen setup to another", () => {
     expect(planCopy(source, kitchen(), NONE).steps).toEqual([]);
   });
 
-  it("dates things by the day it is in the kitchen they go to", () => {
+  it("leaves out holidays before the day it is in the kitchen they go to", () => {
     const early = planCopy(source, kitchen({ today: d("2026-12-02") }), ALL);
-    expect(early.steps[0]).toMatchObject({ body: { effectiveFrom: "2026-12-01" } });
     expect(early.steps.filter((s) => s.kind === "holiday").map((s) => s.label)).toEqual([
       "Christmas, 25 Dec 2026",
     ]);

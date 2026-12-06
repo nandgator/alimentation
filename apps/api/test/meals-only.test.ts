@@ -182,7 +182,7 @@ describe("a kitchen without money, as the service keeps it", () => {
       cookEdits: { plates: false },
     });
     const stored = await fx.ws.owner.query(
-      `SELECT doc FROM policy_version WHERE effective_from = '2026-11-01'`,
+      `SELECT doc FROM policy_version ORDER BY effective_from DESC LIMIT 1`,
     );
     expect(stored.rows[0]?.doc).toMatchObject({
       leave: { chargeBps: 0 },
@@ -575,7 +575,6 @@ describe("a kitchen without money, over HTTP", () => {
       for (const k of ["monthlyFee", "leave", "payments", "rateCards"])
         expect(r.doc, k).not.toHaveProperty(k);
     const set = await kitchen.owner.post(`${w}/policies`, {
-      effectiveFrom: "2026-12-01",
       doc: {
         version: 1,
         workingDays: [1, 2, 3, 4, 5],

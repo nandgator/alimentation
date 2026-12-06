@@ -1664,9 +1664,11 @@ export const OPERATIONS: Operation[] = [
     summary: "Every version of the rules",
     who: "Any role",
     kitchen: true,
+    description:
+      "Each version has `effectiveFrom`, the day it was saved (its operational rules apply from then), `billingFrom`, the first of the month its billing rules start, and `doc`, the rules. See `POST` for which rules are which.",
     ok: {
       status: 200,
-      description: "The versions.",
+      description: "The versions, oldest first.",
       schema: { type: "array", items: free("A version of the rules.") },
     },
   },
@@ -1674,12 +1676,13 @@ export const OPERATIONS: Operation[] = [
     method: "post",
     path: "/api/w/:slug/policies",
     tag: "People, prices and rules",
-    summary: "Add a version of the rules",
+    summary: "Save the rules",
     who: "Admin",
     kitchen: true,
-    description: "`doc` is checked against the rules document’s own schema.",
+    description:
+      "`doc` is checked against the rules document’s own schema. It is saved as a version dated today, and one document carries both kinds of rule. The operational rules (`plateChanges`, `cookEdits`, `specials`, `payments`, `monthClose`, `rateCards.backdating`) do not change what a month adds up to, so they apply from today. The billing rules (`workingDays`, `holidays`, `monthlyFee`, `leave`, `exceptionCutoff`) do, so they apply from the first of a month, `billingFrom`: this month while it is open for everyone and no earlier version already starts its billing rules on or after the first of it, otherwise next month. Left out, `billingFrom` is that earliest month; a later first of a month may be given, an earlier one is refused (`invalid`, naming the earliest). Saving again the same day replaces the version saved that day (the history keeps both); a version from an earlier day is never changed. A kitchen without money keeps its money rules at their neutral values whatever is sent.",
     body: CreatePolicy,
-    ok: { status: 201, description: "Added." },
+    ok: { status: 201, description: "Saved." },
   },
   {
     method: "patch",

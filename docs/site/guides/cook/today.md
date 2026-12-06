@@ -18,7 +18,10 @@ portion, an extra, a special they joined. **With changes** shows only those. On 
 
 - **Plate**: change that person's plate for the day. It follows the kitchen's rule for who may
   change a plate; a cook can always record it.
-- **Extra**: add an extra for them.
+- **Extra**: add an extra for them. Only where the kitchen's plate rule is that the cook records
+  plate changes (**Setup**, **Rules**); in any other kitchen a member takes their own extras, and
+  the app says so. An extra you record shows **Recorded by the cook** on the roll and in History.
+  There is nothing to dispute: the member or the admin can take it off.
 - **Join**: sign them up to a special that is for those who sign up.
 
 Each acts at once and shows an **Undo**. To change many people, turn on **Select**, tick the people

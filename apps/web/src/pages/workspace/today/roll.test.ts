@@ -37,6 +37,7 @@ const kitchen: RollKitchen = {
     person("b", "Bela"),
     person("c", "Chitra"),
     person("z", "Zed", { role: "admin" }),
+    person("k", "Kavi", { role: "supplier" }),
   ],
   services: [
     { id: "lunch", name: "Lunch", position: 1, archivedOn: null },
@@ -134,6 +135,27 @@ describe("the roll for a day", () => {
     expect(r.services[1]?.joined).toBe(1);
     // The other service has none of it.
     expect(r.services[0]?.rows[0]?.changes).toEqual([]);
+  });
+
+  it("marks the extras the cook recorded for a person, and not the admin's or the person's own", () => {
+    const x = (id: string, itemId: string, loggedBy: string) =>
+      entry({ id, action: "Extra", serviceId: "lunch", itemId, qty: 1, loggedBy });
+    const r = buildRoll(
+      kitchen,
+      menu,
+      [
+        x("x1", "curd", "k"),
+        x("x2", "papad", "z"),
+        x("x3", "pickle", "a"),
+        x("x4", "ghee", "z"),
+        x("x5", "ghee", "k"),
+      ],
+      DAY,
+    );
+    const by = Object.fromEntries(
+      (r.services[1]?.rows[0]?.extras ?? []).map((e) => [e.itemId, e.byCook]),
+    );
+    expect(by).toEqual({ curd: true, papad: false, pickle: false, ghee: true });
   });
 
   it("tells a replace special from the ones people sign up to", () => {
@@ -271,7 +293,7 @@ describe("the prep counted from the roll", () => {
       person: person(id, id),
       state,
       leave: null,
-      extras: (extras ?? []).map((x) => ({ ...x, entries: [] })),
+      extras: (extras ?? []).map((x) => ({ ...x, entries: [], byCook: false })),
       joins: [],
       changes: [],
     }));

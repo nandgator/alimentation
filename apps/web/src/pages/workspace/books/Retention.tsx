@@ -25,8 +25,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { count, formatLocale, plural } from "@/format";
 import {
   blockerWords,
@@ -221,18 +221,18 @@ function Choose({ status, reload }: { status: Status; reload: () => void }) {
               <label htmlFor="throughmonth" className="text-sm font-medium">
                 Hand over everything through
               </label>
-              <NativeSelect
+              <Dropdown
                 id="throughmonth"
                 className="w-full"
                 value={through ?? ""}
                 onChange={(e) => setPicked(e.target.value)}
               >
                 {choices.map((m) => (
-                  <NativeSelectOption key={m} value={m}>
+                  <option key={m} value={m}>
                     {monthWords(m)}
-                  </NativeSelectOption>
+                  </option>
                 ))}
-              </NativeSelect>
+              </Dropdown>
             </div>
           ) : null}
           <div>

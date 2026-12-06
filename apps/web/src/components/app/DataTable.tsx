@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dropdown } from "@/components/ui/dropdown";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +34,6 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useIsNarrow } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
@@ -279,20 +279,20 @@ export function DataTable<T extends RowData>({
             </InputGroup>
           ) : null}
           {facetCols.map((c) => (
-            <NativeSelect
+            <Dropdown
               key={c.id}
               aria-label={c.label}
               className="w-auto"
               value={facets[c.id] ?? ""}
               onChange={(e) => setFacets((f) => ({ ...f, [c.id]: e.target.value }))}
             >
-              <NativeSelectOption value="">{c.all}</NativeSelectOption>
+              <option value="">{c.all}</option>
               {options[c.id]?.map((v) => (
-                <NativeSelectOption key={v} value={v}>
+                <option key={v} value={v}>
                   {v}
-                </NativeSelectOption>
+                </option>
               ))}
-            </NativeSelect>
+            </Dropdown>
           ))}
           {toolbar ? <div className="ml-auto flex items-center gap-2">{toolbar}</div> : null}
         </div>

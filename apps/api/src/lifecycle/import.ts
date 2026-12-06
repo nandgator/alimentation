@@ -1,5 +1,6 @@
 import {
   type Bundle,
+  billingStart,
   canonicalJson,
   checkMoneyImport,
   compareTotals,
@@ -9,6 +10,7 @@ import {
   type MoneyDrop,
   must,
   NO_CURRENCY,
+  type Policy,
   parseBundle,
   type TotalMismatch,
   unsupportedRules,
@@ -240,8 +242,13 @@ export async function importBundle(
       await insertMany(
         tx,
         "policy_version",
-        ["effective_from", "doc::jsonb", "created_by"],
-        bundle.policies.map((p) => [p.effectiveFrom, JSON.stringify(p.doc), p.createdBy]),
+        ["effective_from", "billing_from", "doc::jsonb", "created_by"],
+        bundle.policies.map((p) => [
+          p.effectiveFrom,
+          p.billingFrom ?? billingStart({ effectiveFrom: p.effectiveFrom, doc: p.doc as Policy }),
+          JSON.stringify(p.doc),
+          p.createdBy,
+        ]),
       );
       await insertMany(
         tx,

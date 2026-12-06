@@ -4,8 +4,8 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { ApiFailure, api } from "@/api";
 import { CountInput, FormDialog, PlateSheet, toast } from "@/components/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { itemName, serviceName, severalServices } from "../../../catalogue.ts";
 import { dayMonth, plural, weekday } from "../../../format.ts";
 import { intentOptions } from "../../../logForm.ts";
@@ -256,18 +256,18 @@ export function BatchDialog({
               <Label htmlFor="batch-item">
                 {kind === "join" ? "Which special?" : "What do they want?"}
               </Label>
-              <NativeSelect
+              <Dropdown
                 id="batch-item"
                 value={itemId}
                 onChange={(e) => setItemId(e.target.value)}
                 className="w-full"
               >
                 {options.map((o) => (
-                  <NativeSelectOption key={o.itemId} value={o.itemId}>
+                  <option key={o.itemId} value={o.itemId}>
                     {itemName(boot, o.mealId ?? o.itemId)}
-                  </NativeSelectOption>
+                  </option>
                 ))}
-              </NativeSelect>
+              </Dropdown>
             </div>
             {kind === "extra" ? (
               <div className="flex flex-col gap-2">

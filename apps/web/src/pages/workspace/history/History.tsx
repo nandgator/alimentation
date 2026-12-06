@@ -1,4 +1,4 @@
-import type { HistoryEventDto } from "@alimentation/core";
+import { COOK_RECORDED, type HistoryEventDto } from "@alimentation/core";
 import {
   BanknoteIcon,
   BookOpenIcon,
@@ -17,6 +17,7 @@ import {
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getJson } from "@/api";
 import { EmptyState, PageHeader, PageSkeleton } from "@/components/app";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
@@ -25,7 +26,16 @@ import { useWorkspace } from "../context.tsx";
 import { fullDay, relativeDay } from "../today/days.ts";
 import { LoadError } from "../today/LoadError.tsx";
 import { useFetch } from "../today/useFetch.ts";
-import { FILTER_KIND, type Filter, groupByDay, type Kind, kindOf, pieces, timeOf } from "./feed.ts";
+import {
+  cookNote,
+  FILTER_KIND,
+  type Filter,
+  groupByDay,
+  type Kind,
+  kindOf,
+  pieces,
+  timeOf,
+} from "./feed.ts";
 
 interface Page {
   events: HistoryEventDto[];
@@ -200,7 +210,7 @@ export function History() {
                           />
                           <p className="min-w-0 flex-1 text-sm">
                             <span className="sr-only">{k.word}: </span>
-                            {pieces(e.text).map((p, i) => (
+                            {pieces(cookNote(e.text).text).map((p, i) => (
                               // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence never reorder
                               <Fragment key={i}>
                                 {p.bold ? (
@@ -210,6 +220,11 @@ export function History() {
                                 )}
                               </Fragment>
                             ))}
+                            {cookNote(e.text).byCook ? (
+                              <Badge variant="outline" className="ml-2 align-middle">
+                                {COOK_RECORDED}
+                              </Badge>
+                            ) : null}
                           </p>
                           <time
                             dateTime={e.at}

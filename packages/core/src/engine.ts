@@ -22,7 +22,13 @@ import {
   replaceSpecialAt,
   resolvePlate,
 } from "./plate.ts";
-import { autoCloseDate, type Policy, type PolicyVersion, policyForMonth } from "./policy.ts";
+import {
+  autoCloseDate,
+  type Policy,
+  type PolicyVersion,
+  policyForMonth,
+  policyOn,
+} from "./policy.ts";
 import {
   type CatalogueItem,
   type Claim,
@@ -980,7 +986,9 @@ function monthStatement(
   const actualToDate = actualRows + actualFee;
 
   const close =
-    policy.monthClose.mode === "off" ? undefined : p.closeByKey.get(`${person.id}|${month}`);
+    policyOn(p.data.policies, p.data.today).monthClose.mode === "off"
+      ? undefined
+      : p.closeByKey.get(`${person.id}|${month}`);
   const closed = close !== undefined;
   // A close that only locked the month (it came from a kitchen without money) froze no amount.
   const frozen = close?.billed ?? null;
@@ -1088,7 +1096,6 @@ export function buildStatements(
 
 function mealStatement(p: Prepared, person: Person, month: Month): MealStatement {
   refuseArchived(p, month);
-  const policy = policyForMonth(p.data.policies, month);
   const rows: LedgerRow[] = [];
   for (const date of daysBetween(monthStart(month), monthEnd(month)))
     rows.push(...dayRows(p, person, date, false));
@@ -1097,7 +1104,9 @@ function mealStatement(p: Prepared, person: Person, month: Month): MealStatement
     month,
     basis: p.data.today > monthEnd(month) ? "Actual" : "Projected",
     counts: countsOf(rows),
-    closed: policy.monthClose.mode !== "off" && p.closeByKey.has(`${person.id}|${month}`),
+    closed:
+      policyOn(p.data.policies, p.data.today).monthClose.mode !== "off" &&
+      p.closeByKey.has(`${person.id}|${month}`),
   };
 }
 
@@ -1152,8 +1161,7 @@ export function dueAutoCloses(p: Prepared): DueClose[] {
       m <= lastMonth;
       m = addMonths(m, 1)
     ) {
-      const policy = policyForMonth(p.data.policies, m);
-      const until = autoCloseDate(policy, m);
+      const until = autoCloseDate(policyOn(p.data.policies, today), m);
       if (until === null || today <= until) continue;
       if (p.closeByKey.has(`${person.id}|${m}`)) continue;
       if (!p.data.moneyEnabled) {

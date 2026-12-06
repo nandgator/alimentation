@@ -22,7 +22,7 @@ the admin and the cook at once.
 | See their own bill, days and claims                       |  Yes   |          Yes          |           Yes            |
 | See everyone's bills and claims                           |   No   |          Yes          |           Yes            |
 | Log a skip, a plate change or extras **for themselves**   |  Yes   |          No           |            -             |
-| Log a skip, a plate change or extras **for someone else** |   No   |          No           |  Yes, marked as theirs   |
+| Log a skip, a plate change or extras **for someone else** |   No   |   Extras: see below   |  Yes, marked as theirs   |
 | Mark the kitchen off for a day                            |   No   |          Yes          |           Yes            |
 | Add a special, sign people up to it                       |   No   |          Yes          |           Yes            |
 | Record a plate change for anyone                          |   No   |          Yes          |           Yes            |
@@ -31,7 +31,7 @@ the admin and the cook at once.
 | Claim a payment                                           |  Yes   |          No           |    Yes, for a member     |
 | Confirm or dispute a claim                                |   No   |          Yes          |            No            |
 | Reverse a decision, with a reason                         |   No   |          No           |           Yes            |
-| Record a settlement (a payment, a query)                  |   No   |          No           |           Yes            |
+| Record a correction (a payment, a query)                  |   No   |          No           |           Yes            |
 | Change prices, rules, holidays and people                 |   No   |          No           |           Yes            |
 | Close or reopen a month                                   |   No   |          No           |           Yes            |
 | Read the **History** of their own records                 |  Yes   |          Yes          | Reads the full **Audit** |

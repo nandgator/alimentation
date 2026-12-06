@@ -33,8 +33,9 @@ export interface Starter {
 export const STARTERS: readonly Starter[] = [
   {
     id: "home",
-    title: "Home lunch",
-    about: "One lunch a day, a veg or a non-veg plate, with roti and curd as extras.",
+    title: "Only lunch",
+    about:
+      "Adds a Lunch service with example items you can rename or remove: Veg and Non Veg plates, Roti and Curd.",
     services: [{ name: "Lunch", meal: "veg", extras: ["roti", "curd"] }],
     items: [
       { key: "veg", kind: "meal", name: "Veg", unit: "plate" },
@@ -45,11 +46,11 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     id: "mess",
-    title: "Mess",
-    about: "Breakfast, lunch and dinner, each its own service, with curd as an extra.",
+    title: "Breakfast and dinner",
+    about:
+      "Adds Breakfast and Dinner services with example items you can rename or remove: a Breakfast plate, a Thali and Curd.",
     services: [
       { name: "Breakfast", meal: "breakfast", extras: [] },
-      { name: "Lunch", meal: "thali", extras: ["curd"] },
       { name: "Dinner", meal: "thali", extras: ["curd"] },
     ],
     items: [
@@ -61,8 +62,8 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     id: "blank",
-    title: "Blank",
-    about: "Nothing yet. Add your own services and items under What you serve.",
+    title: "I'll set it up later",
+    about: "Nothing is added. You name your meal times and items under What you serve.",
     services: [],
     items: [],
   },

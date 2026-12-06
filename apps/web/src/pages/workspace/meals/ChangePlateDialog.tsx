@@ -7,8 +7,8 @@ import {
   weekdayOf,
 } from "@alimentation/core";
 import { useEffect, useMemo, useState } from "react";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { menuIn } from "../../../catalogue.ts";
 import { unservedReason } from "../../../logForm.ts";
 import { useWorkspace } from "../context.tsx";
@@ -72,19 +72,19 @@ export function ChangePlateDialog({
       {mayPick ? (
         <div className="flex flex-col gap-2">
           <Label htmlFor="plate-person">Who is it for?</Label>
-          <NativeSelect
+          <Dropdown
             id="plate-person"
             value={personId}
             onChange={(e) => setPersonId(e.target.value)}
             className="w-full"
           >
-            <NativeSelectOption value="">Choose a person</NativeSelectOption>
+            <option value="">Choose a person</option>
             {consumers.map((c) => (
-              <NativeSelectOption key={c.id} value={c.id}>
+              <option key={c.id} value={c.id}>
                 {c.name}
-              </NativeSelectOption>
+              </option>
             ))}
-          </NativeSelect>
+          </Dropdown>
         </div>
       ) : null}
       <div className="flex flex-col gap-2">

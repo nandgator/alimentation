@@ -133,13 +133,35 @@ CREATE TABLE person (
 -- its supplier is two people here, both reached from one sign-in.
 CREATE UNIQUE INDEX person_account_role ON person (account_id, role) WHERE account_id IS NOT NULL;
 
--- Rules and prices are appended and never edited, so past months cannot change.
+-- Rules and prices are appended and never edited, so past months cannot change. The one exception is the
+-- version saved today, which may be replaced today (see policy_version_guard).
+-- A version is saved on a day (effective_from): its operational rules (who may change a plate, the cook's
+-- edits, special lead time, payments, month close, rate card back-dating) apply from that day. Its billing rules
+-- (working days, holidays, monthly fee, leave charge, exception cut-off) change what a bill adds up to, so they
+-- apply from billing_from, the first of a month; a version saved in the middle of a month cannot reach back into
+-- a bill that month already has. Left out, billing_from is the first of the month on or after effective_from.
 CREATE TABLE policy_version (
   effective_from date PRIMARY KEY,
+  billing_from   date NOT NULL,
   doc            jsonb NOT NULL,
   created_at     timestamptz NOT NULL DEFAULT now(),
-  created_by     uuid
+  created_by     uuid,
+  CHECK (billing_from = date_trunc('month', billing_from)::date)
 );
+
+CREATE FUNCTION policy_version_defaults() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.billing_from IS NULL THEN
+    NEW.billing_from := CASE WHEN NEW.effective_from = date_trunc('month', NEW.effective_from)::date
+                             THEN NEW.effective_from
+                             ELSE (date_trunc('month', NEW.effective_from) + interval '1 month')::date END;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER policy_version_defaults BEFORE INSERT ON policy_version
+  FOR EACH ROW EXECUTE FUNCTION policy_version_defaults();
 
 -- What a kitchen serves and when, as data with stable ids. Names, units and prices are the kitchen's own; only
 -- three item kinds (a meal, a dish, an add-on) and five log actions are fixed. Nothing here carries a price, so every
@@ -504,6 +526,8 @@ CREATE TABLE audit_log (
 -- ---------------------------------------------------------------------------
 -- Rules that hold whoever is writing.
 
+-- The rules whose operational part is in force on a day: the version saved most recently on or before it.
+-- Read the operational rules from it, with workspace_today() as the day, and nothing else.
 CREATE FUNCTION policy_on(d date) RETURNS jsonb
   LANGUAGE sql STABLE
   AS $$
@@ -512,17 +536,28 @@ CREATE FUNCTION policy_on(d date) RETURNS jsonb
       '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"flag"}}'::jsonb)
   $$;
 
+-- The rules that bill the month a day is in: the version whose billing rules start on or before its first day
+-- (the later saved, if several start together). Read the billing rules from it, and nothing else.
+CREATE FUNCTION policy_billing_on(d date) RETURNS jsonb
+  LANGUAGE sql STABLE
+  AS $$
+    SELECT coalesce(
+      (SELECT doc FROM policy_version WHERE billing_from <= date_trunc('month', d)::date
+        ORDER BY billing_from DESC, effective_from DESC LIMIT 1),
+      '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"flag"}}'::jsonb)
+  $$;
+
 CREATE FUNCTION is_working_day(d date) RETURNS boolean
   LANGUAGE sql STABLE
   AS $$
-    SELECT (policy_on(date_trunc('month', d)::date) -> 'workingDays') @> to_jsonb(extract(dow FROM d)::int)
+    SELECT (policy_billing_on(d) -> 'workingDays') @> to_jsonb(extract(dow FROM d)::int)
   $$;
 
 -- Whether a stored close exists, and the workspace does not run without closing.
 CREATE FUNCTION month_closed(d date, pid uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
   AS $$
-    SELECT (policy_on(date_trunc('month', d)::date) -> 'monthClose' ->> 'mode') IS DISTINCT FROM 'off'
+    SELECT (policy_on(workspace_today()) -> 'monthClose' ->> 'mode') IS DISTINCT FROM 'off'
        AND EXISTS (
          SELECT 1 FROM month_close
           WHERE for_month = date_trunc('month', d)::date
@@ -532,7 +567,7 @@ CREATE FUNCTION month_closed(d date, pid uuid) RETURNS boolean
 -- The admin may still edit a closed month unless the workspace blocks changes after close.
 CREATE FUNCTION close_blocks_admin(d date) RETURNS boolean
   LANGUAGE sql STABLE
-  AS $$ SELECT (policy_on(date_trunc('month', d)::date) -> 'monthClose' ->> 'afterClose') = 'block' $$;
+  AS $$ SELECT (policy_on(workspace_today()) -> 'monthClose' ->> 'afterClose') = 'block' $$;
 
 -- Which month a row belongs to, as the first day of that month, for the tables whose months can be handed over
 -- and removed. A decision or a reversal belongs to the month of its claim, and an audit row to the month of
@@ -609,8 +644,24 @@ CREATE TRIGGER menu_day_append_only BEFORE UPDATE OR DELETE ON menu_day
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER rate_price_append_only BEFORE UPDATE OR DELETE ON rate_price
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
+-- Rules are append-only, with one controlled exception: the version saved today may be replaced today (its rules
+-- and the month its billing rules start), so a small kitchen can correct what it just saved. Its day, its author
+-- and every earlier version stay as they are, and the audit trail keeps what it said before.
+CREATE FUNCTION policy_version_guard() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE'
+     AND OLD.effective_from = workspace_today()
+     AND NEW.effective_from = OLD.effective_from
+     AND NEW.created_by IS NOT DISTINCT FROM OLD.created_by
+     AND NEW.created_at = OLD.created_at THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: % is append-only', TG_TABLE_NAME USING ERRCODE = 'P0001';
+END $$;
+
 CREATE TRIGGER policy_version_append_only BEFORE UPDATE OR DELETE ON policy_version
-  FOR EACH ROW EXECUTE FUNCTION forbid_change();
+  FOR EACH ROW EXECUTE FUNCTION policy_version_guard();
 CREATE TRIGGER claim_decision_append_only BEFORE UPDATE OR DELETE ON claim_decision
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER claim_reversal_append_only BEFORE UPDATE OR DELETE ON claim_reversal
@@ -646,15 +697,16 @@ CREATE FUNCTION enrolment_locked(p_person uuid, lo date, hi date) RETURNS boolea
        WHERE c.consumer_id = p_person
          AND c.for_month >= date_trunc('month', lo)::date
          AND (hi IS NULL OR c.for_month <= hi)
-         AND (policy_on(c.for_month) -> 'monthClose' ->> 'mode') IS DISTINCT FROM 'off'
+         AND (policy_on(workspace_today()) -> 'monthClose' ->> 'mode') IS DISTINCT FROM 'off'
          AND (app_role() IS DISTINCT FROM 'admin' OR close_blocks_admin(c.for_month)))
   $$;
 
 -- Who may change a plate in the kitchen on a day: 'staff' (only the cook or admin records it), 'request' (the
--- person asks and the cook accepts) or 'direct' (the person sets it). Judged on the day the change is for.
+-- person asks and the cook accepts) or 'direct' (the person sets it). It is an operational rule, so the one saved
+-- most recently decides, whatever day the change is for (d is kept so callers need not change).
 CREATE FUNCTION plate_rule(d date) RETURNS text
   LANGUAGE sql STABLE
-  AS $$ SELECT coalesce(policy_on(d) -> 'plateChanges' ->> 'who', 'direct') $$;
+  AS $$ SELECT coalesce(policy_on(workspace_today()) -> 'plateChanges' ->> 'who', 'direct') $$;
 
 -- Whether the kitchen lets the cook add dishes and swap options to a plate (prices stay with the admin).
 CREATE FUNCTION cook_edits_plates() RETURNS boolean
@@ -1104,7 +1156,7 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM holiday h
                 WHERE h.on_date = d
-                  AND (h.confirmed OR coalesce(policy_on(date_trunc('month', d)::date) -> 'holidays' ->> 'count', 'confirmed') = 'all')) THEN
+                  AND (h.confirmed OR coalesce(policy_billing_on(d) -> 'holidays' ->> 'count', 'confirmed') = 'all')) THEN
       RAISE EXCEPTION 'ALIMENTATION_RULE: % is a holiday', d USING ERRCODE = 'P0001';
     END IF;
     SELECT * INTO it FROM catalogue_item WHERE id = NEW.meal_id;
@@ -1547,7 +1599,7 @@ END $$;
 CREATE FUNCTION system_close_month(p_month date, p_consumer uuid, p_meals integer, p_billed bigint) RETURNS void
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
-  rule jsonb := policy_on(p_month) -> 'monthClose';
+  rule jsonb := policy_on(workspace_today()) -> 'monthClose';
   due  date;
   money boolean := (SELECT money_enabled FROM workspace);
 BEGIN
@@ -1612,6 +1664,8 @@ CREATE POLICY person_admin_update ON person FOR UPDATE
 
 CREATE POLICY policy_read ON policy_version FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY policy_admin_insert ON policy_version FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY policy_admin_replace ON policy_version FOR UPDATE
+  USING (app_role() = 'admin' AND effective_from = workspace_today()) WITH CHECK (app_role() = 'admin');
 
 CREATE POLICY service_read ON service FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY service_admin_insert ON service FOR INSERT WITH CHECK (app_role() = 'admin');
@@ -1782,7 +1836,7 @@ DECLARE
 BEGIN
   EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', app);
   EXECUTE format('GRANT EXECUTE ON FUNCTION app_role(), app_person(), is_app_session(), workspace_today(), '
-                 'policy_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), '
+                 'policy_on(date), policy_billing_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), '
                  'enrolled_on(uuid, uuid, date), enrolment_locked(uuid, date, date), '
                  'plate_rule(date), cook_edits_plates(), meal_served(uuid, date), plate_in_force(uuid, date), plate_orphans(uuid), '
                  'resolve_actor(uuid), bind_account(uuid, uuid), system_close_month(date, uuid, integer, bigint), schema_version() TO %I', app);
@@ -1793,6 +1847,7 @@ SELECT grant_to_app('SELECT, UPDATE', 'workspace');
 SELECT grant_to_app('SELECT, UPDATE', 'kitchen_locale');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'person');
 SELECT grant_to_app('SELECT, INSERT', 'policy_version');
+SELECT grant_to_app('UPDATE (doc, billing_from)', 'policy_version');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'service');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'catalogue_item');
 SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'person_service');

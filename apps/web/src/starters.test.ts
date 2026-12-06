@@ -32,7 +32,7 @@ const starter = (id: string) => {
 describe("the starters for a new kitchen", () => {
   it("names a home lunch, a mess and a blank start", () => {
     expect(STARTERS.map((s) => s.id)).toEqual(["home", "mess", "blank"]);
-    expect(starter("mess").services.map((s) => s.name)).toEqual(["Breakfast", "Lunch", "Dinner"]);
+    expect(starter("mess").services.map((s) => s.name)).toEqual(["Breakfast", "Dinner"]);
     expect(starter("home").services).toHaveLength(1);
   });
 
@@ -80,16 +80,16 @@ describe("the starters for a new kitchen", () => {
     expect(Object.keys(menu.days)).toEqual(["id-1"]);
   });
 
-  it("sets up a mess with three services, each with a cell for every working day", async () => {
+  it("sets up breakfast and dinner with two services, each with a cell for every working day", async () => {
     const { api, calls } = fake();
     await applyStarter(api, "/api/w/maple", starter("mess"));
     expect(
       calls
         .filter((c) => c.path.endsWith("/services"))
         .map((c) => (c.body as { name: string }).name),
-    ).toEqual(["Lunch", "Dinner"]);
+    ).toEqual(["Dinner"]);
     const menu = calls.at(-1)?.body as { days: Record<string, Record<string, string>> };
-    expect(Object.keys(menu.days)).toHaveLength(3);
+    expect(Object.keys(menu.days)).toHaveLength(2);
     for (const week of Object.values(menu.days)) expect(Object.keys(week)).toHaveLength(5);
   });
 

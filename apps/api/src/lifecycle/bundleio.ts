@@ -6,12 +6,14 @@ import {
   BUNDLE_FORMAT,
   type Bundle,
   type BundleBody,
+  billingStart,
   expectedTotals,
   firstMonthWithData,
   isArchivedMonth,
   liveFloor,
   type Month,
   must,
+  type Policy,
   prepare,
   sliceBody,
 } from "@alimentation/core";
@@ -91,7 +93,7 @@ export async function readBundleBody(
     openings,
     cuts,
   ] = await Promise.all([
-    tx.query<R>("SELECT effective_from, doc, created_by FROM policy_version"),
+    tx.query<R>("SELECT effective_from, billing_from, doc, created_by FROM policy_version"),
     tx.query<R>(
       "SELECT id, kind, name, unit, max_qty, archived_on, created_by FROM catalogue_item",
     ),
@@ -211,6 +213,11 @@ export async function readBundleBody(
     policies: byKey(
       policies.map((p) => ({
         effectiveFrom: p.effective_from as string,
+        // Only when it is not what the start day implies, so a plain version reads as it always did.
+        ...(p.billing_from !==
+        billingStart({ effectiveFrom: p.effective_from as string, doc: p.doc as Policy })
+          ? { billingFrom: p.billing_from as string }
+          : {}),
         doc: p.doc,
         createdBy: p.created_by ?? null,
       })),

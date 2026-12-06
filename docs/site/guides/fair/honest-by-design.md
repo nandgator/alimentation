@@ -23,7 +23,7 @@ carries who made it and when. Nobody types those in, and nobody can change them 
 by trying to send something clever.
 
 **2. The important records are only ever added to.** Rate cards, rules, decisions, reversals,
-settlements and the audit trail cannot be edited or deleted by anyone through the app. This is not
+corrections and the audit trail cannot be edited or deleted by anyone through the app. This is not
 just a missing button: the system itself refuses.
 
 **3. The people a change affects can see it.** A member sees their own bill, their own claims and

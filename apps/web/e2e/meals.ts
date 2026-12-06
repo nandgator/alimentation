@@ -83,7 +83,7 @@ export async function seedMeals(
   return { slug, w, id, email, boot, seeded, curry, egg, member, context };
 }
 
-/** Adds a version of the rules, from the first of this month, with `patch` on top of what is in force. */
+/** Saves the rules today, with `patch` on top of what is in force. Saved again the same day, they replace the first. */
 export async function setRules(
   api: APIRequestContext,
   w: string,
@@ -91,7 +91,7 @@ export async function setRules(
   patch: Record<string, unknown>,
 ) {
   const res = await api.post(`${w}/policies`, {
-    data: { effectiveFrom: firstOfMonth(), doc: { ...boot.policy, ...patch } },
+    data: { doc: { ...boot.policy, ...patch } },
   });
   if (!res.ok()) throw new Error(`rules: ${res.status()} ${await res.text()}`);
 }

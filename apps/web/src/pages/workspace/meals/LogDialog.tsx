@@ -18,8 +18,8 @@ import { AppForm } from "@/components/app/form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   beforeMenuWords,
@@ -376,14 +376,14 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
         {mayPick ? (
           <FormField name="personId" label="Who is it for?">
             {(f) => (
-              <NativeSelect {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
-                <NativeSelectOption value="">Choose a person</NativeSelectOption>
+              <Dropdown {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
+                <option value="">Choose a person</option>
                 {consumers.map((c) => (
-                  <NativeSelectOption key={c.id} value={c.id}>
+                  <option key={c.id} value={c.id}>
                     {c.name}
-                  </NativeSelectOption>
+                  </option>
                 ))}
-              </NativeSelect>
+              </Dropdown>
             )}
           </FormField>
         ) : null}
@@ -494,13 +494,13 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
             label={intent === "join" ? "Which special?" : "What do you want?"}
           >
             {(f) => (
-              <NativeSelect {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
+              <Dropdown {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
                 {options.items[serviceId]?.map((i) => (
-                  <NativeSelectOption key={i.itemId} value={i.itemId}>
+                  <option key={i.itemId} value={i.itemId}>
                     {itemName(boot, i.mealId ?? i.itemId)}
-                  </NativeSelectOption>
+                  </option>
                 ))}
-              </NativeSelect>
+              </Dropdown>
             )}
           </FormField>
         ) : null}

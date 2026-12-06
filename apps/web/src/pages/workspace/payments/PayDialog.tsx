@@ -11,8 +11,8 @@ import {
   toast,
   useAppForm,
 } from "@/components/app";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { currencyCode, minorText, money, monthLong, toMinor } from "@/format";
 import { useWorkspace } from "../context.tsx";
@@ -151,14 +151,14 @@ export function PayDialog({
         {forSelf ? null : (
           <FormField name="consumerId" label="Who paid" required>
             {(f) => (
-              <NativeSelect className="w-full" {...f}>
-                <NativeSelectOption value="">Choose a person</NativeSelectOption>
+              <Dropdown className="w-full" {...f}>
+                <option value="">Choose a person</option>
                 {consumers.map((c) => (
-                  <NativeSelectOption key={c.id} value={c.id}>
+                  <option key={c.id} value={c.id}>
                     {c.name}
-                  </NativeSelectOption>
+                  </option>
                 ))}
-              </NativeSelect>
+              </Dropdown>
             )}
           </FormField>
         )}
@@ -172,13 +172,13 @@ export function PayDialog({
         </FormField>
         <FormField name="forMonth" label="For the month" required>
           {(f) => (
-            <NativeSelect className="w-full" {...f}>
+            <Dropdown className="w-full" {...f}>
               {months.map((m) => (
-                <NativeSelectOption key={m} value={m}>
+                <option key={m} value={m}>
                   {monthLong(m)}
-                </NativeSelectOption>
+                </option>
               ))}
-            </NativeSelect>
+            </Dropdown>
           )}
         </FormField>
         <FormField name="method" label="Paid by" required>

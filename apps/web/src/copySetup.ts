@@ -83,7 +83,7 @@ export type Step =
       kind: "rules";
       label: string;
       path: "/policies";
-      body: { effectiveFrom: IsoDate; doc: unknown };
+      body: { doc: unknown };
     }
   | { kind: "service"; label: string; path: "/services"; body: { name: string } }
   | {
@@ -266,49 +266,23 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
     bothMoney ? same(a, b) : same(withoutMoney(a), withoutMoney(b));
 
   if (what.rules) {
-    const sorted = [...source.policies].sort((a, b) =>
-      a.effectiveFrom < b.effectiveFrom ? -1 : 1,
-    );
-    const theirs = [...target.policies].sort((a, b) =>
-      a.effectiveFrom < b.effectiveFrom ? -1 : 1,
-    );
-    const inForce = (list: typeof sorted) => list.filter((p) => p.effectiveFrom <= start).at(-1);
-    const now = inForce(sorted);
-    if (sorted.length === 0)
+    // A kitchen's rules are saved from the day they are saved, so what is copied is the newest set: it takes the
+    // place of the other kitchen's newest, today (the ones that change a bill start with the month, as the
+    // server decides).
+    const newest = (list: typeof source.policies) =>
+      [...list].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1)).at(-1);
+    const mine = newest(source.policies);
+    const there = newest(target.policies);
+    if (!mine)
       plan.notes.push("The first kitchen has not set rules of its own, so there are none to copy.");
-    if (now) {
-      const there = inForce(theirs);
-      const label = `Rules, from ${showDate(start)}`;
-      if (there && alike(there.doc, now.doc)) plan.already++;
-      else if (theirs.some((p) => p.effectiveFrom === start))
-        plan.left.push({
-          label,
-          why: "That kitchen has its own rules from the start of this month, and they differ.",
-        });
-      else
-        plan.steps.push({
-          kind: "rules",
-          label: there ? `${label} (in place of its present rules)` : label,
-          path: "/policies",
-          body: { effectiveFrom: start, doc: rulesFor(now.doc, target, there?.doc) },
-        });
-    }
-    for (const p of sorted.filter((x) => x.effectiveFrom > start)) {
-      const label = `Rules, from ${showDate(p.effectiveFrom)}`;
-      const there = theirs.find((x) => x.effectiveFrom === p.effectiveFrom);
-      if (!there)
-        plan.steps.push({
-          kind: "rules",
-          label,
-          path: "/policies",
-          body: {
-            effectiveFrom: p.effectiveFrom,
-            doc: rulesFor(p.doc, target, inForce(theirs)?.doc),
-          },
-        });
-      else if (alike(there.doc, p.doc)) plan.already++;
-      else plan.left.push({ label, why: "That kitchen has different rules from the same day." });
-    }
+    else if (there && alike(there.doc, mine.doc)) plan.already++;
+    else
+      plan.steps.push({
+        kind: "rules",
+        label: there ? "Rules (in place of its present rules)" : "Rules",
+        path: "/policies",
+        body: { doc: rulesFor(mine.doc, target, there?.doc) },
+      });
   }
 
   // What the target has under each name, and what this copy will add. Names are the key: ids are not shared.

@@ -25,8 +25,10 @@ own. Prices go only between kitchens that both track money; to or from a kitchen
 are left out, and the box says so.
 
 It shows you what would be added **before** anything is, and says what each kitchen already has.
-Nothing a kitchen already has is changed, and a kitchen still says no to anything its own rules
-refuse, such as a menu that would change a month that is closed.
+Rules are copied as the newest set, saved in the other kitchen today. The ones that change a bill
+start there as they would if you had saved them yourself: with next month, or this month when it is
+open and allows it. Apart from that, nothing a kitchen already has is changed, and a kitchen still
+says no to anything its own rules refuse, such as a menu that would change a month that is closed.
 
 ## A head office
 

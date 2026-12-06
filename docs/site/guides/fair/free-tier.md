@@ -29,7 +29,7 @@ start now.
 ## What an "entry" is
 
 An entry is a **thing someone wrote down**: one logged exception, one payment claim, one cook
-decision, one settlement. That is all.
+decision, one correction. That is all.
 
 The ordinary meals are **not** entries. The default meal is worked out when it is needed, so a
 member who eats every weekday and never says otherwise uses **none**.

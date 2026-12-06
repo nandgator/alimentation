@@ -6,6 +6,8 @@ import {
 } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
+  BILLING_FIELDS,
+  billingStarts,
   daysWords,
   parsePercent,
   ruleCards,
@@ -175,5 +177,47 @@ describe("the days of a week in words", () => {
     );
     expect(cards.cutoff).toMatch(/^By 18:30, 1 day before/);
     expect(cards.backdating).toBe("Only from today");
+  });
+});
+
+describe("when a change to the rules starts", () => {
+  it("offers next month first, and this month unless a version already starts billing on its first or later", () => {
+    expect(billingStarts([], "2026-11")).toEqual({ next: "2026-12-01", thisMonth: "2026-11-01" });
+    expect(billingStarts([{ billingFrom: "2026-10-01" }], "2026-11")).toEqual({
+      next: "2026-12-01",
+      thisMonth: "2026-11-01",
+    });
+    expect(billingStarts([{ billingFrom: "2026-11-01" }], "2026-11").thisMonth).toBeNull();
+    expect(billingStarts([{ billingFrom: "2026-12-01" }], "2026-11").thisMonth).toBeNull();
+    expect(billingStarts([], "2026-12").next).toBe("2027-01-01");
+  });
+
+  it("starts the form on the month it is given, and asks for one", () => {
+    const f = rulesFields(DEFAULT_POLICY, "2026-12-01");
+    expect(f.from).toBe("2026-12-01");
+    expect(rulesProblems({ ...f, from: "" }, true).map((p) => p.path)).toEqual(["from"]);
+  });
+
+  it("names the fields and cards that change a bill, and leaves the rest to start today", () => {
+    expect([...BILLING_FIELDS].sort()).toEqual(
+      ["cutoffDays", "cutoffTime", "feeDays", "holidays", "leavePct", "workingDays"].sort(),
+    );
+    const byMonth = ruleCards(full, true)
+      .filter((c) => c.applies === "month")
+      .map((c) => c.id);
+    expect(byMonth.sort()).toEqual(["cutoff", "days", "fee", "holidays", "leave"].sort());
+    const today = ruleCards(full, true)
+      .filter((c) => c.applies === "today")
+      .map((c) => c.id);
+    expect(today.sort()).toEqual(
+      ["backdating", "close", "cook-edits", "payments", "plates", "special-lead"].sort(),
+    );
+    // Without money there is no leave charge or monthly fee to start.
+    expect(
+      ruleCards(withoutMoneyRules(full), false)
+        .filter((c) => c.applies === "month")
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual(["cutoff", "days", "holidays"]);
   });
 });

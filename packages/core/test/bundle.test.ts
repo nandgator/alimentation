@@ -367,6 +367,45 @@ describe("[P3] rules the target does not know are listed, not guessed", () => {
   });
 });
 
+describe("[P3] when each version's billing rules start", () => {
+  const version = (billingFrom?: string) => ({
+    effectiveFrom: "2026-10-14",
+    ...(billingFrom ? { billingFrom } : {}),
+    doc: DEFAULT_POLICY,
+    createdBy: null,
+  });
+
+  it("is sealed and read back with the version, and a bundle without it still reads", async () => {
+    const { body } = october();
+    for (const billingFrom of ["2026-10-01", "2026-12-01", undefined]) {
+      const bundle = await assembleBundle({ ...body, policies: [version(billingFrom)] });
+      const parsed = await parseBundle(JSON.parse(JSON.stringify(bundle)));
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) expect(parsed.bundle.policies[0]?.billingFrom).toBe(billingFrom);
+    }
+    const a = await assembleBundle({ ...body, policies: [version("2026-11-01")] });
+    const b = await assembleBundle({ ...body, policies: [version("2026-12-01")] });
+    expect(a.manifest.digest).not.toBe(b.manifest.digest);
+  });
+
+  it("must be the first of a month, and two versions never share a day", () => {
+    const { body } = october();
+    expect(referenceProblems({ ...body, policies: [version("2026-11-01")] })).toEqual([]);
+    expect(referenceProblems({ ...body, policies: [version("2026-11-05")] }).join(" ")).toMatch(
+      /first of a month/,
+    );
+    expect(
+      referenceProblems({ ...body, policies: [version(), version("2026-11-01")] }).join(" "),
+    ).toMatch(/policies: two start on the same day/);
+  });
+
+  it("is kept when the money is dropped", async () => {
+    const { body } = october();
+    const dropped = await dropMoney({ ...body, policies: [version("2026-12-01")] });
+    expect(dropped?.policies[0]).toMatchObject({ billingFrom: "2026-12-01" });
+  });
+});
+
 describe("a bundle of a kitchen without money", () => {
   const meals = () => {
     const { data, body } = october();

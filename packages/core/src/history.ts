@@ -34,6 +34,9 @@ export interface AgentVia {
   agent: { id: string; name: string };
 }
 
+/** The note on an extra the cook recorded for someone else: History and the roll show it as a badge. */
+export const COOK_RECORDED = "Recorded by the cook";
+
 export interface HistoryContext {
   /** The person reading. */
   viewerId: string;
@@ -179,9 +182,16 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
         return `${by} changed ${whose(target, c)} ${what} entry for ${date}.`;
       const late = lateByDays(str(rec.on_date), str(rec.logged_at), c.timeZone);
       const forThem = row.actor === target ? "" : ` for ${forWhom(target, c)}`;
+      // An extra the cook put on someone else's day (a kitchen where the cook records everything) says so.
+      const byCook =
+        action === "Extra" &&
+        row.actor !== null &&
+        row.actor !== target &&
+        c.roleOf(row.actor) === "supplier";
       return (
         `${by} logged ${what} on ${date}${forThem}.` +
-        (late > 0 ? ` It was added ${plural(late, "day")} after the day itself.` : "")
+        (late > 0 ? ` It was added ${plural(late, "day")} after the day itself.` : "") +
+        (byCook ? ` ${COOK_RECORDED}.` : "")
       );
     }
     case "claim": {
@@ -364,7 +374,9 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
     case "policy_version":
       return row.action === "INSERT"
         ? `${by} changed the kitchen’s rules, from ${formatDisplayDate(str(now.effective_from))}.`
-        : null;
+        : row.action === "UPDATE"
+          ? `${by} changed the rules they saved on ${formatDisplayDate(str(now.effective_from))} again the same day.`
+          : null;
     case "holiday": {
       const name = `“${str(rec.name)}” on ${formatDisplayDate(str(rec.on_date))}`;
       if (row.action === "DELETE") return `${by} removed the holiday ${name}.`;

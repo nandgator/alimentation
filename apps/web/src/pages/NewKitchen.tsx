@@ -28,8 +28,11 @@ import { applyStarter, STARTERS } from "../starters.ts";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
 import { RadioCards, sayError, useLoad } from "./outside/parts.tsx";
 
+/** Apostrophes join the word before them ("Namrata's" is "namratas"), so they never become a dash of their own. */
+const dropApostrophes = (s: string) => s.replace(/['\u2018\u2019\u02bc`]/g, "");
+
 const slugify = (s: string) =>
-  s
+  dropApostrophes(s)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
@@ -37,7 +40,7 @@ const slugify = (s: string) =>
 
 /** What is typed into the address: lower case, dashes for anything else, and the ends left alone so a dash can be typed. */
 const tidy = (s: string) =>
-  s
+  dropApostrophes(s)
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
     .replace(/-{2,}/g, "-")
@@ -75,7 +78,7 @@ function useAddressCheck(slug: string): Check {
                 ? { state: "free" }
                 : {
                     state: "taken",
-                    reason: r.reason ?? "That address is taken.",
+                    reason: r.reason ?? "That link is taken.",
                     suggestion: r.suggestion ?? null,
                   },
             );
@@ -195,13 +198,13 @@ function AskForAPlace({ requested }: { requested: boolean }) {
 const MONEY = [
   {
     value: "track",
-    title: "Track money: bills, payments and balances",
+    title: "Track money — bills, payments and balances",
     description:
       "You set prices, each person gets a bill each month, and payments are recorded and confirmed.",
   },
   {
     value: "meals",
-    title: "Meals only: no money, can't be turned on later",
+    title: "Meals only — no money, can't be turned on later",
     description:
       "The kitchen only counts meals: who ate, who was on leave, and the extras as numbers. There are no prices, bills or payments.",
   },
@@ -222,7 +225,7 @@ const base = z.object({
       "Use lowercase letters, digits and dashes, starting and ending with a letter or digit",
     ),
   supplier: z.boolean(),
-  starter: z.string().min(1, "Choose what to start from"),
+  starter: z.string().min(1, "Choose your meal times"),
 });
 /** The money choice has no default: where it is asked, the form will not go on until one is picked. */
 const schemaFor = (asked: boolean) =>
@@ -312,14 +315,18 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
               f.onChange(e);
               // The address follows the name until the person writes their own.
               if (!slugEdited.current)
-                form.setValue("slug", slugify(e.target.value), { shouldDirty: true });
+                form.setValue("slug", slugify(e.target.value), {
+                  shouldDirty: true,
+                  // An error written for an earlier, shorter link goes as soon as the link is right.
+                  shouldValidate: !!form.getFieldState("slug").error,
+                });
             }}
           />
         )}
       </FormField>
       <FormField
         name="slug"
-        label="Address"
+        label="Link"
         required
         description={
           <AddressStatus
@@ -362,11 +369,11 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
           </Field>
         )}
       />
-      <FormField name="starter" label="Start from">
+      <FormField name="starter" label="Meal times">
         {(f) => (
           <RadioCards
             id={f.id}
-            label="Start from"
+            label="Meal times"
             options={STARTERS.map((x) => ({ value: x.id, title: x.title, description: x.about }))}
             value={f.value}
             onChange={f.onChange}
@@ -451,7 +458,7 @@ export function NewKitchen() {
         </Button>
         <PageHeader
           title="New kitchen"
-          description="A name, what to start from, and whether it tracks money."
+          description="A name, your meal times, and whether it tracks money."
         />
         {dedicated ? (
           <EmptyState

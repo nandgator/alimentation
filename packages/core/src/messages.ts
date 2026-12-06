@@ -55,6 +55,8 @@ export const MSG = {
   forSelfOnly: "You can only log for yourself.",
   roleCannot2:
     "The cook can mark the kitchen off and record plate changes. The rest is for the person or the admin.",
+  cookExtraNeedsStaff:
+    "In this kitchen members take their own extras. The cook can record an extra for someone only when the kitchen's rule is that the cook records plate changes.",
   notWorkingDay: "That is not a working day.",
   unknownPerson: "No such person.",
   notAConsumer: "Only consumers are billed.",

@@ -12,9 +12,9 @@ import { getJson } from "@/api";
 import { DateField, EmptyState, PageHeader, PageSkeleton } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dropdown } from "@/components/ui/dropdown";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
   Sheet,
   SheetContent,
@@ -245,48 +245,46 @@ export function Audit() {
                     onChange={(e) => set(setQ)(e.target.value)}
                   />
                 </InputGroup>
-                <NativeSelect
+                <Dropdown
                   aria-label="Person"
                   className="w-auto"
                   value={person}
                   onChange={(e) => set(setPerson)(e.target.value)}
                 >
-                  <NativeSelectOption value="">Everyone</NativeSelectOption>
+                  <option value="">Everyone</option>
                   {actors.map((id) => (
-                    <NativeSelectOption key={id} value={id}>
+                    <option key={id} value={id}>
                       {ws.nameOf(id)}
-                    </NativeSelectOption>
+                    </option>
                   ))}
-                  {hasSystem ? (
-                    <NativeSelectOption value={SYSTEM}>System</NativeSelectOption>
-                  ) : null}
-                </NativeSelect>
-                <NativeSelect
+                  {hasSystem ? <option value={SYSTEM}>System</option> : null}
+                </Dropdown>
+                <Dropdown
                   aria-label="Action"
                   className="w-auto"
                   value={action}
                   onChange={(e) => set(setAction)(e.target.value)}
                 >
-                  <NativeSelectOption value="">Any action</NativeSelectOption>
+                  <option value="">Any action</option>
                   {ACTIONS.map((a) => (
-                    <NativeSelectOption key={a.key} value={a.key}>
+                    <option key={a.key} value={a.key}>
                       {a.label}
-                    </NativeSelectOption>
+                    </option>
                   ))}
-                </NativeSelect>
-                <NativeSelect
+                </Dropdown>
+                <Dropdown
                   aria-label="Kind of record"
                   className="w-auto"
                   value={entity}
                   onChange={(e) => set(setEntity)(e.target.value)}
                 >
-                  <NativeSelectOption value="">Any record</NativeSelectOption>
+                  <option value="">Any record</option>
                   {entities.map((t) => (
-                    <NativeSelectOption key={t} value={t}>
+                    <option key={t} value={t}>
                       {entityWords(t)}
-                    </NativeSelectOption>
+                    </option>
                   ))}
-                </NativeSelect>
+                </Dropdown>
               </div>
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex min-w-40 flex-1 flex-col gap-1.5 sm:max-w-48 sm:flex-none">

@@ -42,7 +42,7 @@ Everything about who eats and when:
 
 ## What it leaves out
 
-Prices, bills, claims, confirming payments, settlements, balances, and every figure of money on the
+Prices, bills, claims, confirming payments, corrections, balances, and every figure of money on the
 dashboard, the lists and the head office pages. The rules that are about money (what a leave day is
 charged, the monthly fee, how payments are recorded, how far back prices may start) are not shown.
 The **Payments**, **Prices** and **Corrections** screens are not in the menu. A helper cannot be

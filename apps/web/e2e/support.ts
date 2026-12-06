@@ -126,7 +126,9 @@ export function watchPage(page: Page): string[] {
  */
 export async function choose(scope: Locator, label: string, name: string) {
   const input = scope.getByLabel(label, { exact: true });
-  const option = scope.page().getByRole("option", { name, exact: true });
+  const option = (
+    "page" in scope && typeof scope.page === "function" ? scope.page() : (scope as Page)
+  ).getByRole("option", { name, exact: true });
   await input.click();
   const open = await option.waitFor({ state: "visible", timeout: 1000 }).then(
     () => true,
@@ -137,4 +139,11 @@ export async function choose(scope: Locator, label: string, name: string) {
   // A list that picks several stays open after a pick, and while it is open the rest of the page is hidden from
   // assistive technology and out of reach: close it.
   if ((await input.getAttribute("aria-expanded")) === "true") await input.press("Escape");
+}
+
+/** Picks an entry of a dropdown: open it by its label, then take the entry of that name. */
+export async function pick(scope: Locator | Page, label: string, name: string | RegExp) {
+  await scope.getByLabel(label).click();
+  const page = "goto" in scope ? scope : scope.page();
+  await page.getByRole("option", { name, exact: typeof name === "string" }).click();
 }

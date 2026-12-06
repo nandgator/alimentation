@@ -5,6 +5,7 @@ import {
   choose,
   expectAccessible,
   firstOfMonth,
+  pick,
   shot,
   signIn,
   watchPage,
@@ -81,7 +82,7 @@ async function openLog(page: Page, slug: string, button: string, who: string | n
   const dlg = page.getByRole("dialog", {
     name: button === "Mark the kitchen off" ? "Kitchen off" : button,
   });
-  if (who) await dlg.getByLabel("Who is it for?").selectOption({ label: who });
+  if (who) await pick(dlg, "Who is it for?", who);
   return dlg;
 }
 
@@ -174,7 +175,7 @@ test("a kitchen with three services has the controls, and each does what it says
     // Extra: which meal it is for, then what.
     await page.getByRole("button", { name: "Add an extra", exact: true }).click();
     const extra = page.getByRole("dialog", { name: "Add an extra" });
-    await extra.getByLabel("Who is it for?").selectOption({ label: "Asha" });
+    await pick(extra, "Who is it for?", "Asha");
     const meal = extra.getByRole("group", { name: "Meal", exact: true });
     await expect(meal).toBeVisible();
     await expect(meal.getByRole("button")).toHaveCount(3);
@@ -265,7 +266,7 @@ test("a new kitchen starts from a home lunch, a mess or nothing, set up with ord
   const start = async (slug: string, name: string, choice: RegExp) => {
     await page.goto("/app/new");
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-    await page.getByLabel("Address").fill(slug);
+    await page.getByLabel("Link").fill(slug);
     await page.getByRole("radio", { name: choice }).check();
     await page.getByRole("radio", { name: /^Track money/ }).check();
     await page.getByRole("button", { name: "Create kitchen" }).click();
@@ -282,7 +283,7 @@ test("a new kitchen starts from a home lunch, a mess or nothing, set up with ord
 
   await test.step("home lunch is what a kitchen starts from if nothing is chosen", async () => {
     const slug = `home-${info.project.name}-${stamp}`;
-    await start(slug, "Willow Home", /^Home lunch/);
+    await start(slug, "Willow Home", /^Only lunch/);
     const b = await boot(slug);
     expect(b.services.map((s) => s.name)).toEqual(["Lunch"]);
     expect(b.catalogue.map((i) => i.name)).toEqual(["Veg", "Non Veg", "Roti", "Curd"]);
@@ -297,13 +298,13 @@ test("a new kitchen starts from a home lunch, a mess or nothing, set up with ord
     await expectAccessible(page, "a home lunch kitchen");
   });
 
-  await test.step("a mess has breakfast, lunch and dinner", async () => {
+  await test.step("breakfast and dinner", async () => {
     const slug = `mess-${info.project.name}-${stamp}`;
-    await start(slug, "Maple Mess", /^Mess/);
+    await start(slug, "Maple Mess", /^Breakfast and dinner/);
     const b = await boot(slug);
-    expect(b.services.map((s) => s.name)).toEqual(["Breakfast", "Lunch", "Dinner"]);
+    expect(b.services.map((s) => s.name)).toEqual(["Breakfast", "Dinner"]);
     expect(b.catalogue.map((i) => i.name)).toEqual(["Breakfast", "Thali", "Khichdi", "Curd"]);
-    expect(Object.keys(b.menu?.days ?? {})).toHaveLength(3);
+    expect(Object.keys(b.menu?.days ?? {})).toHaveLength(2);
     await page.goto(`/w/${slug}/setup/items`);
     await expect(page.getByRole("main").getByText("Dinner", { exact: true }).first()).toBeVisible();
     await expectAccessible(page, "what a mess serves");
@@ -312,7 +313,7 @@ test("a new kitchen starts from a home lunch, a mess or nothing, set up with ord
 
   await test.step("blank has nothing, and says where to begin", async () => {
     const slug = `blank-${info.project.name}-${stamp}`;
-    await start(slug, "Blank Place", /^Blank/);
+    await start(slug, "Blank Place", /^I'll set it up later/);
     const b = await boot(slug);
     expect(b.services).toEqual([]);
     expect(b.catalogue).toEqual([]);
@@ -367,5 +368,26 @@ test("the rules dialog opens with its footer in view", async ({ page }, info) =>
   await page.getByRole("button", { name: "Change the rules" }).click();
   const dlg = page.getByRole("dialog", { name: "Change the rules" });
   await expect(dlg.getByRole("button", { name: "Save rules" })).toBeInViewport();
-  await expect(dlg.getByLabel("Applies from").first()).not.toBeFocused();
+  // The rules that change a bill start with a month, the rest today, and the dialog says so.
+  await expect(dlg).toContainText("start");
+});
+
+test("rules can be saved again the same day, and their start is said", async ({ page }, info) => {
+  const { slug } = await kitchen(page, `rul2-${info.project.name}`, []);
+  const save = async (who: RegExp) => {
+    await page.goto(`/w/${slug}/setup/rules`);
+    await page.getByRole("button", { name: "Change the rules" }).click();
+    const dlg = page.getByRole("dialog", { name: "Change the rules" });
+    await dlg.getByRole("radio", { name: who }).click();
+    await dlg.getByRole("button", { name: "Save rules" }).click();
+    await expect(page.getByText(/Rules saved\./)).toBeVisible();
+    await expect(dlg).toHaveCount(0);
+  };
+  await save(/Only the cook or an admin/);
+  await expect(page.getByText("Only the cook or an admin").first()).toBeVisible();
+  await save(/People ask, the cook answers/);
+  await expect(page.getByText("People ask, the cook answers").first()).toBeVisible();
+  const rules = await (await page.request.get(`/api/w/${slug}/policies`)).json();
+  expect(rules).toHaveLength(1);
+  expect(rules[0].doc.plateChanges.who).toBe("request");
 });

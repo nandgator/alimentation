@@ -22,7 +22,7 @@ busy.
 | **The month ends**      | The bill stops being a projection and becomes **actual**. Nothing is frozen yet.                                    |
 | **The catch-up window** | Until the month is closed, anyone can still add a late entry, and the cook can still decide claims.                 |
 | **The close**           | The admin closes the month (or the kitchen's rules close it by themselves). **Meals, leave and extras freeze.**     |
-| **After the close**     | Claims, decisions and settlements carry on. A change to a meal needs the admin and is flagged.                      |
+| **After the close**     | Claims, decisions and corrections carry on. A change to a meal needs the admin and is flagged.                      |
 
 ## How long is the catch-up window?
 
@@ -37,8 +37,9 @@ It is up to your kitchen, in **Rates & rules**, under **Month close**:
 | **Closes by itself**    | A fixed number of days after the month ends, say five, so everyone knows the deadline.                |
 | **Never closed**        | There is no freeze at all: any month can change at any time. Suits a kitchen that is happy with that. |
 
-A fixed window is kinder to everyone. The member knows the date, the cook knows the date, and the
-admin never has to chase.
+A change to this setting starts the day you save it and applies to every month, including ones that
+are past. A fixed window is kinder to everyone. The member knows the date, the cook knows the date,
+and the admin never has to chase.
 
 ## What each person does
 
@@ -52,7 +53,7 @@ time.
 
 - **Claimed, not decided**: a member says they paid and the cook has not answered yet. Closing does
   not touch it.
-- **Query open**: a payment was disputed. Resolve it with a settlement.
+- **Query open**: a payment was disputed. Resolve it with a correction.
 
 Then press **Close**, for one person or for everyone.
 

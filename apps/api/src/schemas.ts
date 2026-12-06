@@ -261,7 +261,11 @@ export const CreateMenu = z.object({
   prices: z.array(PriceBody).max(200).optional(),
 });
 
-export const CreatePolicy = z.object({ effectiveFrom: IsoDate, doc: z.unknown() });
+/**
+ * New rules, saved today. The operational rules apply from today; the ones that change a bill apply from
+ * `billingFrom`, the first of a month (the earliest allowed when left out).
+ */
+export const CreatePolicy = z.object({ billingFrom: IsoDate.optional(), doc: z.unknown() });
 
 /** A holiday on one `date`, or on every date from `from` to `to` (one row each, weekends too, at most 366). */
 export const CreateHoliday = z.object({

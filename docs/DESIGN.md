@@ -211,8 +211,13 @@ every statement on the target.
 ### 5.5 Per-workspace rules (ADR-04)
 
 Rules are a typed, versioned, date-effective policy document, validated by a schema, appended and
-never edited (like menus and rate cards). The engine evaluates a month under the policy in force on
-its first day.
+never edited (like menus and rate cards), except that the version saved today may be replaced today.
+One version carries two kinds of rule. The operational ones (plate changes, cook edits, special lead
+time, payments, month close, rate card back-dating) apply from the day it is saved and are read as
+of today. The billing ones (working days, holidays, monthly fee, leave, exception cut-off) apply
+from the first of a month, `billing_from`, and the engine evaluates a month under the version whose
+billing rules start on or before its first day (`policyForMonth`), so a mid-month save cannot reach
+back into a bill.
 
 | Rule                    | Options                                                                                   | Default        |
 | ----------------------- | ----------------------------------------------------------------------------------------- | -------------- |
@@ -682,7 +687,7 @@ leave, and each item by its own name) and a month is either locked or open (sect
 | Database | `guard_money` refuses every insert, update and delete on `rate_card`, `rate_price`, `claim`, `claim_decision`, `claim_reversal` and `settlement`; `guard_close` refuses a billed amount on `month_close`, and makes a person's close in a kitchen with money carry one; `system_close_month` writes a close with no amount for a kitchen without money. |
 | API      | A route about money answers 404 `money_not_tracked` ("This kitchen does not track money."). Statements, ledger, `/bootstrap`, `/policies`, `/export` and the totals a head office reads leave out money. A key cannot be made with the `claims` scope (422).                                                                                            |
 | Agents   | The MCP server lists no tool made from a money route, no prompt that needs money, and no prices resource. The menu resource is the menu; the ledger resource is counts.                                                                                                                                                                                 |
-| App      | The screens list leaves out Payments, Prices and Settlements; Dashboard, Daily, Month close, the head office pages and the kitchens list show counts, not money.                                                                                                                                                                                        |
+| App      | The screens list leaves out Payments, Prices and Corrections; Dashboard, Daily, Month close, the head office pages and the kitchens list show counts, not money.                                                                                                                                                                                        |
 
 **Moves.** A bundle carries `workspace.moneyEnabled`, the catalogue, services, enrolments and menus
 as sections of their own, prices only for a kitchen with money, closes whose amount is null where
@@ -1195,7 +1200,7 @@ see what. The technical one is `docs/site/docs/concepts/trust-model.md`.
 
 - The screens of a kitchen are one list (`apps/web/src/pages/workspace/sections.ts`): address, name,
   group and roles. The menu, the routes and the "not for your role" answer are read from it. A
-  screen about money (Payments, Prices, Settlements) is marked so, and a kitchen without money
+  screen about money (Payments, Prices, Corrections) is marked so, and a kitchen without money
   (section 5.16) is given the list without those: they are not in its menu and have no address.
 - From 960px the list is a sidebar in three groups. It can be hidden; it then becomes a drawer
   behind **Menu** in the top bar, and the choice is kept on the device. Hidden, it is `inert`, and

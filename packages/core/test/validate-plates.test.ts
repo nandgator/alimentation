@@ -28,6 +28,7 @@ import {
   rupees,
   specialDeadline,
 } from "../src/index.ts";
+import { MSG } from "../src/messages.ts";
 import { close, entry, policyWith } from "./fixtures.ts";
 import {
   asha,
@@ -151,6 +152,11 @@ describe("who may change a plate is the kitchen's rule", () => {
       errors(checkLogEntry(k({ policies: [who("request")] }), cook, extraEntry(), NOW)),
     ).toEqual(["ROLE_CANNOT"]);
     expect(checkLogEntry(k({ policies: [who("staff")] }), cook, extraEntry(), NOW)).toEqual([]);
+    // The refusal says why, in the words of the extra, not the generic ones.
+    for (const mode of ["request", "direct"] as const) {
+      const refused = checkLogEntry(k({ policies: [who(mode)] }), cook, extraEntry(), NOW);
+      expect(refused.map((x) => x.message)).toEqual([MSG.cookExtraNeedsStaff]);
+    }
     // The cook never skips a day for someone.
     const skip: NewLogEntry = {
       ...extraEntry(),
@@ -164,12 +170,15 @@ describe("who may change a plate is the kitchen's rule", () => {
     ]);
   });
 
-  it("is judged on the day the change is for, so a rule that starts later does not reach back", () => {
-    const p = k({ policies: [who("direct"), who("staff", "2026-12-14")] });
-    expect(checkLogEntry(p, consumer, plateEntry({ date: THU }), NOW)).toEqual([]);
-    expect(errors(checkLogEntry(p, consumer, plateEntry({ date: "2026-12-15" }), NOW))).toEqual([
-      "STAFF_RECORDS",
-    ]);
+  it("is the rule saved most recently, whatever day the change is for, and one dated later is not yet in force", () => {
+    const later = k({ policies: [who("direct"), who("staff", "2026-12-14")] });
+    expect(checkLogEntry(later, consumer, plateEntry({ date: THU }), NOW)).toEqual([]);
+    expect(checkLogEntry(later, consumer, plateEntry({ date: "2026-12-15" }), NOW)).toEqual([]);
+    const saved = k({ policies: [who("direct"), who("staff", "2026-12-06")] });
+    for (const date of [THU, "2026-12-15"])
+      expect(errors(checkLogEntry(saved, consumer, plateEntry({ date }), NOW))).toEqual([
+        "STAFF_RECORDS",
+      ]);
   });
 
   it("holds a person to the cut-off, and the cook to nothing", () => {

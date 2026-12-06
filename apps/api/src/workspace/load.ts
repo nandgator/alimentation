@@ -331,7 +331,7 @@ export async function loadEngineData(
     cuts,
   ] = await Promise.all([
     tx.query<R>("SELECT id, role, name_enc, active_from, active_to FROM person"),
-    tx.query<R>("SELECT effective_from, doc FROM policy_version"),
+    tx.query<R>("SELECT effective_from, billing_from, doc FROM policy_version"),
     loadCatalogue(tx),
     loadServices(tx),
     loadEnrolments(tx),
@@ -380,7 +380,13 @@ export async function loadEngineData(
   return {
     today,
     moneyEnabled,
-    policies: policies.map((p): PolicyVersion => ({ effectiveFrom: p.effective_from, doc: p.doc })),
+    policies: policies.map(
+      (p): PolicyVersion => ({
+        effectiveFrom: p.effective_from,
+        billingFrom: p.billing_from,
+        doc: p.doc,
+      }),
+    ),
     catalogue,
     services,
     enrolments,

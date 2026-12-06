@@ -41,7 +41,7 @@ exception.
 
 **Dispute.** A decision that a claim is not right. It needs a reason, and opens a _query_.
 
-**Entry.** One thing someone wrote down: an exception, a claim, a decision or a settlement. It is
+**Entry.** One thing someone wrote down: an exception, a claim, a decision or a correction. It is
 what the free tier counts. The default meals are not entries.
 
 **Exception.** A change to a day's default meal: _Leave_, a _Plate_ change or an _Extra_. The
@@ -65,7 +65,7 @@ for the kitchen.
 **Projected.** A day still to come, and a bill that counts it at the menu's meal. Shown in italics.
 
 **Query.** An open question about a bill, raised by a dispute or by the admin, and closed by a
-_Query Resolved_ settlement.
+_Query Resolved_ correction.
 
 **Rate card.** The price of each item and the monthly fee, from a date. Added, never edited. Only a
 kitchen that tracks money has them.
@@ -74,8 +74,9 @@ kitchen that tracks money has them.
 
 **Service.** A time of day the kitchen serves (Lunch, Dinner). A member takes some or all of them.
 
-**Settlement.** An entry the admin makes on a member's bill: a _Payment_, a _Query_, or a _Query
-Resolved_.
+**Correction.** An entry the admin makes on a member's bill for money the app did not see: a
+_Payment_ taken outside the app, a _Query_, or a _Query Resolved_. It is added, never changed. It is
+not the same as a member's payment claim, which the cook confirms or disputes.
 
 **Cook.** The role that cooks and decides claims.
 

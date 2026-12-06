@@ -311,7 +311,6 @@ describe("what a head office reads, and what that leaves behind", () => {
     expect(
       (
         await k.owner.post("/api/w/quiet-kitchen/policies", {
-          effectiveFrom: "2026-10-01",
           doc: { ...rules, monthClose: { mode: "auto", afterDays: 5, afterClose: "block" } },
         })
       ).status,

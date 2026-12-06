@@ -19,7 +19,7 @@ alone:
 - people's **names** and **contact** details;
 - the **notes** on entries, the **reference** on a claim, and the **reason** on a dispute or a
   reversal;
-- the **note** on a settlement.
+- the **note** on a correction.
 
 The database holds only ciphertext for these. They do not appear in the database's own logs. The
 audit trail copies them as they are stored, so it shows "(encrypted)" where a name or note would be.
@@ -40,7 +40,7 @@ the admin is shown it.
 | -------------------------------------- | ------------------------------------------------- | --------------------------- | ----------------------- |
 | People                                 | Only themselves                                   | The members, and themselves | Everyone                |
 | Entries and their notes                | Their own, and the kitchen's off days             | All members'                | All                     |
-| Claims, decisions, settlements, closes | Their own                                         | All                         | All                     |
+| Claims, decisions, corrections, closes | Their own                                         | All                         | All                     |
 | Prices, rules and holidays             | All                                               | All                         | All                     |
 | **History** (plain words)              | Their own records, and what everyone is billed by | What they can read          | Reads the audit instead |
 | **Audit** (the raw record)             | No                                                | No                          | All                     |

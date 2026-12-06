@@ -1,10 +1,25 @@
 import * as z from "zod";
-import { addDays, type IsoDate, type Month, monthEnd, monthOf, monthStart } from "./dates.ts";
+import {
+  addDays,
+  addMonths,
+  type IsoDate,
+  type Month,
+  monthEnd,
+  monthOf,
+  monthStart,
+} from "./dates.ts";
 
 /**
  * The rules a workspace has chosen. A policy is a document, versioned and
- * effective-dated like a rate card: a new version is appended, old ones are never
- * edited, and a month is evaluated under the version in force on its first day.
+ * effective-dated like a rate card: a new version is appended, and old ones are
+ * never edited (the one saved today may be replaced today, see `PolicyVersion`).
+ * Every rule is one of two kinds. An operational rule (who may change a plate, what
+ * the cook may edit, special lead time, how payments and month close work, how far
+ * back a rate card may start) does not change what a month's bill adds up to, so it
+ * takes effect the day it is saved. A billing rule (working days, holidays, the
+ * monthly fee's minimum days, the leave charge, the exception cut-off) does, so a
+ * month is billed under the version in force on its first day. One saved version
+ * carries both; each kind is read through its own lookup below.
  * `.strict()` everywhere so a rule this build does not know about is refused, not
  * silently dropped.
  */
@@ -85,9 +100,45 @@ export const DEFAULT_POLICY: Policy = {
   cookEdits: { plates: false },
 };
 
+/**
+ * A saved version of the rules. `effectiveFrom` is the day it was saved: the operational rules in it apply from
+ * then. `billingFrom` is the first of a month, and the billing rules in it apply to that month and the ones after
+ * it, so a version saved in the middle of a month cannot reach back into a bill that month already has. Left out,
+ * it is the first of the month on or after `effectiveFrom`. A version saved today may be replaced today; one from
+ * an earlier day is never changed.
+ */
 export interface PolicyVersion {
   effectiveFrom: IsoDate;
+  billingFrom?: IsoDate;
   doc: Policy;
+}
+
+/** The rules that decide what a bill adds up to: they apply from the first of a month. */
+export const BILLING_RULES = [
+  "workingDays",
+  "holidays",
+  "monthlyFee",
+  "leave",
+  "exceptionCutoff",
+] as const;
+export type BillingRule = (typeof BILLING_RULES)[number];
+
+/** The rules that leave a month's arithmetic alone: they apply from the day they are saved. */
+export const OPERATIONAL_RULES = [
+  "plateChanges",
+  "cookEdits",
+  "specials",
+  "payments",
+  "monthClose",
+  "rateCards",
+] as const;
+export type OperationalRule = (typeof OPERATIONAL_RULES)[number];
+
+/** The first of the month a version's billing rules start: its `billingFrom`, else the first on or after `effectiveFrom`. */
+export function billingStart(v: PolicyVersion): IsoDate {
+  if (v.billingFrom) return v.billingFrom;
+  const first = monthStart(monthOf(v.effectiveFrom));
+  return v.effectiveFrom === first ? first : monthStart(addMonths(monthOf(v.effectiveFrom), 1));
 }
 
 /**
@@ -150,7 +201,11 @@ export function policyView(doc: Policy, moneyEnabled: boolean): PolicyView {
   return rest;
 }
 
-/** The version in force on `date`: the latest whose `effectiveFrom` is not after it. */
+/**
+ * The version whose operational rules are in force on `date`: the latest whose `effectiveFrom` is not after it.
+ * Read the operational rules (and only those) from it, with today as the date. Its billing rules may not be
+ * in force yet: see `policyForMonth`.
+ */
 export function policyOn(versions: readonly PolicyVersion[], date: IsoDate): Policy {
   let best: PolicyVersion | undefined;
   for (const v of versions) {
@@ -160,9 +215,70 @@ export function policyOn(versions: readonly PolicyVersion[], date: IsoDate): Pol
   return best ? best.doc : DEFAULT_POLICY;
 }
 
-/** The policy that governs a whole month: the one in force on its first day. */
+/**
+ * The policy that bills a whole month: the version whose billing rules start on or before the month's first day
+ * (the later saved, if several start together). Read the billing rules (and only those) from it.
+ */
 export function policyForMonth(versions: readonly PolicyVersion[], month: Month): Policy {
-  return policyOn(versions, monthStart(month));
+  const first = monthStart(month);
+  let best: PolicyVersion | undefined;
+  let bestFrom = "";
+  for (const v of versions) {
+    const from = billingStart(v);
+    if (from > first) continue;
+    if (!best || from > bestFrom || (from === bestFrom && v.effectiveFrom > best.effectiveFrom)) {
+      best = v;
+      bestFrom = from;
+    }
+  }
+  return best ? best.doc : DEFAULT_POLICY;
+}
+
+/**
+ * The rules as they stand today: the billing rules the current month is billed under, the operational rules
+ * saved most recently. What a screen shows as "the rules".
+ */
+export function rulesInForce(versions: readonly PolicyVersion[], today: IsoDate): Policy {
+  const billed = policyForMonth(versions, monthOf(today));
+  const now = policyOn(versions, today);
+  const out = { ...now };
+  for (const k of BILLING_RULES) (out as Record<string, unknown>)[k] = billed[k];
+  return out;
+}
+
+/**
+ * The earliest first of a month the billing rules of a version saved `today` may start: this month, when it is
+ * still open for everyone and no other version already starts on that first or later; otherwise next month.
+ * `versions` are those that stay (the one being replaced is not among them). Never before a version saved earlier
+ * starts its own.
+ */
+export function earliestBillingStart(
+  versions: readonly PolicyVersion[],
+  today: IsoDate,
+  thisMonthOpen: boolean,
+): IsoDate {
+  // A version dated after today (the clock or the time zone was set back) is not one this save follows.
+  const others = versions.filter((v) => v.effectiveFrom <= today);
+  const thisMonth = monthStart(monthOf(today));
+  const taken = others.some((v) => billingStart(v) >= thisMonth);
+  const earliest = thisMonthOpen && !taken ? thisMonth : monthStart(addMonths(monthOf(today), 1));
+  // A version saved later never starts its billing rules before one saved earlier.
+  return others.reduce((m, v) => (billingStart(v) > m ? billingStart(v) : m), earliest);
+}
+
+/**
+ * What decides whether a replace special for `date` is late: the exception cut-off is a billing rule, read for
+ * the month of the day; the lead time is an operational rule, read as of today.
+ */
+export function specialRules(
+  versions: readonly PolicyVersion[],
+  date: IsoDate,
+  today: IsoDate,
+): Pick<Policy, "exceptionCutoff" | "specials"> {
+  return {
+    exceptionCutoff: policyForMonth(versions, monthOf(date)).exceptionCutoff,
+    specials: policyOn(versions, today).specials,
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test";
-import { expectAccessible, firstOfMonth, shot, signIn, watchPage } from "./support.ts";
+import { expectAccessible, firstOfMonth, pick, shot, signIn, watchPage } from "./support.ts";
 
 /**
  * A kitchen in dollars (WP-L): made from what an American browser suggests, with money and dates written the way
@@ -25,16 +25,16 @@ test("a kitchen made in the United States writes dollars and month-first dates, 
     await expect(summary).toContainText(/dates like Oct 24, 2026/);
     await expect(summary).toContainText("financial year from January");
     await page.getByRole("button", { name: "Change" }).click();
-    await expect(page.getByLabel("Currency")).toHaveValue("USD");
-    await expect(page.getByLabel("Weeks start on")).toHaveValue("0");
-    await expect(page.getByLabel("Dates are written")).toHaveValue("mdy");
+    await expect(page.getByLabel("Currency")).toContainText("(USD)");
+    await expect(page.getByLabel("Weeks start on")).toContainText("Sunday");
+    await expect(page.getByLabel("Dates are written")).toContainText("month, day, year");
     await shot(page, info, "usd-region-step");
     await page.getByRole("button", { name: "Done" }).click();
   });
 
   await test.step("it is created with that region", async () => {
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(`Maple ${stamp}`);
-    await page.getByLabel("Address").fill(slug);
+    await page.getByLabel("Link").fill(slug);
     await expect(page.getByText("Available", { exact: true })).toBeVisible();
     await page.getByRole("radio", { name: /^Track money/ }).check();
     await page.getByRole("button", { name: "Create kitchen" }).click();
@@ -93,10 +93,6 @@ test("a kitchen made in the United States writes dollars and month-first dates, 
     await page.getByRole("button", { name: "Change the rules" }).click();
     const rules = page.getByRole("dialog", { name: "Change the rules" });
     await expect(dayChips(rules).first()).toHaveText("Sun");
-    await rules.getByRole("button", { name: "Applies from" }).click();
-    // The first cell of a month's first row is the first day of the week.
-    await expect(page.getByRole("gridcell").first()).toHaveAccessibleName(/Sunday/);
-    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(rules).toHaveCount(0);
   });
@@ -107,8 +103,8 @@ test("a kitchen made in the United States writes dollars and month-first dates, 
     const dlg = page.getByRole("dialog", { name: "Change the region" });
     await expect(dlg.getByLabel("Currency")).toBeDisabled();
     await expect(dlg).toContainText("Fixed: prices, payments or bills already exist");
-    await dlg.getByLabel("Weeks start on").selectOption("1");
-    await dlg.getByLabel("Dates are written").selectOption("dmy");
+    await pick(dlg, "Weeks start on", "Monday");
+    await pick(dlg, "Dates are written", /^\d+ \w+ 2026 \(day/);
     await dlg.getByRole("button", { name: "Save region" }).click();
     await expect(page.getByText("Region saved.")).toBeVisible();
     await expect(dlg).toHaveCount(0);
@@ -131,8 +127,6 @@ test("a kitchen made in the United States writes dollars and month-first dates, 
     await page.getByRole("button", { name: "Change the rules" }).click();
     const rules = page.getByRole("dialog", { name: "Change the rules" });
     await expect(dayChips(rules).first()).toHaveText("Mon");
-    await rules.getByRole("button", { name: "Applies from" }).click();
-    await expect(page.getByRole("gridcell").first()).toHaveAccessibleName(/Monday/);
   });
 
   expect(problems).toEqual([]);

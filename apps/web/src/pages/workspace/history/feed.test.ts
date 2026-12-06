@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayKey, groupByDay, kindOf, pieces, timeOf } from "./feed.ts";
+import { cookNote, dayKey, groupByDay, kindOf, pieces, timeOf } from "./feed.ts";
 
 describe("what a sentence of the trail is about", () => {
   it.each([
@@ -97,5 +97,20 @@ describe("the trail in the app's words", () => {
     expect(
       text("The admin changed the plate: Egg curry instead of Paneer sabzi on 3-Dec-2026."),
     ).toBe("The admin changed the plate: Egg curry instead of Paneer sabzi on 3 Dec 2026.");
+  });
+});
+
+describe("an extra the cook recorded", () => {
+  it("is told apart from the sentence, to be shown as a badge", () => {
+    expect(
+      cookNote("The cook logged Extra Curd ×2 on 14-Oct-2026 for Asha. Recorded by the cook."),
+    ).toEqual({
+      text: "The cook logged Extra Curd ×2 on 14-Oct-2026 for Asha.",
+      byCook: true,
+    });
+    expect(cookNote("You logged Extra Curd ×2 on 14-Oct-2026.")).toEqual({
+      text: "You logged Extra Curd ×2 on 14-Oct-2026.",
+      byCook: false,
+    });
   });
 });

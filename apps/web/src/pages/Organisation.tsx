@@ -22,6 +22,7 @@ import {
 } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Dropdown } from "@/components/ui/dropdown";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,7 +33,6 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlState } from "@/hooks";
 import { month as monthLabel, plural } from "../format.ts";
@@ -281,13 +281,13 @@ function AddMine({
     >
       <FormField name="slug" label="A kitchen you run">
         {(f) => (
-          <NativeSelect {...f} className="w-full sm:w-72">
+          <Dropdown {...f} className="w-full sm:w-72">
             {mine.map((w) => (
-              <NativeSelectOption key={w.slug} value={w.slug}>
+              <option key={w.slug} value={w.slug}>
                 {w.name}
-              </NativeSelectOption>
+              </option>
             ))}
-          </NativeSelect>
+          </Dropdown>
         )}
       </FormField>
       <SubmitButton busy="Adding…" className="self-start">

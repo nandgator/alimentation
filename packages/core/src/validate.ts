@@ -39,6 +39,7 @@ import {
   policyForMonth,
   policyOn,
   rateCardStartAllowed,
+  specialRules,
 } from "./policy.ts";
 import {
   type CatalogueItem,
@@ -195,7 +196,7 @@ export const hasErrors = (issues: readonly Issue[]): boolean =>
 
 /** Whether a consumer's month is closed, by a stored close or by an automatic rule that has run out. */
 export function isMonthClosed(p: Prepared, consumerId: string, month: Month): boolean {
-  const policy = policyForMonth(p.data.policies, month);
+  const policy = policyOn(p.data.policies, p.data.today);
   if (policy.monthClose.mode === "off") return false;
   if (p.closeByKey.has(`${consumerId}|${month}`)) return true;
   const until = autoCloseDate(policy, month);
@@ -204,7 +205,7 @@ export function isMonthClosed(p: Prepared, consumerId: string, month: Month): bo
 }
 
 /** Whether any consumer's `month` is closed. A Supplier Off day touches all of them. */
-function anyClosed(p: Prepared, month: Month): boolean {
+export function anyClosed(p: Prepared, month: Month): boolean {
   return p.data.people.some((x) => x.role === "consumer" && isMonthClosed(p, x.id, month));
 }
 
@@ -219,9 +220,9 @@ function entryMonthClosed(
   return personId !== null && isMonthClosed(p, personId, month);
 }
 
-function closedIssue(p: Prepared, actor: Actor, month: Month, closed: boolean): Issue | null {
+function closedIssue(p: Prepared, actor: Actor, _month: Month, closed: boolean): Issue | null {
   if (!closed) return null;
-  const policy = policyForMonth(p.data.policies, month);
+  const policy = policyOn(p.data.policies, p.data.today);
   if (actor.role !== "admin") return err("MONTH_CLOSED", MSG.monthClosed);
   const mc = policy.monthClose;
   if ("afterClose" in mc && mc.afterClose === "block") {
@@ -337,9 +338,9 @@ function emptiedBy(
   );
 }
 
-/** The kitchen's rule for who changes a plate, on the day the change is for. */
-const plateRule = (p: Prepared, date: IsoDate): Policy["plateChanges"]["who"] =>
-  policyOn(p.data.policies, date).plateChanges.who;
+/** The kitchen's rule for who changes a plate: an operational rule, so the one saved most recently. */
+const plateRule = (p: Prepared, _date: IsoDate): Policy["plateChanges"]["who"] =>
+  policyOn(p.data.policies, p.data.today).plateChanges.who;
 
 /** Whether the person has skipped the service (or the whole day) on `date`. */
 function skippingOn(
@@ -441,7 +442,12 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
       e.action === "Supplier Off" ||
       e.action === "Plate" ||
       ((e.action === "Extra" || e.action === "Join") && rule === "staff");
-    if (!ok) out.push(err("ROLE_CANNOT", MSG.roleCannot2));
+    if (!ok)
+      out.push(
+        e.action === "Extra"
+          ? err("ROLE_CANNOT", MSG.cookExtraNeedsStaff)
+          : err("ROLE_CANNOT", MSG.roleCannot2),
+      );
   }
 
   if (!policy.workingDays.includes(weekdayOf(e.date))) {
@@ -651,7 +657,7 @@ export interface NewClaim {
 
 export function checkClaim(p: Prepared, actor: Actor, c: NewClaim): Issue[] {
   const out: Issue[] = [];
-  const policy = policyForMonth(p.data.policies, monthOf(p.data.today));
+  const policy = policyOn(p.data.policies, p.data.today);
   if (actor.role === "supplier") return [err("ROLE_CANNOT", MSG.roleCannot3)];
   if (actor.role === "consumer" && policy.payments === "direct") {
     out.push(err("CLAIMS_DISABLED", MSG.claimsDisabled));
@@ -929,7 +935,7 @@ export interface NewRateCard {
 export function checkRateCard(p: Prepared, c: NewRateCard): Issue[] {
   const out: Issue[] = [];
   if (!isValidDate(c.effectiveFrom)) return [err("NOT_A_DATE", MSG.notADate3)];
-  const policy = policyForMonth(p.data.policies, monthOf(c.effectiveFrom));
+  const policy = policyOn(p.data.policies, p.data.today);
   if (p.cards.some((x) => x.effectiveFrom === c.effectiveFrom)) {
     out.push(err("DUPLICATE", MSG.duplicate2));
   }
@@ -1246,7 +1252,7 @@ export function checkSpecial(p: Prepared, actor: Actor, s: NewSpecial, now: Loca
   const out: Issue[] = [];
   if (!isValidDate(s.date)) return [err("NOT_A_DATE", MSG.notADate)];
   if (s.mode !== "replace" && s.mode !== "optin") return [err("SHAPE", SPECIAL_MSG.badMode)];
-  const policy = policyOn(p.data.policies, s.date);
+  const policy = policyForMonth(p.data.policies, monthOf(s.date));
   const service = p.data.services.find((x) => x.id === s.serviceId);
   if (!service) out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
   const meal = p.data.catalogue.find((i) => i.id === s.mealId);
@@ -1285,7 +1291,10 @@ export function checkSpecial(p: Prepared, actor: Actor, s: NewSpecial, now: Loca
   const ci = closedIssue(p, actor, monthOf(s.date), anyClosed(p, monthOf(s.date)));
   if (ci) out.push(ci);
 
-  if (s.mode === "replace" && isLateSpecial(policy, s.date, now))
+  if (
+    s.mode === "replace" &&
+    isLateSpecial(specialRules(p.data.policies, s.date, p.data.today), s.date, now)
+  )
     out.push(warn("SPECIAL_LATE", SPECIAL_MSG.late));
 
   const orphans = specialOrphans(p, s);
@@ -1574,7 +1583,7 @@ export function checkStanding(p: Prepared, actor: Actor, s: NewStanding, now: Lo
   if (hasErrors(out)) return out;
   out.push(...standingLockIssues(p, actor, s.personId, s.from, s.to));
 
-  const policy = policyOn(p.data.policies, s.from);
+  const policy = policyForMonth(p.data.policies, monthOf(s.from));
   if (actor.role === "consumer" && policy.exceptionCutoff) {
     const deadline = wallClock(
       addDays(s.from, -policy.exceptionCutoff.daysBefore),
@@ -1697,7 +1706,7 @@ export function checkRequest(p: Prepared, actor: Actor, r: NewRequest, now: Loca
 
   if (isMonthClosed(p, r.personId, monthOf(r.date)))
     out.push(err("REQUEST_LAPSED", REQUEST_MSG.lapsed));
-  const policy = policyOn(p.data.policies, r.date);
+  const policy = policyForMonth(p.data.policies, monthOf(r.date));
   if (actor.role === "consumer" && policy.exceptionCutoff) {
     const deadline = wallClock(
       addDays(r.date, -policy.exceptionCutoff.daysBefore),

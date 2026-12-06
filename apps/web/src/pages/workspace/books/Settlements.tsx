@@ -19,8 +19,8 @@ import {
   useAppForm,
 } from "@/components/app";
 import { Button } from "@/components/ui/button";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { currencyCode, date, money, month as monthLabel, toMinor } from "@/format";
 import { useWorkspace } from "../context.tsx";
 import { LoadProblem, useLoad } from "./parts.tsx";
@@ -101,35 +101,35 @@ function RecordSettlement({
       >
         <FormField name="consumerId" label="Who" required>
           {(f) => (
-            <NativeSelect {...f} className="w-full">
+            <Dropdown {...f} className="w-full">
               {consumers.map((c) => (
-                <NativeSelectOption key={c.id} value={c.id}>
+                <option key={c.id} value={c.id}>
                   {c.name}
-                </NativeSelectOption>
+                </option>
               ))}
-            </NativeSelect>
+            </Dropdown>
           )}
         </FormField>
         <FormField name="forMonth" label="Month" required>
           {(f) => (
-            <NativeSelect {...f} className="w-full">
+            <Dropdown {...f} className="w-full">
               {[...ws.boot.months].reverse().map((m) => (
-                <NativeSelectOption key={m} value={m}>
+                <option key={m} value={m}>
                   {monthLabel(m)}
-                </NativeSelectOption>
+                </option>
               ))}
-            </NativeSelect>
+            </Dropdown>
           )}
         </FormField>
         <FormField name="type" label="Type" description={TYPE_HELP[type]} required>
           {(f) => (
-            <NativeSelect {...f} className="w-full">
+            <Dropdown {...f} className="w-full">
               {SETTLEMENT_TYPES.map((t) => (
-                <NativeSelectOption key={t} value={t}>
+                <option key={t} value={t}>
                   {t}
-                </NativeSelectOption>
+                </option>
               ))}
-            </NativeSelect>
+            </Dropdown>
           )}
         </FormField>
         {type !== "Query" ? (
@@ -202,7 +202,7 @@ export function Settlements() {
     <>
       <PageHeader
         title="Corrections"
-        description="Money the app did not see, for example cash handed over: a payment taken outside the app, a query raised, a query resolved. Added, never changed."
+        description="A correction is an entry you make on a member's bill for money the app did not see, such as cash handed over, or to raise or close a query. A payment a member claims in the app is a payment, and the cook confirms it. Use a correction only when there is no claim to confirm. Added, never changed."
         // One primary button: while the list is empty it is in the empty state, not in the header too.
         actions={(list.data?.length ?? 0) > 0 ? record : undefined}
       />

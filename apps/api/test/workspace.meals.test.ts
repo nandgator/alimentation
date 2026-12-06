@@ -422,7 +422,12 @@ describe("the meal model through the service", () => {
 
   describe("where the cook decides", () => {
     beforeAll(async () => {
-      await fx.svc.addPolicy(fx.admin, "2027-01-01", policy({ plateChanges: { who: "request" } }));
+      await fx.svc.addPolicy(fx.admin, undefined, policy({ plateChanges: { who: "request" } }));
+    });
+
+    // The rule applies from the day it is saved, so the tests that follow, which run under direct changes, get it back.
+    afterAll(async () => {
+      await fx.svc.addPolicy(fx.admin, undefined, policy({ plateChanges: { who: "direct" } }));
     });
 
     const ask = (rest: Partial<Parameters<Fixture["svc"]["addRequest"]>[1]>) =>
@@ -450,6 +455,22 @@ describe("the meal model through the service", () => {
           { dishId: dishes.roti, qty: 3, portion: true, swaps: [] },
         ],
       });
+    });
+
+    it("refuses an extra the cook records for someone, in words about extras", async () => {
+      const refused = await thrown(
+        fx.svc.addLog(fx.supplier, {
+          date: "2027-01-05",
+          personId: jovial.personId,
+          allConsumers: false,
+          action: "Extra",
+          serviceId: ids.lunch,
+          itemId: ids.chapati,
+          qty: 1,
+        }),
+      );
+      expect(codes(refused)).toEqual(["ROLE_CANNOT"]);
+      expect(refused.message).toContain("members take their own extras");
     });
 
     it("sends a member who sets it themselves to ask, and takes their ask", async () => {
@@ -526,10 +547,12 @@ describe("the meal model through the service", () => {
     });
 
     it("refuses an ask in a kitchen that does not decide this way", async () => {
-      // Before the rule, plate changes are direct: there is nothing to ask.
+      // Where plate changes are direct there is nothing to ask. The rule is back to the cook deciding afterwards.
+      await fx.svc.addPolicy(fx.admin, undefined, policy({ plateChanges: { who: "direct" } }));
       expect(codes(await thrown(fx.svc.addRequest(jovial, ask({ date: "2026-11-24" }))))).toContain(
         "ASK_NOT_NEEDED",
       );
+      await fx.svc.addPolicy(fx.admin, undefined, policy({ plateChanges: { who: "request" } }));
     });
   });
 
@@ -876,3 +899,47 @@ function must<T>(v: T | null | undefined, why = "expected a value"): T {
   if (v === null || v === undefined) throw new Error(why);
   return v;
 }
+
+describe("an extra the cook records for someone", () => {
+  let fx: Fixture;
+  let ids: HomeIds;
+  beforeAll(async () => {
+    fx = await makeFixture();
+    ids = await setUpHomeService(fx);
+    fx.clock.now = at("2026-10-26T06:00:00Z");
+  }, 60_000);
+  afterAll(async () => fx.close());
+
+  const extra = (personId: string, date: string): LogInput => ({
+    date,
+    personId,
+    allConsumers: false,
+    action: "Extra",
+    serviceId: ids.lunch,
+    itemId: ids.chapati,
+    qty: 1,
+  });
+
+  it("is refused in a kitchen where members change their own plate, and in one where the cook decides asks", async () => {
+    const jovial = await fx.addConsumer("Jovial");
+    for (const who of ["direct", "request"] as const) {
+      await fx.svc.addPolicy(fx.admin, "2026-10-01", policy({ plateChanges: { who } }));
+      expect(
+        codes(await thrown(fx.svc.addLog(fx.supplier, extra(jovial.personId, "2026-10-28")))),
+      ).toEqual(["ROLE_CANNOT"]);
+    }
+  });
+
+  it("is accepted where the cook records everything, and History says the cook recorded it", async () => {
+    const smruti = await fx.addConsumer("Smruti");
+    await fx.svc.addPolicy(fx.admin, "2026-11-01", policy({ plateChanges: { who: "staff" } }));
+    const made = await fx.svc.addLog(fx.supplier, extra(smruti.personId, "2026-10-28"));
+    expect(made.id).toBeTruthy();
+    const said = (await fx.svc.history(fx.admin, { limit: 5 })).events.map((e) => e.text);
+    expect(
+      said.some((t) =>
+        /^The cook logged Extra Chapati .* for Smruti\..*Recorded by the cook\.$/.test(t),
+      ),
+    ).toBe(true);
+  });
+});

@@ -415,14 +415,14 @@ describe("code and diagrams in the pages", () => {
   });
 
   it("shows lines of a real file, as they are in it and numbered as in it", () => {
-    const { html } = build(fence("ts file=packages/core/src/engine.ts#L48-L85"));
+    const { html } = build(fence("ts file=packages/core/src/engine.ts#L54-L91"));
     expect(html).toContain('<span class="code-name">packages/core/src/engine.ts</span>');
-    expect(html).toContain('<span class="code-range">lines 48\u201385</span>');
-    expect(html).toContain('data-n="48"');
+    expect(html).toContain('<span class="code-range">lines 54\u201391</span>');
+    expect(html).toContain('data-n="54"');
     // The page names a line range, so a reformat that moves the code must fail here, not in a browser.
-    expect(html).toMatch(/data-n="48">.*export.*interface.*EngineData/s);
-    expect(html).toContain('data-n="85"');
-    expect(html).not.toContain('data-n="86"');
+    expect(html).toMatch(/data-n="54">.*export.*interface.*EngineData/s);
+    expect(html).toContain('data-n="91"');
+    expect(html).not.toContain('data-n="92"');
     const shown = [
       ...html.matchAll(
         /<span class="line" data-n="(\d+)">(.*?)<\/span>(?=\n<span class="line"|<\/code>)/gs,
@@ -602,7 +602,7 @@ describe("code and diagrams in the pages", () => {
   it("has the diagram and the file excerpt in the pages that were written for them", () => {
     expect(read("docs/overview/architecture.md")).toMatch(/```mermaid title="[^"]+"/);
     expect(read("docs/concepts/billing-engine.md")).toContain(
-      "file=packages/core/src/engine.ts#L48-L85",
+      "file=packages/core/src/engine.ts#L54-L91",
     );
   });
 });
@@ -727,7 +727,7 @@ describe("documentation for language models", () => {
     expect(full).not.toMatch(/^title: /m);
     expect(full).not.toMatch(/^description: /m);
     // The billing page shows lines of the engine by naming them; here they are.
-    expect(full).toContain("// packages/core/src/engine.ts, lines 48 to 85");
+    expect(full).toContain("// packages/core/src/engine.ts, lines 54 to 91");
     expect(full).toContain("export interface EngineData");
   });
 

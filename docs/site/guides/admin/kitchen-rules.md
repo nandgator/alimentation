@@ -7,12 +7,23 @@ description:
 
 # The rules of a kitchen
 
-Each kitchen runs on a small set of rules. They are kept like prices: **added, never edited**. A new
-version applies from the first day of a month that has not yet gone by, and a month is billed under
-the version in force on its first day.
+Each kitchen runs on a small set of rules. You change them in **Rates & rules**, under **Change the
+rules**. The page shows the rules in force, in a sentence each.
 
-You change them in **Rates & rules**, under **Change rules**. The page shows the rules in force, in
-a sentence each.
+A change starts at one of two times, because some rules change what a bill adds up to and some do
+not:
+
+- **From the day you save it.** Who can change a plate, whether the cook adds dishes, when specials
+  are due, payments, month close and entries after close, and how far back prices may start. You can
+  change these again the same day: the second save replaces the first, and History shows both.
+- **From the first of a month.** Meal days, holidays, the charge on a leave day, the monthly fee and
+  when exceptions are due. A month is billed under one set of these, so a change never reaches back
+  into a bill that month already has. The dialog starts them on next month. It also offers this
+  month, when the month is still open for everyone and no change to these rules already starts on
+  its first; otherwise they start next month.
+
+Earlier months keep the rules they were billed under. A kitchen without money has no leave charge or
+monthly fee, and its months are counted rather than billed.
 
 | Rule                            | Options                                                                                        | Default                            |
 | ------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------- |

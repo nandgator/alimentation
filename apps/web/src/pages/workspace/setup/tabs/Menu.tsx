@@ -2,8 +2,9 @@ import {
   DEFAULT_POLICY,
   dayName,
   type MenuVersion,
-  must,
+  type PolicyVersion,
   type PolicyView,
+  rulesInForce,
   type Weekday,
   weekOrder,
 } from "@alimentation/core";
@@ -109,13 +110,17 @@ export function MenuTab() {
   const ws = useWorkspace();
   const menus = useLoad(() => getJson<MenuVersion[]>(`${ws.api}/menus`), ws.api);
   const pols = useLoad(
-    () => getJson<{ effectiveFrom: string; doc: PolicyView }[]>(`${ws.api}/policies`),
+    () =>
+      getJson<{ effectiveFrom: string; billingFrom: string; doc: PolicyView }[]>(
+        `${ws.api}/policies`,
+      ),
     ws.api,
   );
   const [open, setOpen] = useState(false);
   const list = [...(menus.data ?? [])].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
+  // The meal days in force this month: a version saved for a later month does not change them yet.
   const current = pols.data?.length
-    ? must(pols.data[pols.data.length - 1]).doc
+    ? (rulesInForce(pols.data as unknown as PolicyVersion[], ws.boot.today) as PolicyView)
     : (ws.boot.policy ?? DEFAULT_POLICY);
   const working = current.workingDays as Weekday[];
   // Meals are made in the menu's own dialog, so only a service is needed.

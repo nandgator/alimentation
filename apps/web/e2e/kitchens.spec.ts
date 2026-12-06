@@ -4,6 +4,7 @@ import {
   expectAccessible,
   expectNoSidewaysScroll,
   firstOfMonth,
+  pick,
   shot,
   signIn,
   watchPage,
@@ -134,7 +135,6 @@ test("prices, rules and holidays copy from one kitchen to another, after showing
   expect(
     (
       await send(page, `/api/w/${north}/policies`, {
-        effectiveFrom: firstOfMonth(),
         doc: boot.policy,
       })
     ).status,
@@ -157,7 +157,7 @@ test("prices, rules and holidays copy from one kitchen to another, after showing
     return page.getByRole("dialog", { name: "Copy a setup" });
   };
   const section = await openCopy();
-  await section.getByLabel("Copy from").selectOption({ label: "North Copy Mess" });
+  await pick(section, "Copy from", "North Copy Mess");
   await section.getByRole("checkbox", { name: "South Copy Mess" }).check();
   await section.getByRole("button", { name: "See what would be added" }).click();
   await expect(section).toContainText(
@@ -180,7 +180,7 @@ test("prices, rules and holidays copy from one kitchen to another, after showing
   await page.keyboard.press("Escape");
   await expect(section).toBeHidden();
   const again = await openCopy();
-  await again.getByLabel("Copy from").selectOption({ label: "North Copy Mess" });
+  await pick(again, "Copy from", "North Copy Mess");
   await again.getByRole("checkbox", { name: "South Copy Mess" }).check();
   await again.getByRole("button", { name: "See what would be added" }).click();
   await expect(again).toContainText("Nothing to add.");
@@ -225,7 +225,7 @@ test("a head office sees its kitchens added up, and a kitchen can join, and stop
     .getByRole("table", { name: "Kitchens", exact: true })
     .or(page.getByRole("list", { name: "Kitchens", exact: true }));
   for (const name of ["North Hall", "South Hall"]) {
-    await page.getByLabel("A kitchen you run").selectOption({ label: name });
+    await pick(page, "A kitchen you run", name);
     await page.getByRole("button", { name: "Add it" }).click();
     await expect(kitchens.getByText(name, { exact: true })).toBeVisible();
   }

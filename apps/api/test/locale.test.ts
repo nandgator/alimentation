@@ -127,6 +127,14 @@ describe("the region of a kitchen, through the routes", () => {
     expect((await owner.req("PATCH", `${w}/locale`, { currency: US.currency })).status).toBe(200);
     // Nor is anything else in the region held.
     expect((await owner.req("PATCH", `${w}/locale`, { fyStartMonth: 7 })).status).toBe(200);
+    // The time zone is not held by the money in the books: only the currency is.
+    const moved = await owner.req("PATCH", `${w}/locale`, { timeZone: "Europe/Berlin" });
+    expect(moved.status).toBe(200);
+    expect(moved.json.locale.timeZone).toBe("Europe/Berlin");
+    expect(moved.json.currencyEditable).toBe(false);
+    const both = await owner.req("PATCH", `${w}/locale`, { timeZone: "Asia/Tokyo", currency: eur });
+    expect(both.status).toBe(409);
+    expect((await owner.get(`${w}/bootstrap`)).json.workspace.timeZone).toBe("Europe/Berlin");
   });
 
   it("words a sentence of the history in the kitchen's own money", async () => {

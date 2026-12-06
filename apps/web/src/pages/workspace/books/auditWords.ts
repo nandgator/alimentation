@@ -68,7 +68,7 @@ const ENTITY: Record<string, string> = {
   rate_card: "Prices",
   rate_price: "Price",
   service: "Meal",
-  settlement: "Settlement",
+  settlement: "Correction",
 };
 
 /** `rate_card` as "Prices"; a table nobody named is its own name, spaced and capitalised. */

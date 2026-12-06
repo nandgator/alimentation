@@ -1,6 +1,9 @@
 import {
+  addMonths,
   DEFAULT_POLICY,
   dayName,
+  type Month,
+  monthStart,
   type Policy,
   type PolicyView,
   type Weekday,
@@ -9,8 +12,38 @@ import {
 /** The order a week is shown in: Monday first. */
 export const WEEK: Weekday[] = [1, 2, 3, 4, 5, 6, 0];
 
+/**
+ * The fields that change what a bill adds up to: meal days, holidays, the leave charge, the monthly fee and the
+ * exceptions time. They apply from the first of a month. Every other field applies from the day it is saved.
+ */
+export const BILLING_FIELDS = [
+  "workingDays",
+  "holidays",
+  "leavePct",
+  "feeDays",
+  "cutoffDays",
+  "cutoffTime",
+] as const satisfies readonly (keyof RulesFields)[];
+
+/**
+ * The firsts of a month the rules that change a bill may start from: next month (the choice the form starts on),
+ * and this month, unless a version already starts billing on its first or later. The server has the last word:
+ * it refuses this month when it is closed.
+ */
+export function billingStarts(
+  versions: readonly { billingFrom: string }[],
+  month: Month,
+): { next: string; thisMonth: string | null } {
+  const first = monthStart(month);
+  return {
+    next: monthStart(addMonths(month, 1)),
+    thisMonth: versions.some((v) => v.billingFrom >= first) ? null : first,
+  };
+}
+
 /** What the rules form holds: every value as the person types or picks it. */
 export interface RulesFields {
+  /** The first of the month the rules that change a bill start from. The rest start today. */
   from: string;
   workingDays: number[];
   holidays: "confirmed" | "all";
@@ -42,7 +75,7 @@ export function parsePercent(text: string): number | null {
   return bps <= 10000 ? bps : null;
 }
 
-/** The form's start: the rules in force, from the date given. */
+/** The form's start: the rules in force, with the month the rules that change a bill start from. */
 export function rulesFields(current: PolicyView, from: string): RulesFields {
   const close = current.monthClose;
   return {
@@ -81,7 +114,8 @@ const whole = (text: string, min: number, max: number): boolean => {
 /** What is wrong with the form, field by field, so each can be marked where it is. Money rules are checked only for a kitchen with money. */
 export function rulesProblems(f: RulesFields, money: boolean): RulesProblem[] {
   const out: RulesProblem[] = [];
-  if (f.from === "") out.push({ path: "from", message: "Choose the date these rules start." });
+  if (f.from === "")
+    out.push({ path: "from", message: "Choose the month the rules that change a bill start." });
   if (f.workingDays.length === 0)
     out.push({ path: "workingDays", message: "Choose at least one day the kitchen cooks." });
   if (money) {
@@ -162,6 +196,8 @@ export function daysWords(days: readonly number[]): string {
 
 export interface RuleCard {
   id: string;
+  /** From when a change to it applies: the day it is saved, or the first of a month (it changes a bill). */
+  applies: "today" | "month";
   title: string;
   description: string;
   value: string;
@@ -169,7 +205,7 @@ export interface RuleCard {
 
 /** The rules in force as cards: a title, a line on what it is for, and what it is now. Money rules only for a kitchen with money. */
 export function ruleCards(current: PolicyView, money: boolean): RuleCard[] {
-  const cards: RuleCard[] = [
+  const cards: Omit<RuleCard, "applies">[] = [
     {
       id: "days",
       title: "Meals are served on",
@@ -271,7 +307,8 @@ export function ruleCards(current: PolicyView, money: boolean): RuleCard[] {
     description: "Add dishes and swap options to a plate from Today.",
     value: current.cookEdits?.plates ? "Yes" : "No, only an admin does",
   });
-  return cards;
+  const byMonth = new Set(["days", "holidays", "leave", "fee", "cutoff"]);
+  return cards.map((c) => ({ ...c, applies: byMonth.has(c.id) ? "month" : "today" }));
 }
 
 /** The three answers to "who can change a plate", each with the one line that explains it. */

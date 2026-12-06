@@ -1,18 +1,19 @@
 import {
-  addMonths,
   DEFAULT_POLICY,
   dayName,
   type Month,
-  monthStart,
+  monthEnd,
   must,
+  type PolicyVersion,
   type PolicyView,
+  rulesInForce,
   type Weekday,
   weekOrder,
 } from "@alimentation/core";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { getJson, postJson } from "@/api";
-import { CountInput, DateField, FormField, toast, useAppForm } from "@/components/app";
+import { CountInput, FormField, toast, useAppForm } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldContent, FieldDescription, FieldTitle } from "@/components/ui/field";
@@ -39,6 +40,7 @@ import {
 } from "../parts.tsx";
 import { RegionSection } from "../RegionSection.tsx";
 import {
+  billingStarts,
   PLATE_WHO,
   type RulesFields,
   ruleCards,
@@ -78,20 +80,24 @@ const rulesSchema = (money: boolean) =>
  */
 function RulesForm({
   current,
+  versions,
   onClose,
   onDone,
 }: {
   current: PolicyView;
+  versions: readonly { effectiveFrom: string; billingFrom: string }[];
   onClose: () => void;
   onDone: () => void;
 }) {
   const ws = useWorkspace();
   const money = ws.money;
   const schema = useMemo(() => rulesSchema(money), [money]);
-  const form = useAppForm(
-    schema,
-    rulesFields(current, monthStart(addMonths(ws.boot.currentMonth as Month, 1))),
+  // The version saved today is the one a save today replaces, so it does not hold a month.
+  const starts = billingStarts(
+    versions.filter((x) => x.effectiveFrom !== ws.boot.today),
+    ws.boot.currentMonth as Month,
   );
+  const form = useAppForm(schema, rulesFields(current, starts.next));
   const v = form.watch();
   const set = <K extends keyof RulesFields>(key: K, value: RulesFields[K]) =>
     form.setValue(key, value as never, {
@@ -103,7 +109,7 @@ function RulesForm({
     <FormModal
       form={form}
       title="Change the rules"
-      description={`Rules work a whole month at a time, from its first day: a date in the middle of a month starts with the next month. Earlier months keep the rules they were ${money ? "billed" : "counted"} under.`}
+      description={`Most rules apply from today. The ones that change what a ${money ? "bill" : "month's count"} adds up to (meal days, holidays${money ? ", leave charge, monthly fee" : ""} and the exceptions time) apply from the first of a month, so a month is never ${money ? "billed" : "counted"} under two sets of rules. Earlier months keep the rules they were ${money ? "billed" : "counted"} under.`}
       submitLabel="Save rules"
       busyLabel="Saving…"
       onClose={onClose}
@@ -112,35 +118,46 @@ function RulesForm({
       onSubmit={async (values) => {
         try {
           await postJson(`${ws.api}/policies`, {
-            effectiveFrom: values.from,
+            billingFrom: values.from,
             doc: rulesDoc(values as RulesFields, current, money),
           });
         } catch (e) {
           throw aboutDate(e);
         }
-        toast.success(`Rules apply from ${date(values.from)}.`);
+        toast.success(
+          `Rules saved. Those that change a ${money ? "bill" : "count"} start on ${date(values.from)}.`,
+        );
         onDone();
       }}
     >
-      <FormField
-        name="from"
-        label="Applies from"
-        description="The first of next month unless you choose another."
+      <GroupField
+        label="Meal days, holidays and exceptions time start"
+        description={
+          starts.thisMonth
+            ? `${money ? "Leave charge and monthly fee too. " : ""}Everything else starts today.`
+            : `${money ? "Leave charge and monthly fee too. " : ""}This month already has rules that start on its first, so these start next month. Everything else starts today.`
+        }
+        error={form.formState.errors.from?.message as string | undefined}
       >
-        {(f) => (
-          <DateField
-            id={f.id}
-            aria-invalid={f["aria-invalid"]}
-            aria-describedby={f["aria-describedby"]}
-            value={f.value}
-            onChange={f.onChange}
-            onBlur={f.onBlur}
-            presets={false}
-            today={ws.boot.today}
-            label="Rules apply from"
-          />
-        )}
-      </FormField>
+        {(labelId) =>
+          starts.thisMonth ? (
+            <Segmented
+              labelledBy={labelId}
+              value={v.from}
+              onChange={(x) => set("from", x)}
+              options={[
+                { value: starts.next, label: `Next month, ${date(starts.next)}` },
+                {
+                  value: starts.thisMonth as string,
+                  label: `This month, ${date(starts.thisMonth as string)}`,
+                },
+              ]}
+            />
+          ) : (
+            <p className="text-sm font-medium">{date(starts.next)}</p>
+          )
+        }
+      </GroupField>
 
       <GroupField label="Meals are served on" error={dayError}>
         {(labelId) => (
@@ -344,23 +361,33 @@ function RulesForm({
 export function RulesTab() {
   const ws = useWorkspace();
   const pols = useLoad(
-    () => getJson<{ effectiveFrom: string; doc: PolicyView }[]>(`${ws.api}/policies`),
+    () =>
+      getJson<{ effectiveFrom: string; billingFrom: string; doc: PolicyView }[]>(
+        `${ws.api}/policies`,
+      ),
     ws.api,
   );
   const [open, setOpen] = useState(false);
-  const current = pols.data?.length
-    ? must(pols.data[pols.data.length - 1]).doc
+  const newest = pols.data?.length ? must(pols.data[pols.data.length - 1]) : null;
+  // What a change starts from is the newest version. What is in force is its operational rules and the billing
+  // rules of the month's version: they differ while a change to the billing rules waits for its month.
+  const next = newest?.doc ?? ws.boot.policy ?? DEFAULT_POLICY;
+  const inForce = pols.data
+    ? (rulesInForce(pols.data as unknown as PolicyVersion[], ws.boot.today) as PolicyView)
     : (ws.boot.policy ?? DEFAULT_POLICY);
-  const latest = pols.data?.length ? must(pols.data[pols.data.length - 1]).effectiveFrom : null;
+  const waiting =
+    newest && newest.billingFrom > monthEnd(ws.boot.currentMonth as Month)
+      ? newest.billingFrom
+      : null;
   return (
     <div className="flex flex-col gap-4">
       <LoadError error={pols.error} onRetry={pols.reload} />
       <Section
         title="Rules"
         description={
-          latest
-            ? `In force from ${date(latest)}. A change applies from the date you choose.`
-            : "A change applies from the date you choose."
+          newest
+            ? `Last changed ${date(newest.effectiveFrom)}. A change applies from the day you save it${ws.money ? ", except meal days, holidays, leave charge, monthly fee and exceptions time, which start with a month" : ", except meal days, holidays and exceptions time, which start with a month"}.${waiting ? ` The new ones start on ${date(waiting)}.` : ""}`
+            : "A change applies from the day you save it, except the rules that change a bill, which start with a month."
         }
         actions={
           <Button type="button" disabled={!ws.writable} onClick={() => setOpen(true)}>
@@ -369,7 +396,7 @@ export function RulesTab() {
         }
       >
         <div className="grid gap-3 md:grid-cols-2">
-          {ruleCards(current, ws.money).map((c) => (
+          {ruleCards(inForce, ws.money).map((c) => (
             <Card key={c.id}>
               <CardHeader>
                 <CardTitle>{c.title}</CardTitle>
@@ -383,7 +410,8 @@ export function RulesTab() {
       <RegionSection />
       {open ? (
         <RulesForm
-          current={current}
+          current={next}
+          versions={pols.data ?? []}
           onClose={() => setOpen(false)}
           onDone={() => {
             pols.reload();

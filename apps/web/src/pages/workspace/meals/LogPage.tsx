@@ -24,13 +24,13 @@ import {
 } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dropdown } from "@/components/ui/dropdown";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
 import { type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
@@ -171,14 +171,14 @@ export function LogPage() {
 
       {!showAsks && !mine && (list.data?.length ?? 0) > 0 ? (
         <div className="mb-4">
-          <NativeSelect aria-label="Person" value={who} onChange={(e) => setWho(e.target.value)}>
-            <NativeSelectOption value="">Everyone</NativeSelectOption>
+          <Dropdown aria-label="Person" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">Everyone</option>
             {consumers.map((c) => (
-              <NativeSelectOption key={c.id} value={c.id}>
+              <option key={c.id} value={c.id}>
                 {c.name}
-              </NativeSelectOption>
+              </option>
             ))}
-          </NativeSelect>
+          </Dropdown>
         </div>
       ) : null}
 

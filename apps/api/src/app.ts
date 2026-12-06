@@ -502,7 +502,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       const next = `${slug.slice(0, 40 - tail.length).replace(/-+$/, "")}${tail}`;
       if (!checkSlug(next) && !(await deps.control.workspaceBySlug(next))) suggestion = next;
     }
-    return c.json({ available: false, reason: "That address is taken.", suggestion });
+    return c.json({ available: false, reason: "That link is taken.", suggestion });
   });
 
   // Asking for a place, on an instance where kitchens are by invitation. The email is the signed-in account's own
@@ -1152,7 +1152,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   w.get("/policies", async (c) => c.json(await svc(c).listPolicies(who(c))));
   w.post("/policies", async (c) => {
     const b = await parse(c, CreatePolicy);
-    await svc(c).addPolicy(who(c), b.effectiveFrom, b.doc);
+    await svc(c).addPolicy(who(c), b.billingFrom, b.doc);
     return saved(c, undefined, 201);
   });
 

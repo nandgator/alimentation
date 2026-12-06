@@ -5,8 +5,8 @@ import { itemName, type Words } from "@/catalogue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   appliedLine,
@@ -103,18 +103,18 @@ export function PlateSheet({
     const current = appliedLine(l, edits[l.slotId]).dishId;
     if (choices.length > BUTTONS_UP_TO + 1)
       return (
-        <NativeSelect
+        <Dropdown
           aria-label={`${dish(l.slotId)} instead of`}
           value={current}
           onChange={(e) => setEdit(l.slotId, { swapTo: e.target.value })}
         >
           {choices.map((c) => (
-            <NativeSelectOption key={c} value={c}>
+            <option key={c} value={c}>
               {dish(c)}
               {c === l.slotId ? " (usual)" : ""}
-            </NativeSelectOption>
+            </option>
           ))}
-        </NativeSelect>
+        </Dropdown>
       );
     return (
       <ToggleGroup

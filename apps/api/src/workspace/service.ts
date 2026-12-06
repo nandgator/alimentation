@@ -2,6 +2,7 @@ import {
   type AuditRow,
   addDays,
   addMonths,
+  anyClosed,
   type BootstrapDto,
   buildMealStatements,
   buildStatements,
@@ -37,6 +38,7 @@ import {
   type EngineData,
   EngineError,
   type ExistingPerson,
+  earliestBillingStart,
   expandHolidayItem,
   expandHolidayItems,
   type HistoryContext,
@@ -94,14 +96,13 @@ import {
   parsePeopleCsv,
   planPeopleImport,
   plateChoices,
-  policyForMonth,
-  policyOn,
   policyView,
   prepare,
   prepFor,
   type RateCard,
   type Role,
   type RowProblem,
+  rulesInForce,
   type Service,
   type SettlementDto,
   type SettlementType,
@@ -111,6 +112,7 @@ import {
   type StandingChange,
   type StatementDto,
   sameCurrency,
+  specialRules,
   standingToEnd,
   type Usage,
   weekdayOf,
@@ -425,7 +427,7 @@ export class WorkspaceService {
         today,
         currentMonth: current,
         months: monthRange(p),
-        policy: policyView(policyForMonth(data.policies, current), money),
+        policy: policyView(rulesInForce(data.policies, today), money),
         catalogue: [...data.catalogue],
         services: [...data.services],
         enrolments: [...data.enrolments],
@@ -1472,25 +1474,39 @@ export class WorkspaceService {
     });
   }
 
-  async listPolicies(actor: Actor): Promise<{ effectiveFrom: string; doc: PolicyView }[]> {
+  async listPolicies(
+    actor: Actor,
+  ): Promise<{ effectiveFrom: string; billingFrom: string; doc: PolicyView }[]> {
     return this.run(actor, async (tx) =>
       (
-        await tx.query<R>("SELECT effective_from, doc FROM policy_version ORDER BY effective_from")
+        await tx.query<R>(
+          "SELECT effective_from, billing_from, doc FROM policy_version ORDER BY effective_from",
+        )
       ).map((r) => ({
         effectiveFrom: r.effective_from,
+        billingFrom: r.billing_from,
         doc: policyView(r.doc as Policy, this.d.info.moneyEnabled),
       })),
     );
   }
 
-  /** A new version of the workspace's rules. It applies from the first of the month it names, never earlier than this month. */
-  async addPolicy(actor: Actor, effectiveFrom: string, doc: unknown): Promise<void> {
+  /**
+   * A new version of the workspace's rules, saved today. Its operational rules (who may change a plate, what the
+   * cook may edit, special lead time, payments, month close, rate card back-dating) apply from today. Its
+   * billing rules (working days, holidays, the monthly fee, leave, the exception cut-off) change what a bill
+   * adds up to, so they apply from the first of a month: `billingFrom`, no earlier than this month while it is
+   * open for everyone and no version already starts on its first, else next month (the default is that
+   * earliest month). A second save on the same day replaces the first; the audit trail keeps both.
+   */
+  async addPolicy(
+    actor: Actor,
+    billingFrom: string | null | undefined,
+    doc: unknown,
+  ): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
-    if (!isValidDate(effectiveFrom) || !effectiveFrom.endsWith("-01"))
-      throw invalid("Rules take effect from the first of a month.");
-    if (monthOf(effectiveFrom) < monthOf(this.local().date))
-      throw invalid("Rules cannot take effect in a month that has already begun.");
+    if (billingFrom != null && (!isValidDate(billingFrom) || !billingFrom.endsWith("-01")))
+      throw invalid("Billing rules take effect from the first of a month.");
     // A kitchen without money has no money rules to choose: whatever is sent for them is set aside, and they
     // are kept at their neutral values.
     const parsed = PolicySchema.safeParse(
@@ -1502,15 +1518,31 @@ export class WorkspaceService {
       throw invalid(
         `These rules are not valid: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`,
       );
-    await this.run(actor, async (tx) => {
-      await tx.query(
-        "INSERT INTO policy_version (effective_from, doc, created_by) VALUES ($1, $2, $3)",
-        [
-          effectiveFrom,
-          JSON.stringify(this.d.info.moneyEnabled ? parsed.data : withoutMoneyRules(parsed.data)),
-          actor.personId,
-        ],
+    const today = this.local().date;
+    await this.run(actor, async (tx, load) => {
+      const data = await load();
+      const others = data.policies.filter((v) => v.effectiveFrom !== today);
+      const replacing = others.length !== data.policies.length;
+      const open = anyClosed(prepare(data), monthOf(today)) === false;
+      const earliest = earliestBillingStart(others, today, open);
+      const from = billingFrom ?? earliest;
+      if (from < earliest)
+        throw invalid(
+          `The rules that change a bill can start from ${earliest} at the earliest: this month is already under way or closed, or earlier rules already start later.`,
+        );
+      const json = JSON.stringify(
+        this.d.info.moneyEnabled ? parsed.data : withoutMoneyRules(parsed.data),
       );
+      if (replacing)
+        await tx.query(
+          "UPDATE policy_version SET doc = $2, billing_from = $3 WHERE effective_from = $1",
+          [today, json, from],
+        );
+      else
+        await tx.query(
+          "INSERT INTO policy_version (effective_from, billing_from, doc, created_by) VALUES ($1, $2, $3, $4)",
+          [today, from, json, actor.personId],
+        );
     });
   }
 
@@ -2402,7 +2434,8 @@ export class WorkspaceService {
       for (const v of todo) {
         const id = crypto.randomUUID();
         const late =
-          input.mode === "replace" && isLateSpecial(policyOn(data.policies, v.date), v.date, now);
+          input.mode === "replace" &&
+          isLateSpecial(specialRules(data.policies, v.date, now.date), v.date, now);
         await tx.query(
           `INSERT INTO special (id, on_date, service_id, meal_id, mode, amount, late, note_enc, created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
@@ -2501,7 +2534,7 @@ export class WorkspaceService {
         mode === "replace"
           ? sp.mode === "replace"
             ? sp.late
-            : isLateSpecial(policyOn(data.policies, sp.date), sp.date, now)
+            : isLateSpecial(specialRules(data.policies, sp.date, now.date), sp.date, now)
           : false;
       await tx.query(
         `UPDATE special SET mode = $2, amount = $3, late = $4,

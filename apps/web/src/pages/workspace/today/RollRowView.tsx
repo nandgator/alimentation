@@ -1,4 +1,4 @@
-import type { PlateRequest, ResolvedPlate } from "@alimentation/core";
+import { COOK_RECORDED, type PlateRequest, type ResolvedPlate } from "@alimentation/core";
 import {
   CalendarOffIcon,
   CheckCircle2Icon,
@@ -135,7 +135,7 @@ export function RollRowView({
           aria-label={`Extras and sign-ups for ${person.name}`}
         >
           {row.extras.map((x) => (
-            <li key={x.itemId}>
+            <li key={x.itemId} className="flex items-center gap-1.5">
               {act && may.extra && eating ? (
                 <Button
                   type="button"
@@ -152,6 +152,7 @@ export function RollRowView({
                   {x.qty} {itemName(words, x.itemId)}
                 </Badge>
               )}
+              {x.byCook ? <Badge variant="outline">{COOK_RECORDED}</Badge> : null}
             </li>
           ))}
         </ul>

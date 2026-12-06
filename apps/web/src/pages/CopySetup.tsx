@@ -14,7 +14,7 @@ import { api, getJson, postJson } from "@/api";
 import { AppForm, FormDialog, FormField, toast, useAppForm } from "@/components/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Dropdown } from "@/components/ui/dropdown";
 import {
   applyPlan,
   type Outcome,
@@ -251,13 +251,13 @@ export function CopySetupDialog({
           <>
             <FormField name="from" label="Copy from" required>
               {(f) => (
-                <NativeSelect {...f} className="w-full">
+                <Dropdown {...f} className="w-full">
                   {kitchens.map((k) => (
-                    <NativeSelectOption key={k.slug} value={k.slug}>
+                    <option key={k.slug} value={k.slug}>
                       {k.name}
-                    </NativeSelectOption>
+                    </option>
                   ))}
-                </NativeSelect>
+                </Dropdown>
               )}
             </FormField>
             <FormField name="to" label="Copy to" required>

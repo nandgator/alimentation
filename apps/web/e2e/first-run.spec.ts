@@ -3,6 +3,7 @@ import {
   aWorkingDayThisMonth,
   expectAccessible,
   firstOfMonth,
+  pick,
   shot,
   signIn,
   watchPage,
@@ -58,7 +59,7 @@ test("a kitchen made from a starter has one next step, a menu from the first of 
 
   await test.step("the address is checked as it is typed, and the money choice has no default", async () => {
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(`Willow ${stamp}`);
-    await page.getByLabel("Address").fill(slug);
+    await page.getByLabel("Link").fill(slug);
     await expect(page.getByText("Available", { exact: true })).toBeVisible();
     await expect(page.getByRole("radio", { name: /^Track money/ })).not.toBeChecked();
     await expect(page.getByRole("radio", { name: /^Meals only/ })).not.toBeChecked();
@@ -73,18 +74,18 @@ test("a kitchen made from a starter has one next step, a menu from the first of 
       data: { slug: `taken-${info.project.name}-${stamp}`, name: "Taken" },
     });
     expect(first.status()).toBe(201);
-    await page.getByLabel("Address").fill(`taken-${info.project.name}-${stamp}`);
+    await page.getByLabel("Link").fill(`taken-${info.project.name}-${stamp}`);
     await expect(page.getByText(/^Taken\. Try /)).toBeVisible();
     await page
       .getByRole("button", { name: new RegExp(`taken-${info.project.name}-${stamp}-2`) })
       .click();
-    await expect(page.getByLabel("Address")).toHaveValue(`taken-${info.project.name}-${stamp}-2`);
-    await page.getByLabel("Address").fill(slug);
+    await expect(page.getByLabel("Link")).toHaveValue(`taken-${info.project.name}-${stamp}-2`);
+    await page.getByLabel("Link").fill(slug);
     await expect(page.getByText("Available", { exact: true })).toBeVisible();
   });
 
   await test.step("it is made from the home lunch starter", async () => {
-    await page.getByRole("radio", { name: /Home lunch/ }).check();
+    await page.getByRole("radio", { name: /Only lunch/ }).check();
     await page.getByRole("radio", { name: /^Track money/ }).check();
     await page.getByRole("button", { name: "Create kitchen" }).click();
     await page.waitForURL(`**/w/${slug}`);
@@ -149,7 +150,7 @@ test("a kitchen made from a starter has one next step, a menu from the first of 
     await page.goto(`/w/${slug}/meals`);
     await page.getByRole("button", { name: "Skip a meal" }).click();
     const dlg = page.getByRole("dialog", { name: "Skip a meal" });
-    await dlg.getByLabel("Who is it for?").selectOption({ label: "Asha" });
+    await pick(dlg, "Who is it for?", "Asha");
     await expect(dlg.getByText(/Your menu starts on/)).toHaveCount(0);
     // Another day: the same day of the month before the menu began.
     await dlg.getByLabel("Which day?").click();

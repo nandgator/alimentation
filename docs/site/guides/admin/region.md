@@ -16,7 +16,7 @@ pressing **Create kitchen**.
 | ------------------------ | ------------------------------------------------------------------------------------------------- |
 | **Currency**             | The code, the symbol shown before an amount, and how many places follow the point (0, 1, 2 or 3). |
 | **Language and numbers** | English for now. The variant (such as English, India) says how numbers are grouped.               |
-| **Time zone**            | Where a day starts and ends. It decides what "today" is, and the cut-off for exceptions.          |
+| **Time zone**            | Decides what "today" is and when cut-offs and automatic closing fall.                             |
 | **Weeks start on**       | The first column of every calendar. Working days are set apart, under Rules.                      |
 | **Dates are written**    | Day, month, year (24 Oct 2026), month first (Oct 24, 2026) or year first (2026 Oct 24).           |
 | **Financial year**       | The month it starts in. Bills shows what was billed and collected so far this financial year.     |
@@ -24,8 +24,9 @@ pressing **Create kitchen**.
 ## Changing it
 
 Everything except the currency can be changed at any time, under **Setup**, **Rules**, **Region**.
-Nothing already recorded changes: only how it is shown. A new time zone moves where each day starts
-and ends, so the cut-off for exceptions moves with it.
+Nothing already recorded changes: only how it is shown. The time zone can change even after bills
+exist. A new time zone changes what "today" is and when cut-offs and automatic closing fall. It does
+not move any recorded day.
 
 ## Why the currency locks
 

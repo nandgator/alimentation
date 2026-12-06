@@ -48,7 +48,7 @@ const TOOL_TITLES: Record<string, string> = {
   get_claims: "Payment claims",
   post_claims: "Say a payment was made",
   delete_claims_id: "Withdraw a payment claim",
-  get_settlements: "Settlements",
+  get_settlements: "Corrections",
 };
 
 /** `get_rate_cards` becomes “Get rate cards”: the words of the name, for a tool with no title of its own. */

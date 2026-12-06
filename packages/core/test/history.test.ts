@@ -97,6 +97,22 @@ describe("the trail in words", () => {
     ).toBe("You logged Extra Curd ×2 on 14-Oct-2026.");
   });
 
+  it("marks an extra the cook recorded for someone else, and no other", () => {
+    const extra = { ...entry, action: "Extra", service_id: "lunch", item_id: "curd", qty: 2 };
+    expect(describeAudit(row({ actor: "maple", after: extra }), me)).toBe(
+      "The cook logged Extra Curd ×2 on 14-Oct-2026 for you. Recorded by the cook.",
+    );
+    // The member's own, and the admin's, carry no mark.
+    expect(describeAudit(row({ after: extra }), me)).toBe(
+      "You logged Extra Curd ×2 on 14-Oct-2026.",
+    );
+    expect(describeAudit(row({ actor: "admin", after: extra }), me)).not.toMatch(/Recorded by/);
+    // Only an extra: the cook's plate change is the cook's job.
+    expect(
+      describeAudit(row({ actor: "maple", after: { ...entry, action: "Leave" } }), me),
+    ).not.toMatch(/Recorded by/);
+  });
+
   it("says when an entry was added after its day", () => {
     const late = { ...entry, logged_at: "2026-10-17T05:00:00Z" };
     expect(describeAudit(row({ after: late }), me)).toBe(

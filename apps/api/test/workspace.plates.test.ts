@@ -30,6 +30,21 @@ const REQUEST = "2026-12-01";
 const STAFF = "2027-01-05";
 
 const q = (sql: string, v: unknown[] = []) => ws.owner.query(sql, v);
+
+/** Saves the kitchen's rule today, or replaces today's, as a version saved today may be. */
+const rule = (who: "staff" | "request" | "direct", cookEdits = false) =>
+  q(
+    `INSERT INTO policy_version (effective_from, doc) VALUES (workspace_today(), $1)
+     ON CONFLICT (effective_from) DO UPDATE SET doc = EXCLUDED.doc`,
+    [
+      JSON.stringify({
+        workingDays: [1, 2, 3, 4, 5],
+        monthClose: { mode: "manual", afterClose: "flag" },
+        plateChanges: { who },
+        cookEdits: { plates: cookEdits },
+      }),
+    ],
+  );
 const as = (actor: Actor | null, sql: string, v: unknown[] = []) =>
   asActor(ws.app, actor, async (c) => (await c.query(sql, v)).rows);
 
@@ -86,13 +101,9 @@ beforeAll(async () => {
     rice,
     curry,
   ]);
-  // The rule changes with the date: direct until December, then the cook decides, then only the cook records it.
-  await q(
-    `INSERT INTO policy_version (effective_from, doc) VALUES
-       ('2026-01-01', '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"flag"},"plateChanges":{"who":"direct"},"cookEdits":{"plates":false}}'),
-       ('2026-12-01', '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"flag"},"plateChanges":{"who":"request"},"cookEdits":{"plates":false}}'),
-       ('2027-01-01', '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"flag"},"plateChanges":{"who":"staff"},"cookEdits":{"plates":false}}')`,
-  );
+  // Who may change a plate is the rule saved most recently, whatever day the change is for: the tests set it for
+  // today, and a day under each rule is only a day to write to.
+  await rule("direct");
   // An opt-in special on each of the three days, made as the owner.
   for (const date of [DIRECT, REQUEST, STAFF])
     await q(
@@ -116,6 +127,7 @@ describe("who may change a plate, by the kitchen's rule", () => {
   it("lets a member change their own plate only where the rule says direct, and the cook and admin always", async () => {
     const seen: Record<string, string[]> = {};
     for (const [mode, date] of days) {
+      await rule(mode as "direct" | "request" | "staff");
       seen[mode] = [
         await outcome(plateEntry(s.jovial, date, s.jovial.personId, { swap: curry })),
         // Not another member's, whatever the rule.
@@ -217,12 +229,14 @@ describe("who may change a plate, by the kitchen's rule", () => {
         [date, person, s.ids.lunch, item, actor.personId],
       );
     const results: Record<string, string[]> = {};
-    for (const [mode, date] of days)
+    for (const [mode, date] of days) {
+      await rule(mode as "direct" | "request" | "staff");
       results[mode] = [
         await outcome(extra(s.jovial, date, s.jovial.personId)),
         await outcome(extra(s.supplier, date, s.smruti.personId)),
         await outcome(extra(s.admin, date, s.smruti.personId, s.ids.bhakri)),
       ];
+    }
     expect(results.direct).toEqual(["ok", "42501", "ok"]);
     expect(results.request).toEqual(["ok", "42501", "ok"]);
     expect(results.staff).toEqual(["ok", "ok", "ok"]);
@@ -286,13 +300,15 @@ describe("regular changes", () => {
     );
 
   it("is written by a member for themselves only where the rule says direct, and by the cook and admin for anyone", async () => {
+    await rule("direct");
     expect(await outcome(standing(s.jovial, s.jovial.personId, DIRECT, { to: "2026-11-09" }))).toBe(
       "ok",
     );
     expect(await outcome(standing(s.jovial, s.smruti.personId, DIRECT, { to: "2026-11-09" }))).toBe(
       "42501",
     );
-    // From a day the cook decides, a member's own is refused, and the cook's is not.
+    // Where the cook decides, a member's own is refused, and the cook's is not.
+    await rule("request");
     expect(
       await outcome(standing(s.jovial, s.jovial.personId, REQUEST, { to: "2026-12-04" })),
     ).toBe("42501");
@@ -436,10 +452,14 @@ describe("asks", () => {
     as(actor, `UPDATE plate_request SET status = $2 WHERE id = $1 RETURNING status`, [id, status]);
 
   it("is made by a member for themselves, only where the cook decides", async () => {
+    await rule("request");
     expect(await outcome(ask(s.jovial, s.jovial.personId, REQUEST))).toBe("ok");
     expect(await outcome(ask(s.jovial, s.smruti.personId, REQUEST))).toBe("P0001");
+    await rule("direct");
     expect(await outcome(ask(s.jovial, s.jovial.personId, DIRECT))).toBe("P0001");
+    await rule("staff");
     expect(await outcome(ask(s.jovial, s.jovial.personId, STAFF))).toBe("P0001");
+    await rule("request");
     // Neither the cook nor the admin asks.
     expect(await outcome(ask(s.supplier, s.jovial.personId, "2026-12-08"))).toBe("P0001");
     expect(await outcome(ask(s.admin, s.jovial.personId, "2026-12-08"))).toBe("P0001");
@@ -661,18 +681,8 @@ describe("what a meal is made of", () => {
         );
       });
     expect(await outcome(make())).toBe("42501");
-    // The policy that applies is the one in force today, so it must start on a day no policy row uses: try the
-    // time zones a day apart until today is such a day.
-    for (const tz of ["UTC", "Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
-      await q(`UPDATE workspace SET time_zone = $1`, [tz]);
-      const taken = await q(
-        `SELECT 1 FROM policy_version WHERE effective_from = workspace_today()`,
-      );
-      if (taken.rows.length === 0) break;
-    }
-    await q(
-      `INSERT INTO policy_version (effective_from, doc) VALUES (workspace_today(), '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"flag"},"plateChanges":{"who":"direct"},"cookEdits":{"plates":true}}')`,
-    );
+    // The rule that applies is the one saved most recently: the cook may edit once it says so.
+    await rule("direct", true);
     expect(await outcome(make())).toBe("ok");
     // The cook adds a dish then, and a meal for a special, never an add-on; and a member adds nothing.
     const item = (actor: Actor, kind: string) =>

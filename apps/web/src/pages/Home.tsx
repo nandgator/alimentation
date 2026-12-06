@@ -94,6 +94,26 @@ export function Home() {
   const chapter = useChapter(CHAPTERS);
   const here = (id: (typeof CHAPTERS)[number]) => (chapter === id ? "location" : undefined);
   useLight(close, name);
+  // The name is set so that it fills the page's width exactly, whatever face the browser ends up drawing it in:
+  // it is measured at a fixed size and scaled to fit (the stylesheet's size is only what shows before this runs).
+  useEffect(() => {
+    const p = name.current;
+    const text = p?.firstElementChild;
+    if (!p || !text) return;
+    const fit = () => {
+      p.style.fontSize = "100px";
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const w = range.getBoundingClientRect().width;
+      const room = p.getBoundingClientRect().width;
+      p.style.fontSize = w > 0 && room > 0 ? `${(100 * room) / w}px` : "";
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(p);
+    void document.fonts?.ready.then(fit);
+    return () => watch.disconnect();
+  }, []);
   useEffect(() => {
     getJson<Capacity>("/api/public/capacity").then(setCap, () => setCap(null));
   }, []);

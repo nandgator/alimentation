@@ -205,7 +205,6 @@ export function FormField<V extends FieldValues, N extends FieldPath<V> = FieldP
   name,
   label,
   description,
-  required,
   control,
   children,
   className,
@@ -213,6 +212,7 @@ export function FormField<V extends FieldValues, N extends FieldPath<V> = FieldP
   name: N;
   label: string;
   description?: ReactNode;
+  /** Kept for the places that say it; a required field is not marked, an optional one says so in its label. */
   required?: boolean;
   control?: Control<V>;
   children: (field: FormControlProps<V, N>) => ReactNode;
@@ -237,10 +237,7 @@ export function FormField<V extends FieldValues, N extends FieldPath<V> = FieldP
           undefined;
         return (
           <Field className={className} data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor={id}>
-              {label}
-              {required ? <span aria-hidden="true"> *</span> : null}
-            </FieldLabel>
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
             {children({
               ...field,
               id,

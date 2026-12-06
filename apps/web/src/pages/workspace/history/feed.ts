@@ -1,4 +1,4 @@
-import { type HistoryEventDto, symbolPrefix } from "@alimentation/core";
+import { COOK_RECORDED, type HistoryEventDto, symbolPrefix } from "@alimentation/core";
 import { date, formatLocale, month } from "../../../format.ts";
 import { inWords } from "../../../words.ts";
 
@@ -45,6 +45,14 @@ export function kindOf(text: string): Kind {
   )
     return "menu";
   return "other";
+}
+
+/** The sentence without its closing "Recorded by the cook." (shown as a badge instead), and whether it had one. */
+export function cookNote(text: string): { text: string; byCook: boolean } {
+  const tail = ` ${COOK_RECORDED}.`;
+  return text.endsWith(tail)
+    ? { text: text.slice(0, -tail.length), byCook: true }
+    : { text, byCook: false };
 }
 
 export interface Piece {
