@@ -1,5 +1,6 @@
 import {
   type CatalogueItem,
+  formatQty,
   type IsoDate,
   type MenuVersion,
   type PlatePricing,
@@ -147,22 +148,32 @@ export interface PriceFields {
   base: Record<string, string>;
   /** `override[itemId][serviceId]` */
   override: Record<string, Record<string, string>>;
+  /** `portion[itemId][qty]`: a fixed price for one portion of an item that takes parts (qty in 120ths). */
+  portion?: Record<string, Record<string, string>>;
   fee: string;
 }
 
 /** The form's start: the last card's prices, so a change is a small edit and not a retype. */
-export function fieldsFrom(last: RateCard | null): PriceFields {
+export function fieldsFrom(
+  last: RateCard | null,
+): PriceFields & { portion: Record<string, Record<string, string>> } {
   const base: PriceFields["base"] = {};
   const override: PriceFields["override"] = {};
+  const portion: Record<string, Record<string, string>> = {};
   for (const l of last?.prices ?? []) {
-    if (l.serviceId === null) base[l.itemId] = minorText(l.amount);
-    else {
+    if (l.serviceId === null) {
+      base[l.itemId] = minorText(l.amount);
+      if (l.portions?.length)
+        portion[l.itemId] = Object.fromEntries(
+          l.portions.map((x) => [String(x.qty), minorText(x.amount)]),
+        );
+    } else {
       const here = override[l.itemId] ?? {};
       here[l.serviceId] = minorText(l.amount);
       override[l.itemId] = here;
     }
   }
-  return { base, override, fee: last ? minorText(last.monthlyFee) : "0" };
+  return { base, override, portion, fee: last ? minorText(last.monthlyFee) : "0" };
 }
 
 export type PriceBody =
@@ -181,7 +192,23 @@ export function priceBody(
     const base = toMinor(fields.base[it.id] ?? "");
     if (base === null)
       return { ok: false, message: `${it.name}: enter a price, like 450 or 450.50.` };
-    prices.push({ itemId: it.id, serviceId: null, amount: base });
+    const portions: { qty: number; amount: number }[] = [];
+    for (const [qty, text] of Object.entries(fields.portion?.[it.id] ?? {})) {
+      if (text.trim() === "") continue;
+      const amount = toMinor(text);
+      if (amount === null)
+        return {
+          ok: false,
+          message: `${nameOf(it.id)}, ${formatQty(Number(qty))}: enter a price, like 450 or 450.50.`,
+        };
+      portions.push({ qty: Number(qty), amount });
+    }
+    prices.push({
+      itemId: it.id,
+      serviceId: null,
+      amount: base,
+      ...(portions.length > 0 ? { portions } : {}),
+    });
     for (const [sv, text] of Object.entries(fields.override[it.id] ?? {})) {
       if (text.trim() === "") continue;
       const amount = toMinor(text);
@@ -222,6 +249,9 @@ export function priceProblems(
     for (const [sv, text] of Object.entries(fields.override[it.id] ?? {}))
       if (text.trim() !== "" && toMinor(text) === null)
         out.push({ path: `override.${it.id}.${sv}`, message: PRICE_HINT });
+    for (const [qty, text] of Object.entries(fields.portion?.[it.id] ?? {}))
+      if (text.trim() !== "" && toMinor(text) === null)
+        out.push({ path: `portion.${it.id}.${qty}`, message: PRICE_HINT });
   }
   if (fields.fee.trim() !== "" && toMinor(fields.fee) === null)
     out.push({ path: "fee", message: "Enter an amount, or 0 for none." });

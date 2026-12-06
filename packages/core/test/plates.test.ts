@@ -556,6 +556,24 @@ describe("what comes first, and what the later layer overrides", () => {
     expect(less.rowTotal).toBeLessThanOrEqual(rupees(100)); // half a roti less is never more
   });
 
+  it("charges a portion with a fixed price exactly that, and every other portion the price times it", () => {
+    // Roti is 8 rupees a piece and the plate usually has three: half a roti more, fixed at 5 instead of 4.
+    const fixed: RateCard = {
+      ...CARD,
+      prices: CARD.prices.map((l) =>
+        l.itemId === ROTI ? { ...l, portions: [{ qty: whole(3) + 60, amount: rupees(41) }] } : l,
+      ),
+    };
+    const total = (qty: number, card: RateCard) =>
+      row("asha", MON, { log: [day(MON, "asha", ROTI, { qty })], rateCards: [card] }).rowTotal;
+    // 3 and a half rotis at a fixed 41, against the 28 of three and a half at 8 each: the plate holds three at 24.
+    expect(total(whole(3) + 60, fixed)).toBe(total(whole(3), fixed) + (rupees(41) - rupees(24)));
+    expect(total(whole(3) + 60, CARD)).toBe(total(whole(3), CARD) + rupees(4));
+    // Any other portion is still the price times it.
+    expect(total(whole(4), fixed)).toBe(total(whole(4), CARD));
+    expect(total(whole(3) + 15, fixed)).toBe(total(whole(3) + 15, CARD));
+  });
+
   it("refuses ids that are not in the catalogue as a defect, not as a skipped change", () => {
     expect(() =>
       row("asha", MON, {

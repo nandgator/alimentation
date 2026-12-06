@@ -274,6 +274,16 @@ export const BundleSchema = z
                 itemId: uuid,
                 serviceId: nullable(uuid),
                 amount: int.min(0).max(10_000_000_000),
+                portions: z
+                  .array(
+                    z
+                      .object({
+                        qty: int.min(1).max(QTY_MAX),
+                        amount: int.min(0).max(10_000_000_000),
+                      })
+                      .strict(),
+                  )
+                  .optional(),
               })
               .strict(),
           ),

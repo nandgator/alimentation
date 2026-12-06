@@ -194,7 +194,13 @@ export interface PlateRequest {
 export interface PriceLine {
   itemId: string;
   serviceId: string | null;
+  /** The price of one unit. */
   amount: Paise;
+  /**
+   * Fixed prices for particular portions: half a plate at 30 where the unit is 50. A portion listed here costs exactly
+   * that; any other quantity costs the unit price times the quantity. `qty` is in 120ths of a unit.
+   */
+  portions?: { qty: number; amount: Paise }[];
 }
 
 /** Prices only, dated and append-only. Only a kitchen that tracks money has them. */

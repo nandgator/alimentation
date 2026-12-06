@@ -44,6 +44,7 @@ import {
   type Person,
   type PlatePricing,
   type PlateVersion,
+  type PriceLine,
   type RateCard,
   type Service,
   type Settlement,
@@ -466,7 +467,56 @@ function requireCard(p: Prepared, date: IsoDate): RateCard {
 }
 
 const priceMaps = new WeakMap<RateCard, Map<string, Paise>>();
+const lineMaps = new WeakMap<RateCard, Map<string, PriceLine>>();
 const priceKey = (itemId: string, serviceId: string | null) => `${itemId}|${serviceId ?? ""}`;
+
+/** The line that prices `itemId` in `serviceId`: its own, else the item's line for every service. Undefined when none. */
+export function priceLineOf(
+  card: RateCard,
+  itemId: string,
+  serviceId: string | null,
+): PriceLine | undefined {
+  let map = lineMaps.get(card);
+  if (!map) {
+    map = new Map();
+    for (const line of card.prices) map.set(priceKey(line.itemId, line.serviceId), line);
+    lineMaps.set(card, map);
+  }
+  return map.get(priceKey(itemId, serviceId)) ?? map.get(priceKey(itemId, null));
+}
+
+/**
+ * What a quantity of an item costs: the price fixed for exactly that portion where the card has one (half a plate at
+ * 30), else the unit price times the quantity, rounded once. A whole count is always the price times the count unless
+ * the card fixes a price for it too.
+ */
+export function worthOf(
+  card: RateCard,
+  itemId: string,
+  serviceId: string | null,
+  date: IsoDate,
+  qty: number,
+): Paise {
+  const fixed = priceLineOf(card, itemId, serviceId)?.portions?.find((x) => x.qty === qty);
+  return fixed ? fixed.amount : lineAmount(priceOf(card, itemId, serviceId, date), qty);
+}
+
+/**
+ * What `qty` of an item adds over `base` of it: the difference of what each is worth where the card fixes a price for
+ * a portion of it, else the unit price times the difference, rounded once.
+ */
+export function extraWorthOf(
+  card: RateCard,
+  itemId: string,
+  serviceId: string | null,
+  date: IsoDate,
+  qty: number,
+  base: number,
+): Paise {
+  if (!priceLineOf(card, itemId, serviceId)?.portions?.length)
+    return lineAmount(priceOf(card, itemId, serviceId, date), qty - base);
+  return worthOf(card, itemId, serviceId, date, qty) - worthOf(card, itemId, serviceId, date, base);
+}
 
 /**
  * What `itemId` costs in `serviceId` on a card: the line for that item in that service, else the item's
@@ -649,12 +699,36 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
         throw e;
       }
     };
+    /** What `qty` of an item is worth: a portion with a fixed price, else the price times the quantity. */
+    const worth = (cd: RateCard, itemId: string, qty: number): Paise => {
+      try {
+        return worthOf(cd, itemId, c.serviceId, date, qty);
+      } catch (e) {
+        if (e instanceof EngineError && e.code === "NO_PRICE") {
+          missing.add(itemId);
+          return 0;
+        }
+        throw e;
+      }
+    };
+    /** What `qty` adds over `base` of an item. */
+    const worthMore = (cd: RateCard, itemId: string, qty: number, base: number): Paise => {
+      try {
+        return extraWorthOf(cd, itemId, c.serviceId, date, qty, base);
+      } catch (e) {
+        if (e instanceof EngineError && e.code === "NO_PRICE") {
+          missing.add(itemId);
+          return 0;
+        }
+        throw e;
+      }
+    };
     /** What one plate of `mealId` costs as the menu has it: a special's own amount, else per its plate. */
     const defaultPrice = (cd: RateCard, mealId: string, special: Special | null): Paise => {
       if (special && special.amount !== null) return special.amount;
       const pv = plateOn(p.plateIx, mealId, date);
       if (!pv || pv.pricing === "plate") return price(cd, mealId);
-      return pv.lines.reduce((a, l) => a + lineAmount(price(cd, l.dishId), l.qty), 0);
+      return pv.lines.reduce((a, l) => a + worth(cd, l.dishId, l.qty), 0);
     };
 
     const special = replaceSpecialAt(p.plateIx, date, c.serviceId);
@@ -727,11 +801,18 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
         let diffs = 0;
         for (const d of plate) {
           if (d.dishId === d.slotId && d.qty === d.defaultQty) continue;
+          // A swap is what the new dish is worth over the old, for the usual portion; a portion is what more or less
+          // of the dish it ended on is worth.
+          const fixed =
+            priceLineOf(mealCard, d.dishId, c.serviceId)?.portions?.length ||
+            priceLineOf(mealCard, d.slotId, c.serviceId)?.portions?.length;
           let swap =
             d.dishId === d.slotId
               ? 0
-              : lineAmount(price(mealCard, d.dishId) - price(mealCard, d.slotId), d.defaultQty);
-          let portion = lineAmount(price(mealCard, d.dishId), d.qty - d.defaultQty);
+              : fixed
+                ? worth(mealCard, d.dishId, d.defaultQty) - worth(mealCard, d.slotId, d.defaultQty)
+                : lineAmount(price(mealCard, d.dishId) - price(mealCard, d.slotId), d.defaultQty);
+          let portion = worthMore(mealCard, d.dishId, d.qty, d.defaultQty);
           if (!rp.lessCredits && swap + portion < 0) [swap, portion] = floorAtZero(swap, portion);
           d.swapAmount = swap;
           d.portionAmount = portion;
@@ -742,7 +823,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
         capAdjust = mealPrice - (plateBase + diffs);
       } else {
         for (const d of plate) {
-          d.amount = lineAmount(price(mealCard, d.dishId), d.qty);
+          d.amount = worth(mealCard, d.dishId, d.qty);
           mealPrice += d.amount;
         }
       }
@@ -753,7 +834,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
       .map(([itemId, qty]) => ({
         itemId,
         qty,
-        amount: mealCard ? lineAmount(price(mealCard, itemId), qty) : 0,
+        amount: mealCard ? worth(mealCard, itemId, qty) : 0,
       }));
     const optIns: LedgerOptIn[] = [...joined.values()]
       .sort((a, b) => compareText(a.id, b.id))

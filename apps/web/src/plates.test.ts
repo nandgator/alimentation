@@ -446,6 +446,21 @@ describe("what a plate costs", () => {
     expect(plateCost(plate, { rice: { qty: whole(1) + 60 } }, plateCard)?.now).toBe(10000 - 500);
   });
 
+  it("charges a portion the card fixes a price for exactly that", () => {
+    const fixed = {
+      ...plateCard,
+      prices: plateCard.prices.map((l) =>
+        l.itemId === "rice" ? { ...l, portions: [{ qty: whole(2) + 60, amount: 3000 }] } : l,
+      ),
+    };
+    // Rice is 10 rupees and the plate usually has two (20): two and a half is fixed at 30 where 25 would be the price times it.
+    expect(plateCost(plate, { rice: { qty: whole(2) + 60 } }, fixed)?.now).toBe(
+      10000 + (3000 - 2000),
+    );
+    // Any other portion is the price times it.
+    expect(plateCost(plate, { rice: { qty: whole(3) } }, fixed)?.now).toBe(10000 + 1000);
+  });
+
   it("charges less for a cheaper swap only where the plate allows it", () => {
     expect(plateCost(plate, { curry: { swapTo: "egg" } }, plateCard)?.now).toBe(8000);
     const strict = { ...plate, lessCredits: false };

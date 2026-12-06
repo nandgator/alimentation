@@ -186,10 +186,17 @@ export const SetEnrolments = z.object({
 });
 
 /** One price: an item's, in every service (`serviceId` null) or in one. */
+const PortionPrices = z
+  .array(z.object({ qty: z.number().int().min(1).max(QTY_MAX), amount: Money }))
+  .max(20)
+  .optional();
+
 const PriceLineBody = z.object({
   itemId: Id,
   serviceId: Id.nullable().default(null),
   amount: Money,
+  /** Fixed prices for particular portions (qty in 120ths of a unit). They win over the price times the portion. */
+  portions: PortionPrices,
 });
 
 /** Prices only, dated. What is served is a menu of its own. */
@@ -222,6 +229,7 @@ const PriceBody = z.object({
   itemId: IdOrRef,
   serviceId: Id.nullable().default(null),
   amount: Money,
+  portions: PortionPrices,
 });
 
 /** One dish of a plate: how much of it, whether a person may have more or less, and what may stand in for it. */

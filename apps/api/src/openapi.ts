@@ -1525,6 +1525,15 @@ export const OPERATIONS: Operation[] = [
               items: object({
                 serviceId: { type: ["string", "null"], format: "uuid" },
                 amount: { type: "integer", description: "Paise." },
+                portions: {
+                  type: "array",
+                  description:
+                    "Fixed prices for particular portions (`qty` in 120ths of a unit). A portion listed here costs exactly this; any other quantity costs `amount` times the quantity.",
+                  items: object({
+                    qty: { type: "integer" },
+                    amount: { type: "integer", description: "Paise." },
+                  }),
+                },
               }),
             },
           },
@@ -1657,11 +1666,12 @@ export const OPERATIONS: Operation[] = [
     method: "post",
     path: "/api/w/:slug/menus",
     tag: "People, prices and rules",
-    summary: "Add a menu",
+    summary: "Add or replace a menu",
     who: "Admin",
     kitchen: true,
     description:
-      'For each service: the meal for each weekday it is served (`days`, keyed `"0"` to `"6"` from Sunday, the meal an item id) and the add-ons it offers as extras (`extras`; a meal is not offered, it is served on a weekday, and a whole-meal alternative is a swap on its plate). The same request may carry `plates` (the plates of its meals, from the same day), `newItems` (items made on the way, called by a `new:` reference anywhere an id goes) and `prices` (added to the card in force as a card of their own; refused with `LATER_CARD_EXISTS` if a later card exists), all written together or not at all. Every working weekday must be served by at least one service (`SERVICE_NOT_SERVED`). Refused if it names a service or item that does not exist (`UNKNOWN_SERVICE`, `UNKNOWN_ITEM`), a retired one (`ITEM_ARCHIVED`), a day meal that is not a meal (`ITEM_KIND`), repeats a start date, starts in a month that has been closed (`BACKDATED_MENU`), or would leave an entry already logged in its period invalid (`MENU_ORPHANS_LOG`).',
+      "A menu for a date that already has one replaces it, while that month is not closed (the old one is removed and the new one written together, and both are in the trail). " +
+      'For each service: the meal for each weekday it is served (`days`, keyed `"0"` to `"6"` from Sunday, the meal an item id) and the add-ons it offers as extras (`extras`; a meal is not offered, it is served on a weekday, and a whole-meal alternative is a swap on its plate). The same request may carry `plates` (the plates of its meals, from the same day), `newItems` (items made on the way, called by a `new:` reference anywhere an id goes) and `prices` (added to the card in force as a card of their own; refused with `LATER_CARD_EXISTS` if a later card exists), all written together or not at all. Every working weekday must be served by at least one service (`SERVICE_NOT_SERVED`). Refused if it names a service or item that does not exist (`UNKNOWN_SERVICE`, `UNKNOWN_ITEM`), a retired one (`ITEM_ARCHIVED`), a day meal that is not a meal (`ITEM_KIND`), starts in a month that has been closed (`BACKDATED_MENU`), or would leave an entry already logged in its period invalid (`MENU_ORPHANS_LOG`).',
     body: CreateMenu,
     ok: { status: 201, description: "Added.", schema: WarningsBody },
   },

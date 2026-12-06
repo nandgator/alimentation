@@ -1,7 +1,7 @@
-import { formatQty, UNLIMITED, whole } from "@alimentation/core";
+import { formatQty, type LedgerRow, UNLIMITED, whole } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Fixture, makeFixture, moneyStatements } from "./support/fixture.ts";
-import { type HomeIds, setUpHomeService } from "./support/setup.ts";
+import { type HomeIds, homePrices, setUpHomeService } from "./support/setup.ts";
 import { at } from "./support/spec.ts";
 
 /**
@@ -89,10 +89,46 @@ describe.each([
   });
 
   if (money) {
+    it("charges a portion with a fixed price exactly that, from the card's date, and refuses a bad one", async () => {
+      const lines = homePrices(ids).map((l) =>
+        l.itemId === ids.bhakri ? { ...l, portions: [{ qty: HALF, amount: 2000 }] } : l,
+      );
+      const bad = (portions: { qty: number; amount: number }[]) =>
+        fx.svc
+          .addRateCard(fx.admin, {
+            effectiveFrom: "2026-10-12",
+            monthlyFee: 0,
+            prices: homePrices(ids).map((l) => (l.itemId === ids.bhakri ? { ...l, portions } : l)),
+          })
+          .then(
+            () => "accepted",
+            (e: { issues?: { code: string }[] }) => (e.issues ?? []).map((i) => i.code).join(),
+          );
+      expect(await bad([{ qty: 0, amount: 100 }])).toContain("PORTION_RANGE");
+      expect(
+        await bad([
+          { qty: HALF, amount: 100 },
+          { qty: HALF, amount: 200 },
+        ]),
+      ).toContain("DUPLICATE");
+      expect(await bad([{ qty: HALF, amount: -1 }])).toContain("AMOUNT");
+      await fx.svc.addRateCard(fx.admin, {
+        effectiveFrom: "2026-10-12",
+        monthlyFee: 0,
+        prices: lines,
+      });
+      await fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-14", HALF));
+      const ledger = await fx.svc.ledger(fx.admin, "2026-10", jovial.personId);
+      const day = (d: string) => (ledger.rows as LedgerRow[]).find((r) => r.date === d);
+      // Half a bhakri before the card is 15 rupees (half of 30); from the card it is the fixed 20.
+      expect(day("2026-10-05")?.addOnAmount).toBe(1500);
+      expect(day("2026-10-14")?.addOnAmount).toBe(2000);
+    });
+
     it("prices a part as that part of the price, rounded once a day", async () => {
       const [s] = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], jovial.personId)) ?? [];
-      // Bhakri is 30 rupees: half is 15, three eighths is 11.25 (1125 paise), two is 60.
-      expect(s?.addOnAmount).toBe(1500 + 1125 + 6000);
+      // Half on the 5th (15), three eighths on the 6th (11.25), two on the 7th (60), and half on the 14th at its fixed 20.
+      expect(s?.addOnAmount).toBe(1500 + 1125 + 6000 + 2000);
     });
   }
 });

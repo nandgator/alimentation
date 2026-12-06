@@ -1,4 +1,10 @@
-import type { MenuVersion, PlatePricing, RateCard } from "@alimentation/core";
+import {
+  type MenuVersion,
+  maxOf,
+  type PlatePricing,
+  PORTIONS,
+  type RateCard,
+} from "@alimentation/core";
 import { PlusIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
@@ -53,7 +59,7 @@ import { useWorkspace } from "../../context.tsx";
 import { ABOUT_DATE, aboutDate, FormModal, LoadError, Section } from "../parts.tsx";
 import { useLoad } from "../use-load.ts";
 
-type Values = PriceFields & { from: string; note: string };
+type Values = Required<PriceFields> & { from: string; note: string };
 
 /** How a meal's price is made up, in a few words under its name. */
 const PRICING_WORDS: Record<PlatePricing, string> = {
@@ -107,6 +113,16 @@ function PricesForm({
               .transform((t) => t ?? ""),
           ),
           override: z.record(
+            z.string(),
+            z.record(
+              z.string(),
+              z
+                .string()
+                .optional()
+                .transform((t) => t ?? ""),
+            ),
+          ),
+          portion: z.record(
             z.string(),
             z.record(
               z.string(),
@@ -205,6 +221,27 @@ function PricesForm({
                 >
                   {(f) => <MoneyInput {...f} value={f.value ?? ""} />}
                 </FormField>
+                {it.fractions ? (
+                  <Collapsible>
+                    <CollapsibleTrigger
+                      render={<Button type="button" variant="link" size="sm" className="px-0" />}
+                    >
+                      Fixed price for a portion
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="mt-2 flex flex-col gap-4 border-l-2 pl-3">
+                      {PORTIONS.filter((p) => p.qty <= maxOf(it)).map((p) => (
+                        <FormField
+                          key={p.qty}
+                          name={`portion.${it.id}.${p.qty}`}
+                          label={`${p.label} ${it.name}`}
+                          description="Leave empty for the price above times the portion."
+                        >
+                          {(f) => <MoneyInput {...f} value={f.value ?? ""} />}
+                        </FormField>
+                      ))}
+                    </CollapsibleContent>
+                  </Collapsible>
+                ) : null}
                 {where.length > 1 ? (
                   <Collapsible>
                     <CollapsibleTrigger

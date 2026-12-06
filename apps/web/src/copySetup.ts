@@ -73,7 +73,12 @@ export interface NamedPlate {
 /** A rate card by names: `service` is null for a price that holds in every service. */
 export interface NamedPrices {
   effectiveFrom: IsoDate;
-  prices: { item: string; service: string | null; amount: number }[];
+  prices: {
+    item: string;
+    service: string | null;
+    amount: number;
+    portions?: { qty: number; amount: number }[];
+  }[];
   monthlyFee: number;
   note: string | null;
 }
@@ -224,6 +229,7 @@ function namedPrices(c: RateCard, s: Snapshot): NamedPrices {
           ? null
           : (s.services.find((x) => x.id === l.serviceId)?.name ?? l.serviceId),
       amount: l.amount,
+      ...(l.portions?.length ? { portions: l.portions } : {}),
     })),
     monthlyFee: c.monthlyFee,
     note: c.note,
@@ -235,7 +241,10 @@ function pricesByNames(c: NamedPrices): unknown {
   return {
     monthlyFee: c.monthlyFee,
     prices: c.prices
-      .map((l) => `${lower(l.item)}|${l.service === null ? "" : lower(l.service)}|${l.amount}`)
+      .map(
+        (l) =>
+          `${lower(l.item)}|${l.service === null ? "" : lower(l.service)}|${l.amount}|${(l.portions ?? []).map((x) => `${x.qty}:${x.amount}`).join(",")}`,
+      )
       .sort(),
   };
 }
@@ -584,6 +593,7 @@ export async function applyPlan(
             itemId: need(items, l.item),
             serviceId: l.service === null ? null : need(services, l.service),
             amount: l.amount,
+            ...(l.portions?.length ? { portions: l.portions } : {}),
           })),
         };
       }

@@ -1268,13 +1268,14 @@ export class WorkspaceService {
       );
       if (input.prices.length > 0)
         await tx.query(
-          `INSERT INTO rate_price (card_id, item_id, service_id, amount)
-           SELECT $1, i, s, a FROM unnest($2::uuid[], $3::uuid[], $4::bigint[]) AS t(i, s, a)`,
+          `INSERT INTO rate_price (card_id, item_id, service_id, amount, portions)
+           SELECT $1, i, s, a, p::jsonb FROM unnest($2::uuid[], $3::uuid[], $4::bigint[], $5::text[]) AS t(i, s, a, p)`,
           [
             id,
             input.prices.map((l) => l.itemId),
             input.prices.map((l) => l.serviceId),
             input.prices.map((l) => l.amount),
+            input.prices.map((l) => JSON.stringify(l.portions ?? [])),
           ],
         );
       return { id, warnings };

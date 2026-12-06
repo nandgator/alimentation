@@ -76,6 +76,9 @@ export function rateCardFromRows(r: R, prices: R[]): RateCard {
         itemId: l.item_id as string,
         serviceId: (l.service_id as string | null) ?? null,
         amount: l.amount as number,
+        ...(Array.isArray(l.portions) && l.portions.length > 0
+          ? { portions: l.portions as { qty: number; amount: number }[] }
+          : {}),
       }))
       .sort((a, b) => (a.itemId + (a.serviceId ?? "") < b.itemId + (b.serviceId ?? "") ? -1 : 1)),
     monthlyFee: r.monthly_fee,
@@ -300,7 +303,7 @@ export async function loadRateCards(tx: Tx): Promise<RateCard[]> {
     tx.query<R>(
       "SELECT id, effective_from, monthly_fee, note FROM rate_card ORDER BY effective_from",
     ),
-    tx.query<R>("SELECT card_id, item_id, service_id, amount FROM rate_price"),
+    tx.query<R>("SELECT card_id, item_id, service_id, amount, portions FROM rate_price"),
   ]);
   return cards.map((c) => rateCardFromRows(c, prices));
 }

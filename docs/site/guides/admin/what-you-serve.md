@@ -124,6 +124,10 @@ listed read-only.
 
 - If one item costs more in one service (a dinner plate dearer than a lunch plate), open **Different
   price in a service** on its line and give that service its own price.
+- For an item that can be taken in parts, open **Fixed price for a portion** to set what one portion
+  costs, such as half a plate at 30 where the plate is 50. A portion with a fixed price costs
+  exactly that; every other portion costs the price above times the portion. Leave it empty for the
+  usual.
 - The monthly fee is one amount for the kitchen. It is charged once a month to a member who ate on
   at least the number of **days** your rules say (the first day, by default). A member who eats two
   services on one day has eaten on one day.

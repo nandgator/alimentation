@@ -298,6 +298,9 @@ CREATE TABLE rate_price (
   item_id    uuid NOT NULL REFERENCES catalogue_item (id),
   service_id uuid REFERENCES service (id),
   amount     paise NOT NULL,
+  -- An optional fixed price for one portion of the item (half a plate at 30 instead of 25): a list of
+  -- {"qty": 60, "amount": 3000}, qty in 120ths of a unit. It wins over the price times the portion.
+  portions   jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(portions) = 'array'),
   UNIQUE NULLS NOT DISTINCT (card_id, item_id, service_id)
 );
 

@@ -16,7 +16,17 @@ import type {
   Special,
   SpecialMode,
 } from "@alimentation/core";
-import { formatQty, lineAmount, maxOf, parseQty, priceOf, QTY_SCALE } from "@alimentation/core";
+import {
+  extraWorthOf,
+  formatQty,
+  lineAmount,
+  maxOf,
+  parseQty,
+  priceLineOf,
+  priceOf,
+  QTY_SCALE,
+  worthOf,
+} from "@alimentation/core";
 import {
   itemName,
   plateChangeWords,
@@ -286,13 +296,15 @@ export function plateCost(
   const sp = plate.special;
   if (sp && sp.amount === undefined) return null;
   const price = (id: string) => priceOf(card, id, plate.serviceId, plate.date);
+  // What a quantity is worth: a portion the card fixes a price for, else the price times it.
+  const worth = (id: string, qty: number) => worthOf(card, id, plate.serviceId, plate.date, qty);
   const pricing = sp && sp.amount !== null ? "plate" : plate.pricing;
   const cost = (served: (l: ResolvedLine) => { dishId: string; qty: number }): number => {
     if (pricing !== "plate") {
       let sum = 0;
       for (const l of plate.lines) {
         const s = served(l);
-        sum += lineAmount(price(s.dishId), s.qty);
+        sum += worth(s.dishId, s.qty);
       }
       return sum;
     }
@@ -300,9 +312,16 @@ export function plateCost(
     for (const l of plate.lines) {
       const s = served(l);
       if (s.dishId === l.slotId && s.qty === l.defaultQty) continue;
+      const fixed =
+        priceLineOf(card, s.dishId, plate.serviceId)?.portions?.length ||
+        priceLineOf(card, l.slotId, plate.serviceId)?.portions?.length;
       let swap =
-        s.dishId === l.slotId ? 0 : lineAmount(price(s.dishId) - price(l.slotId), l.defaultQty);
-      let portion = lineAmount(price(s.dishId), s.qty - l.defaultQty);
+        s.dishId === l.slotId
+          ? 0
+          : fixed
+            ? worth(s.dishId, l.defaultQty) - worth(l.slotId, l.defaultQty)
+            : lineAmount(price(s.dishId) - price(l.slotId), l.defaultQty);
+      let portion = extraWorthOf(card, s.dishId, plate.serviceId, plate.date, s.qty, l.defaultQty);
       if (!plate.lessCredits && swap + portion < 0) {
         if (swap > 0 && portion < 0) portion = -swap;
         else if (swap < 0 && portion > 0) swap = -portion;

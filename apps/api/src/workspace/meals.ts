@@ -35,6 +35,7 @@ export interface PriceInput {
   itemId: string;
   serviceId: string | null;
   amount: number;
+  portions?: { qty: number; amount: number }[] | undefined;
 }
 
 /** The ids the request made, by the reference it called each one. */
@@ -169,7 +170,12 @@ export async function appendPrices(
       ...same,
       prices: [
         ...same.prices,
-        ...add.map((p) => ({ itemId: p.itemId, serviceId: p.serviceId, amount: p.amount })),
+        ...add.map((p) => ({
+          itemId: p.itemId,
+          serviceId: p.serviceId,
+          amount: p.amount,
+          ...(p.portions?.length ? { portions: p.portions } : {}),
+        })),
       ],
     };
     const issues = refuse(
@@ -182,9 +188,15 @@ export async function appendPrices(
     );
     if (add.length > 0)
       await tx.query(
-        `INSERT INTO rate_price (card_id, item_id, service_id, amount)
-         SELECT $1, i, s, a FROM unnest($2::uuid[], $3::uuid[], $4::bigint[]) AS t(i, s, a)`,
-        [same.id, add.map((l) => l.itemId), add.map((l) => l.serviceId), add.map((l) => l.amount)],
+        `INSERT INTO rate_price (card_id, item_id, service_id, amount, portions)
+         SELECT $1, i, s, a, p::jsonb FROM unnest($2::uuid[], $3::uuid[], $4::bigint[], $5::text[]) AS t(i, s, a, p)`,
+        [
+          same.id,
+          add.map((l) => l.itemId),
+          add.map((l) => l.serviceId),
+          add.map((l) => l.amount),
+          add.map((l) => JSON.stringify(l.portions ?? [])),
+        ],
       );
     return {
       data: { ...data, rateCards: data.rateCards.map((c) => (c === same ? merged : c)) },
@@ -199,7 +211,12 @@ export async function appendPrices(
   const key = (l: Pick<PriceLine, "itemId" | "serviceId">) => `${l.itemId}|${l.serviceId ?? ""}`;
   const lines = new Map<string, PriceLine>((inForce?.prices ?? []).map((l) => [key(l), { ...l }]));
   for (const p of prices)
-    lines.set(key(p), { itemId: p.itemId, serviceId: p.serviceId, amount: p.amount });
+    lines.set(key(p), {
+      itemId: p.itemId,
+      serviceId: p.serviceId,
+      amount: p.amount,
+      ...(p.portions?.length ? { portions: p.portions } : {}),
+    });
   const card: RateCard = {
     id: crypto.randomUUID(),
     effectiveFrom: from,
@@ -220,13 +237,14 @@ export async function appendPrices(
     [card.id, card.effectiveFrom, card.monthlyFee, null, actor.personId],
   );
   await tx.query(
-    `INSERT INTO rate_price (card_id, item_id, service_id, amount)
-     SELECT $1, i, s, a FROM unnest($2::uuid[], $3::uuid[], $4::bigint[]) AS t(i, s, a)`,
+    `INSERT INTO rate_price (card_id, item_id, service_id, amount, portions)
+     SELECT $1, i, s, a, p::jsonb FROM unnest($2::uuid[], $3::uuid[], $4::bigint[], $5::text[]) AS t(i, s, a, p)`,
     [
       card.id,
       card.prices.map((l) => l.itemId),
       card.prices.map((l) => l.serviceId),
       card.prices.map((l) => l.amount),
+      card.prices.map((l) => JSON.stringify(l.portions ?? [])),
     ],
   );
   return { data: { ...data, rateCards: [...data.rateCards, card] }, id: card.id, issues };

@@ -486,9 +486,15 @@ export async function importBundle(
       await insertMany(
         tx,
         "rate_price",
-        ["card_id", "item_id", "service_id", "amount"],
+        ["card_id", "item_id", "service_id", "amount", "portions"],
         bundle.rateCards.flatMap((r) =>
-          r.prices.map((l) => [r.id, l.itemId, l.serviceId, l.amount]),
+          r.prices.map((l) => [
+            r.id,
+            l.itemId,
+            l.serviceId,
+            l.amount,
+            JSON.stringify(l.portions ?? []),
+          ]),
         ),
       );
       await insertMany(

@@ -120,7 +120,9 @@ export async function readBundleBody(
     money
       ? tx.query<R>("SELECT id, effective_from, monthly_fee, note, created_by FROM rate_card")
       : none,
-    money ? tx.query<R>("SELECT card_id, item_id, service_id, amount FROM rate_price") : none,
+    money
+      ? tx.query<R>("SELECT card_id, item_id, service_id, amount, portions FROM rate_price")
+      : none,
     tx.query<R>("SELECT id, name, on_date, location, confirmed, created_by FROM holiday"),
     tx.query<R>(
       "SELECT id, role, name_enc, contact_enc, external_key, status, active_from, active_to, created_at FROM person",

@@ -197,6 +197,8 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
       "log_entry.swap_kind",
       "log_entry.special_mode",
       "rate_card.note",
+      // Fixed prices for portions: a list of a quantity and an amount each, numbers only.
+      "rate_price.portions",
       "holiday.name",
       "holiday.location",
       "log_entry.action",

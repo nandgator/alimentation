@@ -166,7 +166,12 @@ describe("the prices form", () => {
       note: null,
     };
     const f = fieldsFrom(card);
-    expect(f).toEqual({ base: { a: "120.50" }, override: { a: { dinner: "150" } }, fee: "40" });
+    expect(f).toEqual({
+      base: { a: "120.50" },
+      override: { a: { dinner: "150" } },
+      portion: {},
+      fee: "40",
+    });
     const items = [cat("a")];
     const body = priceBody(
       items,
@@ -182,7 +187,7 @@ describe("the prices form", () => {
       ],
       monthlyFee: 4000,
     });
-    expect(fieldsFrom(null)).toEqual({ base: {}, override: {}, fee: "0" });
+    expect(fieldsFrom(null)).toEqual({ base: {}, override: {}, portion: {}, fee: "0" });
   });
 
   it("says which price is wrong, and skips an empty different price", () => {
@@ -243,5 +248,46 @@ describe("what is wrong with the price form", () => {
     expect(earliestRateCard("current_month", "2026-11-14")).toBe("2026-11-01");
     expect(earliestRateCard("unrestricted", "2026-11-14")).toBeNull();
     expect(earliestRateCard(undefined, "2026-11-14")).toBeNull();
+  });
+});
+
+describe("a fixed price for a portion", () => {
+  const items = [{ id: "a", name: "Rice" }] as never;
+  const name = (id: string) => id;
+  it("is sent with the item's price, read from what is typed, and left out when empty", () => {
+    const body = priceBody(
+      items,
+      { base: { a: "50" }, override: {}, portion: { a: { "60": "30", "30": "" } }, fee: "0" },
+      name,
+      name,
+    );
+    expect(body).toEqual({
+      ok: true,
+      prices: [
+        { itemId: "a", serviceId: null, amount: 5000, portions: [{ qty: 60, amount: 3000 }] },
+      ],
+      monthlyFee: 0,
+    });
+  });
+
+  it("says which portion is not a price, and starts from the last card's fixed prices", () => {
+    const bad = priceBody(
+      items,
+      { base: { a: "50" }, override: {}, portion: { a: { "60": "abc" } }, fee: "0" },
+      name,
+      name,
+    );
+    expect(bad).toMatchObject({ ok: false });
+    expect(bad.ok ? "" : bad.message).toContain("½");
+    const last = {
+      id: "c",
+      effectiveFrom: "2026-10-01",
+      monthlyFee: 0,
+      note: null,
+      prices: [
+        { itemId: "a", serviceId: null, amount: 5000, portions: [{ qty: 60, amount: 3000 }] },
+      ],
+    } as never;
+    expect(fieldsFrom(last).portion).toEqual({ a: { "60": "30" } });
   });
 });

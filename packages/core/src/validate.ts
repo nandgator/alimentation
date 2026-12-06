@@ -967,6 +967,16 @@ export function checkRateCard(p: Prepared, c: NewRateCard): Issue[] {
     if (line.serviceId !== null && !p.data.services.some((s) => s.id === line.serviceId))
       out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
     if (!isPaise(line.amount) || line.amount < 0) out.push(err("AMOUNT", MSG.amountPrice));
+    // A fixed price for a portion: a quantity the item can be asked for, once, and a price that is a price.
+    const fixed = new Set<number>();
+    const item = p.data.catalogue.find((i) => i.id === line.itemId);
+    for (const x of line.portions ?? []) {
+      if (!isPaise(x.amount) || x.amount < 0) out.push(err("AMOUNT", MSG.amountPrice));
+      if (!isQty(x.qty) || x.qty < 1 || (item && !qtyFits(item, x.qty)))
+        out.push(err("PORTION_RANGE", MSG.portionPriceQty));
+      if (fixed.has(x.qty)) out.push(err("DUPLICATE", MSG.portionPriceTwice));
+      fixed.add(x.qty);
+    }
     const key = `${line.itemId}|${line.serviceId ?? ""}`;
     if (seen.has(key)) out.push(err("DUPLICATE", MSG.duplicateLine));
     seen.add(key);
