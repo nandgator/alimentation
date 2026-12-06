@@ -5,13 +5,7 @@ import {
   monthEnd,
   monthStart,
 } from "@alimentation/core";
-import {
-  CalendarOffIcon,
-  ClockIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
-  TrashIcon,
-} from "lucide-react";
+import { ClockIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
 import { useState } from "react";
 import { api, getJson, postJson } from "@/api";
 import {
@@ -191,7 +185,6 @@ export function LogPage() {
       <PageSkeleton loading={!showAsks && !list.data && !list.error} variant="list">
         {!showAsks && list.data && days.length === 0 ? (
           <EmptyState
-            icon={CalendarOffIcon}
             title={who ? "Nothing logged for this person" : "Nothing logged yet"}
             description={
               mine

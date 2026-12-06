@@ -7,7 +7,7 @@ import {
   monthEnd,
   type StatementDto,
 } from "@alimentation/core";
-import { CalendarCheckIcon, CircleCheckIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleCheckIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { api, getJson, postJson } from "@/api";
@@ -227,7 +227,6 @@ export function CloseMonths() {
       <LoadProblem error={res.error} onRetry={res.reload} />
       {!ready ? (
         <EmptyState
-          icon={CalendarCheckIcon}
           title={ws.money ? "Set the prices first" : "Set the menu first"}
           description={
             ws.money
@@ -333,7 +332,6 @@ export function CloseMonths() {
             </Card>
             {rows.length === 0 ? (
               <EmptyState
-                icon={CalendarCheckIcon}
                 title="Nobody to close"
                 description={`No one has a bill in ${word}. Pick another month.`}
               />

@@ -45,7 +45,7 @@ const keep = {
  * back; the secret is kept for the round trip. Joining is a click, so opening a link never changes anything alone.
  */
 export function Join() {
-  const { me } = useSession();
+  const { me, refresh } = useSession();
   const [, go] = useLocation();
   const { token: param } = useParams<{ token?: string }>();
   const hash = window.location.hash.slice(1);
@@ -80,6 +80,8 @@ export function Join() {
     try {
       const r = await postJson<{ slug: string }>("/api/invites/accept", { token });
       keep.clear();
+      // The person has a new kitchen: their list is read again, so it is there on arrival and not after a reload.
+      await refresh();
       toast.success("You have joined the kitchen.");
       go(`/w/${r.slug}`, { replace: true });
     } catch (e) {

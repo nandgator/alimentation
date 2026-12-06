@@ -7,10 +7,10 @@ description:
 
 # Importing people
 
-A kitchen that already keeps a list somewhere else (a room number, a staff number, a member number)
-can bring it in with one file, and bring a corrected file again later without adding everyone twice.
-The code that makes this possible is the person's **key** (`externalKey`): a short code the kitchen
-chose, unique within the kitchen, set once and never changed.
+A kitchen that already keeps a list somewhere else (a staff number, a member number, a code from
+another system) can bring it in with one file, and bring a corrected file again later without adding
+everyone twice. The code that makes this possible is the person's **key** (`externalKey`): a short
+code the kitchen chose, unique within the kitchen, set once and never changed.
 
 The route is `POST /api/w/{slug}/people/import`. It is the admin's alone, it is not open to an
 agent's key (and so there is no MCP tool for it), and it is counted and rate-limited like any other

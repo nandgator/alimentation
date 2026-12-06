@@ -247,7 +247,6 @@ function PaymentsScreen() {
               canDecide={false}
               empty={
                 <EmptyState
-                  icon={BanknoteIcon}
                   title="No payments yet"
                   description={`When you pay, tell the kitchen here. It shows as pending until ${ws.boot.roles.includes("supplier") ? "you confirm it as the cook" : "the cook confirms it"}.`}
                   action={
@@ -320,7 +319,6 @@ function PaymentsScreen() {
                 canDecide={decider}
                 empty={
                   <EmptyState
-                    icon={BanknoteIcon}
                     title={
                       t.value === "to-confirm"
                         ? "Nothing waiting"

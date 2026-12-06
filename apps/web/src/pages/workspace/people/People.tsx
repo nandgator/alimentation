@@ -1,5 +1,5 @@
 import { FREE_LIMITS, peopleToCsv } from "@alimentation/core";
-import { DownloadIcon, PlusIcon, UploadIcon, UsersIcon } from "lucide-react";
+import { DownloadIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { type DataColumn, DataTable, EmptyState, PageHeader, StatusBadge } from "@/components/app";
@@ -203,7 +203,6 @@ function PeopleList() {
         rowLabel={(m) => m.main.name}
         empty={
           <EmptyState
-            icon={UsersIcon}
             title={SHOW_EMPTY[show]}
             description={
               show === "all"

@@ -1,5 +1,5 @@
 import type { Holiday, HolidayImportMode, HolidayImportResult } from "@alimentation/core";
-import { CalendarOffIcon, FileUpIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { PlusIcon, TriangleAlertIcon, UploadIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { api, postJson } from "@/api";
@@ -233,7 +233,7 @@ function ImportHolidays({ onClose }: { onClose: () => void }) {
         }}
       >
         <Button type="button" variant="outline" onClick={() => picker.current?.click()}>
-          <FileUpIcon aria-hidden="true" data-icon="inline-start" />
+          <UploadIcon aria-hidden="true" data-icon="inline-start" />
           Choose a file
         </Button>
         <p className="text-sm text-muted-foreground">
@@ -390,7 +390,7 @@ export function HolidaysTab() {
               disabled={!ws.writable}
               onClick={() => setDialog("import")}
             >
-              <FileUpIcon aria-hidden="true" data-icon="inline-start" />
+              <UploadIcon aria-hidden="true" data-icon="inline-start" />
               Import
             </Button>
             <Button type="button" disabled={!ws.writable} onClick={() => setDialog("add")}>
@@ -460,7 +460,6 @@ export function HolidaysTab() {
           }}
           empty={
             <EmptyState
-              icon={CalendarOffIcon}
               title="No holidays yet"
               description="Choose Add a holiday for the days the kitchen does not cook, or Import to bring in a list."
             />

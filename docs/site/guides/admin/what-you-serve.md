@@ -25,7 +25,7 @@ Open **Setup**, then **What you serve**, and choose **Add an item**. An item is 
 | **Kind**                  | _Meal_, _Dish_ or _Extra_.                                                                                     |
 | **Name**                  | What your people call it.                                                                                      |
 | **Counted in**            | The unit: plate, piece, cup.                                                                                   |
-| **Most in one entry**     | For an extra or a dish, the largest number a member may take (up to 99).                                       |
+| **Most at a time**         | For an extra or a dish, the largest number a member may take (up to 99).                                       |
 | **Can be taken in parts** | Off by default. On, a member or the cook can say half a plate, a quarter of a cup or any fraction such as 3/8. |
 
 **Parts.** Half a plate costs half the price, rounded once to the smallest coin of the day. The

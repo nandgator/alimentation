@@ -1,5 +1,5 @@
 import type { BootstrapDto } from "@alimentation/core";
-import { LandmarkIcon, PlusIcon, StoreIcon } from "lucide-react";
+import { LandmarkIcon, PlusIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Redirect, useSearch } from "wouter";
 import { api } from "@/api";
@@ -180,7 +180,6 @@ export function Places() {
           ) : null}
           {list.length === 0 && organisations.length === 0 ? (
             <EmptyState
-              icon={StoreIcon}
               title="You are not in a kitchen yet"
               description="Start one, or open the invitation link someone sent you."
               action={mayStart ? newKitchen : undefined}

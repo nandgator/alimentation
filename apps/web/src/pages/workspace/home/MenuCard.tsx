@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { liveOn } from "../../../catalogue.ts";
 import { CardHeading } from "../bills/StatCard.tsx";
 import { useWorkspace } from "../context.tsx";
 import { menuWeek } from "./menuWeek.ts";
@@ -7,6 +8,8 @@ import { menuWeek } from "./menuWeek.ts";
 export function MenuCard() {
   const { boot } = useWorkspace();
   const week = menuWeek(boot, boot.today);
+  // With several services every meal says which it is for, whether the day has one or more.
+  const several = liveOn(boot.services, boot.today).length > 1;
   return (
     <Card aria-labelledby="menu-title">
       <CardHeader>
@@ -25,7 +28,7 @@ export function MenuCard() {
                 <dd className="text-right text-muted-foreground">
                   {d.meals.map((m) => (
                     <div key={m.serviceId}>
-                      {d.meals.length > 1 ? `${m.serviceName}: ` : ""}
+                      {several ? `${m.serviceName}: ` : ""}
                       {m.mealName}
                     </div>
                   ))}

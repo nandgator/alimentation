@@ -1,5 +1,5 @@
 import { SETTLEMENT_TYPES, type SettlementDto } from "@alimentation/core";
-import { PlusIcon, ScaleIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
 import { z } from "zod";
@@ -203,8 +203,8 @@ export function Settlements() {
       <PageHeader
         title="Corrections"
         description="A correction is an entry you make on a member's bill for money the app did not see, such as cash handed over, or to raise or close a query. A payment a member claims in the app is a payment, and the cook confirms it. Use a correction only when there is no claim to confirm. Added, never changed."
-        // One primary button: while the list is empty it is in the empty state, not in the header too.
-        actions={(list.data?.length ?? 0) > 0 ? record : undefined}
+        // The one button stays in the header, with corrections or without.
+        actions={ws.boot.rateCard ? record : undefined}
       />
       <LoadProblem error={list.error} onRetry={list.reload} />
       <PageSkeleton loading={list.loading && !list.data} variant="table">
@@ -218,17 +218,14 @@ export function Settlements() {
           initialSort={{ id: "date", desc: true }}
           empty={
             <EmptyState
-              icon={ScaleIcon}
               title="No corrections yet"
               description={
                 ws.boot.rateCard
-                  ? "Payments taken outside the app and queries raised about a payment are recorded here."
+                  ? "Payments taken outside the app and queries raised about a payment are recorded here. Choose the button above to add one."
                   : "There is nothing to correct until the kitchen has prices. Add them under Prices first."
               }
               action={
-                ws.boot.rateCard ? (
-                  record
-                ) : (
+                ws.boot.rateCard ? undefined : (
                   <Button nativeButton={false} render={<Link href={`${ws.base}/setup/prices`} />}>
                     Go to Prices
                   </Button>

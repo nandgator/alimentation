@@ -8,7 +8,7 @@ import {
   type Weekday,
   weekOrder,
 } from "@alimentation/core";
-import { CalendarDaysIcon, PlusIcon, UtensilsIcon } from "lucide-react";
+import { PencilIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
 import { getJson } from "@/api";
@@ -118,6 +118,8 @@ export function MenuTab() {
     ws.api,
   );
   const [open, setOpen] = useState(false);
+  // The menu being edited: it keeps its date, and what is saved takes its place while its month is open.
+  const [editing, setEditing] = useState<MenuVersion | null>(null);
   const list = [...(menus.data ?? [])].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
   // The meal days in force this month: a version saved for a later month does not change them yet.
   const current = pols.data?.length
@@ -157,7 +159,6 @@ export function MenuTab() {
         <PageSkeleton loading={loading} variant="table">
           {(menus.error ?? pols.error) && !menus.data ? null : !canMake ? (
             <EmptyState
-              icon={UtensilsIcon}
               title={hasService ? "Add what you serve first" : "Add a service first"}
               description={
                 hasService
@@ -172,15 +173,26 @@ export function MenuTab() {
             />
           ) : list.length === 0 ? (
             <EmptyState
-              icon={CalendarDaysIcon}
               title="No menu yet"
-              description="Meals are counted from the day a menu starts. Choose New menu, and make the meals and their plates in the same step."
+              description="Meals are counted from the day a menu starts. Choose New menu to begin."
             />
           ) : (
             <div className="flex flex-col gap-4">
               {newest ? (
                 <div className="flex flex-col gap-3">
-                  <h3 className="font-medium">From {date(newest.effectiveFrom)}</h3>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-medium">From {date(newest.effectiveFrom)}</h3>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!ws.writable}
+                      onClick={() => setEditing(newest)}
+                    >
+                      <PencilIcon aria-hidden="true" data-icon="inline-start" />
+                      Edit
+                    </Button>
+                  </div>
                   <MenuView menu={newest} working={working} />
                 </div>
               ) : null}
@@ -190,6 +202,17 @@ export function MenuTab() {
                     <AccordionItem key={m.id} value={m.id}>
                       <AccordionTrigger>Earlier: from {date(m.effectiveFrom)}</AccordionTrigger>
                       <AccordionContent>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="mb-3"
+                          disabled={!ws.writable}
+                          onClick={() => setEditing(m)}
+                        >
+                          <PencilIcon aria-hidden="true" data-icon="inline-start" />
+                          Edit
+                        </Button>
                         <MenuView menu={m} working={working} />
                       </AccordionContent>
                     </AccordionItem>
@@ -200,6 +223,18 @@ export function MenuTab() {
           )}
         </PageSkeleton>
       </Section>
+      {editing ? (
+        <MenuForm
+          key={editing.id}
+          last={editing}
+          replacing={editing}
+          working={working}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            menus.reload();
+          }}
+        />
+      ) : null}
       {open ? (
         <MenuForm
           last={newest ?? null}

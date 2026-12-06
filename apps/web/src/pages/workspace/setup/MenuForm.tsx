@@ -64,11 +64,14 @@ const menuSchema = z.object({
  */
 export function MenuForm({
   last,
+  replacing,
   working,
   onClose,
   onDone,
 }: {
   last: MenuVersion | null;
+  /** Edit this menu: it keeps its date, and what is saved takes its place (its month must not be closed). */
+  replacing?: MenuVersion;
   working: readonly Weekday[];
   onClose: () => void;
   onDone: () => void;
@@ -82,7 +85,8 @@ export function MenuForm({
   const meals = offerable(boot, "meal", boot.today);
   const addOns = offerable(boot, "addon", boot.today);
   // The first menu starts with the month, as people and prices do; a later one starts today.
-  const start = boot.menu ? boot.today : `${boot.today.slice(0, 7)}-01`;
+  const start =
+    replacing?.effectiveFrom ?? (boot.menu ? boot.today : `${boot.today.slice(0, 7)}-01`);
   const form = useAppForm(menuSchema, { from: start, note: "" });
   const note = form.watch("note");
   const initial = useRef<Grid>(gridFrom(last, services, [...meals, ...addOns]));
@@ -177,9 +181,13 @@ export function MenuForm({
   return (
     <FormModal
       form={form}
-      title="New menu"
+      title={replacing ? `Edit the menu from ${date(replacing.effectiveFrom)}` : "New menu"}
       size="wide"
-      description="A menu applies from its date onwards. A menu for a date that already has one replaces it, as long as that month is not closed."
+      description={
+        replacing
+          ? "What you save takes the place of this menu, as long as its month is not closed."
+          : "A menu applies from its date onwards. A menu for a date that already has one replaces it, as long as that month is not closed."
+      }
       submitLabel="Save menu"
       busyLabel="Saving…"
       onClose={onClose}
@@ -234,21 +242,28 @@ export function MenuForm({
         onDone();
       }}
     >
-      <FormField name="from" label="Applies from">
-        {(f) => (
-          <DateField
-            id={f.id}
-            aria-invalid={f["aria-invalid"]}
-            aria-describedby={f["aria-describedby"]}
-            value={f.value}
-            onChange={f.onChange}
-            onBlur={f.onBlur}
-            presets={false}
-            today={boot.today}
-            label="Menu applies from"
-          />
-        )}
-      </FormField>
+      {replacing ? (
+        <p className="text-sm">
+          <span className="font-medium">Applies from</span> {date(replacing.effectiveFrom)}. The
+          date stays; what you save takes this menu's place.
+        </p>
+      ) : (
+        <FormField name="from" label="Applies from">
+          {(f) => (
+            <DateField
+              id={f.id}
+              aria-invalid={f["aria-invalid"]}
+              aria-describedby={f["aria-describedby"]}
+              value={f.value}
+              onChange={f.onChange}
+              onBlur={f.onBlur}
+              presets={false}
+              today={boot.today}
+              label="Menu applies from"
+            />
+          )}
+        </FormField>
+      )}
 
       <p className="text-sm text-muted-foreground">
         Every day the kitchen cooks needs a meal{several ? " in at least one service" : ""}. Type a

@@ -5,7 +5,7 @@ import {
   PORTIONS,
   type RateCard,
 } from "@alimentation/core";
-import { PlusIcon, TagIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { z } from "zod";
@@ -417,7 +417,6 @@ export function PricesTab() {
         <PageSkeleton loading={cards.loading && !cards.data} variant="table">
           {list.length === 0 ? (
             <EmptyState
-              icon={TagIcon}
               title="No prices yet"
               description={
                 menus.data && menus.data.length === 0

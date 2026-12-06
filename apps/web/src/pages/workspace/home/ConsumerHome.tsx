@@ -701,7 +701,6 @@ export function ConsumerHome() {
           <div className="flex flex-col gap-4">
             <Specials {...own} />
             <NextMeals {...own} />
-            <MenuCard />
           </div>
           <div className="flex flex-col gap-4">
             {ws.money && money ? <ThisMonth statement={money} /> : null}
@@ -709,6 +708,8 @@ export function ConsumerHome() {
             <Recent />
           </div>
         </div>
+        {/* The week's menu is as wide as the page, so the two columns above end at about the same height. */}
+        <MenuCard />
       </div>
     </>
   );

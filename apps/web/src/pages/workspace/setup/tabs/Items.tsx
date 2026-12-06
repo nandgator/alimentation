@@ -1,5 +1,5 @@
 import { addDays, type CatalogueItemDto, type ItemKind, type Service } from "@alimentation/core";
-import { ClockIcon, PlusIcon, TriangleAlertIcon, UtensilsIcon } from "lucide-react";
+import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Controller } from "react-hook-form";
 import { z } from "zod";
@@ -193,6 +193,7 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
     <FormModal
       form={form}
       title="Add an item"
+      size="wide"
       description="Its kind, counted-in unit and largest quantity cannot be changed later. Its name can. A dish and a meal cannot share a name."
       submitLabel="Add item"
       busyLabel="Adding…"
@@ -218,6 +219,7 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
         {(labelId) => (
           <RadioGroup
             aria-labelledby={labelId}
+            className="grid gap-2 sm:grid-cols-3"
             value={kind}
             onValueChange={(v) => {
               const next = v as ItemKind;
@@ -238,18 +240,24 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
       <FormField name="name" label="Name">
         {(f) => <Input {...f} maxLength={60} autoComplete="off" />}
       </FormField>
-      <FormField name="unit" label="Counted in" description="For example plate, piece or cup.">
-        {(f) => <Input {...f} maxLength={20} autoComplete="off" />}
-      </FormField>
-      {kind !== "meal" ? (
-        <FormField
-          name="maxQty"
-          label={kind === "dish" ? "Most on one plate" : "Most in one entry"}
-          description="From 1 to 99."
-        >
-          {(f) => <CountInput {...f} maxLength={2} />}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField name="unit" label="Counted in" description="For example plate, piece or cup.">
+          {(f) => <Input {...f} maxLength={20} autoComplete="off" />}
         </FormField>
-      ) : null}
+        {kind !== "meal" ? (
+          <FormField
+            name="maxQty"
+            label="Most at a time"
+            description={
+              kind === "dish"
+                ? "The most one plate may hold, from 1 to 99."
+                : "The most one entry may ask for, from 1 to 99."
+            }
+          >
+            {(f) => <CountInput {...f} maxLength={2} />}
+          </FormField>
+        ) : null}
+      </div>
       {kind !== "meal" ? (
         <Controller
           control={form.control}
@@ -284,7 +292,7 @@ function CheckKind({ value, title, hint }: { value: string; title: string; hint:
   return (
     <label
       htmlFor={id}
-      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-2.5 has-data-checked:border-primary/40 has-data-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+      className="flex h-full cursor-pointer items-start gap-3 rounded-lg border p-2.5 has-data-checked:border-primary/40 has-data-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
     >
       <RadioGroupItem id={id} value={value} />
       <FieldContent>
@@ -603,7 +611,7 @@ export function ItemsTab() {
     },
     {
       id: "max",
-      header: "Most in one entry",
+      header: "Most at a time",
       align: "end",
       cell: (i) => (i.kind === "meal" ? "" : i.maxQty),
       sort: (i) => (i.kind === "meal" ? null : i.maxQty),
@@ -706,7 +714,6 @@ export function ItemsTab() {
           }}
           empty={
             <EmptyState
-              icon={UtensilsIcon}
               title="Nothing to serve yet"
               description="Choose Add an item: a meal such as Lunch, the dishes on its plate, and extras such as roti. The menu puts meals on days."
             />
@@ -718,12 +725,7 @@ export function ItemsTab() {
         title={liveServices.length > 1 ? "Services" : "Service"}
         description="The times of day the kitchen serves."
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!ws.writable}
-            onClick={() => setAdding("service")}
-          >
+          <Button type="button" disabled={!ws.writable} onClick={() => setAdding("service")}>
             <PlusIcon aria-hidden="true" data-icon="inline-start" />
             Add a service
           </Button>
@@ -747,7 +749,6 @@ export function ItemsTab() {
           }}
           empty={
             <EmptyState
-              icon={ClockIcon}
               title="No service yet"
               description="A service is a time of day you serve, such as Lunch. Choose Add a service, then add the meals."
             />

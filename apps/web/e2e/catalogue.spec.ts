@@ -240,6 +240,20 @@ test("a kitchen with three services has the controls, and each does what it says
     await closeDialog(page, menu);
   });
 
+  await test.step("a menu of an open month is edited in place: it keeps its date and takes the old one's place", async () => {
+    await page.goto(`/w/${slug}/setup/menu`);
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    const edit = page.getByRole("dialog", { name: /^Edit the menu from / });
+    await expect(edit.getByText(/The date stays/)).toBeVisible();
+    await choose(edit, "Mon, Dinner", "Non Veg");
+    await edit.getByRole("button", { name: "Save menu" }).click();
+    await expect(edit).toBeHidden();
+    const menus = (await (await page.request.get(`/api/w/${slug}/menus`)).json()) as {
+      effectiveFrom: string;
+    }[];
+    expect(menus, "the same menu, replaced, not a second one").toHaveLength(1);
+  });
+
   await test.step("a price can differ in one service", async () => {
     await page.goto(`/w/${slug}/setup/prices`);
     await page.getByRole("button", { name: "Add prices" }).first().click();

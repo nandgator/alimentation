@@ -4,7 +4,6 @@ import {
   type MealStatementDto,
   type StatementDto,
 } from "@alimentation/core";
-import { ReceiptTextIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -156,7 +155,6 @@ function BillsPage() {
       ) : null}
       {!billable || boot.people.every((p) => p.role !== "consumer") ? (
         <EmptyState
-          icon={ReceiptTextIcon}
           title="Nothing to bill yet"
           description="Bills appear once the kitchen has people, a menu and prices."
           action={
@@ -174,7 +172,6 @@ function BillsPage() {
         </div>
       ) : error && mine.length === 0 ? null : mine.length === 0 ? (
         <EmptyState
-          icon={ReceiptTextIcon}
           title={`No bills for ${monthShort(month)}`}
           description="Nobody was eating in this month, so there is nothing to bill."
         />
@@ -258,7 +255,7 @@ function BillsPage() {
                 description: (s) => <StatusOf s={s} />,
                 trailing: (s) => <Balance s={s} big />,
               }}
-              empty={<EmptyState icon={ReceiptTextIcon} title="No bills yet" />}
+              empty={<EmptyState title="No bills yet" />}
             />
           </section>
 

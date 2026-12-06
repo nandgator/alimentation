@@ -9,7 +9,6 @@ import {
 } from "@alimentation/core";
 import {
   BellIcon,
-  CalendarOffIcon,
   CheckSquareIcon,
   PlusIcon,
   SearchIcon,
@@ -588,7 +587,6 @@ export function Daily() {
         )}
         {s.kitchenOff ? (
           <EmptyState
-            icon={CalendarOffIcon}
             title={
               several && !(log.data ?? []).some(offWhole)
                 ? `The kitchen is off for ${serviceName(boot, s.service.id)} ${whenWords(date, today)}`
@@ -605,7 +603,6 @@ export function Daily() {
           />
         ) : s.rows.length === 0 ? (
           <EmptyState
-            icon={UsersIcon}
             title={`No one takes this meal ${whenWords(date, today)}`}
             description={
               ws.role === "admin"
@@ -812,7 +809,6 @@ export function Daily() {
         {roll ? (
           !roll.day.open ? (
             <EmptyState
-              icon={CalendarOffIcon}
               {...closedWords(roll.day, longDay(date), nextDay === date ? null : shortDay(nextDay))}
               action={
                 <div className="flex flex-wrap justify-center gap-2">
@@ -840,7 +836,6 @@ export function Daily() {
             />
           ) : roll.services.length === 0 ? (
             <EmptyState
-              icon={CalendarOffIcon}
               title="The menu serves nothing on this day"
               description={
                 ws.role === "admin"

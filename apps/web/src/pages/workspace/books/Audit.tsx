@@ -4,7 +4,6 @@ import {
   FileUpIcon,
   PencilIcon,
   PlusIcon,
-  ScrollTextIcon,
   SearchIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -227,7 +226,6 @@ export function Audit() {
       <PageSkeleton loading={res.loading && seen.length === 0 && !res.error} variant="table">
         {seen.length === 0 && !res.loading ? (
           <EmptyState
-            icon={ScrollTextIcon}
             title="Nothing has been recorded yet"
             description="Every change made in this kitchen shows here, with who made it."
           />
@@ -323,7 +321,6 @@ export function Audit() {
 
             {matching.length === 0 ? (
               <EmptyState
-                icon={ScrollTextIcon}
                 title="Nothing matches"
                 description={
                   more

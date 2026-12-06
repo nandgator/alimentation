@@ -4,7 +4,6 @@ import {
   BookOpenIcon,
   CalendarOffIcon,
   HandHelpingIcon,
-  HistoryIcon,
   InfoIcon,
   type LucideIcon,
   PlusIcon,
@@ -179,7 +178,6 @@ export function History() {
 
             {events.length === 0 ? (
               <EmptyState
-                icon={HistoryIcon}
                 title="Nothing has happened yet"
                 description="Entries, payments and bills will be listed here as they are made."
               />

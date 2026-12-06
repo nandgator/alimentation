@@ -1,5 +1,4 @@
 import { isMoneyStatement, type MealStatementDto, type StatementDto } from "@alimentation/core";
-import { ReceiptTextIcon } from "lucide-react";
 import { Link, useParams } from "wouter";
 import { EmptyState, NotAvailable, PageHeader, PageSkeleton } from "@/components/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -52,7 +51,6 @@ function StatementPage({ personId }: { personId: string }) {
         <StatementCard statement={one} name={name} className="max-w-2xl" />
       ) : res.error ? null : (
         <EmptyState
-          icon={ReceiptTextIcon}
           title={`No bill for ${monthShort(month)}`}
           description={`${name} was not eating in this month.`}
         />

@@ -194,7 +194,7 @@ export function FormDialog({
         <Dialog open={open} onOpenChange={request}>
           <DialogContent
             className={cn(
-              "flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0",
+              "flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0",
               size === "wide" ? "sm:max-w-3xl" : "sm:max-w-lg",
             )}
             initialFocus={focusTitle ? titleRef : undefined}

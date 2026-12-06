@@ -351,7 +351,7 @@ function PersonDialogBody({
                 description={
                   keyFixed
                     ? "Your own code for them. It is fixed once set."
-                    : "Your own code, such as a room number. Once set it cannot change."
+                    : "Your own code for the person, such as a member or staff number. It matches them when you import a list, so once set it cannot change."
                 }
               >
                 {(f) => (

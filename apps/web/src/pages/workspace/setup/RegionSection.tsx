@@ -92,12 +92,7 @@ export function RegionSection() {
             : "How this kitchen writes money and dates."
         }
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!ws.writable}
-            onClick={() => setOpen(true)}
-          >
+          <Button type="button" disabled={!ws.writable} onClick={() => setOpen(true)}>
             Change the region
           </Button>
         }

@@ -1,4 +1,4 @@
-import type { PolicyView } from "@alimentation/core";
+import { dayName, type PolicyView, type Weekday } from "@alimentation/core";
 import { ArrowLeftIcon, CheckIcon, CircleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller } from "react-hook-form";
@@ -19,7 +19,8 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Dropdown } from "@/components/ui/dropdown";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -394,6 +395,24 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
           </Field>
         )}
       />
+      <Field>
+        <FieldLabel htmlFor="week-start">Weeks start on</FieldLabel>
+        <Dropdown
+          id="week-start"
+          className="w-full"
+          value={String(region.weekStart)}
+          onChange={(e) => setRegion({ ...region, weekStart: Number(e.target.value) as Weekday })}
+        >
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+            <option key={d} value={d}>
+              {dayName(d as Weekday)}
+            </option>
+          ))}
+        </Dropdown>
+        <FieldDescription>
+          The first column of a calendar, and the first day of the days below.
+        </FieldDescription>
+      </Field>
       <FormField
         name="workingDays"
         label="Meals are served on"
