@@ -28,19 +28,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
 
   const refresh = useCallback(async () => {
-    try {
-      const next = await getJson<Me>("/api/me");
-      setMe((prev) => {
-        // A different person on the same device must not meet the last one's saved statements.
-        if (prev?.account && next.account && prev.account.id !== next.account.id)
-          void forgetThisDevice();
-        return next;
-      });
-      return next;
-    } catch {
+    // A request that fails (the server restarting, the network dropping) does not say the person is signed out:
+    // only an answer with no account does. So it is asked again a few times before the page gives up.
+    let next: Me | null = null;
+    for (let attempt = 0; attempt < 5 && next === null; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+      next = await getJson<Me>("/api/me").catch(() => null);
+    }
+    if (next === null) {
       setMe((prev) => prev ?? null);
       return null;
     }
+    const answer = next;
+    setMe((prev) => {
+      // A different person on the same device must not meet the last one's saved statements.
+      if (prev?.account && answer.account && prev.account.id !== answer.account.id)
+        void forgetThisDevice();
+      return answer;
+    });
+    return answer;
   }, []);
 
   useEffect(() => {

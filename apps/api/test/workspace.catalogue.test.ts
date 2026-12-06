@@ -257,7 +257,8 @@ describe("a service and an item keep their shape", () => {
         ]),
       ).toEqual([]);
     }
-    for (const table of ["service", "catalogue_item", "menu_offer", "menu_day", "rate_price"])
+    // (A menu, with its offers and days, is replaced by deleting it while its month is open: see the money tests.)
+    for (const table of ["service", "catalogue_item", "rate_price"])
       expect((await dbError(run(s.admin, `DELETE FROM ${table}`))).code, table).toBe("42501");
   });
 });
@@ -1135,9 +1136,11 @@ describe("a menu and a rate card are written whole and never added to", () => {
         (await dbError(run(s.admin, `UPDATE ${table} SET ${key} = ${key}`))).code,
         `update ${table}`,
       ).toBe("42501");
-      expect((await dbError(run(s.admin, `DELETE FROM ${table}`))).code, `delete ${table}`).toBe(
-        "42501",
-      );
+      // An offer or a day goes with its menu when the admin replaces it; a price never goes.
+      if (table === "rate_price")
+        expect((await dbError(run(s.admin, `DELETE FROM ${table}`))).code, `delete ${table}`).toBe(
+          "42501",
+        );
       expect(
         (await dbError(ws.owner.query(`UPDATE ${table} SET ${key} = ${key}`))).message,
         `owner update ${table}`,

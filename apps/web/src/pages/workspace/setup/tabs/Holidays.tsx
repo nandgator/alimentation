@@ -258,7 +258,10 @@ function ImportHolidays({ onClose }: { onClose: () => void }) {
         label="Or paste them here"
         description={
           <>
-            For example: <code className="break-words whitespace-pre-wrap">{IMPORT_EXAMPLE}</code>
+            For example, the first line names the columns and each line after it is one holiday:
+            <code className="mt-1.5 block overflow-x-auto rounded-md bg-muted px-2.5 py-2 font-mono text-xs whitespace-pre text-foreground">
+              {IMPORT_EXAMPLE}
+            </code>
           </>
         }
       >

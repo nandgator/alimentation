@@ -227,7 +227,7 @@ describe("a kitchen with money freezes an amount when it closes a month", () => 
   });
 });
 
-describe("the menu is dated and append-only, like the prices", () => {
+describe("the menu is dated, never edited, and replaced only while its month is open", () => {
   it("is written by the admin alone, never edited, and shown in the trail", async () => {
     const insert = `INSERT INTO menu (effective_from, note) VALUES ('2030-01-01', 'a')`;
     expect((await dbError(asApp(money, seeded.jovial, insert))).code).toBe("42501");
@@ -249,6 +249,39 @@ describe("the menu is dated and append-only, like the prices", () => {
       `SELECT action FROM audit_log WHERE table_name = 'menu' ORDER BY id DESC LIMIT 1`,
     );
     expect(trail).toEqual([{ action: "INSERT" }]);
+  });
+
+  it("is replaced by the admin alone, and the replacement is in the trail", async () => {
+    const insert = `INSERT INTO menu (effective_from, note) VALUES ('2030-03-01', 'first')`;
+    await asApp(money, seeded.admin, insert);
+    // Nobody but the admin removes one: the cook and a member see no row to delete.
+    await asApp(
+      money,
+      seeded.supplier,
+      `DELETE FROM menu WHERE effective_from = '2030-03-01'`,
+    ).catch(() => undefined);
+    expect(
+      await asApp(money, seeded.admin, `SELECT note FROM menu WHERE effective_from = '2030-03-01'`),
+    ).toEqual([{ note: "first" }]);
+    await asApp(money, seeded.admin, `DELETE FROM menu WHERE effective_from = '2030-03-01'`);
+    await asApp(
+      money,
+      seeded.admin,
+      `INSERT INTO menu (effective_from, note) VALUES ('2030-03-01', 'second')`,
+    );
+    expect(
+      await asApp(money, seeded.admin, `SELECT note FROM menu WHERE effective_from = '2030-03-01'`),
+    ).toEqual([{ note: "second" }]);
+    const trail = await asApp(
+      money,
+      seeded.jovial,
+      `SELECT action FROM audit_log WHERE table_name = 'menu' ORDER BY id DESC LIMIT 3`,
+    );
+    expect(trail.map((r) => (r as { action: string }).action)).toEqual([
+      "INSERT",
+      "DELETE",
+      "INSERT",
+    ]);
   });
 
   it("cannot be written while the kitchen is being moved", async () => {

@@ -470,8 +470,8 @@ describe("menus", () => {
     const monOnly = { [LUNCH]: { 1: VEG } };
     expect(codes(checkMenu(p, menu("2026-11-01", monOnly)))).toEqual(["SERVICE_NOT_SERVED"]);
   });
-  it("refuses a second menu on the same date", () => {
-    expect(codes(checkMenu(p, menu("2026-04-01")))).toContain("DUPLICATE");
+  it("replaces the menu of the same date rather than refusing it, while its month is open", () => {
+    expect(codes(checkMenu(p, menu("2026-04-01")))).not.toContain("DUPLICATE");
   });
   it("lets the very first menu start whenever", () => {
     const empty = prep({ today: "2026-10-20", menus: [] });

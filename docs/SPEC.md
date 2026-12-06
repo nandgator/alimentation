@@ -334,8 +334,9 @@ Constraints that carry the rules:
 - An item's `kind`, `unit` and `max_qty` cannot change; `archived_on` is set once.
 - Rules versions are append-only too, but for the one saved today, which may be replaced today
   (§3.2a).
-- Menus, offers, days, rate cards and prices are append-only. A child row is inserted only in its
-  parent's transaction.
+- Rate cards and prices are append-only. Menus, offers and days are never updated; the admin
+  replaces the menu of a date (delete, then write again, in one transaction) while its month is not
+  closed, and the replacement is audited. A child row is inserted only in its parent's transaction.
 - A menu day refers to a meal the same service offers (a composite foreign key), and only to an item
   of kind meal.
 - A log entry's item and kind are a foreign key to the catalogue. A Plate needs a service, a dish

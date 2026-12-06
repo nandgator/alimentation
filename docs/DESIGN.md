@@ -733,14 +733,15 @@ reproduces `SPEC.md` section 11 to the paisa, and the first **starter** a new ki
 `person_service` (dated, no overlap per person and service, a change touching a closed month refused
 as a log entry is); `menu`, `menu_offer` and `menu_day` (the extras a service offers, and what it
 serves on a weekday (any meal)); `rate_card` with `monthly_fee` and `rate_price` (item, optional
-service, amount; unique with nulls equal). Menus, rate cards and their children are append-only and
-a child is inserted only in its parent's transaction. `log_entry` holds `action`, `service_id`,
-`item_id` and `item_kind` (a composite foreign key to the catalogue, so an Extra can only name an
-addon, a Plate a dish) and `qty`. `stamp_log_entry` refuses a retired item, a `qty` above the item's
-`max_qty`, a person not enrolled on that date, an item the menu in force does not offer, and a
-whole-day entry beside a service one. RLS changes only where a policy named the old `change` column,
-and the privacy rule stays keyed on `person_id`; `person_service` is readable by the admin, by the
-supplier and, for a consumer, by their own rows.
+service, amount; unique with nulls equal). Rate cards and their children are append-only, menus are
+replaced (never updated) while their month is open, and a child is inserted only in its parent's
+transaction. `log_entry` holds `action`, `service_id`, `item_id` and `item_kind` (a composite
+foreign key to the catalogue, so an Extra can only name an addon, a Plate a dish) and `qty`.
+`stamp_log_entry` refuses a retired item, a `qty` above the item's `max_qty`, a person not enrolled
+on that date, an item the menu in force does not offer, and a whole-day entry beside a service one.
+RLS changes only where a policy named the old `change` column, and the privacy rule stays keyed on
+`person_id`; `person_service` is readable by the admin, by the supplier and, for a consumer, by
+their own rows.
 
 **Engine.** One `LedgerRow` for each (person, date, service); a service gets a row only if the
 person is enrolled that date and the menu has a cell for that weekday. Precedence per row is

@@ -219,6 +219,7 @@ export function FormModal<V extends FieldValues, O = V>({
   serverFields,
   changed = false,
   focusTitle,
+  size,
   children,
 }: {
   form: UseFormReturn<V, unknown, O>;
@@ -232,6 +233,7 @@ export function FormModal<V extends FieldValues, O = V>({
   serverFields?: Record<string, FieldPath<V>>;
   changed?: boolean;
   focusTitle?: boolean;
+  size?: "default" | "wide";
   children: ReactNode;
 }) {
   const id = useId();
@@ -250,6 +252,7 @@ export function FormModal<V extends FieldValues, O = V>({
       submitting={form.formState.isSubmitting}
       dirty={form.formState.isDirty || changed}
       focusTitle={focusTitle}
+      size={size}
     >
       <AppForm
         id={formId}

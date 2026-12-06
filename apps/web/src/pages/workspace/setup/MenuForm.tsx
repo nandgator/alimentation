@@ -178,9 +178,10 @@ export function MenuForm({
     <FormModal
       form={form}
       title="New menu"
-      description="A menu is never changed after the fact: a new one applies from its date onwards."
-      submitLabel="Add menu"
-      busyLabel="Adding…"
+      size="wide"
+      description="A menu applies from its date onwards. A menu for a date that already has one replaces it, as long as that month is not closed."
+      submitLabel="Save menu"
+      busyLabel="Saving…"
       onClose={onClose}
       serverFields={{ [ABOUT_DATE]: "from" }}
       changed={changed}

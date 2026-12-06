@@ -111,8 +111,9 @@ least one service. Under it, **Extras** (or **Extras in** each service when ther
 the extras a member may ask for. A meal's plate, with what a member may swap, is set in **Plates on
 this menu**, beneath the grid.
 
-A menu applies **from a date** and is never edited: add a new one when it changes. Past months keep
-the menu they had.
+A menu applies **from a date**. To change it, save a new menu: one for a later date takes over from
+that date, and one for the date of an existing menu **replaces** it, as long as that month is not
+closed. Closed months keep the menu they had.
 
 ## Prices
 

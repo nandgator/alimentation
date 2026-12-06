@@ -202,7 +202,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(menuDlg.getByText("Offered in")).toHaveCount(0);
       for (const item of ["Chapati", "Bhakri"]) await choose(menuDlg, "Extras", item);
       await expectAccessible(page, "menu dialog");
-      await menuDlg.getByRole("button", { name: "Add menu" }).click();
+      await menuDlg.getByRole("button", { name: "Save menu" }).click();
       await expect(page.getByRole("main").getByText("Non Veg").first()).toBeVisible();
       await shot(page, info, "2-menu");
 

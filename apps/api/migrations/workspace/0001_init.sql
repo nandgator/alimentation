@@ -639,12 +639,32 @@ END $$;
 
 CREATE TRIGGER rate_card_append_only BEFORE UPDATE OR DELETE ON rate_card
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
+-- A menu is never changed in place. It is replaced (deleted and written again, in one transaction) while its month
+-- is still open: no consumer's month_close for it exists. Once a month is closed its menu is history.
+CREATE FUNCTION guard_menu_change() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  d date;
+BEGIN
+  IF TG_OP = 'DELETE' AND is_app_session() THEN
+    IF TG_TABLE_NAME = 'menu' THEN
+      d := OLD.effective_from;
+    ELSE
+      d := (SELECT effective_from FROM menu WHERE id = (to_jsonb(OLD) ->> 'menu_id')::uuid);
+    END IF;
+    IF d IS NULL OR NOT month_closed(d, NULL) THEN
+      RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: a menu of a closed month is history and cannot be replaced' USING ERRCODE = 'P0001';
+  END IF;
+  RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: % is append-only', TG_TABLE_NAME USING ERRCODE = 'P0001';
+END $$;
 CREATE TRIGGER menu_append_only BEFORE UPDATE OR DELETE ON menu
-  FOR EACH ROW EXECUTE FUNCTION forbid_change();
+  FOR EACH ROW EXECUTE FUNCTION guard_menu_change();
 CREATE TRIGGER menu_offer_append_only BEFORE UPDATE OR DELETE ON menu_offer
-  FOR EACH ROW EXECUTE FUNCTION forbid_change();
+  FOR EACH ROW EXECUTE FUNCTION guard_menu_change();
 CREATE TRIGGER menu_day_append_only BEFORE UPDATE OR DELETE ON menu_day
-  FOR EACH ROW EXECUTE FUNCTION forbid_change();
+  FOR EACH ROW EXECUTE FUNCTION guard_menu_change();
 CREATE TRIGGER rate_price_append_only BEFORE UPDATE OR DELETE ON rate_price
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 -- Rules are append-only, with one controlled exception: the version saved today may be replaced today (its rules
@@ -1711,10 +1731,13 @@ CREATE POLICY person_service_admin_write ON person_service FOR ALL
 
 CREATE POLICY menu_read ON menu FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY menu_admin_insert ON menu FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY menu_admin_delete ON menu FOR DELETE USING (app_role() = 'admin');
 CREATE POLICY menu_offer_read ON menu_offer FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY menu_offer_admin_insert ON menu_offer FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY menu_offer_admin_delete ON menu_offer FOR DELETE USING (app_role() = 'admin');
 CREATE POLICY menu_day_read ON menu_day FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY menu_day_admin_insert ON menu_day FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY menu_day_admin_delete ON menu_day FOR DELETE USING (app_role() = 'admin');
 
 CREATE POLICY rate_card_read ON rate_card FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY rate_card_admin_insert ON rate_card FOR INSERT WITH CHECK (app_role() = 'admin');
@@ -1873,9 +1896,9 @@ SELECT grant_to_app('UPDATE (doc, billing_from)', 'policy_version');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'service');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'catalogue_item');
 SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'person_service');
-SELECT grant_to_app('SELECT, INSERT', 'menu');
-SELECT grant_to_app('SELECT, INSERT', 'menu_offer');
-SELECT grant_to_app('SELECT, INSERT', 'menu_day');
+SELECT grant_to_app('SELECT, INSERT, DELETE', 'menu');
+SELECT grant_to_app('SELECT, INSERT, DELETE', 'menu_offer');
+SELECT grant_to_app('SELECT, INSERT, DELETE', 'menu_day');
 SELECT grant_to_app('SELECT, INSERT', 'rate_card');
 SELECT grant_to_app('SELECT, INSERT', 'rate_price');
 SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'holiday');

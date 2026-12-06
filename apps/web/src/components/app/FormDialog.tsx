@@ -25,6 +25,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useIsNarrow } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
 import { SOLID_DESTRUCTIVE } from "./styles";
 
 export interface FormDialogProps {
@@ -48,6 +49,8 @@ export interface FormDialogProps {
   onDiscard?: () => void;
   /** Focus starts on the title on a wide screen too, for a form whose first control opens a picker. */
   focusTitle?: boolean;
+  /** `wide` for a form that is a table, such as the menu grid: it has the room, instead of scrolling sideways in a narrow box. */
+  size?: "default" | "wide";
 }
 
 /**
@@ -72,6 +75,7 @@ export function FormDialog({
   dirty = false,
   onDiscard,
   focusTitle = false,
+  size = "default",
 }: FormDialogProps) {
   const narrow = useIsNarrow();
   const [asking, setAsking] = useState(false);
@@ -189,7 +193,10 @@ export function FormDialog({
       ) : (
         <Dialog open={open} onOpenChange={request}>
           <DialogContent
-            className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
+            className={cn(
+              "flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0",
+              size === "wide" ? "sm:max-w-3xl" : "sm:max-w-lg",
+            )}
             initialFocus={focusTitle ? titleRef : undefined}
           >
             <DialogHeader className="p-4 pr-14">

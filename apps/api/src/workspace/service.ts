@@ -1450,6 +1450,13 @@ export class WorkspaceService {
       warnings.push(
         ...refuse(checkMenu(prepare(data), { effectiveFrom: input.effectiveFrom, days, extras })),
       );
+      // A menu for a date that already has one replaces it (the rules above refused it if the month is closed).
+      const replaced = data.menus.find((x) => x.effectiveFrom === input.effectiveFrom);
+      if (replaced) {
+        await tx.query("DELETE FROM menu_day WHERE menu_id = $1", [replaced.id]);
+        await tx.query("DELETE FROM menu_offer WHERE menu_id = $1", [replaced.id]);
+        await tx.query("DELETE FROM menu WHERE id = $1", [replaced.id]);
+      }
       const id = crypto.randomUUID();
       await tx.query(
         `INSERT INTO menu (id, effective_from, note, created_by) VALUES ($1,$2,$3,$4)`,

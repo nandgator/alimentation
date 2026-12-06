@@ -272,14 +272,7 @@ describe("the home kitchen, set up through the service", () => {
         ),
       ),
     ).toContain("MENU_ORPHANS_LOG");
-    const same = await thrown(
-      fx.svc.addMenu(fx.admin, {
-        ...one,
-        effectiveFrom: "2026-11-01",
-        days: { [ids.lunch]: week },
-      }),
-    );
-    expect(issues(same)).toEqual(["DUPLICATE"]);
+    // A menu for the date of one that exists replaces it (menu.replace.test.ts), so there is no duplicate to refuse.
   });
 
   it("refuses prices that leave an offered item unpriced, and says so in the setup hint", async () => {

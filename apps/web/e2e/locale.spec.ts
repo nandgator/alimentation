@@ -1,4 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test";
+import { seedHome } from "./seed.ts";
 import { expectAccessible, firstOfMonth, pick, shot, signIn, watchPage } from "./support.ts";
 
 /**
@@ -52,6 +53,8 @@ test("a kitchen made in the United States writes dollars and month-first dates, 
   });
 
   await test.step("amounts and dates on the screens are the kitchen's", async () => {
+    // A new kitchen serves nothing yet: what is served and the menu are the kitchen's own to add.
+    await seedHome(page.request, slug, { prices: false });
     const items = (await (await page.request.get(`${w}/catalogue`)).json()) as { id: string }[];
     expect(items.length).toBeGreaterThan(0);
     const year = new Date().getFullYear();

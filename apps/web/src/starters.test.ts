@@ -42,55 +42,36 @@ describe("the starters for a new kitchen", () => {
     expect(calls).toEqual([]);
   });
 
-  it("sets up a home lunch with ordinary calls: rename the first service, add the items, add the menu", async () => {
+  it("sets up only lunch with one ordinary call: rename the first service, and nothing else", async () => {
     const { api, calls } = fake();
     await applyStarter(api, "/api/w/willow", starter("home"));
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
       "GET /api/w/willow/bootstrap",
       "PATCH /api/w/willow/services/svc-0",
-      "POST /api/w/willow/catalogue",
-      "POST /api/w/willow/catalogue",
-      "POST /api/w/willow/catalogue",
-      "POST /api/w/willow/catalogue",
-      "POST /api/w/willow/menus",
     ]);
     expect(calls[1]?.body).toEqual({ name: "Lunch" });
-    const menu = calls.at(-1)?.body as {
-      effectiveFrom: string;
-      days: Record<string, Record<string, string>>;
-      extras: Record<string, string[]>;
-    };
-    // From the first of the month, though the kitchen is made on the second: people and prices start there too.
-    expect(menu.effectiveFrom).toBe("2026-11-01");
-    expect(Object.keys(menu.days["svc-0"] ?? {})).toEqual(["1", "2", "3", "4", "5"]);
-    expect(new Set(Object.values(menu.days["svc-0"] ?? {})).size).toBe(1);
-    expect(menu.extras["svc-0"]).toHaveLength(2);
   });
 
   it("adds the first service when the kitchen has none, as one made through the API does", async () => {
     const { api, calls } = fake(false);
     await applyStarter(api, "/api/w/willow", starter("home"));
-    expect(calls.map((c) => `${c.method} ${c.path}`).slice(0, 3)).toEqual([
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
       "GET /api/w/willow/bootstrap",
       "POST /api/w/willow/services",
-      "POST /api/w/willow/catalogue",
     ]);
-    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
-    const menu = calls.at(-1)?.body as { days: Record<string, unknown> };
-    expect(Object.keys(menu.days)).toEqual(["id-1"]);
   });
 
-  it("sets up breakfast and dinner with two services, each with a cell for every working day", async () => {
+  it("sets up breakfast and dinner as two services, with no items and no menu", async () => {
     const { api, calls } = fake();
     await applyStarter(api, "/api/w/maple", starter("mess"));
-    expect(
-      calls
-        .filter((c) => c.path.endsWith("/services"))
-        .map((c) => (c.body as { name: string }).name),
-    ).toEqual(["Dinner"]);
-    const menu = calls.at(-1)?.body as { days: Record<string, Record<string, string>> };
-    expect(Object.keys(menu.days)).toHaveLength(2);
-    for (const week of Object.values(menu.days)) expect(Object.keys(week)).toHaveLength(5);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "GET /api/w/maple/bootstrap",
+      "PATCH /api/w/maple/services/svc-0",
+      "POST /api/w/maple/services",
+    ]);
+    expect(calls.some((c) => c.path.endsWith("/catalogue") || c.path.endsWith("/menus"))).toBe(
+      false,
+    );
   });
 
   it("carries no price: what food costs is the kitchen's to say", () => {

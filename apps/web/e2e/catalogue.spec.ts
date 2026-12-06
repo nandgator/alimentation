@@ -224,7 +224,7 @@ test("a kitchen with three services has the controls, and each does what it says
     for (const sv of ["Lunch", "Dinner", "Breakfast"])
       await choose(menu, `Tue, ${sv}`, "Not served");
     await expect(menu.getByText(/Nothing is served on Tue/)).toBeVisible();
-    await menu.getByRole("button", { name: "Add menu" }).click();
+    await menu.getByRole("button", { name: "Save menu" }).click();
     await expect(menu).toBeVisible();
     // Said twice once the send is refused: the live note beside the grid and the refusal at the top.
     await expect(menu.getByRole("alert")).toContainText(/Nothing is served on Tue/);
@@ -233,7 +233,7 @@ test("a kitchen with three services has the controls, and each does what it says
     expect(sent, "nothing was sent").toHaveLength(1);
     await choose(menu, "Tue, Dinner", "Veg");
     await expect(menu.getByText(/Nothing is served on Tue/)).toHaveCount(0);
-    await expect(menu.getByRole("button", { name: "Add menu" })).toBeEnabled();
+    await expect(menu.getByRole("button", { name: "Save menu" })).toBeEnabled();
     await expect(menu.getByText("Extras in Dinner")).toBeVisible();
     await expectAccessible(page, "new menu, three services");
     await shot(page, info, "c4-menu");
@@ -257,7 +257,7 @@ test("a kitchen with three services has the controls, and each does what it says
   expect(problems).toEqual([]);
 });
 
-test("a new kitchen starts from a home lunch, a mess or nothing, set up with ordinary calls", async ({
+test("a new kitchen asks for its meal times and adds only those services", async ({
   page,
 }, info) => {
   const stamp = Date.now().toString(36);
@@ -281,33 +281,30 @@ test("a new kitchen starts from a home lunch, a mess or nothing, set up with ord
       setup: { message: string }[];
     };
 
-  await test.step("home lunch is what a kitchen starts from if nothing is chosen", async () => {
+  await test.step("only lunch adds the Lunch service and nothing else: what is served and the menu are the person's", async () => {
     const slug = `home-${info.project.name}-${stamp}`;
     await start(slug, "Willow Home", /^Only lunch/);
     const b = await boot(slug);
     expect(b.services.map((s) => s.name)).toEqual(["Lunch"]);
-    expect(b.catalogue.map((i) => i.name)).toEqual(["Veg", "Non Veg", "Roti", "Curd"]);
-    expect(Object.keys(b.menu?.days ?? {})).toHaveLength(1);
-    expect(b.setup.map((s) => s.message)).toContain(
-      "Price 3 items to start billing: Veg, Roti, Curd.",
-    );
+    expect(b.catalogue).toEqual([]);
+    expect(b.menu).toBeNull();
     // The checklist says what is left, the people first; the server's own wording is not quoted.
     await expect(page.getByRole("heading", { name: "Set up your kitchen" })).toBeVisible();
     await expect(page.getByText("Add the people you feed")).toBeVisible();
-    await expect(page.getByText(/Price 4 items to start billing/)).toHaveCount(0);
-    await expectAccessible(page, "a home lunch kitchen");
+    await expect(page.getByRole("link", { name: /^What you serve/ })).toBeVisible();
+    await expectAccessible(page, "a kitchen with only lunch");
   });
 
-  await test.step("breakfast and dinner", async () => {
+  await test.step("breakfast and dinner are two services, again with nothing served yet", async () => {
     const slug = `mess-${info.project.name}-${stamp}`;
     await start(slug, "Maple Mess", /^Breakfast and dinner/);
     const b = await boot(slug);
     expect(b.services.map((s) => s.name)).toEqual(["Breakfast", "Dinner"]);
-    expect(b.catalogue.map((i) => i.name)).toEqual(["Breakfast", "Thali", "Khichdi", "Curd"]);
-    expect(Object.keys(b.menu?.days ?? {})).toHaveLength(2);
+    expect(b.catalogue).toEqual([]);
+    expect(b.menu).toBeNull();
     await page.goto(`/w/${slug}/setup/items`);
-    await expect(page.getByRole("main").getByText("Dinner", { exact: true }).first()).toBeVisible();
-    await expectAccessible(page, "what a mess serves");
+    await expect(page.getByText("Nothing to serve yet")).toBeVisible();
+    await expectAccessible(page, "a kitchen with breakfast and dinner");
     await shot(page, info, "c5-mess-catalogue");
   });
 

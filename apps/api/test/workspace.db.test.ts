@@ -181,9 +181,11 @@ describe("decisions, settlements, prices and rules never change", () => {
         (await dbError(rows(s.admin, `UPDATE ${table} SET ${key} = ${key}`))).code,
         `update ${table}`,
       ).toBe("42501");
-      expect((await dbError(rows(s.admin, `DELETE FROM ${table}`))).code, `delete ${table}`).toBe(
-        "42501",
-      );
+      // The admin replaces a menu by deleting it while its month is open (see the menu tests).
+      if (table !== "menu")
+        expect((await dbError(rows(s.admin, `DELETE FROM ${table}`))).code, `delete ${table}`).toBe(
+          "42501",
+        );
     }
     expect((await dbError(rows(s.admin, `DELETE FROM policy_version`))).code).toBe("42501");
   });

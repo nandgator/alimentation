@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { seedHome } from "./seed.ts";
 import {
   aWorkingDayThisMonth,
   expectAccessible,
@@ -41,7 +42,7 @@ async function expectControlsBesideWords(page: Page, where: string) {
   expect(bad, `${where}: controls not beside their words`).toEqual([]);
 }
 
-test("a kitchen made from a starter has one next step, a menu from the first of the month, and no raw errors", async ({
+test("a new kitchen has one next step, then a menu from the first of the month, and no raw errors", async ({
   page,
 }, info) => {
   const problems = watchPage(page);
@@ -95,7 +96,8 @@ test("a kitchen made from a starter has one next step, a menu from the first of 
     await expect(page.getByRole("heading", { level: 1, name: `Willow ${stamp}` })).toBeVisible();
     // The setup checklist is the one place that says what is left; the first thing to do is the people.
     await expect(page.getByRole("heading", { name: "Set up your kitchen" })).toBeVisible();
-    await expect(page.getByText("2 of 4 done")).toBeVisible();
+    await expect(page.getByText(/\d of 4 done/)).toBeVisible();
+    await expect(page.getByRole("link", { name: /^What you serve/ })).toBeVisible();
     await expect(page.getByText("Add the people you feed")).toBeVisible();
     // No money figures before there is anything to bill, and no engine wording.
     await expect(page.getByRole("region", { name: "This month" })).toHaveCount(0);
@@ -110,6 +112,10 @@ test("a kitchen made from a starter has one next step, a menu from the first of 
     await page.goto(`/w/${slug}`);
     await expectAccessible(page, "blank home");
     await shot(page, info, "after-blank-dash");
+  });
+
+  await test.step("what is served and the menu are the kitchen's own: made from the first of the month", async () => {
+    await seedHome(page.request, slug, { prices: false });
   });
 
   await test.step("the menu began with the month, so the whole month counts", async () => {

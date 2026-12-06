@@ -816,9 +816,7 @@ export function checkMenu(p: Prepared, m: NewMenu): Issue[] {
     }
   }
 
-  if (p.menus.some((x) => x.effectiveFrom === m.effectiveFrom)) {
-    out.push(err("DUPLICATE", MSG.duplicateMenu));
-  }
+  // A menu for a date that already has one replaces it, while the month is open (the check below).
   // The first menu serves nothing that was served before, so it may start whenever; a later one may not
   // reach back into a month that has been closed, which would change what that month's counts say.
   const closed = lastClosedMonth(p);

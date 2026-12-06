@@ -60,11 +60,13 @@ and the plate editor work in a kitchen that keeps none.
 
 ## What the database holds, whoever is writing
 
-- **Append-only** tables (`menu`, `menu_offer`, `menu_day`, `rate_card`, `rate_price`,
-  `policy_version`, `claim_decision`, `claim_reversal`, `settlement`, `audit_log`) have a trigger
-  that refuses `UPDATE` and `DELETE` even from the owner, and the application role has no privilege
-  to try. The one exception is the `policy_version` saved today, whose rules and `billing_from` may
-  be replaced today.
+- **Append-only** tables (`rate_card`, `rate_price`, `policy_version`, `claim_decision`,
+  `claim_reversal`, `settlement`, `audit_log`) have a trigger that refuses `UPDATE` and `DELETE`
+  even from the owner, and the application role has no privilege to try. The one exception is the
+  `policy_version` saved today, whose rules and `billing_from` may be replaced today. The menu
+  tables (`menu`, `menu_offer`, `menu_day`) are never updated either, but the admin replaces the
+  menu of a date by deleting it and writing it again in one transaction while that month has no
+  close; both steps are in the audit log.
 - **Who and when are stamped.** Triggers set `logged_by`/`logged_at`, `decided_by`/`decided_at`,
   `reversed_by`, `recorded_by` and `created_at` from the session, overwriting anything the caller
   sent.
