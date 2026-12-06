@@ -384,7 +384,6 @@ describe("copying plates", () => {
           qty: whole(1),
           portion: true,
           swaps: [id("egg")],
-          variants: { [id("egg")]: "Non veg" },
         },
       ],
       note: null,
@@ -419,7 +418,6 @@ describe("copying plates", () => {
           {
             dish: "Curry",
             swaps: ["Egg curry"],
-            variants: { "Egg curry": "Non veg" },
             portion: true,
           },
         ],
@@ -460,7 +458,6 @@ describe("copying plates", () => {
     expect(body.lines[0]).toMatchObject({
       dishId: "t-curry",
       swaps: ["t-egg"],
-      variants: { "t-egg": "Non veg" },
     });
   });
 });

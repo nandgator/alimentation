@@ -1,6 +1,7 @@
 import {
   type CatalogueItem,
   DEFAULT_POLICY,
+  type DietTag,
   type Holiday,
   holidayKey,
   type IsoDate,
@@ -30,6 +31,8 @@ export interface Snapshot {
   /** Whether the kitchen tracks money. One that does not has no prices and no money rules. */
   moneyEnabled: boolean;
   catalogue: CatalogueItem[];
+  /** The kitchen's diets, by name, so a copied item keeps its diet where the other kitchen has one of that name. */
+  diets?: DietTag[];
   services: Service[];
   menus: MenuVersion[];
   /** Every plate version of every meal. */
@@ -65,7 +68,6 @@ export interface NamedPlate {
     qty: number;
     portion: boolean;
     swaps: string[];
-    variants: Record<string, string>;
   }[];
   note: string | null;
 }
@@ -101,6 +103,8 @@ export type Step =
         unit: string;
         maxQty: number;
         fractions: boolean;
+        /** The name of its diet; resolved in the other kitchen when it is made. */
+        diet?: string;
       };
     }
   | { kind: "plate"; label: string; path: "/plates"; body: NamedPlate }
@@ -170,7 +174,6 @@ function plateByNames(p: NamedPlate): unknown {
       qty: l.qty,
       portion: l.portion,
       swaps: l.swaps.map(lower),
-      variants: Object.fromEntries(Object.entries(l.variants).map(([k, v]) => [lower(k), v])),
     })),
   };
 }
@@ -187,9 +190,6 @@ function namedPlate(v: PlateVersion, s: Snapshot): NamedPlate {
       qty: l.qty,
       portion: l.portion,
       swaps: l.swaps.map(item),
-      variants: Object.fromEntries(
-        Object.entries(l.variants ?? {}).map(([swap, label]) => [item(swap), label]),
-      ),
     })),
     note: v.note,
   };
@@ -301,6 +301,8 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
   }
 
   // What the target has under each name, and what this copy will add. Names are the key: ids are not shared.
+  const dietName = (it: CatalogueItem): string | undefined =>
+    it.dietId ? source.diets?.find((d) => d.id === it.dietId)?.name : undefined;
   const hasService = new Set(target.services.map((x) => lower(x.name)));
   const hasItem = new Map(target.catalogue.map((i) => [lower(i.name), i]));
   const willService = new Set<string>();
@@ -376,6 +378,7 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
           unit: it.unit,
           maxQty: it.maxQty,
           fractions: it.fractions === true,
+          ...(dietName(it) ? { diet: dietName(it) } : {}),
         },
       });
     } else if (there.kind !== it.kind || there.unit !== it.unit) {
@@ -543,7 +546,15 @@ export async function applyPlan(
   for (const s of steps) {
     try {
       let body: unknown = s.body;
-      if (s.kind === "menu") {
+      if (s.kind === "item") {
+        const { diet, ...rest } = s.body;
+        const theirs = diet
+          ? ((await get(`${workspacePath}/diets`)) as DietTag[]).find(
+              (d) => lower(d.name) === lower(diet) && d.archivedOn === null,
+            )
+          : undefined;
+        body = theirs ? { ...rest, dietId: theirs.id } : rest;
+      } else if (s.kind === "menu") {
         const { services, items } = await idsNow();
         body = {
           effectiveFrom: s.body.effectiveFrom,
@@ -574,13 +585,6 @@ export async function applyPlan(
             qty: l.qty,
             portion: l.portion,
             swaps: l.swaps.map((n) => need(items, n)),
-            ...(Object.keys(l.variants).length > 0
-              ? {
-                  variants: Object.fromEntries(
-                    Object.entries(l.variants).map(([n, v]) => [need(items, n), v]),
-                  ),
-                }
-              : {}),
           })),
         };
       } else if (s.kind === "prices") {

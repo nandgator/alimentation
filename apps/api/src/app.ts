@@ -83,6 +83,7 @@ import {
   ConfirmBody,
   CreateAgentKey,
   CreateClaim,
+  CreateDiet,
   CreateHoliday,
   CreateItem,
   CreateMenu,
@@ -135,6 +136,7 @@ import {
   SpecialsQuery,
   StandingQuery,
   StatementsQuery,
+  UpdateDiet,
   UpdateHoliday,
   UpdateItem,
   UpdatePerson,
@@ -1127,6 +1129,16 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   w.patch("/catalogue/:id", async (c) => {
     const b = await parse(c, UpdateItem);
     await svc(c).updateItem(who(c), c.req.param("id"), b);
+    return saved(c, undefined, 204);
+  });
+  w.get("/diets", async (c) => c.json(await svc(c).listDiets(who(c))));
+  w.post("/diets", async (c) => {
+    const b = await parse(c, CreateDiet);
+    return saved(c, await svc(c).addDiet(who(c), b), 201);
+  });
+  w.patch("/diets/:id", async (c) => {
+    const b = await parse(c, UpdateDiet);
+    await svc(c).updateDiet(who(c), c.req.param("id"), b);
     return saved(c, undefined, 204);
   });
   w.get("/services", async (c) => c.json(await svc(c).listServices(who(c))));

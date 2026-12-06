@@ -54,7 +54,6 @@ async function populated(): Promise<Kitchen> {
         qty: whole(1),
         portion: false,
         swaps: ["new:curry"],
-        variants: { "new:curry": "Non veg" },
       },
       { dishId: "new:roti", qty: whole(3), portion: true, swaps: [] },
     ],
@@ -209,10 +208,7 @@ describe("a kitchen with the meal model in it, leaving", () => {
     });
     await owner.close();
     expect(bundle.plates.length).toBe(2);
-    expect(bundle.plates[0]?.lines[0]).toMatchObject({
-      swaps: [k.curry],
-      variants: { [k.curry]: "Non veg" },
-    });
+    expect(bundle.plates[0]?.lines[0]).toMatchObject({ swaps: [k.curry] });
     expect(bundle.specials.map((x) => [x.mode, x.amount, x.note])).toEqual([
       ["replace", rupees(300), "For the festival"],
       ["optin", rupees(180), null],

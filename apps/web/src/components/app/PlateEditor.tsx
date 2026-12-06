@@ -229,14 +229,7 @@ export function PlateEditor({
                   id={`swaps-${l.key}`}
                   aria-label="Can swap for"
                   values={l.swaps}
-                  onValuesChange={(swaps) =>
-                    setLine(l.key, {
-                      swaps,
-                      variants: Object.fromEntries(
-                        Object.entries(l.variants).filter(([k]) => swaps.includes(k)),
-                      ),
-                    })
-                  }
+                  onValuesChange={(swaps) => setLine(l.key, { swaps })}
                   options={options.filter((o) => o.value !== l.dishId)}
                   archived={archived}
                   onCreate={makeDish}
@@ -244,28 +237,13 @@ export function PlateEditor({
                   placeholder="Add a dish people can have instead"
                 />
               </div>
-              {l.swaps.map((s) => (
-                <div key={s} className="flex flex-wrap items-end gap-4">
-                  <div className="flex flex-col gap-1">
-                    <Label
-                      htmlFor={`variant-${l.key}-${s}`}
-                      className="text-xs text-muted-foreground"
-                    >
-                      Label for {nameOf(s)} (optional, like “Non veg”)
-                    </Label>
-                    <input
-                      id={`variant-${l.key}-${s}`}
-                      className="h-11 pointer-fine:h-9 w-48 rounded-lg border border-input bg-transparent px-2.5 text-base md:text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                      value={l.variants[s] ?? ""}
-                      maxLength={30}
-                      onChange={(e) =>
-                        setLine(l.key, { variants: { ...l.variants, [s]: e.target.value } })
-                      }
-                    />
+              {l.swaps
+                .filter((s) => needs.has(s))
+                .map((s) => (
+                  <div key={s} className="flex flex-wrap items-end gap-4">
+                    {priceField(s, `Price of ${nameOf(s)}`)}
                   </div>
-                  {needs.has(s) ? priceField(s, `Price of ${nameOf(s)}`) : null}
-                </div>
-              ))}
+                ))}
               {own.map((x) => (
                 <p key={x.message} role="alert" className="text-sm text-destructive">
                   {x.message}

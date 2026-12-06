@@ -1,4 +1,10 @@
-import { addDays, type CatalogueItemDto, type ItemKind, type Service } from "@alimentation/core";
+import {
+  addDays,
+  type CatalogueItemDto,
+  type DietTag,
+  type ItemKind,
+  type Service,
+} from "@alimentation/core";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Controller } from "react-hook-form";
@@ -27,6 +33,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Dropdown } from "@/components/ui/dropdown";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Field,
@@ -55,9 +62,14 @@ import {
 import { type RetirePlan, retirePlan, retireWords } from "../retirePlan.ts";
 import { useLoad } from "../use-load.ts";
 
-type Target = { what: "service"; row: Service } | { what: "item"; row: CatalogueItemDto };
+type Target =
+  | { what: "service"; row: Service }
+  | { what: "item"; row: CatalogueItemDto }
+  | { what: "diet"; row: DietTag };
 
-const pathOf = (t: Target) => (t.what === "service" ? "services" : "catalogue");
+const pathOf = (t: Target) =>
+  t.what === "service" ? "services" : t.what === "diet" ? "diets" : "catalogue";
+const nameMax = (t: Target) => (t.what === "service" ? 40 : t.what === "diet" ? 30 : 60);
 const NAME_FIELD = { [ABOUT_NAME]: "name" } as const;
 
 /** What a row's badge says, in words and not in colour alone. */
@@ -132,6 +144,91 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   );
 }
 
+/** A new diet, such as Jain or Egg. */
+function AddDiet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const ws = useWorkspace();
+  const form = useAppForm(z.object({ name: nameRule(30) }), { name: "" });
+  return (
+    <FormModal
+      form={form}
+      title="Add a diet"
+      description="A diet such as Jain or Egg. Meals and dishes carry one, and each person has one, so a plate that offers a swap in their diet serves it without being asked."
+      submitLabel="Add diet"
+      busyLabel="Adding…"
+      onClose={onClose}
+      serverFields={NAME_FIELD}
+      onSubmit={async ({ name }) => {
+        try {
+          await postJson(`${ws.api}/diets`, { name });
+        } catch (e) {
+          throw aboutName(e);
+        }
+        toast.success(`${name} added.`);
+        onDone();
+      }}
+    >
+      <FormField name="name" label="Name">
+        {(f) => <Input {...f} maxLength={30} autoComplete="off" />}
+      </FormField>
+    </FormModal>
+  );
+}
+
+/** The diet of a meal or dish. */
+function ChangeDiet({
+  item,
+  diets,
+  onClose,
+  onDone,
+}: {
+  item: CatalogueItemDto;
+  diets: readonly DietTag[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const ws = useWorkspace();
+  const form = useAppForm(z.object({ dietId: z.string().min(1, "Choose a diet") }), {
+    dietId: item.dietId ?? "",
+  });
+  return (
+    <FormModal
+      form={form}
+      title={`Diet of ${item.name}`}
+      description="Plates already made keep their dishes. A person on this diet is served it where a plate offers it."
+      submitLabel="Save"
+      busyLabel="Saving…"
+      onClose={onClose}
+      onSubmit={async ({ dietId }) => {
+        await api.patch(`${ws.api}/catalogue/${item.id}`, { dietId });
+        toast.success(`${item.name} saved.`);
+        onDone();
+      }}
+    >
+      <DietField diets={diets} />
+    </FormModal>
+  );
+}
+
+/** The diet choice of a meal or dish form. Retired diets cannot be chosen. */
+function DietField({ diets }: { diets: readonly DietTag[] }) {
+  return (
+    <FormField name="dietId" label="Diet">
+      {(f) => (
+        <Dropdown {...f} className="w-full sm:w-72">
+          <option value="" disabled>
+            Choose a diet
+          </option>
+          {diets.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </Dropdown>
+      )}
+    </FormField>
+  );
+}
+
 const itemSchema = z
   .object({
     kind: z.enum(["meal", "dish", "addon"]),
@@ -143,8 +240,11 @@ const itemSchema = z
       .max(20, "Use 20 characters or fewer"),
     maxQty: z.string(),
     fractions: z.boolean(),
+    dietId: z.string(),
   })
   .superRefine((v, ctx) => {
+    if (v.kind !== "addon" && !v.dietId)
+      ctx.addIssue({ code: "custom", path: ["dietId"], message: "Choose a diet" });
     if (v.kind === "meal") return;
     const n = Number(v.maxQty);
     if (!/^\d+$/.test(v.maxQty) || n < 1 || n > 99)
@@ -179,7 +279,15 @@ const KINDS: { value: ItemKind; title: string; hint: string; unit: string }[] = 
 const kindWord = (k: ItemKind) => KINDS.find((x) => x.value === k)?.title ?? k;
 
 /** A new meal or add-on. Its kind, unit and largest quantity are fixed once it is made. */
-function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function AddItem({
+  diets,
+  onClose,
+  onDone,
+}: {
+  diets: readonly DietTag[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const ws = useWorkspace();
   const form = useAppForm(itemSchema, {
     kind: "meal",
@@ -187,6 +295,7 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
     unit: DEFAULT_NEW.meal.unit,
     maxQty: String(DEFAULT_NEW.addon.maxQty),
     fractions: false,
+    dietId: "",
   });
   const kind = form.watch("kind");
   return (
@@ -207,6 +316,7 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
             unit: v.unit,
             maxQty: v.kind === "meal" ? DEFAULT_NEW.meal.maxQty : Number(v.maxQty),
             fractions: v.kind !== "meal" && v.fractions,
+            ...(v.kind !== "addon" ? { dietId: v.dietId } : {}),
           });
         } catch (e) {
           throw aboutName(e);
@@ -258,6 +368,7 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
           </FormField>
         ) : null}
       </div>
+      {kind !== "addon" ? <DietField diets={diets} /> : null}
       {kind !== "meal" ? (
         <Controller
           control={form.control}
@@ -313,7 +424,7 @@ function Rename({
   onDone: () => void;
 }) {
   const ws = useWorkspace();
-  const form = useAppForm(z.object({ name: nameRule(target.what === "service" ? 40 : 60) }), {
+  const form = useAppForm(z.object({ name: nameRule(nameMax(target)) }), {
     name: target.row.name,
   });
   return (
@@ -336,7 +447,7 @@ function Rename({
       }}
     >
       <FormField name="name" label="Name">
-        {(f) => <Input {...f} maxLength={target.what === "service" ? 40 : 60} autoComplete="off" />}
+        {(f) => <Input {...f} maxLength={nameMax(target)} autoComplete="off" />}
       </FormField>
     </FormModal>
   );
@@ -546,7 +657,8 @@ export function ItemsTab() {
   const ws = useWorkspace();
   const { boot } = ws;
   const items = useLoad(() => getJson<CatalogueItemDto[]>(`${ws.api}/catalogue`), ws.api);
-  const [adding, setAdding] = useState<"service" | "item" | null>(null);
+  const [adding, setAdding] = useState<"service" | "item" | "diet" | null>(null);
+  const [dietOf, setDietOf] = useState<CatalogueItemDto | null>(null);
   const [rename, setRename] = useState<Target | null>(null);
   const setParts = async (item: CatalogueItemDto) => {
     try {
@@ -572,10 +684,23 @@ export function ItemsTab() {
       toast.error(e instanceof Error ? e.message : "That did not save.");
     }
   };
+  // A diet stays on what carries it, so retiring one is quiet and can be undone with Bring back.
+  const retireDiet = async (d: DietTag) => {
+    try {
+      await api.patch(`${ws.api}/diets/${d.id}`, { archived: true });
+      toast.success(`${d.name} retired.`);
+      done();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That did not save.");
+    }
+  };
   const [retire, setRetire] = useState<Target | null>(null);
   const [plate, setPlate] = useState<CatalogueItemDto | null>(null);
   const all = items.data ?? (boot.catalogue as CatalogueItemDto[]);
   const services = inOrder(boot.services);
+  const diets = [...boot.diets].sort((a, b) => a.position - b.position);
+  const liveDiets = diets.filter((d) => !retiredBy(d, boot.today));
+  const dietName = (id: string | null | undefined) => diets.find((d) => d.id === id)?.name ?? "";
   const liveServices = services.filter((s) => !retiredBy(s, boot.today));
   const done = () => {
     items.reload();
@@ -602,6 +727,13 @@ export function ItemsTab() {
       cell: kindOf,
       sort: kindOf,
       facet: { label: "Type", value: kindOf },
+    },
+    {
+      id: "diet",
+      header: "Diet",
+      cell: (i) => dietName(i.dietId),
+      sort: (i) => dietName(i.dietId),
+      facet: { label: "Diet", value: (i) => dietName(i.dietId) || "None" },
     },
     {
       id: "unit",
@@ -634,6 +766,11 @@ export function ItemsTab() {
     { id: "status", header: "Status", cell: (s) => <Standing row={s} today={boot.today} /> },
   ];
 
+  const dietColumns: DataColumn<DietTag>[] = [
+    { id: "name", header: "Name", cell: (d) => d.name, sort: (d) => d.name },
+    { id: "status", header: "Status", cell: (d) => <Standing row={d} today={boot.today} /> },
+  ];
+
   const actions = (target: (row: never) => Target, canRetire: (row: never) => boolean) =>
     ((row: never) => (
       <>
@@ -648,6 +785,14 @@ export function ItemsTab() {
         <DropdownMenuItem disabled={!ws.writable} onClick={() => setRename(target(row))}>
           Rename
         </DropdownMenuItem>
+        {target(row).what === "item" && (target(row).row as CatalogueItemDto).kind !== "addon" ? (
+          <DropdownMenuItem
+            disabled={!ws.writable}
+            onClick={() => setDietOf(target(row).row as CatalogueItemDto)}
+          >
+            Change diet…
+          </DropdownMenuItem>
+        ) : null}
         {target(row).what === "item" && (target(row).row as CatalogueItemDto).kind !== "meal" ? (
           <DropdownMenuItem
             disabled={!ws.writable}
@@ -663,7 +808,14 @@ export function ItemsTab() {
             Bring back
           </DropdownMenuItem>
         ) : null}
-        {canRetire(row) ? (
+        {canRetire(row) && target(row).what === "diet" ? (
+          <DropdownMenuItem
+            disabled={!ws.writable}
+            onClick={() => void retireDiet(target(row).row as DietTag)}
+          >
+            Retire
+          </DropdownMenuItem>
+        ) : canRetire(row) ? (
           <DropdownMenuItem
             variant="destructive"
             disabled={!ws.writable}
@@ -756,8 +908,52 @@ export function ItemsTab() {
         />
       </Section>
 
+      <Section
+        title="Diets"
+        description="Meals and dishes carry one, and each person has one. Where a plate offers a swap in a person's diet, they are served it without asking."
+        actions={
+          <Button type="button" disabled={!ws.writable} onClick={() => setAdding("diet")}>
+            <PlusIcon aria-hidden="true" data-icon="inline-start" />
+            Add a diet
+          </Button>
+        }
+      >
+        <DataTable
+          data={diets}
+          columns={dietColumns}
+          getRowId={(d) => d.id}
+          caption="Diets"
+          noun={{ one: "diet", other: "diets" }}
+          searchable={false}
+          rowLabel={(d) => d.name}
+          rowActions={actions(
+            (d: DietTag) => ({ what: "diet", row: d }),
+            (d: DietTag) => d.archivedOn === null && liveDiets.length > 1,
+          )}
+          mobile={{
+            title: (d) => d.name,
+            trailing: (d) => <Standing row={d} today={boot.today} />,
+          }}
+        />
+      </Section>
+
+      {adding === "diet" ? <AddDiet onClose={() => setAdding(null)} onDone={done} /> : null}
+      {dietOf ? (
+        <ChangeDiet
+          key={dietOf.id}
+          item={dietOf}
+          diets={liveDiets}
+          onClose={() => setDietOf(null)}
+          onDone={() => {
+            setDietOf(null);
+            done();
+          }}
+        />
+      ) : null}
       {adding === "service" ? <AddService onClose={() => setAdding(null)} onDone={done} /> : null}
-      {adding === "item" ? <AddItem onClose={() => setAdding(null)} onDone={done} /> : null}
+      {adding === "item" ? (
+        <AddItem diets={liveDiets} onClose={() => setAdding(null)} onDone={done} />
+      ) : null}
       {rename ? (
         <Rename key={rename.row.id} target={rename} onClose={() => setRename(null)} onDone={done} />
       ) : null}

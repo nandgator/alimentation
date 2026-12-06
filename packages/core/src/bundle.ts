@@ -134,11 +134,26 @@ export const BundleSchema = z
           unit: z.string().min(1).max(20),
           maxQty: int.min(1).max(99),
           fractions: z.boolean().optional(),
+          dietId: nullable(uuid).optional(),
           archivedOn: nullable(date),
           createdBy: nullable(uuid),
         })
         .strict(),
     ),
+    /** The kitchen's diets. Bundles made before they existed do not have them. */
+    diets: z
+      .array(
+        z
+          .object({
+            id: uuid,
+            name: z.string().min(1).max(30),
+            position: int,
+            archivedOn: nullable(date),
+            createdBy: nullable(uuid),
+          })
+          .strict(),
+      )
+      .optional(),
     services: z.array(
       z
         .object({
@@ -192,7 +207,6 @@ export const BundleSchema = z
                 portion: z.boolean(),
                 swaps: z.array(uuid),
                 /** A label on swaps ("Non veg"), keyed by the swap's dish id. */
-                variants: z.record(uuid, z.string().min(1).max(30)).optional(),
               })
               .strict(),
           ),
@@ -314,6 +328,7 @@ export const BundleSchema = z
           contact: nullable(z.string()),
           /** The kitchen's own code for the person. Bundles made before it existed do not have it. */
           externalKey: z.string().nullable().optional(),
+          dietId: z.string().nullable().optional(),
           status: z.enum(["ACTIVE", "DISABLED"]),
           activeFrom: nullable(date),
           activeTo: nullable(date),
@@ -724,8 +739,6 @@ export function referenceProblems(b: BundleBody): string[] {
         if (swaps.has(sw)) out.push("plates: a swap is listed twice");
         swaps.add(sw);
       }
-      for (const k of Object.keys(l.variants ?? {}))
-        if (!swaps.has(k)) out.push("plates: a swap label is for a dish that is not a swap");
     }
   }
   const replaced = new Set<string>();

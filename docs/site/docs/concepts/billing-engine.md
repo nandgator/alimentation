@@ -58,6 +58,11 @@ On a meal row the plate is resolved in layers, each merged into the one below fi
 (`plate.ts`, `resolvePlate`): the **plate** of the meal (the special's if one replaces the menu's
 meal on that date, otherwise the menu meal's plate in force), then the person's **regular changes**
 (`standing`) that cover the date, then the person's **day changes** (`Plate` entries on that date).
+A person's diet comes first. Where a plate line has a swap that carries the person's diet and the
+dish itself does not, they are served that swap without asking; it is the plate they are billed on,
+the cook counts, and a leave is charged on. Their regular and day changes are laid over it and win.
+A person with no diet, or a plate with no option in their diet, is served the menu's plate.
+
 A swap must be one the plate offers and a portion must be one the dish allows; a change that cannot
 apply is set aside and reported on the row in `ignored`, with a reason (`NOT_ON_PLATE`,
 `SWAP_NOT_OFFERED`, `PORTION_FIXED`, `ARCHIVED` or `CLAMPED`). Regular changes carry onto a special

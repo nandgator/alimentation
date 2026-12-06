@@ -48,8 +48,8 @@ const data = (over: Partial<ChoiceData> = {}, two = false): ChoiceData =>
         pricing: "plate",
         lessCredits: true,
         lines: [
-          { dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"], variants: {} },
-          { dishId: "roti", qty: whole(3), portion: true, swaps: [], variants: {} },
+          { dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"] },
+          { dishId: "roti", qty: whole(3), portion: true, swaps: [] },
         ],
         note: null,
       },

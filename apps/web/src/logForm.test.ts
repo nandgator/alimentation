@@ -162,7 +162,7 @@ describe("the log form, built from the legal choices", () => {
           effectiveFrom: "2026-04-01",
           pricing: "plate",
           lessCredits: true,
-          lines: [{ dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"], variants: {} }],
+          lines: [{ dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"] }],
           note: null,
         },
       ],

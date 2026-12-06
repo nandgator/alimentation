@@ -91,6 +91,8 @@ export const CreatePerson = z.object({
   activeTo: IsoDate.nullish(),
   /** The kitchen's own code for the person (a room or staff number). Unique, and fixed once set. */
   externalKey: z.string().max(64).nullish(),
+  /** What a plate with options serves this person without being asked; null for none. */
+  dietId: z.uuid().nullish(),
 });
 
 export const UpdatePerson = z.object({
@@ -101,6 +103,8 @@ export const UpdatePerson = z.object({
   status: z.enum(["ACTIVE", "DISABLED"]).optional(),
   /** Can be given to a person who has none, or repeated as it is; any other change is refused. */
   externalKey: z.string().max(64).nullish(),
+  /** What a plate with options serves this person without being asked; null for none. */
+  dietId: z.uuid().nullish(),
 });
 
 /**
@@ -163,6 +167,17 @@ export const CreateItem = z.object({
   maxQty: z.number().int().min(1).max(99).default(20),
   /** Whether it can be taken in parts (half a plate). Off by default. */
   fractions: z.boolean().default(false),
+  /** The diet of a meal or dish: one of the kitchen's own. The first live one when left out; an add-on has none. */
+  dietId: z.uuid().nullish(),
+});
+
+/** A diet the kitchen names (Veg, Jain). */
+export const CreateDiet = z.object({ name: z.string().min(1).max(30) });
+/** Rename a diet, retire it from today, or bring it back. */
+export const UpdateDiet = z.object({
+  name: z.string().min(1).max(30).optional(),
+  archived: z.literal(true).optional(),
+  restore: z.literal(true).optional(),
 });
 
 /** Rename an item, or retire it (once) from a date: `archived: true` means from today. */
@@ -174,6 +189,8 @@ export const UpdateItem = z.object({
   restore: z.literal(true).optional(),
   /** Switch parts on or off; off is refused once anything has been recorded in parts. */
   fractions: z.boolean().optional(),
+  /** Change the diet of a meal or dish. */
+  dietId: z.uuid().optional(),
 });
 
 /** Which services a member takes, from when to when (both days included): the whole list, replacing the last. */
@@ -226,6 +243,8 @@ const NewItem = z.object({
   unit: z.string().min(1).max(20),
   maxQty: z.number().int().min(1).max(99).default(20),
   fractions: z.boolean().default(false),
+  /** The diet of a meal or dish; the first live one when left out. */
+  dietId: z.uuid().nullish(),
 });
 
 /** The price of an item made on the way or already there, to be added to the card in force (admin, money kitchens). */
@@ -243,7 +262,6 @@ const PlateLineBody = z.object({
   portion: z.boolean().default(false),
   swaps: z.array(IdOrRef).max(30).default([]),
   /** A label on swaps ("Non veg"), keyed by the swap's id. */
-  variants: z.record(z.string(), z.string().min(1).max(30)).optional(),
 });
 
 const PlateBody = z.object({

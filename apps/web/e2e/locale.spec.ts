@@ -27,7 +27,7 @@ test("a kitchen made in the United States writes dollars and month-first dates, 
     await expect(summary).toContainText("financial year from January");
     await page.getByRole("button", { name: "Change" }).click();
     await expect(page.getByLabel("Currency")).toContainText("(USD)");
-    await expect(page.getByLabel("Weeks start on")).toContainText("Sunday");
+    await expect(page.getByLabel("Weeks start on", { exact: true })).toContainText("Sun");
     await expect(page.getByLabel("Dates are written")).toContainText("month, day, year");
     await shot(page, info, "usd-region-step");
     await page.getByRole("button", { name: "Done" }).click();

@@ -114,6 +114,20 @@ CREATE FUNCTION workspace_today() RETURNS date
   LANGUAGE sql STABLE
   AS $$ SELECT (now() AT TIME ZONE (SELECT time_zone FROM workspace))::date $$;
 
+-- A diet the kitchen names. A dish or meal carries one and a person has one, so a plate that offers a swap in
+-- their diet serves it without being asked. Veg and Non veg are there from the start; the kitchen adds its own
+-- (Jain, Egg). Retired like a service, never deleted.
+CREATE TABLE diet_tag (
+  id          uuid PRIMARY KEY DEFAULT uuidv7(),
+  name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 30),
+  position    smallint NOT NULL DEFAULT 0,
+  archived_on date,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  created_by  uuid
+);
+CREATE UNIQUE INDEX diet_tag_name ON diet_tag (lower(name));
+INSERT INTO diet_tag (name, position) VALUES ('Veg', 0), ('Non veg', 1);
+
 CREATE TABLE person (
   id          uuid PRIMARY KEY DEFAULT uuidv7(),
   -- The sign-in account (held by the platform) this person logs in as.
@@ -122,6 +136,8 @@ CREATE TABLE person (
   name_enc    enc_blob NOT NULL,
   contact_enc enc_blob,
   status      text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISABLED')),
+  -- What a plate with options serves this person without being asked.
+  diet_id     uuid REFERENCES diet_tag (id),
   active_from date,
   active_to   date,
   created_at  timestamptz NOT NULL DEFAULT now(),
@@ -187,6 +203,8 @@ CREATE TABLE catalogue_item (
   -- Whether it can be taken in parts (half a plate). A quantity is a whole number of 120ths of a unit, so a whole
   -- unit is 120, a half is 60, and a dish that does not take parts only ever holds multiples of 120.
   fractions  boolean NOT NULL DEFAULT false,
+  -- The diet of a meal or dish; an add-on has none.
+  diet_id    uuid REFERENCES diet_tag (id),
   archived_on date,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
@@ -274,8 +292,6 @@ CREATE TABLE plate_swap (
   position  integer NOT NULL CHECK (position >= 0),
   swap_to   uuid NOT NULL,
   swap_kind text NOT NULL DEFAULT 'dish' CHECK (swap_kind = 'dish'),
-  -- An optional label ("Non veg"), so one tap can apply every swap that carries it. The server stays slot-based.
-  variant   text CHECK (variant IS NULL OR length(variant) BETWEEN 1 AND 30),
   FOREIGN KEY (plate_id, dish_id) REFERENCES plate_line (plate_id, dish_id) ON DELETE CASCADE,
   FOREIGN KEY (swap_to, swap_kind) REFERENCES catalogue_item (id, kind),
   CHECK (swap_to <> dish_id),
@@ -925,6 +941,8 @@ CREATE TRIGGER service_keep_archived_once BEFORE UPDATE ON service
   FOR EACH ROW EXECUTE FUNCTION keep_archived_once();
 CREATE TRIGGER catalogue_item_keep_archived_once BEFORE UPDATE ON catalogue_item
   FOR EACH ROW EXECUTE FUNCTION keep_archived_once();
+CREATE TRIGGER diet_tag_keep_archived_once BEFORE UPDATE ON diet_tag
+  FOR EACH ROW EXECUTE FUNCTION keep_archived_once();
 
 -- Behaviour hangs on the kind, the unit is what a count is of, and the largest quantity is what an entry was
 -- checked against: none of them changes under an item that has been used. A rename is allowed (and audited).
@@ -1469,6 +1487,8 @@ CREATE TRIGGER rate_card_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER menu_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON menu
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER diet_tag_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON diet_tag
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER service_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON service
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER catalogue_item_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON catalogue_item
@@ -1584,6 +1604,8 @@ CREATE TRIGGER rate_card_audit AFTER INSERT OR UPDATE OR DELETE ON rate_card
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
 CREATE TRIGGER menu_audit AFTER INSERT OR UPDATE OR DELETE ON menu
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
+CREATE TRIGGER diet_tag_audit AFTER INSERT OR UPDATE OR DELETE ON diet_tag
+  FOR EACH ROW EXECUTE FUNCTION audit_row('id');
 CREATE TRIGGER service_audit AFTER INSERT OR UPDATE OR DELETE ON service
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
 CREATE TRIGGER catalogue_item_audit AFTER INSERT OR UPDATE OR DELETE ON catalogue_item
@@ -1673,6 +1695,7 @@ ALTER TABLE kitchen_locale ENABLE ROW LEVEL SECURITY;
 ALTER TABLE person ENABLE ROW LEVEL SECURITY;
 ALTER TABLE policy_version ENABLE ROW LEVEL SECURITY;
 ALTER TABLE service ENABLE ROW LEVEL SECURITY;
+ALTER TABLE diet_tag ENABLE ROW LEVEL SECURITY;
 ALTER TABLE catalogue_item ENABLE ROW LEVEL SECURITY;
 ALTER TABLE person_service ENABLE ROW LEVEL SECURITY;
 ALTER TABLE menu ENABLE ROW LEVEL SECURITY;
@@ -1714,6 +1737,10 @@ CREATE POLICY policy_admin_insert ON policy_version FOR INSERT WITH CHECK (app_r
 CREATE POLICY policy_admin_replace ON policy_version FOR UPDATE
   USING (app_role() = 'admin' AND effective_from = workspace_today()) WITH CHECK (app_role() = 'admin');
 
+CREATE POLICY diet_tag_read ON diet_tag FOR SELECT USING (app_role() IS NOT NULL);
+CREATE POLICY diet_tag_admin_insert ON diet_tag FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY diet_tag_admin_update ON diet_tag FOR UPDATE
+  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
 CREATE POLICY service_read ON service FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY service_admin_insert ON service FOR INSERT WITH CHECK (app_role() = 'admin');
 CREATE POLICY service_admin_update ON service FOR UPDATE
@@ -1899,6 +1926,7 @@ SELECT grant_to_app('SELECT, INSERT, UPDATE', 'person');
 SELECT grant_to_app('SELECT, INSERT', 'policy_version');
 SELECT grant_to_app('UPDATE (doc, billing_from)', 'policy_version');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'service');
+SELECT grant_to_app('SELECT, INSERT, UPDATE', 'diet_tag');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'catalogue_item');
 SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'person_service');
 SELECT grant_to_app('SELECT, INSERT, DELETE', 'menu');

@@ -94,6 +94,19 @@ meal. The editor has a shortcut, **This meal has choices**, that makes this plat
 meal-time choices when a kitchen is made ("Only lunch", "Breakfast and dinner", "Breakfast, lunch
 and dinner") are built the same way.
 
+## Diets
+
+A kitchen starts with two diets, _Veg_ and _Non veg_. Under **Diets** on the same page you can add
+others, such as _Jain_ or _Egg_, rename them, retire them and bring them back.
+
+A meal or dish carries one diet, chosen when it is added and changed later with **Change diet…**. An
+extra has none. Each person has a diet too, set under **People** (or none).
+
+When a plate offers a swap, the person is served the one that has their diet without asking. If the
+dish on the plate is already their diet, or no option is, they get the plate as it is. A change they
+make themselves still wins, and the bill, the cook's count and a leave charged on the usual plate
+all follow the plate they are served.
+
 ## Services
 
 A **service** is a time of day you serve: Lunch, or Breakfast, Lunch and Dinner. A kitchen needs

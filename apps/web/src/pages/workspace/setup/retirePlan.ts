@@ -41,15 +41,11 @@ function without(v: PlateVersion, dishId: string, effectiveFrom: IsoDate): Plate
       .filter((l) => l.dishId !== dishId)
       .map((l) => {
         const swaps = l.swaps.filter((s) => s !== dishId);
-        const variants = Object.fromEntries(
-          Object.entries(l.variants ?? {}).filter(([k]) => k !== dishId),
-        );
         return {
           dishId: l.dishId,
           qty: l.qty,
           portion: l.portion,
           swaps: [...swaps],
-          ...(Object.keys(variants).length > 0 ? { variants } : {}),
         };
       }),
     note: v.note,

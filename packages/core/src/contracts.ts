@@ -6,6 +6,7 @@ import type { Paise } from "./money.ts";
 import type { PolicyView } from "./policy.ts";
 import type {
   CatalogueItem,
+  DietTag,
   Enrolment,
   Holiday,
   LogAction,
@@ -37,6 +38,8 @@ export interface PersonDto {
   linked: boolean;
   /** The kitchen's own code for this person, such as a room or a staff number; once set it never changes. Only the admin is shown it. */
   externalKey: string | null;
+  /** The person's diet: what a plate with options serves them without being asked. */
+  dietId?: string | null;
 }
 
 export interface StatementDto extends Statement {
@@ -88,6 +91,8 @@ export interface BootstrapDto {
   /** What the kitchen serves, retired items included, so history can name them. */
   catalogue: CatalogueItem[];
   services: Service[];
+  /** The diets the kitchen names, retired ones included. */
+  diets: DietTag[];
   /** Which services each consumer takes. The admin and the supplier see all of them; a consumer, their own. */
   enrolments: Enrolment[];
   /** The menu in force today. Every kitchen has one to make. */

@@ -26,9 +26,6 @@ import {
   type SlotEdits,
   SOURCE_WORD,
   submitLabel,
-  toggleVariant,
-  variantChips,
-  variantOn,
 } from "@/plates";
 import { DateField } from "./DateField";
 import { Money } from "./Money";
@@ -96,7 +93,6 @@ export function PlateSheet({
   const note = ruleNote(rule, actor);
   const rows = editableLines(plate);
   const fixed = fixedLines(plate);
-  const chips = variantChips(plate.version);
   const changes = changesFrom(plate, edits);
   const sum = total?.(edits) ?? null;
   const dish = (id: string) => itemName(words, id);
@@ -185,23 +181,6 @@ export function PlateSheet({
               ) : null}
             </div>
           </div>
-        </div>
-      ) : null}
-
-      {chips.length > 0 ? (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Quick choices">
-          {chips.map((c) => (
-            <Button
-              key={c.label}
-              type="button"
-              size="sm"
-              variant={variantOn(c, edits) ? "default" : "outline"}
-              aria-pressed={variantOn(c, edits)}
-              onClick={() => onEdits(toggleVariant(edits, c))}
-            >
-              {c.label}
-            </Button>
-          ))}
         </div>
       ) : null}
 

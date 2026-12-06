@@ -46,6 +46,7 @@ export const AUDITED = [
   "kitchen_locale",
   "person",
   "policy_version",
+  "diet_tag",
   "service",
   "catalogue_item",
   "person_service",
@@ -250,6 +251,16 @@ export async function importBundle(
           p.createdBy,
         ]),
       );
+      // A new kitchen starts with Veg and Non veg; the bundle's own diets replace them.
+      if (bundle.diets && bundle.diets.length > 0) {
+        await tx.query("DELETE FROM diet_tag");
+        await insertMany(
+          tx,
+          "diet_tag",
+          ["id", "name", "position", "archived_on", "created_by"],
+          bundle.diets.map((x) => [x.id, x.name, x.position, x.archivedOn, x.createdBy]),
+        );
+      }
       await insertMany(
         tx,
         "person",
@@ -259,6 +270,7 @@ export async function importBundle(
           "name_enc",
           "contact_enc",
           "external_key",
+          "diet_id",
           "status",
           "active_from",
           "active_to",
@@ -271,6 +283,7 @@ export async function importBundle(
             await enc("person", "name_enc", p.id, p.name),
             await enc("person", "contact_enc", p.id, p.contact),
             p.externalKey ?? null,
+            p.dietId ?? null,
             p.status,
             p.activeFrom,
             p.activeTo,
@@ -287,7 +300,17 @@ export async function importBundle(
       await insertMany(
         tx,
         "catalogue_item",
-        ["id", "kind", "name", "unit", "max_qty", "fractions", "archived_on", "created_by"],
+        [
+          "id",
+          "kind",
+          "name",
+          "unit",
+          "max_qty",
+          "fractions",
+          "diet_id",
+          "archived_on",
+          "created_by",
+        ],
         bundle.catalogue.map((i) => [
           i.id,
           i.kind,
@@ -295,6 +318,7 @@ export async function importBundle(
           i.unit,
           i.maxQty,
           i.fractions ?? false,
+          i.dietId ?? null,
           i.archivedOn,
           i.createdBy,
         ]),
@@ -359,11 +383,9 @@ export async function importBundle(
       await insertMany(
         tx,
         "plate_swap",
-        ["plate_id", "dish_id", "position", "swap_to", "variant"],
+        ["plate_id", "dish_id", "position", "swap_to"],
         bundle.plates.flatMap((v) =>
-          v.lines.flatMap((l) =>
-            l.swaps.map((to, i) => [v.id, l.dishId, i, to, l.variants?.[to] ?? null]),
-          ),
+          v.lines.flatMap((l) => l.swaps.map((to, i) => [v.id, l.dishId, i, to])),
         ),
       );
       // Asks before the entries and regular changes that carry their ids. `result_id` and `ends_id` are plain ids.

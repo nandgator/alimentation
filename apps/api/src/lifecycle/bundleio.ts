@@ -69,6 +69,7 @@ export async function readBundleBody(
     policies,
     catalogue,
     services,
+    diets,
     enrolments,
     menus,
     offers,
@@ -95,9 +96,10 @@ export async function readBundleBody(
   ] = await Promise.all([
     tx.query<R>("SELECT effective_from, billing_from, doc, created_by FROM policy_version"),
     tx.query<R>(
-      "SELECT id, kind, name, unit, max_qty, fractions, archived_on, created_by FROM catalogue_item",
+      "SELECT id, kind, name, unit, max_qty, fractions, diet_id, archived_on, created_by FROM catalogue_item",
     ),
     tx.query<R>("SELECT id, name, position, archived_on, created_by FROM service"),
+    tx.query<R>("SELECT id, name, position, archived_on, created_by FROM diet_tag"),
     tx.query<R>("SELECT id, person_id, service_id, active_from, active_to FROM person_service"),
     tx.query<R>("SELECT id, effective_from, note, created_by FROM menu"),
     tx.query<R>("SELECT menu_id, service_id, item_id FROM menu_offer"),
@@ -106,7 +108,7 @@ export async function readBundleBody(
       "SELECT id, meal_id, effective_from, pricing, less_credits, note, created_by FROM plate_version",
     ),
     tx.query<R>("SELECT plate_id, position, dish_id, qty, portion FROM plate_line"),
-    tx.query<R>("SELECT plate_id, dish_id, position, swap_to, variant FROM plate_swap"),
+    tx.query<R>("SELECT plate_id, dish_id, position, swap_to FROM plate_swap"),
     tx.query<R>(
       "SELECT id, on_date, service_id, meal_id, mode, amount, late, note_enc, created_by, created_at FROM special",
     ),
@@ -125,7 +127,7 @@ export async function readBundleBody(
       : none,
     tx.query<R>("SELECT id, name, on_date, location, confirmed, created_by FROM holiday"),
     tx.query<R>(
-      "SELECT id, role, name_enc, contact_enc, external_key, status, active_from, active_to, created_at FROM person",
+      "SELECT id, role, name_enc, contact_enc, external_key, diet_id, status, active_from, active_to, created_at FROM person",
     ),
     tx.query<R>(
       "SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, swap_to, qty, special_id, request_id, note_enc, logged_by, logged_at, changed_at FROM log_entry",
@@ -187,6 +189,7 @@ export async function readBundleBody(
       name: must(await dec("person", "name_enc", p.id, p.name_enc)),
       contact: await dec("person", "contact_enc", p.id, p.contact_enc),
       externalKey: (p.external_key as string | null) ?? null,
+      ...(p.diet_id ? { dietId: p.diet_id as string } : {}),
       status: p.status,
       activeFrom: p.active_from ?? null,
       activeTo: p.active_to ?? null,
@@ -233,10 +236,21 @@ export async function readBundleBody(
         unit: i.unit as string,
         maxQty: i.max_qty as number,
         ...(i.fractions === true ? { fractions: true } : {}),
+        ...(i.diet_id ? { dietId: i.diet_id as string } : {}),
         archivedOn: (i.archived_on as string | null) ?? null,
         createdBy: (i.created_by as string | null) ?? null,
       })),
       (i) => i.id,
+    ),
+    diets: byKey(
+      diets.map((x) => ({
+        id: x.id as string,
+        name: x.name as string,
+        position: x.position as number,
+        archivedOn: (x.archived_on as string | null) ?? null,
+        createdBy: (x.created_by as string | null) ?? null,
+      })),
+      (x) => x.id,
     ),
     services: byKey(
       services.map((x) => ({
@@ -292,7 +306,6 @@ export async function readBundleBody(
             qty: l.qty,
             portion: l.portion,
             swaps: [...l.swaps],
-            ...(l.variants ? { variants: { ...l.variants } } : {}),
           })),
           note,
           createdBy: (v.created_by as string | null) ?? null,

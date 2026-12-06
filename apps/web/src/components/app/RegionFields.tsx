@@ -113,12 +113,15 @@ export function RegionFields({
   value,
   onChange,
   showCurrency = true,
+  showWeekStart = true,
   currencyLockedReason,
   disabled = false,
 }: {
   value: KitchenLocale;
   onChange: (next: KitchenLocale) => void;
   showCurrency?: boolean;
+  /** False where the form asks it elsewhere. */
+  showWeekStart?: boolean;
   /** Set when the currency cannot change: why. */
   currencyLockedReason?: string;
   disabled?: boolean;
@@ -243,25 +246,27 @@ export function RegionFields({
           not move any recorded day.
         </FieldDescription>
       </Field>
-      <Field>
-        <FieldLabel htmlFor={`${id}-week`}>Weeks start on</FieldLabel>
-        <Dropdown
-          id={`${id}-week`}
-          className="w-full"
-          disabled={disabled}
-          value={String(value.weekStart)}
-          onChange={(e) => set({ weekStart: Number(e.target.value) as Weekday })}
-        >
-          {WEEKDAYS.map((name, i) => (
-            <option key={name} value={i}>
-              {name}
-            </option>
-          ))}
-        </Dropdown>
-        <FieldDescription>
-          The first column of a calendar. Working days are set separately, under Rules.
-        </FieldDescription>
-      </Field>
+      {showWeekStart ? (
+        <Field>
+          <FieldLabel htmlFor={`${id}-week`}>Weeks start on</FieldLabel>
+          <Dropdown
+            id={`${id}-week`}
+            className="w-full"
+            disabled={disabled}
+            value={String(value.weekStart)}
+            onChange={(e) => set({ weekStart: Number(e.target.value) as Weekday })}
+          >
+            {WEEKDAYS.map((name, i) => (
+              <option key={name} value={i}>
+                {name}
+              </option>
+            ))}
+          </Dropdown>
+          <FieldDescription>
+            The first column of a calendar. Working days are set separately, under Rules.
+          </FieldDescription>
+        </Field>
+      ) : null}
       <Field>
         <FieldLabel htmlFor={`${id}-dates`}>Dates are written</FieldLabel>
         <Dropdown

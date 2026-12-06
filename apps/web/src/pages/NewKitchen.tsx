@@ -490,7 +490,12 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
           {regionSummary(region, keepsMoney)}
         </p>
         {regionOpen ? (
-          <RegionFields value={region} onChange={setRegion} showCurrency={keepsMoney} />
+          <RegionFields
+            value={region}
+            onChange={setRegion}
+            showCurrency={keepsMoney}
+            showWeekStart={false}
+          />
         ) : null}
       </div>
       <SubmitButton busy="Creating…" className="w-full sm:w-auto sm:self-start" disabled={full}>

@@ -7,6 +7,7 @@ import { AppForm, DateField, FormDialog, FormField, toast, useAppForm } from "@/
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Dropdown } from "@/components/ui/dropdown";
 import {
   Field,
   FieldContent,
@@ -40,6 +41,7 @@ const schema = z
         /^([A-Za-z0-9][A-Za-z0-9._:/#-]*)?$/,
         "Use letters, digits and . _ : / # - only, starting with a letter or digit.",
       ),
+    diet: z.string(),
     slots: z.record(z.string(), slotSchema),
   })
   .superRefine((v, ctx) => {
@@ -139,6 +141,8 @@ function PersonDialogBody({
   const keyFixed = !!target?.externalKey;
   const mine = ws.boot.enrolments.filter((e) => e.personId === target?.id);
   const choosable = inOrder(liveOn(ws.boot.services, today));
+  const diets = ws.boot.diets.filter((d) => d.archivedOn === null || d.id === target?.dietId);
+  const askDiet = diets.length > 0;
   const askServices = !!target && target.role === "consumer" && choosable.length >= 2;
 
   const form = useAppForm(schema, {
@@ -148,6 +152,7 @@ function PersonDialogBody({
     to: target?.activeTo ?? "",
     contact: member?.main.contact ?? "",
     key: target?.externalKey ?? "",
+    diet: target?.dietId ?? "none",
     slots: Object.fromEntries(
       choosable.map((sv) => [sv.id, slotOf(mine, sv.id, target?.activeFrom ?? today)]),
     ),
@@ -170,7 +175,12 @@ function PersonDialogBody({
         : { activeFrom: target.activeFrom, activeTo: target.activeTo };
       for (const r of member.rows) {
         const own = r.id === target.id;
-        const body = { name: v.name, contact: v.contact || null, ...(own ? dates : {}) };
+        const body = {
+          name: v.name,
+          contact: v.contact || null,
+          ...(own ? dates : {}),
+          ...(own && consumer && askDiet ? { dietId: v.diet === "none" ? null : v.diet } : {}),
+        };
         await api.patch(
           `${ws.api}/people/${r.id}`,
           own && v.key && !keyFixed ? { ...body, externalKey: v.key } : body,
@@ -190,6 +200,7 @@ function PersonDialogBody({
         activeFrom: v.role === "consumer" ? v.from || null : null,
         activeTo: v.role === "consumer" ? v.to || null : null,
         externalKey: v.key || null,
+        ...(v.role === "consumer" && v.diet !== "none" ? { dietId: v.diet } : {}),
       });
       toast.success(`${v.name} added.`);
     }
@@ -244,6 +255,25 @@ function PersonDialogBody({
             </RadioGroup>
           </FieldSet>
         )}
+
+        {consumer && askDiet ? (
+          <FormField
+            name="diet"
+            label="Diet"
+            description="Where a plate offers a swap in this diet, the person is served it without asking."
+          >
+            {(f) => (
+              <Dropdown {...f} className="w-full sm:w-72">
+                <option value="none">No diet</option>
+                {diets.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </Dropdown>
+            )}
+          </FormField>
+        ) : null}
 
         {consumer ? (
           <FormField name="from" label="Eating from">

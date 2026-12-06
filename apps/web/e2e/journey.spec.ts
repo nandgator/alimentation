@@ -52,7 +52,8 @@ const entry = (p: Page, name: string | RegExp) =>
             ? { has: p.getByText(name, { exact: true }) }
             : { hasText: name },
         ),
-    );
+    )
+    .first();
 /** A day from the calendar a date field opens, in the month the field is showing or the ones before it. */
 async function pickDay(p: Page, field: Locator, iso: string) {
   const [y = 0, m = 1, d = 1] = iso.split("-").map(Number);
@@ -179,6 +180,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
         await add.getByRole("radio", { name: new RegExp(`^${kind}`) }).check();
         await add.getByLabel("Name", { exact: true }).fill(name);
         await add.getByLabel("Counted in").fill(unit);
+        if (kind === "Meal") await choose(add, "Diet", "Veg");
         if (name === "Veg") await expectAccessible(page, "add an item");
         await add.getByRole("button", { name: "Add item" }).click();
         await expect(entry(page, name)).toBeVisible();

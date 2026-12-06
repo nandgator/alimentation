@@ -6,6 +6,7 @@ import {
   EngineError,
   type LogEntry,
   type MenuVersion,
+  type Person,
   type PlateLine,
   type PlatePricing,
   type PlateVersion,
@@ -26,7 +27,10 @@ import {
 export type PlateData = Pick<
   EngineData,
   "catalogue" | "menus" | "plates" | "specials" | "standing" | "log"
->;
+> & {
+  /** Each person's diet, for the plate that serves it without a change. Optional: no one has one without it. */
+  people?: readonly Pick<Person, "id" | "dietId">[];
+};
 
 /** Where one slot of a plate got its dish and portion from. */
 export type ChangeSource = "menu" | "standing" | "day";
@@ -104,6 +108,7 @@ export interface PlateIndex {
   readonly specialsById: ReadonlyMap<string, Special>;
   readonly replaceByKey: ReadonlyMap<string, Special>;
   readonly optInsByKey: ReadonlyMap<string, readonly Special[]>;
+  readonly dietByPerson: ReadonlyMap<string, string>;
   readonly standingByPerson: ReadonlyMap<string, readonly StandingChange[]>;
   /** Plate log entries by `person|date`, oldest first. */
   readonly dayChanges: ReadonlyMap<string, readonly LogEntry[]>;
@@ -150,6 +155,9 @@ export function plateIndex(data: PlateData): PlateIndex {
     specialsById: new Map(data.specials.map((s) => [s.id, s])),
     replaceByKey,
     optInsByKey,
+    dietByPerson: new Map(
+      (data.people ?? []).flatMap((p) => (p.dietId ? [[p.id, p.dietId] as [string, string]] : [])),
+    ),
     standingByPerson,
     dayChanges,
   };
@@ -261,6 +269,20 @@ export function resolvePlate(
     };
   });
   const slot = new Map(lines.map((l) => [l.slotId, l]));
+
+  // The person's diet comes first, as the plate they are served without asking: a dish of another diet is
+  // replaced by the first swap that has theirs. Every change laid over it below still wins.
+  const diet = personId === null ? undefined : ix.dietByPerson.get(personId);
+  if (diet !== undefined)
+    for (const l of lines) {
+      const own = ix.catalogue.get(l.slotId);
+      if (!own || own.dietId === diet) continue;
+      const match = l.swaps.find((s) => {
+        const it = ix.catalogue.get(s);
+        return it !== undefined && it.dietId === diet && !archived(it, date);
+      });
+      if (match !== undefined) l.dishId = match;
+    }
 
   const apply = (ch: SlotChange, source: ChangeSource): void => {
     const line = slot.get(ch.slotId);

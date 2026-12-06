@@ -28,10 +28,7 @@ import {
   standingBodies,
   submitLabel,
   summaryChips,
-  toggleVariant,
   unpricedInDraft,
-  variantChips,
-  variantOn,
 } from "./plates.ts";
 
 const cat = (id: string, kind: "meal" | "dish" | "addon", name: string, maxQty = 5) => ({
@@ -65,7 +62,6 @@ const version: PlateVersion = {
       qty: whole(1),
       portion: false,
       swaps: ["egg", "paneer"],
-      variants: { egg: "Egg", paneer: "Veg" },
     },
     { dishId: "rice", qty: whole(2), portion: true, swaps: [] },
   ],
@@ -140,8 +136,6 @@ describe("a plate draft", () => {
     const d = draftFromVersion(version, { thali: "100", curry: "40", egg: "50", paneer: "45" });
     const body = plateBody("thali", "2026-12-03", d, { withMoney: true });
     expect(body.lines[0]).toMatchObject({ dishId: "curry", swaps: ["egg", "paneer"] });
-    expect(body.lines[0]?.variants).toEqual({ egg: "Egg", paneer: "Veg" });
-    expect(body.lines[1]?.variants).toBeUndefined();
     // Plate pricing: the meal, the dish that can change and its swaps, and rice (portion); not more.
     expect(body.prices?.map((p) => p.itemId).sort()).toEqual(["curry", "egg", "paneer", "thali"]);
   });
@@ -233,16 +227,6 @@ describe("the sheet that changes one person's plate", () => {
     expect(changesFrom(swapped, { curry: { swapTo: "curry" } })).toEqual([
       { itemId: "curry", swapTo: "curry", qty: null },
     ]);
-  });
-
-  it("turns a variant chip on and off across slots", () => {
-    const chips = variantChips(version);
-    expect(chips.map((c) => c.label)).toEqual(["Egg", "Veg"]);
-    const on = toggleVariant({}, chips[0]!);
-    expect(on).toEqual({ curry: { swapTo: "egg" } });
-    expect(variantOn(chips[0]!, on)).toBe(true);
-    expect(variantOn(chips[1]!, on)).toBe(false);
-    expect(toggleVariant(on, chips[0]!)).toEqual({ curry: {} });
   });
 
   it("decides the footer by the rule and who is holding the sheet", () => {

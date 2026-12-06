@@ -170,6 +170,8 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
       // What a kitchen calls its services and items, and the unit it counts them in: a few words chosen by the
       // admin, like a holiday's name. The kind and the action are from fixed lists.
       "service.name",
+      // A diet the kitchen names (Veg, Jain): a few words chosen by the admin, like a service.
+      "diet_tag.name",
       "catalogue_item.kind",
       "catalogue_item.name",
       "catalogue_item.unit",
@@ -183,7 +185,6 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
       "plate_version.note",
       "plate_line.dish_kind",
       "plate_swap.swap_kind",
-      "plate_swap.variant",
       // Specials, regular changes and asks name items from fixed kinds and a state from a short list; their notes
       // are ciphertext.
       "special.meal_kind",

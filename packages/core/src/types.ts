@@ -26,6 +26,19 @@ export interface Person {
   activeFrom: IsoDate | null;
   /** Last billed date, inclusive. Null means still active. */
   activeTo: IsoDate | null;
+  /** The person's diet: what a plate with options serves them without being asked. Null means none. */
+  dietId?: string | null;
+}
+
+/**
+ * A diet the kitchen names (Veg, Non veg, Jain, Egg). Dishes and meals carry one; a person has one. Where a plate
+ * offers a swap with the person's diet, they are served that without a change being made.
+ */
+export interface DietTag {
+  id: string;
+  name: string;
+  position: number;
+  archivedOn: IsoDate | null;
 }
 
 /** Something a kitchen serves. Its name and unit are free text; its id and kind never change. */
@@ -44,6 +57,8 @@ export interface CatalogueItem {
    * units is never asked for in fractions, whatever is typed.
    */
   fractions?: boolean;
+  /** The diet of a meal or dish. Null for add-ons and for what the kitchen has not tagged. */
+  dietId?: string | null;
   /** From this date the item is not offered any more. Null while it is. */
   archivedOn: IsoDate | null;
 }
@@ -89,11 +104,6 @@ export interface PlateLine {
   portion: boolean;
   /** Dishes a person may have instead of it. Never contains `dishId`. */
   swaps: readonly string[];
-  /**
-   * An optional label on a swap ("Non veg"), so one tap can apply every swap that carries it. Keyed by swap
-   * dish id; the server stays slot-based.
-   */
-  variants?: Readonly<Record<string, string>>;
 }
 
 /**

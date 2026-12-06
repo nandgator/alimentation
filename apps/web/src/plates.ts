@@ -78,8 +78,6 @@ export interface LineDraft {
   qty: string;
   portion: boolean;
   swaps: string[];
-  /** A label per swap ("Non veg"), so one tap applies every swap that carries it. */
-  variants: Record<string, string>;
 }
 
 /** A meal's plate being edited, with the prices typed beside it (kitchens with money only). */
@@ -99,7 +97,6 @@ export const newLine = (dishId: string | null = null): LineDraft => ({
   qty: "1",
   portion: false,
   swaps: [],
-  variants: {},
 });
 
 export function draftFromVersion(
@@ -115,7 +112,6 @@ export function draftFromVersion(
       qty: formatQty(l.qty),
       portion: l.portion,
       swaps: [...l.swaps],
-      variants: { ...(l.variants ?? {}) },
     })),
     prices,
     note: v?.note ?? "",
@@ -191,7 +187,6 @@ export interface PlateBody {
     qty: number;
     portion: boolean;
     swaps: string[];
-    variants?: Record<string, string>;
   }[];
   note: string | null;
   newItems?: NewItemDraft[];
@@ -212,17 +207,11 @@ export function plateBody(
   const lines = d.lines
     .filter((l): l is LineDraft & { dishId: string } => l.dishId !== null)
     .map((l) => {
-      const variants = Object.fromEntries(
-        Object.entries(l.variants).filter(
-          ([swap, label]) => l.swaps.includes(swap) && label.trim(),
-        ),
-      );
       return {
         dishId: l.dishId,
         qty: parseQty(l.qty) ?? 0,
         portion: l.portion,
         swaps: l.swaps,
-        ...(Object.keys(variants).length > 0 ? { variants } : {}),
       };
     });
   const used = new Set<string>([mealId, ...lines.flatMap((l) => [l.dishId, ...l.swaps])]);
@@ -371,41 +360,6 @@ export function changesFrom(p: ResolvedPlate, edits: SlotEdits): SlotChangeBody[
     });
   }
   return out;
-}
-
-/** The labels a plate's swaps carry ("Non veg"), each with the slots that offer a swap under it and the dish it picks. */
-export function variantChips(
-  v: PlateVersion | null,
-): { label: string; picks: { slotId: string; swapTo: string }[] }[] {
-  const by = new Map<string, { slotId: string; swapTo: string }[]>();
-  for (const line of v?.lines ?? [])
-    for (const [swapTo, label] of Object.entries(line.variants ?? {})) {
-      if (!line.swaps.includes(swapTo)) continue;
-      const list = by.get(label) ?? [];
-      list.push({ slotId: line.dishId, swapTo });
-      by.set(label, list);
-    }
-  return [...by].map(([label, picks]) => ({ label, picks }));
-}
-
-/** Whether every pick of a variant is already chosen in the edits (so the chip shows as on). */
-export const variantOn = (
-  chip: { picks: { slotId: string; swapTo: string }[] },
-  edits: SlotEdits,
-): boolean => chip.picks.every((p) => edits[p.slotId]?.swapTo === p.swapTo);
-
-/** Edits with a variant turned on (each of its swaps chosen) or off (those swaps unchosen). */
-export function toggleVariant(
-  edits: SlotEdits,
-  chip: { picks: { slotId: string; swapTo: string }[] },
-): SlotEdits {
-  const on = variantOn(chip, edits);
-  const next: Record<string, SlotEdit> = { ...edits };
-  for (const p of chip.picks) {
-    const { swapTo: _drop, ...rest } = next[p.slotId] ?? {};
-    next[p.slotId] = on ? rest : { ...rest, swapTo: p.swapTo };
-  }
-  return next;
 }
 
 /** Where the sheet's "who may change a plate" rule leaves the person holding it. */

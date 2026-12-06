@@ -596,7 +596,7 @@ describe("what a meal is made of", () => {
           [id, rice],
         );
         await c.query(
-          `INSERT INTO plate_swap (plate_id, dish_id, position, swap_to, variant) VALUES ($1, $2, 0, $3, 'Non veg')`,
+          `INSERT INTO plate_swap (plate_id, dish_id, position, swap_to) VALUES ($1, $2, 0, $3)`,
           [id, rice, curry],
         );
         return id;

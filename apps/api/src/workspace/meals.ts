@@ -29,6 +29,7 @@ export interface NewItemInput {
   unit: string;
   maxQty: number;
   fractions?: boolean;
+  dietId?: string | null;
 }
 
 export interface PriceInput {
@@ -102,8 +103,9 @@ export async function createInlineItems(
       ),
     );
     const [made] = await tx.query<R>(
-      `INSERT INTO catalogue_item (kind, name, unit, max_qty, fractions, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [it.kind, name, unit, it.maxQty, it.fractions ?? false, actor.personId],
+      `INSERT INTO catalogue_item (kind, name, unit, max_qty, fractions, diet_id, created_by)
+       VALUES ($1,$2,$3,$4,$5, CASE WHEN $1 = 'addon' THEN NULL ELSE coalesce($6::uuid, (SELECT id FROM diet_tag WHERE archived_on IS NULL ORDER BY position, id LIMIT 1)) END, $7) RETURNING id`,
+      [it.kind, name, unit, it.maxQty, it.fractions ?? false, it.dietId ?? null, actor.personId],
     );
     const id = must(made).id as string;
     created[it.ref] = id;
@@ -118,6 +120,7 @@ export async function createInlineItems(
           unit,
           maxQty: it.maxQty,
           fractions: it.fractions ?? false,
+          dietId: null,
           archivedOn: null,
         },
       ],
@@ -295,20 +298,13 @@ export async function writePlate(
       dish: l.dishId,
       to,
       position: i,
-      variant: l.variants?.[to] ?? null,
     })),
   );
   if (swaps.length > 0)
     await tx.query(
-      `INSERT INTO plate_swap (plate_id, dish_id, position, swap_to, variant)
-       SELECT $1, d, p, t, v FROM unnest($2::uuid[], $3::int[], $4::uuid[], $5::text[]) AS x(d, p, t, v)`,
-      [
-        plate.id,
-        swaps.map((x) => x.dish),
-        swaps.map((x) => x.position),
-        swaps.map((x) => x.to),
-        swaps.map((x) => x.variant),
-      ],
+      `INSERT INTO plate_swap (plate_id, dish_id, position, swap_to)
+       SELECT $1, d, p, t FROM unnest($2::uuid[], $3::int[], $4::uuid[]) AS x(d, p, t)`,
+      [plate.id, swaps.map((x) => x.dish), swaps.map((x) => x.position), swaps.map((x) => x.to)],
     );
   return { ...data, plates: [...data.plates.filter((x) => x !== old), plate] };
 }

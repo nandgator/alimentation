@@ -46,6 +46,7 @@ async function snapshot(slug: string): Promise<Snapshot> {
     today: boot.data.today,
     moneyEnabled: money,
     catalogue,
+    diets: boot.data.diets,
     services,
     menus,
     plates: boot.data.plates,

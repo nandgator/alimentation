@@ -34,6 +34,7 @@ import {
   meter as computeMeter,
   consumers,
   DEFAULT_POLICY,
+  type DietTag,
   describeAudit,
   type EngineData,
   EngineError,
@@ -130,6 +131,7 @@ import { setupHints } from "./hints.ts";
 import {
   applyAutoCloses,
   loadCatalogue,
+  loadDiets,
   loadEngineData,
   loadMenus,
   loadPlates,
@@ -433,6 +435,7 @@ export class WorkspaceService {
         policy: policyView(rulesInForce(data.policies, today), money),
         catalogue: [...data.catalogue],
         services: [...data.services],
+        diets: await loadDiets(tx),
         enrolments: [...data.enrolments],
         menu,
         plates: [...data.plates],
@@ -558,6 +561,7 @@ export class WorkspaceService {
             : null,
         linked: r.linked,
         externalKey: actor.role === "admin" ? (r.external_key ?? null) : null,
+        dietId: person.dietId ?? null,
       });
     }
     return out;
@@ -617,6 +621,7 @@ export class WorkspaceService {
       activeFrom?: string | null;
       activeTo?: string | null;
       externalKey?: string | null;
+      dietId?: string | null;
     },
   ): Promise<{ id: string }> {
     this.assertWritable();
@@ -630,8 +635,12 @@ export class WorkspaceService {
     const id = crypto.randomUUID();
     return this.run(actor, async (tx) => {
       if (key) await this.mustBeFreeKey(tx, key);
+      if (input.dietId) {
+        const [d] = await tx.query<R>("SELECT 1 AS x FROM diet_tag WHERE id = $1", [input.dietId]);
+        if (!d) throw invalid("That diet is not in this kitchen.");
+      }
       await tx.query(
-        `INSERT INTO person (id, role, name_enc, contact_enc, external_key, active_from, active_to) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        `INSERT INTO person (id, role, name_enc, contact_enc, external_key, active_from, active_to, diet_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           id,
           input.role,
@@ -640,6 +649,7 @@ export class WorkspaceService {
           key,
           input.activeFrom ?? null,
           input.activeTo ?? null,
+          input.dietId ?? null,
         ],
       );
       // A new member takes every service the kitchen has, from the day they are first billed.
@@ -732,6 +742,7 @@ export class WorkspaceService {
       activeTo?: string | null;
       status?: "ACTIVE" | "DISABLED";
       externalKey?: string | null;
+      dietId?: string | null;
     },
   ): Promise<void> {
     this.assertWritable();
@@ -766,6 +777,15 @@ export class WorkspaceService {
         set(col, v);
       }
       if (input.status !== undefined) set("status", input.status);
+      if (input.dietId !== undefined) {
+        if (input.dietId !== null) {
+          const [d] = await tx.query<R>("SELECT 1 AS x FROM diet_tag WHERE id = $1", [
+            input.dietId,
+          ]);
+          if (!d) throw invalid("That diet is not in this kitchen.");
+        }
+        set("diet_id", input.dietId);
+      }
       if (input.externalKey !== undefined) {
         // Given as it already is, it is no change. Otherwise it can be set once, on a person who has none.
         const want = input.externalKey?.trim() || null;
@@ -1076,20 +1096,119 @@ export class WorkspaceService {
 
   async addItem(
     actor: Actor,
-    input: { kind: string; name: string; unit: string; maxQty: number; fractions?: boolean },
+    input: {
+      kind: string;
+      name: string;
+      unit: string;
+      maxQty: number;
+      fractions?: boolean;
+      dietId?: string | null;
+    },
   ): Promise<{ id: string }> {
     this.assertWritable();
     // The cook may add a dish where the kitchen lets them edit plates (the rules judge it); nothing else.
     if (!(actor.role === "supplier" && input.kind === "dish")) this.mustBeAdmin(actor);
     const item = { ...input, name: input.name.trim(), unit: input.unit.trim() };
     return this.run(actor, async (tx, load) => {
-      requireOk(checkCatalogueItem(prepare(await load()), actor, { id: null, ...item }));
+      const { dietId: given, ...shape } = item;
+      requireOk(checkCatalogueItem(prepare(await load()), actor, { id: null, ...shape }));
+      const dietId = await this.dietFor(tx, item.kind, given);
       // The database chooses the id (time-ordered), so that the catalogue lists items in the order they were added.
       const [made] = await tx.query<R>(
-        `INSERT INTO catalogue_item (kind, name, unit, max_qty, fractions, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [item.kind, item.name, item.unit, item.maxQty, item.fractions ?? false, actor.personId],
+        `INSERT INTO catalogue_item (kind, name, unit, max_qty, fractions, diet_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [
+          item.kind,
+          item.name,
+          item.unit,
+          item.maxQty,
+          item.fractions ?? false,
+          dietId,
+          actor.personId,
+        ],
       );
       return { id: must(made).id as string };
+    });
+  }
+
+  /**
+   * The diet an item is made with. A meal or a dish carries one, the first live diet when none is given; an
+   * add-on carries none. One that does not exist or is retired is refused.
+   */
+  private async dietFor(
+    tx: Tx,
+    kind: string,
+    given: string | null | undefined,
+  ): Promise<string | null> {
+    if (kind === "addon") {
+      if (given) throw invalid("An add-on has no diet.");
+      return null;
+    }
+    if (given) {
+      const [d] = await tx.query<R>("SELECT archived_on FROM diet_tag WHERE id = $1", [given]);
+      if (!d) throw invalid("That diet is not in this kitchen.");
+      if (d.archived_on !== null && d.archived_on <= this.local().date)
+        throw invalid("That diet is retired.");
+      return given;
+    }
+    const [first] = await tx.query<R>(
+      "SELECT id FROM diet_tag WHERE archived_on IS NULL ORDER BY position, id LIMIT 1",
+    );
+    return (first?.id as string | undefined) ?? null;
+  }
+
+  async addDiet(actor: Actor, input: { name: string }): Promise<{ id: string }> {
+    this.assertWritable();
+    this.mustBeAdmin(actor);
+    const name = input.name.trim();
+    if (!name || name.length > 30) throw invalid("Give the diet a name of up to 30 characters.");
+    return this.run(actor, async (tx) => {
+      const [dup] = await tx.query<R>("SELECT 1 AS x FROM diet_tag WHERE lower(name) = lower($1)", [
+        name,
+      ]);
+      if (dup)
+        throw new ApiError(409, "conflict", "The kitchen already has a diet with that name.");
+      const [made] = await tx.query<R>(
+        `INSERT INTO diet_tag (name, position, created_by)
+         VALUES ($1, (SELECT coalesce(max(position) + 1, 0) FROM diet_tag), $2) RETURNING id`,
+        [name, actor.personId],
+      );
+      return { id: must(made).id as string };
+    });
+  }
+
+  /** Renames a diet, retires it from today (it stays on what carries it), or brings it back. */
+  async updateDiet(
+    actor: Actor,
+    id: string,
+    input: { name?: string; archived?: true; restore?: true },
+  ): Promise<void> {
+    this.assertWritable();
+    this.mustBeAdmin(actor);
+    const name = input.name?.trim();
+    if (name !== undefined && (!name || name.length > 30))
+      throw invalid("Give the diet a name of up to 30 characters.");
+    await this.run(actor, async (tx) => {
+      const [row] = await tx.query<R>("SELECT archived_on FROM diet_tag WHERE id = $1", [id]);
+      if (!row) throw notFound("Diet");
+      if (name !== undefined) {
+        const [dup] = await tx.query<R>(
+          "SELECT 1 AS x FROM diet_tag WHERE lower(name) = lower($1) AND id <> $2",
+          [name, id],
+        );
+        if (dup)
+          throw new ApiError(409, "conflict", "The kitchen already has a diet with that name.");
+      }
+      if (input.archived && row.archived_on === null) {
+        const [live] = await tx.query<R>(
+          "SELECT count(*)::int AS n FROM diet_tag WHERE archived_on IS NULL AND id <> $1",
+          [id],
+        );
+        if ((live?.n ?? 0) === 0) throw invalid("Keep at least one diet.");
+      }
+      await tx.query(
+        "UPDATE diet_tag SET name = coalesce($2, name), archived_on = CASE WHEN $4::boolean THEN NULL ELSE coalesce($3::date, archived_on) END WHERE id = $1",
+        [id, name ?? null, input.archived ? this.local().date : null, input.restore === true],
+      );
     });
   }
 
@@ -1103,6 +1222,7 @@ export class WorkspaceService {
       archiveOn?: string;
       fractions?: boolean;
       restore?: true;
+      dietId?: string | null;
     },
   ): Promise<void> {
     this.assertWritable();
@@ -1119,11 +1239,30 @@ export class WorkspaceService {
           ...(input.restore ? { restore: true as const } : {}),
         }),
       );
+      let dietId: string | null | undefined;
+      if (input.dietId !== undefined) {
+        const [it] = await tx.query<R>("SELECT kind FROM catalogue_item WHERE id = $1", [id]);
+        if (!it) throw notFound("Item");
+        if (it.kind === "addon") throw invalid("An add-on has no diet.");
+        if (input.dietId === null) throw invalid("A meal or dish carries a diet.");
+        dietId = await this.dietFor(tx, it.kind as string, input.dietId);
+      }
       await tx.query(
-        "UPDATE catalogue_item SET name = coalesce($2, name), archived_on = CASE WHEN $5::boolean THEN NULL ELSE coalesce($3::date, archived_on) END, fractions = coalesce($4::boolean, fractions) WHERE id = $1",
-        [id, name ?? null, archiveOn ?? null, input.fractions ?? null, input.restore === true],
+        "UPDATE catalogue_item SET name = coalesce($2, name), archived_on = CASE WHEN $5::boolean THEN NULL ELSE coalesce($3::date, archived_on) END, fractions = coalesce($4::boolean, fractions), diet_id = coalesce($6::uuid, diet_id) WHERE id = $1",
+        [
+          id,
+          name ?? null,
+          archiveOn ?? null,
+          input.fractions ?? null,
+          input.restore === true,
+          dietId ?? null,
+        ],
       );
     });
+  }
+
+  async listDiets(actor: Actor): Promise<DietTag[]> {
+    return this.run(actor, (tx) => loadDiets(tx));
   }
 
   async listServices(actor: Actor): Promise<Service[]> {
@@ -1314,7 +1453,6 @@ export class WorkspaceService {
         qty: number;
         portion: boolean;
         swaps: string[];
-        variants?: Record<string, string> | undefined;
       }[];
       note?: string | null | undefined;
     },
@@ -1330,13 +1468,6 @@ export class WorkspaceService {
         qty: l.qty,
         portion: l.portion,
         swaps: resolveRefs(created, l.swaps),
-        ...(l.variants
-          ? {
-              variants: Object.fromEntries(
-                Object.entries(l.variants).map(([k, v]) => [resolveRef(created, k), v]),
-              ),
-            }
-          : {}),
       })),
       note: body.note?.trim() || null,
     };
@@ -1358,7 +1489,6 @@ export class WorkspaceService {
         qty: number;
         portion: boolean;
         swaps: string[];
-        variants?: Record<string, string> | undefined;
       }[];
       note?: string | null | undefined;
       newItems?: NewItemInput[] | undefined;
@@ -1413,7 +1543,6 @@ export class WorkspaceService {
               qty: number;
               portion: boolean;
               swaps: string[];
-              variants?: Record<string, string> | undefined;
             }[];
             note?: string | null | undefined;
           }[]

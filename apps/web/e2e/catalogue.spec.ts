@@ -56,7 +56,10 @@ const entry = (page: Page, name: string | RegExp) =>
 
 /** A row's menu: "Actions for Asha", then one of its items. */
 async function rowAction(page: Page, row: string, item: string) {
-  await page.getByRole("button", { name: `Actions for ${row}` }).click();
+  await page
+    .getByRole("button", { name: `Actions for ${row}` })
+    .first()
+    .click();
   await page.getByRole("menuitem", { name: item }).click();
 }
 

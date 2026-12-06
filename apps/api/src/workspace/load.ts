@@ -2,6 +2,7 @@ import {
   type CatalogueItem,
   type Claim,
   type Decision,
+  type DietTag,
   dueAutoCloses,
   type EngineData,
   type Enrolment,
@@ -48,10 +49,18 @@ export const catalogueItemFromRow = (r: R): CatalogueItem => ({
   unit: r.unit,
   maxQty: r.max_qty,
   fractions: r.fractions === true,
+  dietId: r.diet_id ?? null,
   archivedOn: r.archived_on ?? null,
 });
 
 export const serviceFromRow = (r: R): Service => ({
+  id: r.id,
+  name: r.name,
+  position: r.position,
+  archivedOn: r.archived_on ?? null,
+});
+
+export const dietFromRow = (r: R): DietTag => ({
   id: r.id,
   name: r.name,
   position: r.position,
@@ -123,17 +132,11 @@ export function plateFromRows(r: R, lines: R[], swaps: R[]): PlateVersion {
       const own = swaps
         .filter((w) => w.plate_id === r.id && w.dish_id === l.dish_id)
         .sort((a, b) => a.position - b.position);
-      const variants = Object.fromEntries(
-        own
-          .filter((w) => w.variant !== null)
-          .map((w) => [w.swap_to as string, w.variant as string]),
-      );
       return {
         dishId: l.dish_id,
         qty: l.qty,
         portion: l.portion,
         swaps: own.map((w) => w.swap_to as string),
-        ...(Object.keys(variants).length > 0 ? { variants } : {}),
       };
     }),
     note: r.note ?? null,
@@ -146,7 +149,7 @@ export async function loadPlates(tx: Tx): Promise<PlateVersion[]> {
       "SELECT id, meal_id, effective_from, pricing, less_credits, note FROM plate_version ORDER BY effective_from, id",
     ),
     tx.query<R>("SELECT plate_id, position, dish_id, qty, portion FROM plate_line"),
-    tx.query<R>("SELECT plate_id, dish_id, position, swap_to, variant FROM plate_swap"),
+    tx.query<R>("SELECT plate_id, dish_id, position, swap_to FROM plate_swap"),
   ]);
   return versions.map((v) => plateFromRows(v, lines, swaps));
 }
@@ -263,11 +266,16 @@ export const logEntryFromRow = (e: R): LogEntry => ({
 export const loadCatalogue = async (tx: Tx): Promise<CatalogueItem[]> =>
   (
     await tx.query<R>(
-      "SELECT id, kind, name, unit, max_qty, fractions, archived_on FROM catalogue_item",
+      "SELECT id, kind, name, unit, max_qty, fractions, diet_id, archived_on FROM catalogue_item",
     )
   )
     .map(catalogueItemFromRow)
     .sort(byId);
+
+export const loadDiets = async (tx: Tx): Promise<DietTag[]> =>
+  (await tx.query<R>("SELECT id, name, position, archived_on FROM diet_tag"))
+    .map(dietFromRow)
+    .sort((a, b) => a.position - b.position || byId(a, b));
 
 export const loadServices = async (tx: Tx): Promise<Service[]> =>
   (await tx.query<R>("SELECT id, name, position, archived_on FROM service"))
@@ -338,7 +346,7 @@ export async function loadEngineData(
     openings,
     cuts,
   ] = await Promise.all([
-    tx.query<R>("SELECT id, role, name_enc, active_from, active_to FROM person"),
+    tx.query<R>("SELECT id, role, name_enc, diet_id, active_from, active_to FROM person"),
     tx.query<R>("SELECT effective_from, billing_from, doc FROM policy_version"),
     loadCatalogue(tx),
     loadServices(tx),
@@ -423,6 +431,7 @@ export async function loadEngineData(
           role: p.role as Role,
           activeFrom: p.active_from ?? null,
           activeTo: p.active_to ?? null,
+          dietId: p.diet_id ?? null,
         }),
       )
       .sort(

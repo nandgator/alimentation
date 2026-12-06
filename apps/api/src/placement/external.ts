@@ -34,6 +34,7 @@ export const OUR_TABLES = [
   "plate_version",
   "rate_price",
   "rate_card",
+  "diet_tag",
   "catalogue_item",
   "service",
   "policy_version",

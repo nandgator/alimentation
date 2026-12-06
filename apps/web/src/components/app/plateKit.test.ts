@@ -39,7 +39,7 @@ const plate: ResolvedPlate = {
     pricing: "plate",
     lessCredits: true,
     lines: [
-      { dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"], variants: { egg: "Egg" } },
+      { dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"] },
       { dishId: "rice", qty: whole(2), portion: true, swaps: [] },
     ],
     note: null,

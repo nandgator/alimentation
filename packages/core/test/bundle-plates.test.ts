@@ -386,7 +386,6 @@ describe("a bundle with plates, specials, regular changes and asks", () => {
     expect(bad(withLine({ swaps: [line0.dishId] }))).toMatch(/swapped for itself/);
     expect(bad(withLine({ swaps: [u(CHICKEN), u(CHICKEN)] }))).toMatch(/listed twice/);
     expect(bad(withLine({ swaps: [u(CURD)] }))).toMatch(/swap is not a dish/);
-    expect(bad(withLine({ variants: { [u(CHICKEN)]: "Non veg" } }))).toMatch(/not a swap/);
 
     expect(bad(sp(0, { mealId: u(ROTI) }))).toMatch(/not a meal/);
     expect(bad(sp(1, { mode: "replace", date: SAT }))).toMatch(/two specials replace/);
