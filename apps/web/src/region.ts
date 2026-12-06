@@ -134,25 +134,74 @@ function dateFormatOf(language: string): DateFormat {
   return "dmy";
 }
 
-/** What this browser suggests for a new kitchen, from its language and time zone. */
-export function browserRegion(): KitchenLocale {
+/** A zone as the browser itself spells it, so "Asia/Calcutta" and "Asia/Kolkata" are the same zone. */
+function canonicalZone(zone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    return zone;
+  }
+}
+
+let zoneRegions: Map<string, string> | null = null;
+
+/**
+ * The country a time zone is in, which says roughly where the person is: Asia/Calcutta is IN. It needs no permission and
+ * sends nothing anywhere, since the browser already knows its zone and the zones of each country. Null when the browser
+ * cannot list the zones of a country (Firefox), or the zone is not one of a country kitchens are likely to be in.
+ */
+export function regionOfZone(zone: string): string | null {
+  if (!zoneRegions) {
+    zoneRegions = new Map();
+    for (const region of Object.keys(REGION_CURRENCY)) {
+      try {
+        const loc = new Intl.Locale(`und-${region}`) as Intl.Locale & {
+          getTimeZones?: () => string[];
+          timeZones?: string[];
+        };
+        for (const z of loc.getTimeZones?.() ?? loc.timeZones ?? [])
+          zoneRegions.set(canonicalZone(z), region);
+      } catch {
+        // a region the browser does not know
+      }
+    }
+  }
+  return zoneRegions.get(canonicalZone(zone)) ?? null;
+}
+
+/**
+ * What this browser suggests for a new kitchen, from where it is and what it speaks. Where it is comes from its time
+ * zone (the country), not from its language list, which says what the person reads and not where they are: someone in
+ * India whose browser lists English (UK) first gets rupees. The language only decides the wording.
+ */
+export function browserRegion(over: { language?: string; timeZone?: string } = {}): KitchenLocale {
   if (!hasIntl) return DEFAULT_LOCALE;
-  const raw = typeof navigator !== "undefined" ? (navigator.language ?? "") : "";
+  const raw = over.language ?? (typeof navigator !== "undefined" ? (navigator.language ?? "") : "");
   let language = "en";
   try {
     language = Intl.getCanonicalLocales(raw || "en")[0] ?? "en";
   } catch {
     language = "en";
   }
-  const region = regionOf(language);
-  const code = (region && REGION_CURRENCY[region]) || "INR";
-  const currency = knownCurrency(code, language) ?? DEFAULT_LOCALE.currency;
   let timeZone: string = DEFAULT_LOCALE.timeZone;
   try {
-    timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone || timeZone;
+    timeZone = over.timeZone ?? (new Intl.DateTimeFormat().resolvedOptions().timeZone || timeZone);
   } catch {
     // keep the default
   }
+  const placed = regionOfZone(timeZone);
+  // English is the one language written so far: in the country the zone says, its numbers and dates are that country's.
+  if (placed && language.split("-")[0] === "en") {
+    const tag = `en-${placed}`;
+    try {
+      if (Intl.NumberFormat.supportedLocalesOf(tag).length > 0) language = tag;
+    } catch {
+      // keep the browser's own
+    }
+  }
+  const region = placed ?? regionOf(language);
+  const code = (region && REGION_CURRENCY[region]) || "INR";
+  const currency = knownCurrency(code, language) ?? DEFAULT_LOCALE.currency;
   return {
     currency,
     // A tag with a region says how numbers are grouped; a bare language borrows the region's.

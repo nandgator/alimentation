@@ -57,6 +57,11 @@ makes one. The 1,000 a day are shared by everyone in the kitchen.
 The admin sees the meter in **Your data**. It warns at **70 percent** and again at **90 percent**,
 well before anything stops, and shows each limit on its own.
 
+On an instance of your own (a dedicated or on-premises one) there is no free tier. **Your data**
+shows the same counts under **Usage**, each marked _Unlimited*_: nothing is capped, and only the
+capacity of your server limits what a kitchen holds. The counts are still kept, so you can see how
+much a kitchen uses.
+
 ## At the limit
 
 At 100 percent of any limit you have **14 days**. After that, **new writes are refused** with a

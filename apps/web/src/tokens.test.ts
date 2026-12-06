@@ -84,6 +84,7 @@ const PAIRS: [string, string, number][] = [
   ["--muted-foreground", "--muted", 4.5],
   ["--primary-foreground", "--primary", 4.5],
   ["--destructive-foreground", "--destructive", 4.5],
+  ["--destructive-solid-foreground", "--destructive-solid", 4.5],
   ["--secondary-foreground", "--secondary", 4.5],
   ["--accent-foreground", "--accent", 4.5],
   ["--highlight-foreground", "--highlight", 4.5],

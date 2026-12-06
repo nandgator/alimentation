@@ -1,5 +1,5 @@
 import type { KitchenLocale } from "@alimentation/core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ago,
   balance,
@@ -154,32 +154,41 @@ describe("a new kitchen's suggestion", () => {
     expect(r.fyStartMonth).toBeGreaterThanOrEqual(1);
   });
 
-  it("reads the language of three browsers as three regions", () => {
-    const ask = (language: string) => {
-      vi.stubGlobal("navigator", { language });
-      try {
-        return browserRegion();
-      } finally {
-        vi.unstubAllGlobals();
-      }
-    };
-    expect(ask("en-US")).toMatchObject({
+  it("places the kitchen by the time zone, and takes the wording from the language", () => {
+    // A person in India whose browser lists English (UK) first: rupees, with Indian numbers.
+    expect(browserRegion({ language: "en-GB", timeZone: "Asia/Calcutta" })).toMatchObject({
+      currency: { code: "INR", symbol: "₹" },
+      language: "en-IN",
+      timeZone: "Asia/Calcutta",
+      fyStartMonth: 4,
+    });
+    expect(browserRegion({ language: "en-GB", timeZone: "Asia/Kolkata" }).currency.code).toBe(
+      "INR",
+    );
+    expect(browserRegion({ language: "en-IN", timeZone: "America/New_York" })).toMatchObject({
       currency: { code: "USD", symbol: "$", minorDigits: 2 },
       language: "en-US",
       dateFormat: "mdy",
       weekStart: 0,
       fyStartMonth: 1,
     });
-    expect(ask("en-IN")).toMatchObject({
-      currency: { code: "INR", symbol: "₹" },
-      dateFormat: "dmy",
+    expect(browserRegion({ language: "en-US", timeZone: "Europe/London" })).toMatchObject({
+      currency: { code: "GBP" },
+      language: "en-GB",
       fyStartMonth: 4,
     });
-    expect(ask("ja-JP")).toMatchObject({
+  });
+
+  it("falls back to the browser's language where the zone says nothing, and keeps another language", () => {
+    expect(browserRegion({ language: "en-US", timeZone: "Etc/UTC" })).toMatchObject({
+      currency: { code: "USD" },
+      language: "en-US",
+    });
+    expect(browserRegion({ language: "ja-JP", timeZone: "Etc/UTC" })).toMatchObject({
       currency: { code: "JPY", minorDigits: 0 },
       dateFormat: "ymd",
     });
     // A bare language borrows its likeliest region's numbers.
-    expect(ask("en").language).toBe("en-US");
+    expect(browserRegion({ language: "en", timeZone: "Etc/UTC" }).language).toBe("en-US");
   });
 });

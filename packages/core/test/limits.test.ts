@@ -5,9 +5,11 @@ import {
   capacityPlan,
   FREE_LIMITS,
   GRACE_DAYS,
+  isUnlimited,
   LIMIT_MAXIMA,
   meter,
   REFERENCE_CAPACITY,
+  UNLIMITED,
   type Usage,
 } from "../src/index.ts";
 
@@ -139,5 +141,24 @@ describe("capacity of the free tiers", () => {
   it("keeps every maximum above the free tier", () => {
     for (const k of Object.keys(FREE_LIMITS) as (keyof typeof FREE_LIMITS)[])
       expect(LIMIT_MAXIMA[k], k).toBeGreaterThan(FREE_LIMITS[k]);
+  });
+});
+
+describe("a dedicated instance", () => {
+  it("is known by its limits: the free ones are limited, the dedicated ones are not", () => {
+    expect(isUnlimited(UNLIMITED)).toBe(true);
+    expect(isUnlimited(FREE_LIMITS)).toBe(false);
+    expect(isUnlimited({ ...FREE_LIMITS, people: UNLIMITED.people })).toBe(false);
+  });
+
+  it("is never near a limit, however much the kitchen holds", () => {
+    const m = meter(
+      usage({ people: 5_000, rows: 5_000_000, bytes: 5e9 }),
+      UNLIMITED,
+      null,
+      "2026-12-06",
+      null,
+    );
+    expect(m.state).toBe("OK");
   });
 });

@@ -114,7 +114,8 @@ export interface BootstrapDto {
   /** Claims waiting for a decision (the supplier's and admin's queue). Left out for a kitchen without money. */
   pendingClaims?: number;
   /** Shown to the admin only. */
-  meter: (Meter & { usage: Usage }) | null;
+  /** What the kitchen holds, with its pressure against the free limits. `unlimited`: a dedicated instance, so nothing is capped and the usage is only shown. */
+  meter: (Meter & { usage: Usage; unlimited: boolean }) | null;
   workspaceState: "ACTIVE" | "MIGRATING" | "ARCHIVING" | "MOVED";
   movedTo: string | null;
   /** Who receives this kitchen's totals (counts and money, no names), when it shares them. */

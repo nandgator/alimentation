@@ -39,6 +39,10 @@ export const UNLIMITED: Limits = {
   bytes: 1e15,
 };
 
+/** Whether limits are the unlimited ones of a dedicated instance: nothing is capped but the server's own capacity. */
+export const isUnlimited = (l: Limits): boolean =>
+  l.people >= UNLIMITED.people && l.rows >= UNLIMITED.rows && l.bytes >= UNLIMITED.bytes;
+
 export type Pressure = "OK" | "WATCH" | "ASK" | "OVER";
 
 export const THRESHOLDS = { watch: 0.7, ask: 0.9, over: 1 } as const;

@@ -56,6 +56,30 @@ function Usage() {
   const { boot } = useWorkspace();
   const m = boot.meter;
   if (!m) return null;
+  // A dedicated instance has no free tier: nothing is capped but the server itself, and the numbers are only shown.
+  if (m.unlimited)
+    return (
+      <Section title="Usage" label="Usage">
+        <dl className="flex flex-col divide-y rounded-lg border">
+          {(Object.keys(m.usage) as (keyof typeof m.usage)[]).map((k) => (
+            <div key={k} className="flex items-baseline justify-between gap-3 px-3 py-2">
+              <dt>{NAMES[k]}</dt>
+              <dd className="tabular-nums">
+                {k === "bytes" ? bytesWords(m.usage[k]) : count(m.usage[k])}
+                <span className="text-muted-foreground">
+                  {" "}
+                  · Unlimited<span aria-hidden="true">*</span>
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm text-muted-foreground">
+          <span aria-hidden="true">* </span>
+          Nothing is capped here. Only the capacity of this server limits what the kitchen holds.
+        </p>
+      </Section>
+    );
   return (
     <Section title="Free tier" label="Usage">
       {m.state === "OK" ? (

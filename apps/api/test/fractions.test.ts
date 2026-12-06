@@ -1,4 +1,4 @@
-import { formatQty, whole } from "@alimentation/core";
+import { formatQty, UNLIMITED, whole } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Fixture, makeFixture, moneyStatements } from "./support/fixture.ts";
 import { type HomeIds, setUpHomeService } from "./support/setup.ts";
@@ -95,4 +95,18 @@ describe.each([
       expect(s?.addOnAmount).toBe(1500 + 1125 + 6000);
     });
   }
+});
+
+describe("the usage meter", () => {
+  it("says whether the kitchen is under the free limits or on an instance with none", async () => {
+    const free = await makeFixture({ moneyEnabled: false });
+    const ded = await makeFixture({ moneyEnabled: false, limits: UNLIMITED });
+    try {
+      expect((await free.svc.bootstrap(free.admin, ["admin"])).meter?.unlimited).toBe(false);
+      expect((await ded.svc.bootstrap(ded.admin, ["admin"])).meter?.unlimited).toBe(true);
+    } finally {
+      await free.close();
+      await ded.close();
+    }
+  }, 120_000);
 });

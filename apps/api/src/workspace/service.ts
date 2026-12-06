@@ -55,6 +55,7 @@ import {
   holidayKey,
   type Issue,
   isLateSpecial,
+  isUnlimited,
   isValidDate,
   isValidMonth,
   type KitchenLocale,
@@ -382,7 +383,7 @@ export class WorkspaceService {
         const usage = await this.measure(tx, requests);
         const m = computeMeter(usage, info.limits, info.overSince, today, info.graceUntil ?? null);
         if (m.overSince !== info.overSince) await this.d.recordOverSince(m.overSince);
-        meterOut = { ...m, usage };
+        meterOut = { ...m, usage, unlimited: isUnlimited(info.limits) };
       }
 
       // Specials from the start of last month to the end of the month after next; a price only for staff and for

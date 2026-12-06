@@ -42,6 +42,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-solid: var(--destructive-solid);
+  --color-destructive-solid-foreground: var(--destructive-solid-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -110,6 +112,8 @@
   --accent-foreground: oklch(0.34 0.12 272);
   --destructive: oklch(0.53 0.2 27);
   --destructive-foreground: oklch(0.985 0 0);
+  --destructive-solid: oklch(0.53 0.2 27);
+  --destructive-solid-foreground: oklch(0.985 0 0);
   --border: oklch(0.915 0.008 85);
   --input: oklch(0.62 0.015 265);
   --ring: oklch(0.55 0.17 272);
@@ -212,6 +216,9 @@
   --accent-foreground: oklch(0.92 0.04 272);
   --destructive: oklch(0.7 0.19 22);
   --destructive-foreground: oklch(0.2 0.03 25);
+  /* A solid destructive button: darker than the text red, so white on it passes (5.1:1). */
+  --destructive-solid: oklch(0.55 0.2 24);
+  --destructive-solid-foreground: oklch(0.985 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 35%);
   --ring: oklch(0.7 0.13 272);
@@ -258,6 +265,8 @@
     --accent-foreground: oklch(0.92 0.04 272);
     --destructive: oklch(0.7 0.19 22);
     --destructive-foreground: oklch(0.2 0.03 25);
+    --destructive-solid: oklch(0.55 0.2 24);
+    --destructive-solid-foreground: oklch(0.985 0 0);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 35%);
     --ring: oklch(0.7 0.13 272);

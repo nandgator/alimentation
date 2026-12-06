@@ -51,7 +51,7 @@ carries text; the plain one is for an edge or an icon, and the `-soft` one is th
 <div class="swatches">
 <div class="swatch sw-success"><i></i><b>--success</b><span>Paid, confirmed. With --success-soft and --success-foreground.</span></div>
 <div class="swatch sw-warning"><i></i><b>--warning</b><span>Owed, waiting, nearly full. With --warning-soft and --warning-foreground.</span></div>
-<div class="swatch sw-destructive"><i></i><b>--destructive</b><span>Overdue, disputed, refused, cannot be undone. Text on it is --destructive-foreground.</span></div>
+<div class="swatch sw-destructive"><i></i><b>--destructive</b><span>Overdue, disputed, refused, cannot be undone. Text on it is --destructive-foreground. A solid destructive button uses --destructive-solid, a little darker in the dark theme, with white text.</span></div>
 <div class="swatch sw-info"><i></i><b>--info</b><span>Neutral news. With --info-soft and --info-foreground.</span></div>
 </div>
 
@@ -102,14 +102,14 @@ it both values.
 A test, `apps/web/src/tokens.test.ts`, parses the theme, turns every pair into sRGB and checks it
 against a floor, in both themes:
 
-| Pairs                                                        | Least contrast |
-| ------------------------------------------------------------ | -------------- |
-| Text on the page, a card and a popover                       | 7              |
-| Secondary text on the page, a card and a muted ground        | 4.5            |
-| Button text on `--primary`; text on `--destructive`          | 4.5            |
-| Each `-foreground` on its `-soft` ground                     | 4.5            |
-| `--primary` on the page, because it is used as link text     | 4.5            |
-| The edge of a control, the focus ring, and each chart colour | 3              |
+| Pairs                                                                         | Least contrast |
+| ----------------------------------------------------------------------------- | -------------- |
+| Text on the page, a card and a popover                                        | 7              |
+| Secondary text on the page, a card and a muted ground                         | 4.5            |
+| Button text on `--primary`; text on `--destructive` and `--destructive-solid` | 4.5            |
+| Each `-foreground` on its `-soft` ground                                      | 4.5            |
+| `--primary` on the page, because it is used as link text                      | 4.5            |
+| The edge of a control, the focus ring, and each chart colour                  | 3              |
 
 When a pair fails, only the lightness of the failing token changes, never its hue or chroma.
 

@@ -4,4 +4,4 @@
  * changed in WP0's button.tsx.
  */
 export const SOLID_DESTRUCTIVE =
-  "bg-destructive text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90";
+  "bg-destructive-solid text-destructive-solid-foreground hover:bg-destructive-solid/90 dark:bg-destructive-solid dark:hover:bg-destructive-solid/90";
