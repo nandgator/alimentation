@@ -121,25 +121,25 @@ export function ConfirmAction(props: ConfirmActionProps) {
           ) : null}
         </AlertDialogHeader>
         {phrase !== null ? (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 pt-2">
             <p className="text-sm">
               Type <strong className="font-semibold">{phrase}</strong> to confirm.
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                className="ml-1 align-middle"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(phrase).then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                  });
-                }}
-              >
-                {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
-                {copied ? "Copied" : "Copy"}
-              </Button>
             </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="-ml-2 self-start"
+              onClick={() => {
+                void navigator.clipboard?.writeText(phrase).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                });
+              }}
+            >
+              {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+              {copied ? "Copied" : "Copy"}
+            </Button>
             <Label htmlFor="confirm-typed" className="sr-only">
               Type {phrase} to confirm
             </Label>

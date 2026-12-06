@@ -909,12 +909,14 @@ END $$;
 CREATE TRIGGER log_entry_stamp BEFORE INSERT OR UPDATE OR DELETE ON log_entry
   FOR EACH ROW EXECUTE FUNCTION stamp_log_entry();
 
--- A service or an item is retired from a date, once. The date cannot move or be cleared, so a bill that
--- was right when it was made stays right.
+-- A service or an item is retired from a date, once. The date cannot move to another, so a bill that was right
+-- when it was made stays right; it can be taken away altogether, which brings the service or item back from then
+-- on (what was served while it was retired is whatever the menus of those days said, and they are not changed).
 CREATE FUNCTION keep_archived_once() RETURNS trigger
   LANGUAGE plpgsql AS $$
 BEGIN
-  IF OLD.archived_on IS NOT NULL AND NEW.archived_on IS DISTINCT FROM OLD.archived_on THEN
+  IF OLD.archived_on IS NOT NULL AND NEW.archived_on IS NOT NULL
+     AND NEW.archived_on IS DISTINCT FROM OLD.archived_on THEN
     RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: % was retired on % and that cannot change', OLD.name, OLD.archived_on USING ERRCODE = 'P0001';
   END IF;
   RETURN NEW;

@@ -441,10 +441,15 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       const sure = page.getByRole("alertdialog", { name: "Delete this kitchen for good?" });
       await sure.getByLabel(`Type ${slug} to confirm`).fill(slug);
       await sure.getByRole("button", { name: "Delete for good" }).click();
-      await expect(page.getByRole("heading", { name: "Deleted" })).toBeVisible();
-      await shot(page, info, "10-deleted");
-      await page.getByRole("link", { name: /\/r\// }).click();
+      // The person is taken out of the kitchen that is gone, to their kitchens (there are none now), still signed in.
+      await page.waitForURL((u) => !u.pathname.startsWith(`/w/${slug}`));
+      await expect(page).toHaveURL(/\/app$/);
+      await expect(page.getByRole("heading", { name: "Your kitchens" })).toBeVisible();
+      await page.getByRole("button", { name: "Receipt" }).click();
+      await page.waitForURL(/\/r\//);
       await expect(page.getByRole("heading", { name: "Wipe receipt", level: 1 })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0);
+      await shot(page, info, "10-deleted");
       for (const c of ["Keys destroyed", "Database removed", "Directory entry gone"])
         await expect(page.getByText(c)).toBeVisible();
       const text = await page.getByRole("main").innerText();
@@ -459,9 +464,13 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expectAccessible(page, "receipt");
       await shot(page, info, "11-receipt");
 
-      // Everything of it is gone, including the sign-in records that existed only for it: both are signed out.
+      // Everything of it is gone: the people who belonged nowhere else are signed out; the owner is not, and has no
+      // kitchens, and the address leads nowhere.
+      await page.goto("/app");
+      await expect(page).toHaveURL(/\/app$/);
+      await expect(page.getByText("You are not in a kitchen yet")).toBeVisible();
       await page.goto(`/w/${slug}`);
-      await expect(page).toHaveURL(/\/signin/);
+      await expect(page).not.toHaveURL(/\/signin/);
       await jovial.goto("/app");
       await expect(jovial).toHaveURL(/\/signin/);
     });

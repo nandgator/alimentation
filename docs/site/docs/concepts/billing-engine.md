@@ -14,7 +14,7 @@ throughout.
 
 ## Input
 
-```ts file=packages/core/src/engine.ts#L56-L93
+```ts file=packages/core/src/engine.ts#L57-L94
 
 ```
 
@@ -78,8 +78,12 @@ On a leave row the total is `leave.chargeBps` of a price, rounded for each row. 
 day with a special, the **special's** only if the special is not `late` and the leave's
 `changedAt ?? loggedAt` is at or after the special's `createdAt`; a `late` special (one made less
 than the lead time, `specials.leadHours`, before its day; see `isLateSpecial`) lets everyone skip it
-free; otherwise the leave is charged on the menu meal. The rule judges the leave by when it was
-logged or last changed, not by its date, because a leave can be changed until the month ends.
+free; otherwise the leave is charged on the plate `leave.basis` names: `menu`, the menu meal as the
+menu has it; `usual` (when the rule does not say), the plate the person has by their regular
+changes, which is the menu's for someone with none (a one-day change does not count); or `cheapest`,
+the menu meal with each dish at its cheapest swap, in the usual portion. The rule judges the leave
+by when it was logged or last changed, not by its date, because a leave can be changed until the
+month ends.
 
 `basis` is `Actual` for a date up to and including `today`, and `Projected` after it.
 

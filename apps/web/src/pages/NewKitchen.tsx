@@ -1,3 +1,4 @@
+import type { PolicyView } from "@alimentation/core";
 import { ArrowLeftIcon, CheckIcon, CircleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller } from "react-hook-form";
@@ -20,6 +21,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import type { Capacity } from "../api.ts";
 import { browserRegion } from "../region.ts";
@@ -27,6 +34,10 @@ import { useSession } from "../session.tsx";
 import { applyStarter, STARTERS } from "../starters.ts";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
 import { RadioCards, sayError, useLoad } from "./outside/parts.tsx";
+import { WeekdayToggles } from "./workspace/setup/parts.tsx";
+
+/** Monday to Friday: what a new kitchen cooks on unless it says otherwise. */
+const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 
 /** Apostrophes join the word before them ("Namrata's" is "namratas"), so they never become a dash of their own. */
 const dropApostrophes = (s: string) => s.replace(/['\u2018\u2019\u02bc`]/g, "");
@@ -94,34 +105,16 @@ function useAddressCheck(slug: string): Check {
   return check;
 }
 
-function AddressStatus({
-  check,
-  slug,
-  onUse,
-}: {
-  check: Check;
-  slug: string;
-  onUse: (s: string) => void;
-}) {
+/** The line under the link field: what it may hold, and, when the link is taken, another to use. The state itself is in the field. */
+function AddressStatus({ check, onUse }: { check: Check; onUse: (s: string) => void }) {
   return (
     <span aria-live="polite" className="flex flex-col gap-1">
-      <span>
-        Letters, numbers and dashes. The link will be{" "}
-        <span className="font-mono">/w/{slug || "…"}</span>
-      </span>
-      {check.state === "checking" ? (
-        <span className="flex items-center gap-1.5 text-muted-foreground">
-          <Spinner className="size-3.5" aria-hidden="true" /> Checking…
-        </span>
-      ) : null}
-      {check.state === "free" ? (
-        <span className="flex items-center gap-1.5 font-medium text-foreground">
-          <CheckIcon className="size-3.5" aria-hidden="true" /> Available
-        </span>
-      ) : null}
+      <span>Letters, numbers and dashes.</span>
+      {/* The icon in the field says it to the eye; this says it to a screen reader. */}
+      {check.state === "checking" ? <span className="sr-only">Checking…</span> : null}
+      {check.state === "free" ? <span className="sr-only">Available</span> : null}
       {check.state === "taken" ? (
         <span className="flex flex-wrap items-center gap-x-1.5 font-medium text-destructive">
-          <CircleAlertIcon className="size-3.5" aria-hidden="true" />
           {check.suggestion ? (
             <>
               Taken. Try{" "}
@@ -145,6 +138,15 @@ function AddressStatus({
       ) : null}
     </span>
   );
+}
+
+/** What the link field shows at its end: checking, free or taken. Nothing when there is nothing to say. */
+function AddressMark({ check }: { check: Check }) {
+  if (check.state === "checking") return <Spinner className="size-4" aria-hidden="true" />;
+  if (check.state === "free") return <CheckIcon className="size-4" aria-hidden="true" />;
+  if (check.state === "taken")
+    return <CircleAlertIcon className="size-4 text-destructive" aria-hidden="true" />;
+  return null;
 }
 
 /** Where kitchens are by invitation: what that means, and a way to ask. */
@@ -198,15 +200,15 @@ function AskForAPlace({ requested }: { requested: boolean }) {
 const MONEY = [
   {
     value: "track",
-    title: "Track money — bills, payments and balances",
+    title: "Track money - bills, payments and balances",
     description:
       "You set prices, each person gets a bill each month, and payments are recorded and confirmed.",
   },
   {
     value: "meals",
-    title: "Meals only — no money, can't be turned on later",
+    title: "Meals only - no money, can't be turned on later",
     description:
-      "The kitchen only counts meals: who ate, who was on leave, and the extras as numbers. There are no prices, bills or payments.",
+      "The kitchen only counts meals - who ate, who was on leave, and the extras as numbers. There are no prices, bills or payments.",
   },
 ] as const;
 
@@ -226,6 +228,7 @@ const base = z.object({
     ),
   supplier: z.boolean(),
   starter: z.string().min(1, "Choose your meal times"),
+  workingDays: z.array(z.number()).min(1, "Choose at least one day the kitchen cooks"),
 });
 /** The money choice has no default: where it is asked, the form will not go on until one is picked. */
 const schemaFor = (asked: boolean) =>
@@ -243,6 +246,7 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
     slug: "",
     supplier: true,
     starter: STARTERS[0]?.id ?? "blank",
+    workingDays: DEFAULT_WORKING_DAYS,
     money: "" as never,
   });
   const slugEdited = useRef(false);
@@ -292,6 +296,19 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
             ),
           );
         }
+        // The days the kitchen cooks: Monday to Friday unless another set was chosen. It is the kitchen's first rules,
+        // saved the way the Rules screen saves them.
+        const days = [...v.workingDays].sort((a, b) => a - b);
+        if (days.join() !== DEFAULT_WORKING_DAYS.join()) {
+          const base = `/api/w/${made.slug}`;
+          await getJson<{ policy: PolicyView }>(`${base}/bootstrap`)
+            .then((b) => postJson(`${base}/policies`, { doc: { ...b.policy, workingDays: days } }))
+            .catch(() =>
+              toast.error(
+                "The kitchen is made, but its working days could not be saved. Set them under Rules.",
+              ),
+            );
+        }
         await refresh();
         go(`/w/${made.slug}`);
       }}
@@ -331,7 +348,6 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
         description={
           <AddressStatus
             check={check}
-            slug={slug}
             onUse={(s) => {
               slugEdited.current = true;
               form.setValue("slug", s, { shouldDirty: true, shouldTouch: true });
@@ -340,17 +356,26 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
         }
       >
         {(f) => (
-          <Input
-            {...f}
-            maxLength={40}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            onChange={(e) => {
-              slugEdited.current = true;
-              f.onChange(tidy(e.target.value));
-            }}
-          />
+          <InputGroup>
+            <InputGroupAddon>
+              <InputGroupText className="font-mono">/w/</InputGroupText>
+            </InputGroupAddon>
+            <InputGroupInput
+              {...f}
+              maxLength={40}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="font-mono"
+              onChange={(e) => {
+                slugEdited.current = true;
+                f.onChange(tidy(e.target.value));
+              }}
+            />
+            <InputGroupAddon align="inline-end">
+              <AddressMark check={check} />
+            </InputGroupAddon>
+          </InputGroup>
         )}
       </FormField>
       <Controller
@@ -369,7 +394,26 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
           </Field>
         )}
       />
-      <FormField name="starter" label="Meal times">
+      <FormField
+        name="workingDays"
+        label="Meals are served on"
+        description="The days the kitchen cooks. Change them later under Rules."
+      >
+        {(f) => (
+          <WeekdayToggles
+            id={f.id}
+            label="Meals are served on"
+            value={f.value}
+            onChange={f.onChange}
+            weekStart={region.weekStart}
+          />
+        )}
+      </FormField>
+      <FormField
+        name="starter"
+        label="Meal times"
+        description="Only the services are added. What is served, and the menu, are yours to add next."
+      >
         {(f) => (
           <RadioCards
             id={f.id}

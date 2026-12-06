@@ -19,6 +19,7 @@ import {
   type PlateIndex,
   plateIndex,
   plateOn,
+  type ResolvedLine,
   replaceSpecialAt,
   resolvePlate,
 } from "./plate.ts";
@@ -723,6 +724,64 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
         throw e;
       }
     };
+    /** What a swap of `slotId` for `dishId` adds to a plate priced as one, for the usual portion. */
+    const swapWorth = (cd: RateCard, slotId: string, dishId: string, defaultQty: number): Paise => {
+      if (dishId === slotId) return 0;
+      const fixed =
+        priceLineOf(cd, dishId, c.serviceId)?.portions?.length ||
+        priceLineOf(cd, slotId, c.serviceId)?.portions?.length;
+      return fixed
+        ? worth(cd, dishId, defaultQty) - worth(cd, slotId, defaultQty)
+        : lineAmount(price(cd, dishId) - price(cd, slotId), defaultQty);
+    };
+    /** What a resolved plate costs: the meal's price and what its swaps and portions add, or its dishes added up. */
+    const platePrice = (
+      cd: RateCard,
+      mealId: string,
+      pricing: PlatePricing,
+      lessCredits: boolean,
+      lines: readonly Pick<ResolvedLine, "slotId" | "dishId" | "qty" | "defaultQty">[],
+    ): Paise => {
+      if (pricing !== "plate") return lines.reduce((a, l) => a + worth(cd, l.dishId, l.qty), 0);
+      let diffs = 0;
+      for (const l of lines) {
+        if (l.dishId === l.slotId && l.qty === l.defaultQty) continue;
+        let swap = swapWorth(cd, l.slotId, l.dishId, l.defaultQty);
+        let portion = worthMore(cd, l.dishId, l.qty, l.defaultQty);
+        if (!lessCredits && swap + portion < 0) [swap, portion] = floorAtZero(swap, portion);
+        diffs += swap + portion;
+      }
+      return Math.max(0, price(cd, mealId) + diffs);
+    };
+    /**
+     * What a leave day is a share of, by the rule's basis: the menu's plate, the person's usual plate (their regular
+     * preference), or the cheapest the day offers (each dish at its cheapest swap).
+     */
+    const leaveBase = (cd: RateCard, mealId: string): Paise => {
+      const basis = policy.leave.basis ?? "usual";
+      if (basis === "menu") return defaultPrice(cd, mealId, null);
+      if (basis === "usual") {
+        // Only regular changes: what the person has by habit, not what they asked for on one day.
+        const rp = resolvePlate(p.plateIx, person.id, date, c.serviceId, mealId, {
+          without: () => true,
+          noSpecial: true,
+        });
+        return platePrice(cd, rp.mealId, rp.pricing, rp.lessCredits, rp.lines);
+      }
+      const rp = resolvePlate(p.plateIx, null, date, c.serviceId, mealId, { noSpecial: true });
+      const cheapest = rp.lines.map((l) => {
+        let best = { dishId: l.slotId, cost: Number.POSITIVE_INFINITY };
+        for (const alt of [l.slotId, ...l.swaps]) {
+          const cost =
+            rp.pricing === "plate"
+              ? swapWorth(cd, l.slotId, alt, l.defaultQty)
+              : worth(cd, alt, l.defaultQty);
+          if (cost < best.cost) best = { dishId: alt, cost };
+        }
+        return { ...l, dishId: best.dishId, qty: l.defaultQty };
+      });
+      return platePrice(cd, rp.mealId, rp.pricing, rp.lessCredits, cheapest);
+    };
     /** What one plate of `mealId` costs as the menu has it: a special's own amount, else per its plate. */
     const defaultPrice = (cd: RateCard, mealId: string, special: Special | null): Paise => {
       if (special && special.amount !== null) return special.amount;
@@ -746,11 +805,9 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
         if (!(special?.late === true)) {
           const onSpecial = special !== null && stamp >= instant(special.createdAt);
           leaveAmount = fractionOf(
-            defaultPrice(
-              leaveCard,
-              onSpecial ? must(special).mealId : c.mealId,
-              onSpecial ? special : null,
-            ),
+            onSpecial
+              ? defaultPrice(leaveCard, must(special).mealId, special)
+              : leaveBase(leaveCard, c.mealId),
             policy.leave.chargeBps,
           );
         }
@@ -803,15 +860,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
           if (d.dishId === d.slotId && d.qty === d.defaultQty) continue;
           // A swap is what the new dish is worth over the old, for the usual portion; a portion is what more or less
           // of the dish it ended on is worth.
-          const fixed =
-            priceLineOf(mealCard, d.dishId, c.serviceId)?.portions?.length ||
-            priceLineOf(mealCard, d.slotId, c.serviceId)?.portions?.length;
-          let swap =
-            d.dishId === d.slotId
-              ? 0
-              : fixed
-                ? worth(mealCard, d.dishId, d.defaultQty) - worth(mealCard, d.slotId, d.defaultQty)
-                : lineAmount(price(mealCard, d.dishId) - price(mealCard, d.slotId), d.defaultQty);
+          let swap = swapWorth(mealCard, d.slotId, d.dishId, d.defaultQty);
           let portion = worthMore(mealCard, d.dishId, d.qty, d.defaultQty);
           if (!rp.lessCredits && swap + portion < 0) [swap, portion] = floorAtZero(swap, portion);
           d.swapAmount = swap;

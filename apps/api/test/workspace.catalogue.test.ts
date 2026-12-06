@@ -202,7 +202,7 @@ describe("a service and an item keep their shape", () => {
     await run(s.admin, `UPDATE catalogue_item SET name = 'Veg' WHERE id = $1`, [s.ids.veg]);
   });
 
-  it("retires a service or an item once, from a date, and never moves or clears the date", async () => {
+  it("retires a service or an item once, from a date, and never moves the date: it can only be taken away, to bring the thing back", async () => {
     for (const table of ["service", "catalogue_item"] as const) {
       const id = randomUUID();
       await ws.owner.query(
@@ -217,16 +217,17 @@ describe("a service and an item keep their shape", () => {
         `UPDATE ${table} SET archived_on = '2027-06-01', name = 'Late brunch' WHERE id = $1`,
         [id],
       );
-      for (const to of ["'2027-07-01'", "NULL"]) {
-        expect(
-          (
-            await dbError(
-              run(s.admin, `UPDATE ${table} SET archived_on = ${to} WHERE id = $1`, [id]),
-            )
-          ).message,
-          `${table} to ${to}`,
-        ).toContain("ALIMENTATION_IMMUTABLE");
-      }
+      expect(
+        (
+          await dbError(
+            run(s.admin, `UPDATE ${table} SET archived_on = '2027-07-01' WHERE id = $1`, [id]),
+          )
+        ).message,
+        `${table} moved`,
+      ).toContain("ALIMENTATION_IMMUTABLE");
+      // Bringing it back is clearing the date; it can then be retired again, from any date.
+      await run(s.admin, `UPDATE ${table} SET archived_on = NULL WHERE id = $1`, [id]);
+      await run(s.admin, `UPDATE ${table} SET archived_on = '2027-08-01' WHERE id = $1`, [id]);
     }
   });
 

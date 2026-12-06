@@ -1005,7 +1005,7 @@ const nameClash = (names: readonly string[], name: string, exceptIndex: number):
 /** A new catalogue item, or a change to one: a rename, and retiring it from a date (once). */
 export type CatalogueChange =
   | { id: null; kind: string; name: string; unit: string; maxQty: number; fractions?: boolean }
-  | { id: string; name?: string; archiveOn?: IsoDate; fractions?: boolean };
+  | { id: string; name?: string; archiveOn?: IsoDate; fractions?: boolean; restore?: true };
 
 /** Whether an item may be added, renamed or retired. Only the admin may, and a retired item keeps its name. */
 export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueChange): Issue[] {
@@ -1037,8 +1037,14 @@ export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueC
   const idx = items.findIndex((i) => i.id === change.id);
   const item = items[idx];
   if (!item) return [err("UNKNOWN_ITEM", MSG.unknownItem)];
-  if (change.name === undefined && change.archiveOn === undefined && change.fractions === undefined)
+  if (
+    change.name === undefined &&
+    change.archiveOn === undefined &&
+    change.fractions === undefined &&
+    change.restore === undefined
+  )
     return [err("SHAPE", MSG.nothingChanged)];
+  if (change.restore && item.archivedOn === null) out.push(err("SHAPE", MSG.notRetired));
   if (change.fractions === false && item.fractions && fractionsInUse(p, item))
     out.push(err("ITEM_IN_USE", MSG.partsInUse));
   if (change.name !== undefined) {
@@ -1097,7 +1103,7 @@ function inUseFrom(p: Prepared, from: IsoDate, uses: (m: MenuVersion) => boolean
 /** A new service, or a change to one: a rename, and retiring it from a date (once). */
 export type ServiceChange =
   | { id: null; name: string }
-  | { id: string; name?: string; archiveOn?: IsoDate };
+  | { id: string; name?: string; archiveOn?: IsoDate; restore?: true };
 
 /** Whether a service may be added, renamed or retired. Only the admin may. */
 export function checkService(p: Prepared, actor: Actor, change: ServiceChange): Issue[] {
@@ -1118,8 +1124,9 @@ export function checkService(p: Prepared, actor: Actor, change: ServiceChange): 
   const idx = services.findIndex((s) => s.id === change.id);
   const service = services[idx];
   if (!service) return [err("UNKNOWN_SERVICE", MSG.unknownService)];
-  if (change.name === undefined && change.archiveOn === undefined)
+  if (change.name === undefined && change.archiveOn === undefined && change.restore === undefined)
     return [err("SHAPE", MSG.nothingChanged)];
+  if (change.restore && service.archivedOn === null) out.push(err("SHAPE", MSG.notRetired));
   if (change.name !== undefined) {
     if (badName(change.name)) out.push(err("SHAPE", MSG.nameLength(40)));
     else if (nameClash(names, change.name, idx)) out.push(err("NAME_TAKEN", MSG.nameTaken));

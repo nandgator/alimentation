@@ -16,14 +16,15 @@ in **Start a kitchen**:
 | Field                  | What to put                                                                                                       |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | **Name**               | What your people call it, for example "Willow mess".                                                              |
-| **Address**            | Letters, numbers and dashes. It becomes the link: `/w/willow-mess`. It is chosen once.                            |
+| **Link**               | Letters, numbers and dashes. It becomes the web address: `/w/willow-mess`. It is chosen once.                     |
 | **I am also the cook** | Leave this ticked if you cook, or if you are the one who confirms payments. You can switch between the two roles. |
 
-Starting a kitchen asks for your **meal times**: only lunch, breakfast and dinner, or set them up
-later. Your choice only fills in the next step for you (the services, the meals and a menu); it has
-no prices, and you can change everything. You land on the dashboard. It tells you what is missing:
-**Add what you serve**, then the menu, then **Price 4 items to start billing**, then **Add the
-people you feed**.
+Starting a kitchen asks for your **meal times** (only lunch, breakfast and dinner, all three meals,
+or set them up later) and the **days the kitchen cooks**, Monday to Friday unless you change them.
+The meal times add only the services: what you serve and the menu are yours to add next, and the
+days are the kitchen's first rules, which you can change under Rules. You land on the dashboard. It
+tells you what is missing: **Add what you serve**, then the menu, then **Price 4 items to start
+billing**, then **Add the people you feed**.
 
 > [!NOTE] Starting a kitchen asks one question: **Track money in this kitchen**. Leave it ticked to
 > set prices and bill people. Untick it and the kitchen only counts meals. You choose once, and it

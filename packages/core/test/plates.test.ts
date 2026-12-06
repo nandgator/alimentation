@@ -120,6 +120,41 @@ describe("A. plate pricing: the plate's price, and what a person changes", () =>
   });
 });
 
+describe("leave on a plate people may swap, by the rule's basis", () => {
+  const reg = [standing()]; // Paneer sabzi (30) to Chicken curry (60): asha's own preference, from 1 December
+  const skip = [
+    entry({ date: MON, personId: "asha", action: "Leave", loggedAt: "2026-12-01T08:00:00Z" }),
+  ];
+  const half = (basis?: "menu" | "usual" | "cheapest") => [
+    policyWith({
+      workingDays: [1, 2, 3, 4, 5, 6],
+      monthlyFee: null,
+      leave: { chargeBps: 5000, ...(basis ? { basis } : {}) },
+    }),
+  ];
+  const leave = (basis?: "menu" | "usual" | "cheapest", standing = reg) =>
+    total("asha", MON, { standing, log: skip, policies: half(basis) });
+
+  it("charges the plate as the menu has it, the plate the person usually has, or the cheapest", () => {
+    // The thali is 100 with the paneer; asha has the chicken instead, which makes her plate 130.
+    expect(leave("menu")).toBe(rupees(50));
+    expect(leave("usual")).toBe(rupees(65));
+    expect(leave("cheapest")).toBe(rupees(50)); // the paneer is the cheaper of the two
+  });
+
+  it("means the person's usual plate when the rule does not say, and the menu's for someone with no preference", () => {
+    expect(leave(undefined)).toBe(rupees(65));
+    expect(leave("usual", [])).toBe(rupees(50));
+  });
+
+  it("does not follow a one-day change: a person's habit is the regular change, not today's ask", () => {
+    const today = [...skip, day(MON, "asha", PANEER, { swapTo: CHICKEN })];
+    expect(total("asha", MON, { standing: [], log: today, policies: half("usual") })).toBe(
+      rupees(50),
+    );
+  });
+});
+
 describe("B. sum pricing: the meal is what its dishes come to", () => {
   const sumMenu = (over: Partial<EngineData> = {}) => ({
     ...over,

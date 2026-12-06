@@ -1,5 +1,5 @@
 import { SETTLEMENT_TYPES, type SettlementDto } from "@alimentation/core";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, ScaleIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
 import { z } from "zod";
@@ -218,6 +218,7 @@ export function Settlements() {
           initialSort={{ id: "date", desc: true }}
           empty={
             <EmptyState
+              icon={ScaleIcon}
               title="No corrections yet"
               description={
                 ws.boot.rateCard

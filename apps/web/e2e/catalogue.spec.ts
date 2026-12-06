@@ -292,6 +292,12 @@ test("a new kitchen asks for its meal times and adds only those services", async
     await expect(page.getByRole("heading", { name: "Set up your kitchen" })).toBeVisible();
     await expect(page.getByText("Add the people you feed")).toBeVisible();
     await expect(page.getByRole("link", { name: /^What you serve/ })).toBeVisible();
+    // A menu needs a service and what is served: with a service and nothing served, it says what comes first.
+    await page.goto(`/w/${slug}/setup/menu`);
+    await expect(page.getByText("Add what you serve first")).toBeVisible();
+    await expect(page.getByRole("button", { name: "New menu" })).toBeDisabled();
+    await page.getByRole("button", { name: "Go to What you serve" }).click();
+    await expect(page).toHaveURL(/\/setup\/items$/);
     await expectAccessible(page, "a kitchen with only lunch");
   });
 
@@ -318,7 +324,38 @@ test("a new kitchen asks for its meal times and adds only those services", async
     await expect(page.getByRole("link", { name: /^What you serve/ })).toBeVisible();
     await page.goto(`/w/${slug}/setup/menu`);
     await expect(page.getByText("Add a service first")).toBeVisible();
+    // Several services can be added together, by separating their names with commas.
+    await page.goto(`/w/${slug}/setup/items`);
+    await page.getByRole("button", { name: "Add a service" }).first().click();
+    const several = page.getByRole("dialog", { name: "Add a service" });
+    await several.getByLabel("Name").fill("Breakfast, Lunch, Dinner");
+    await expect(page.getByRole("dialog", { name: "Add services" })).toBeVisible();
+    await page.getByRole("button", { name: "Add 3 services" }).click();
+    await expect(entry(page, "Breakfast")).toBeVisible();
+    await expect(entry(page, "Lunch")).toBeVisible();
+    await expect(entry(page, "Dinner")).toBeVisible();
   });
+});
+
+test("breakfast, lunch and dinner are three services, added in that order and nothing else", async ({
+  page,
+}, info) => {
+  const stamp = Date.now().toString(36);
+  const slug = `full-${info.project.name}-${stamp}`;
+  await signIn(page, `full-${info.project.name}-${stamp}@example.org`, "Owner");
+  await page.goto("/app/new");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Cedar Mess");
+  await page.getByLabel("Link").fill(slug);
+  await page.getByRole("radio", { name: /^Breakfast, lunch and dinner/ }).check();
+  await page.getByRole("radio", { name: /^Track money/ }).check();
+  await page.getByRole("button", { name: "Create kitchen" }).click();
+  await page.waitForURL(`**/w/${slug}`);
+  const b = (await (await page.request.get(`/api/w/${slug}/bootstrap`)).json()) as {
+    services: { name: string }[];
+    catalogue: unknown[];
+  };
+  expect(b.services.map((x) => x.name)).toEqual(["Breakfast", "Lunch", "Dinner"]);
+  expect(b.catalogue).toEqual([]);
 });
 
 test("a rename shows everywhere and an item in use cannot be retired out from under the menu", async ({

@@ -31,7 +31,7 @@ const starter = (id: string) => {
 
 describe("the starters for a new kitchen", () => {
   it("names a home lunch, a mess and a blank start", () => {
-    expect(STARTERS.map((s) => s.id)).toEqual(["home", "mess", "blank"]);
+    expect(STARTERS.map((s) => s.id)).toEqual(["home", "mess", "full", "blank"]);
     expect(starter("mess").services.map((s) => s.name)).toEqual(["Breakfast", "Dinner"]);
     expect(starter("home").services).toHaveLength(1);
   });
@@ -72,6 +72,14 @@ describe("the starters for a new kitchen", () => {
     expect(calls.some((c) => c.path.endsWith("/catalogue") || c.path.endsWith("/menus"))).toBe(
       false,
     );
+  });
+
+  it("adds breakfast, lunch and dinner as three services, in that order", async () => {
+    const { api, calls } = fake(false);
+    await applyStarter(api, "/api/w/maple", starter("full"));
+    expect(
+      calls.filter((c) => c.method === "POST").map((c) => (c.body as { name: string }).name),
+    ).toEqual(["Breakfast", "Lunch", "Dinner"]);
   });
 
   it("carries no price: what food costs is the kitchen's to say", () => {

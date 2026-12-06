@@ -58,7 +58,7 @@ The admin sees the meter in **Your data**. It warns at **70 percent** and again 
 well before anything stops, and shows each limit on its own.
 
 On an instance of your own (a dedicated or on-premises one) there is no free tier. **Your data**
-shows the same counts under **Usage**, each marked _Unlimited*_: nothing is capped, and only the
+shows the same counts under **Usage**, each marked _Unlimited_: nothing is capped, and only the
 capacity of your server limits what a kitchen holds. The counts are still kept, so you can see how
 much a kitchen uses.
 

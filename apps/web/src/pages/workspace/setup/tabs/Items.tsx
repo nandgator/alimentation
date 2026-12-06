@@ -1,5 +1,5 @@
 import { addDays, type CatalogueItemDto, type ItemKind, type Service } from "@alimentation/core";
-import { PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { ClockIcon, PlusIcon, TriangleAlertIcon, UtensilsIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Controller } from "react-hook-form";
 import { z } from "zod";
@@ -38,7 +38,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
-import { inOrder, retiredBy, standing } from "../../../../catalogue.ts";
+import { inOrder, retiredBy, serviceNames, standing } from "../../../../catalogue.ts";
 import { date, money } from "../../../../format.ts";
 import { DEFAULT_NEW } from "../../../../plates.ts";
 import { useWorkspace } from "../../context.tsx";
@@ -76,28 +76,57 @@ const nameRule = (max: number) =>
 /** A new service, such as lunch or dinner. */
 function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const ws = useWorkspace();
-  const form = useAppForm(z.object({ name: nameRule(40) }), { name: "" });
+  const form = useAppForm(
+    z.object({ name: z.string() }).superRefine((v, ctx) => {
+      const names = serviceNames(v.name);
+      if (names.length === 0)
+        ctx.addIssue({ code: "custom", path: ["name"], message: "Enter a name." });
+      else if (names.some((n) => n.length > 40))
+        ctx.addIssue({
+          code: "custom",
+          path: ["name"],
+          message: "Keep each name to 40 characters or fewer.",
+        });
+    }),
+    { name: "" },
+  );
+  const count = serviceNames(form.watch("name")).length;
   return (
     <FormModal
       form={form}
-      title="Add a service"
+      title={count > 1 ? "Add services" : "Add a service"}
       description="A service is a time of day you serve, such as Breakfast, Lunch or Dinner. Everyone already in the kitchen takes it from the first of this month. You can change who takes what under People."
-      submitLabel="Add service"
+      submitLabel={count > 1 ? `Add ${count} services` : "Add service"}
       busyLabel="Adding…"
       onClose={onClose}
       serverFields={NAME_FIELD}
       onSubmit={async ({ name }) => {
-        try {
-          await postJson(`${ws.api}/services`, { name });
-        } catch (e) {
-          throw aboutName(e);
+        const names = serviceNames(name);
+        const added: string[] = [];
+        for (const one of names) {
+          try {
+            await postJson(`${ws.api}/services`, { name: one });
+            added.push(one);
+          } catch (e) {
+            // The ones before it are made; the dialog stays open on the one that was refused, with the rest.
+            if (added.length > 0) {
+              toast.success(`${added.join(", ")} added.`);
+              form.setValue("name", names.slice(added.length).join(", "), { shouldDirty: true });
+              onDone();
+            }
+            throw aboutName(e);
+          }
         }
-        toast.success(`${name} added.`);
+        toast.success(`${added.join(", ")} added.`);
         onDone();
       }}
     >
-      <FormField name="name" label="Name" description="For example Breakfast, Lunch or Dinner.">
-        {(f) => <Input {...f} maxLength={40} autoComplete="off" />}
+      <FormField
+        name="name"
+        label="Name"
+        description="For example Breakfast, Lunch or Dinner. To add several at once, separate them with commas: Breakfast, Lunch, Dinner."
+      >
+        {(f) => <Input {...f} autoComplete="off" />}
       </FormField>
     </FormModal>
   );
@@ -524,6 +553,17 @@ export function ItemsTab() {
       toast.error(e instanceof Error ? e.message : "That did not save.");
     }
   };
+  // A retired service or item (or one about to be) comes back as it was: the name is reserved for it, so this is the
+  // way to use it again.
+  const bringBack = async (target: Target) => {
+    try {
+      await api.patch(`${ws.api}/${pathOf(target)}/${target.row.id}`, { restore: true });
+      toast.success(`${target.row.name} is back.`);
+      done();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That did not save.");
+    }
+  };
   const [retire, setRetire] = useState<Target | null>(null);
   const [plate, setPlate] = useState<CatalogueItemDto | null>(null);
   const all = items.data ?? (boot.catalogue as CatalogueItemDto[]);
@@ -610,6 +650,11 @@ export function ItemsTab() {
               : "Allow parts (half, quarter)"}
           </DropdownMenuItem>
         ) : null}
+        {target(row).row.archivedOn !== null ? (
+          <DropdownMenuItem disabled={!ws.writable} onClick={() => void bringBack(target(row))}>
+            Bring back
+          </DropdownMenuItem>
+        ) : null}
         {canRetire(row) ? (
           <DropdownMenuItem
             variant="destructive"
@@ -661,13 +706,9 @@ export function ItemsTab() {
           }}
           empty={
             <EmptyState
+              icon={UtensilsIcon}
               title="Nothing to serve yet"
-              description="Add what you serve: a meal such as Lunch, the dishes on its plate, and extras such as roti. The menu puts meals on days."
-              action={
-                <Button type="button" disabled={!ws.writable} onClick={() => setAdding("item")}>
-                  Add an item
-                </Button>
-              }
+              description="Choose Add an item: a meal such as Lunch, the dishes on its plate, and extras such as roti. The menu puts meals on days."
             />
           }
         />
@@ -683,6 +724,7 @@ export function ItemsTab() {
             disabled={!ws.writable}
             onClick={() => setAdding("service")}
           >
+            <PlusIcon aria-hidden="true" data-icon="inline-start" />
             Add a service
           </Button>
         }
@@ -705,13 +747,9 @@ export function ItemsTab() {
           }}
           empty={
             <EmptyState
+              icon={ClockIcon}
               title="No service yet"
-              description="A service is a time of day you serve, such as Lunch. Add one, then the meals."
-              action={
-                <Button type="button" disabled={!ws.writable} onClick={() => setAdding("service")}>
-                  Add a service
-                </Button>
-              }
+              description="A service is a time of day you serve, such as Lunch. Choose Add a service, then add the meals."
             />
           }
         />

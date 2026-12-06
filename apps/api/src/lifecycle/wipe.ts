@@ -94,7 +94,7 @@ export async function destroyRetired(
  *   1. destroy its keys. From here nothing it held can be read, wherever it was copied
  *   2. remove any old copy left from a move
  *   3. remove its database
- *   4. remove its records here (members, invitations, usage) and any account left with no workspace
+ *   4. remove its records here (members, invitations, usage) and the account of anyone who belonged nowhere else (the admins keep theirs)
  *   5. check each of those, and issue a receipt that names no one
  *
  * If a step after the first fails the workspace stays in `WIPING`, unreadable, and

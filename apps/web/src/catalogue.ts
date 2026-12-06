@@ -170,3 +170,16 @@ export function priceWords(
     return `${itemName(w, l.itemId)}${where} ${format(l.amount)}`;
   });
 }
+
+/** The names typed in the field: separated by commas or lines, trimmed, none empty, none twice. */
+export function serviceNames(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of text.split(/[,\n]/)) {
+    const name = raw.trim();
+    if (name === "" || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(name);
+  }
+  return out;
+}

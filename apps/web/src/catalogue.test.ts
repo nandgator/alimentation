@@ -11,6 +11,7 @@ import {
   priceWords,
   retiredBy,
   sameName,
+  serviceNames,
   severalServices,
   shownItems,
   standing,
@@ -211,5 +212,15 @@ describe("what a kitchen calls things", () => {
       state: "retired",
       on: "2026-11-10",
     });
+  });
+});
+
+describe("the names typed to add services", () => {
+  it("are split on commas and lines, trimmed, and each kept once", () => {
+    expect(serviceNames("Breakfast, Lunch,Dinner")).toEqual(["Breakfast", "Lunch", "Dinner"]);
+    expect(serviceNames("Breakfast\n  Lunch \n\n")).toEqual(["Breakfast", "Lunch"]);
+    expect(serviceNames("Lunch, lunch, LUNCH")).toEqual(["Lunch"]);
+    expect(serviceNames(" , ,")).toEqual([]);
+    expect(serviceNames("Tea")).toEqual(["Tea"]);
   });
 });

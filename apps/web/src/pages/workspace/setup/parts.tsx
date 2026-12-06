@@ -1,3 +1,4 @@
+import { dayName, type Weekday, weekOrder } from "@alimentation/core";
 import { CheckIcon, CircleAlertIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { FieldPath, FieldValues, UseFormReturn } from "react-hook-form";
@@ -108,6 +109,49 @@ export function Segmented<T extends string>({
         >
           {value === o.value ? <CheckIcon aria-hidden="true" /> : null}
           {o.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+/** The days of a week to choose among, first column the day the kitchen's weeks start on: one toggle for each day. */
+export function WeekdayToggles({
+  value,
+  onChange,
+  weekStart,
+  labelledBy,
+  label,
+  id,
+}: {
+  value: readonly number[];
+  onChange: (days: number[]) => void;
+  weekStart: Weekday;
+  /** The element that names the group, or `label` for a name written here. */
+  labelledBy?: string;
+  label?: string;
+  id?: string;
+}) {
+  return (
+    <ToggleGroup
+      multiple
+      variant="outline"
+      spacing={1}
+      id={id}
+      aria-labelledby={labelledBy}
+      aria-label={label}
+      value={value.map(String)}
+      onValueChange={(next) => onChange(next.map(Number))}
+      className="grid w-full grid-cols-7"
+    >
+      {weekOrder(weekStart).map((d) => (
+        <ToggleGroupItem
+          key={d}
+          value={String(d)}
+          aria-label={dayName(d as Weekday)}
+          className="min-w-0 px-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground"
+        >
+          {dayName(d as Weekday)}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

@@ -192,6 +192,26 @@ describe("the home kitchen, set up through the service", () => {
     await fx.svc.updateItem(fx.admin, ids.bhakri, { name: "Bhakri" });
   });
 
+  it("brings back a retired item: it is offered again, and only a retired one can be", async () => {
+    const id = (
+      await fx.svc.addItem(fx.admin, { kind: "addon", name: "Soup", unit: "cup", maxQty: 5 })
+    ).id;
+    await expect(fx.svc.updateItem(fx.admin, id, { restore: true })).rejects.toMatchObject({
+      status: 422,
+    });
+    await fx.svc.updateItem(fx.admin, id, { archived: true });
+    expect(
+      (await fx.svc.listCatalogue(fx.admin)).find((i) => i.id === id)?.archivedOn,
+    ).not.toBeNull();
+    await fx.svc.updateItem(fx.admin, id, { restore: true });
+    expect((await fx.svc.listCatalogue(fx.admin)).find((i) => i.id === id)?.archivedOn).toBeNull();
+    // A retired service the same: the name stays its own, and it comes back.
+    const sv = (await fx.svc.addService(fx.admin, { name: "Supper" })).id;
+    await fx.svc.updateService(fx.admin, sv, { archived: true });
+    await fx.svc.updateService(fx.admin, sv, { restore: true });
+    expect((await fx.svc.listServices(fx.admin)).find((x) => x.id === sv)?.archivedOn).toBeNull();
+  });
+
   it("retires an item from today once nothing in force offers it, and then refuses it", async () => {
     // Offered by the menu in force, so it cannot go yet.
     expect(

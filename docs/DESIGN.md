@@ -419,8 +419,11 @@ in `WIPING`, and housekeeping finishes it.
    this program created (the tables, functions and domains named in `OUR_TABLES`, `OUR_FUNCTIONS`
    and `OUR_DOMAINS`, which a test checks against a freshly migrated database) and our role; the
    tenant's own tables and roles are not touched.
-6. Remove members, invitations, usage rows, and any account left with no workspace anywhere. A
-   session cookie for a removed account stops working within a minute.
+6. Remove members, invitations, usage rows, and the account of anyone who belonged only to this
+   workspace and to no other, in a kitchen or an organisation, except the admins of the workspace,
+   whose accounts stay: deleting a kitchen is not deleting its owner, who lands on their kitchens
+   (none, perhaps) and can start another. A session cookie for a removed account stops working
+   within a minute.
 7. Check four things (keys destroyed, database gone, directory entry gone, no control rows left),
    and only then write the receipt: workspace id, times, counts, the checks, and what remains. It
    names no one, is addressed by an id that cannot be guessed, and cannot be altered or removed: the

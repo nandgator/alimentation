@@ -1245,15 +1245,19 @@ export class ControlRepo {
   }
 
   /**
-   * Removes the workspace and everything that points at it, and any account left with no membership anywhere:
-   * in a kitchen, or in an organisation's head office.
+   * Removes the workspace and everything that points at it, and the account of anyone who was only a member of it
+   * (a cook, a person who eats there) and has no place anywhere else, in a kitchen or in an organisation's head
+   * office. The accounts of the kitchen's admins stay: deleting a kitchen is not deleting the person, who lands on
+   * their kitchens, which may be none, and can start another.
    */
   async deleteWorkspaceAndOrphans(id: string): Promise<{ accountsRemoved: number }> {
     return this.db.tx(async (tx) => {
       const members = (
-        await tx.query<R>(`SELECT DISTINCT account_id FROM membership WHERE workspace_id = $1`, [
-          id,
-        ])
+        await tx.query<R>(
+          `SELECT DISTINCT account_id FROM membership WHERE workspace_id = $1
+              AND account_id NOT IN (SELECT account_id FROM membership WHERE workspace_id = $1 AND role = 'admin')`,
+          [id],
+        )
       ).map((r) => r.account_id as string);
       await tx.query(`DELETE FROM workspace WHERE id = $1`, [id]);
       const gone = members.length

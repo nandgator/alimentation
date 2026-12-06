@@ -1,4 +1,5 @@
 import type { StandingChange } from "@alimentation/core";
+import { RepeatIcon } from "lucide-react";
 import { useMemo } from "react";
 import { api } from "@/api";
 import { ConfirmAction, EmptyState, PlateSummary, toast } from "@/components/app";
@@ -153,6 +154,7 @@ export function RegularChangesCard({ member }: { member: Member }) {
       <CardContent className="flex flex-col gap-3">
         {empty ? (
           <EmptyState
+            icon={RepeatIcon}
             title="No regular changes"
             description="They appear here once the person, or the kitchen for them, sets one."
           />

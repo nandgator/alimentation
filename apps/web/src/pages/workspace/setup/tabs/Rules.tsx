@@ -1,14 +1,11 @@
 import {
   DEFAULT_POLICY,
-  dayName,
   type Month,
   monthEnd,
   must,
   type PolicyVersion,
   type PolicyView,
   rulesInForce,
-  type Weekday,
-  weekOrder,
 } from "@alimentation/core";
 import { useMemo, useState } from "react";
 import { z } from "zod";
@@ -25,7 +22,6 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { date } from "../../../../format.ts";
 import { useWorkspace } from "../../context.tsx";
 import {
@@ -37,10 +33,12 @@ import {
   LoadError,
   Section,
   Segmented,
+  WeekdayToggles,
 } from "../parts.tsx";
 import { RegionSection } from "../RegionSection.tsx";
 import {
   billingStarts,
+  LEAVE_BASIS,
   PLATE_WHO,
   type RulesFields,
   ruleCards,
@@ -57,6 +55,7 @@ const rulesSchema = (money: boolean) =>
       workingDays: z.array(z.number()),
       holidays: z.enum(["confirmed", "all"]),
       leavePct: z.string(),
+      leaveBasis: z.enum(["menu", "usual", "cheapest"]),
       feeDays: z.string(),
       payments: z.enum(["claim_confirm", "direct"]),
       close: z.enum(["off", "manual", "auto"]),
@@ -161,26 +160,12 @@ function RulesForm({
 
       <GroupField label="Meals are served on" error={dayError}>
         {(labelId) => (
-          <ToggleGroup
-            multiple
-            variant="outline"
-            spacing={1}
-            aria-labelledby={labelId}
-            value={v.workingDays.map(String)}
-            onValueChange={(next) => set("workingDays", next.map(Number))}
-            className="grid w-full grid-cols-7"
-          >
-            {weekOrder(ws.boot.workspace.locale.weekStart).map((d) => (
-              <ToggleGroupItem
-                key={d}
-                value={String(d)}
-                aria-label={dayName(d as Weekday)}
-                className="min-w-0 px-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground"
-              >
-                {dayName(d as Weekday)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <WeekdayToggles
+            value={v.workingDays}
+            onChange={(days) => set("workingDays", days)}
+            weekStart={ws.boot.workspace.locale.weekStart}
+            labelledBy={labelId}
+          />
         )}
       </GroupField>
 
@@ -219,6 +204,22 @@ function RulesForm({
               </InputGroup>
             )}
           </FormField>
+          <GroupField
+            label="A leave day is charged on"
+            description={LEAVE_BASIS[v.leaveBasis].hint}
+          >
+            {(labelId) => (
+              <Segmented
+                labelledBy={labelId}
+                value={v.leaveBasis}
+                onChange={(x) => set("leaveBasis", x)}
+                options={(["usual", "cheapest", "menu"] as const).map((k) => ({
+                  value: k,
+                  label: LEAVE_BASIS[k].label,
+                }))}
+              />
+            )}
+          </GroupField>
           <FormField
             name="feeDays"
             label="Monthly fee applies from"

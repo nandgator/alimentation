@@ -1,4 +1,4 @@
-import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, KeyRoundIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import { api, getJson, postJson } from "@/api";
@@ -262,6 +262,7 @@ export function AgentKeys() {
         }
         empty={
           <EmptyState
+            icon={KeyRoundIcon}
             title="No keys yet"
             description="Make a key when you want software to act for you here."
           />

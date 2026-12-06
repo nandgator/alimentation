@@ -23,6 +23,7 @@ import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { count, date } from "@/format";
 import { bytesWords, monthWords, type Retention } from "../../../retention.ts";
+import { useSession } from "../../../session.tsx";
 import { useWorkspace } from "../context.tsx";
 import { HeadOffice } from "../HeadOffice.tsx";
 import { AgentKeys } from "./AgentKeys.tsx";
@@ -66,16 +67,12 @@ function Usage() {
               <dt>{NAMES[k]}</dt>
               <dd className="tabular-nums">
                 {k === "bytes" ? bytesWords(m.usage[k]) : count(m.usage[k])}
-                <span className="text-muted-foreground">
-                  {" "}
-                  · Unlimited<span aria-hidden="true">*</span>
-                </span>
+                <span className="text-muted-foreground"> · Unlimited</span>
               </dd>
             </div>
           ))}
         </dl>
         <p className="text-sm text-muted-foreground">
-          <span aria-hidden="true">* </span>
           Nothing is capped here. Only the capacity of this server limits what the kitchen holds.
         </p>
       </Section>
@@ -441,32 +438,7 @@ function Export() {
 function Wipe() {
   const ws = useWorkspace();
   const [, navigate] = useLocation();
-  const [receipt, setReceipt] = useState<string | null>(null);
-  if (receipt)
-    return (
-      <div role="region" aria-label="Deleted" className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold">Deleted</h3>
-        <Alert role="status">
-          <CircleCheckIcon aria-hidden="true" />
-          <AlertDescription>
-            The keys are destroyed and the kitchen is gone. Nothing of it can be read.
-          </AlertDescription>
-        </Alert>
-        <p>
-          If this was your only kitchen, your sign-in record here was removed too. Keep this
-          receipt:{" "}
-          <a href={`/r/${receipt}`} className="text-primary underline underline-offset-4">
-            /r/{receipt.slice(0, 8)}…
-          </a>
-          . It names no one.
-        </p>
-        <div>
-          <Button type="button" onClick={() => navigate("/app")}>
-            Back to your kitchens
-          </Button>
-        </div>
-      </div>
-    );
+  const { refresh } = useSession();
   return (
     <div role="region" aria-label="Delete" className="flex flex-col gap-3">
       <h3 className="text-base font-semibold">Delete everything</h3>
@@ -503,8 +475,19 @@ function Wipe() {
               receipt?: { workspaceId: string };
               retry?: string;
             }>(`${ws.api}/wipe`, { confirm: ws.slug });
-            if (r.done && r.receipt) setReceipt(r.receipt.workspaceId);
-            else throw new Error(r.retry ?? "Started. The rest is removed shortly.");
+            if (r.done && r.receipt) {
+              // The kitchen is gone and the person is not: the session is read again, so that their kitchens no
+              // longer include it (a person with one kitchen is taken into it, and this one must not be), and they
+              // land on their kitchens, which may be none. The receipt, which names no one, is one tap away.
+              const receipt = r.receipt.workspaceId;
+              await refresh();
+              navigate("/app");
+              toast.success("Kitchen deleted.", {
+                description: "The receipt names no one. Keep its link.",
+                duration: 30_000,
+                action: { label: "Receipt", onClick: () => navigate(`/r/${receipt}`) },
+              });
+            } else throw new Error(r.retry ?? "Started. The rest is removed shortly.");
           }}
         />
       </div>

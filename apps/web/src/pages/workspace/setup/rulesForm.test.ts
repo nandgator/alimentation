@@ -18,7 +18,7 @@ import {
 
 const full: Policy = {
   ...DEFAULT_POLICY,
-  leave: { chargeBps: 5000 },
+  leave: { chargeBps: 5000, basis: "usual" },
   monthClose: { mode: "auto", afterDays: 7, afterClose: "block" },
   exceptionCutoff: { daysBefore: 1, time: "18:30" },
   rateCards: { backdating: "none" },
@@ -64,7 +64,10 @@ describe("the rules form", () => {
     expect(doc.monthClose).toEqual({ mode: "off" });
     expect(doc.exceptionCutoff).toBeNull();
     expect(doc.monthlyFee).toBeNull();
-    expect(doc.leave).toEqual({ chargeBps: 1250 });
+    expect(doc.leave).toEqual({ chargeBps: 1250, basis: "usual" });
+    expect(rulesDoc({ ...f, leaveBasis: "cheapest" }, full, true).leave).toMatchObject({
+      basis: "cheapest",
+    });
   });
 
   it("names each field that is wrong", () => {
@@ -171,7 +174,7 @@ describe("the days of a week in words", () => {
 
   it("describes the rules in force in plain words", () => {
     const cards = Object.fromEntries(ruleCards(full, true).map((c) => [c.id, c.value]));
-    expect(cards.leave).toBe("50% of the meal");
+    expect(cards.leave).toBe("50% of their usual plate");
     expect(cards.close).toBe(
       "Closes by itself 7 days after the month ends. Later entries are not allowed.",
     );
@@ -200,7 +203,15 @@ describe("when a change to the rules starts", () => {
 
   it("names the fields and cards that change a bill, and leaves the rest to start today", () => {
     expect([...BILLING_FIELDS].sort()).toEqual(
-      ["cutoffDays", "cutoffTime", "feeDays", "holidays", "leavePct", "workingDays"].sort(),
+      [
+        "cutoffDays",
+        "cutoffTime",
+        "feeDays",
+        "holidays",
+        "leaveBasis",
+        "leavePct",
+        "workingDays",
+      ].sort(),
     );
     const byMonth = ruleCards(full, true)
       .filter((c) => c.applies === "month")

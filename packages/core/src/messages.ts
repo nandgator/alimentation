@@ -120,6 +120,7 @@ export const MSG = {
   tooMany: (what: string, max: number): string => `A kitchen can have at most ${max} ${what}.`,
   itemKind: "An item is either a meal or an add-on.",
   alreadyArchived: "That is already retired.",
+  notRetired: "That is not retired, so there is nothing to bring back.",
   itemInUse:
     "A menu, a plate or a special in force from that date uses it. Take it off first, or retire it after.",
   serviceInUse: "A menu in force from that date serves it. Take it off the menu first.",

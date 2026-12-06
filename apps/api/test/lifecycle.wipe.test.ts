@@ -77,6 +77,26 @@ describe("[P4] leaving: wiping a workspace removes everything", () => {
     });
   });
 
+  describe("the owner's only kitchen", () => {
+    it("is deleted alone: the owner stays signed in with no kitchens, and the people who belonged nowhere else are removed", async () => {
+      const k = await seedKitchen(p, "only-one");
+      const ctl = p.runtime.deps.control;
+      expect((await k.owner.post("/api/w/only-one/wipe", { confirm: "only-one" })).status).toBe(
+        200,
+      );
+      expect(await ctl.accountByEmail(k.owner.email)).toBeDefined();
+      const me = await k.owner.get("/api/me");
+      expect(me.json.account).not.toBeNull();
+      expect(me.json.workspaces).toEqual([]);
+      // They can start another kitchen at once.
+      expect(
+        (await k.owner.post("/api/workspaces", { slug: "second-try", name: "Again" })).status,
+      ).toBe(201);
+      expect(await ctl.accountByEmail(k.jovial.email)).toBeUndefined();
+      expect(await ctl.accountByEmail(k.smruti.email)).toBeUndefined();
+    });
+  });
+
   describe("when it goes through", () => {
     const slug = "wipe-me";
     let names: Names;

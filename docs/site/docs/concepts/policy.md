@@ -21,7 +21,7 @@ not know is refused, never silently dropped.
   "workingDays": [1, 2, 3, 4, 5],
   "holidays": { "count": "confirmed" },
   "monthlyFee": { "minDays": 1 },
-  "leave": { "chargeBps": 0 },
+  "leave": { "chargeBps": 0, "basis": "usual" },
   "monthClose": { "mode": "manual", "afterClose": "flag" },
   "exceptionCutoff": null,
   "payments": "claim_confirm",
@@ -48,20 +48,20 @@ take them as they are.
 
 ## Fields
 
-| Field                   | Values                                                                                                                                                             | Default            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| `workingDays`           | Distinct integers 0 to 6 (0 is Sunday), at least one. Each needs a service that serves it.                                                                         | `[1,2,3,4,5]`      |
-| `holidays.count`        | `confirmed` (only confirmed holidays cancel a meal) or `all`.                                                                                                      | `confirmed`        |
-| `monthlyFee`            | `{ "minDays": 1–31 }` or `null` for no monthly fee. It is charged when meals were eaten on at least this many different days. The amount comes from the rate card. | `{ "minDays": 1 }` |
-| `leave.chargeBps`       | 0 to 10000: the share of the day's meal charged on a leave day, in basis points.                                                                                   | `0`                |
-| `monthClose`            | `{ "mode": "off" }`; `{ "mode": "manual", "afterClose": … }`; or `{ "mode": "auto", "afterDays": 0–60, "afterClose": … }`.                                         | `manual`, `flag`   |
-| `monthClose.afterClose` | `flag` (the change is allowed and shown as _changed after close_) or `block` (it is refused until the month is reopened).                                          | `flag`             |
-| `exceptionCutoff`       | `{ "daysBefore": 0–7, "time": "HH:MM" }` or `null`. A member's exception must be made before this.                                                                 | `null`             |
-| `payments`              | `claim_confirm` (a member claims, the cook decides) or `direct` (members cannot claim).                                                                            | `claim_confirm`    |
-| `rateCards.backdating`  | `none` (a card may start today or later), `current_month` (from the start of this month, never into a closed month), `unrestricted`.                               | `current_month`    |
-| `plateChanges.who`      | `staff` (only the cook or an admin records a change), `request` (a member asks, the cook accepts or declines) or `direct` (a member changes it, at once).          | `direct`           |
-| `specials.leadHours`    | A whole number of hours before a day, or `null` for the exceptions cut-off, else 24 hours. A special made later than this is `late`: everyone may skip it free.    | `null`             |
-| `cookEdits.plates`      | `true` lets the cook add dishes and swap options to a plate; `false` leaves that to an admin.                                                                      | `false`            |
+| Field                   | Values                                                                                                                                                                         | Default            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| `workingDays`           | Distinct integers 0 to 6 (0 is Sunday), at least one. Each needs a service that serves it.                                                                                     | `[1,2,3,4,5]`      |
+| `holidays.count`        | `confirmed` (only confirmed holidays cancel a meal) or `all`.                                                                                                                  | `confirmed`        |
+| `monthlyFee`            | `{ "minDays": 1–31 }` or `null` for no monthly fee. It is charged when meals were eaten on at least this many different days. The amount comes from the rate card.             | `{ "minDays": 1 }` |
+| `leave.chargeBps`       | 0 to 10000: the share of the day's meal charged on a leave day, in basis points. `leave.basis` says which plate it is a share of: `menu`, `usual` (the default) or `cheapest`. | `0`                |
+| `monthClose`            | `{ "mode": "off" }`; `{ "mode": "manual", "afterClose": … }`; or `{ "mode": "auto", "afterDays": 0–60, "afterClose": … }`.                                                     | `manual`, `flag`   |
+| `monthClose.afterClose` | `flag` (the change is allowed and shown as _changed after close_) or `block` (it is refused until the month is reopened).                                                      | `flag`             |
+| `exceptionCutoff`       | `{ "daysBefore": 0–7, "time": "HH:MM" }` or `null`. A member's exception must be made before this.                                                                             | `null`             |
+| `payments`              | `claim_confirm` (a member claims, the cook decides) or `direct` (members cannot claim).                                                                                        | `claim_confirm`    |
+| `rateCards.backdating`  | `none` (a card may start today or later), `current_month` (from the start of this month, never into a closed month), `unrestricted`.                                           | `current_month`    |
+| `plateChanges.who`      | `staff` (only the cook or an admin records a change), `request` (a member asks, the cook accepts or declines) or `direct` (a member changes it, at once).                      | `direct`           |
+| `specials.leadHours`    | A whole number of hours before a day, or `null` for the exceptions cut-off, else 24 hours. A special made later than this is `late`: everyone may skip it free.                | `null`             |
+| `cookEdits.plates`      | `true` lets the cook add dishes and swap options to a plate; `false` leaves that to an admin.                                                                                  | `false`            |
 
 `plateChanges.who` also decides whether the cook may record an extra for another person: only under
 `staff`. Under `request` and `direct`, `checkLogEntry` refuses it (`ROLE_CANNOT`) and the database

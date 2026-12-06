@@ -30,6 +30,7 @@ monthly fee, and its months are counted rather than billed.
 | **Working days**                | Any days of the week. Each needs a meal on the menu.                                           | Monday to Friday                   |
 | **Holidays that cancel a meal** | Only confirmed ones, or every one listed.                                                      | Only confirmed                     |
 | **Charge on a leave day**       | 0 to 100 percent of the day's meal.                                                            | 0 percent                          |
+| **A leave day is charged on**   | The person's usual plate, the cheapest plate, or the menu's plate.                             | The person's usual plate           |
 | **Monthly fee applies from**    | A number of days with a meal, or no monthly fee.                                               | The first day with a meal          |
 | **Payments**                    | _Member claims, cook confirms_, or _Recorded directly_.                                        | Member claims, cook confirms       |
 | **Month close**                 | _Never closed_, _Closed by the admin_, or _Closes by itself_ a number of days after month end. | Closed by the admin                |
@@ -50,6 +51,13 @@ leaves one out.
 
 **Charge on a leave day.** Some kitchens charge a share of the meal for a leave day, because the
 food was already bought. At 0 percent, a leave costs nothing.
+
+**A leave day is charged on.** Where a cook makes two plates, such as Veg and Non Veg, and each
+person has a regular preference, this says which plate the share is taken of. _The person's usual
+plate_ is the one they have by their regular change (Chicken for Paneer); for someone with no
+preference it is the menu's plate. _The cheapest plate_ takes each dish at its cheapest option, so a
+leave never costs more than the least the day's plate can come to. _The menu's plate_ ignores
+preferences. A change asked for on one day only does not count: a habit is the regular change.
 
 **Monthly fee.** It counts days, not plates. A member who eats two services on one day has eaten on
 one day.

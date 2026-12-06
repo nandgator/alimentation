@@ -5,7 +5,7 @@ import {
   PORTIONS,
   type RateCard,
 } from "@alimentation/core";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, TagIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { z } from "zod";
@@ -402,39 +402,34 @@ export function PricesTab() {
       <Section
         title="Prices"
         description="What each meal and extra costs. What is served is on the menu."
-        // One primary button: while there are no prices it is in the empty state, not in the header too.
+        // The one button stays where it is, with prices or without. Nothing to price yet: it waits for a menu.
         actions={
-          list.length > 0 ? (
-            <Button
-              type="button"
-              disabled={!ws.writable || !menus.data}
-              onClick={() => setOpen(true)}
-            >
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
-              Add prices
-            </Button>
-          ) : undefined
+          <Button
+            type="button"
+            disabled={!ws.writable || !menus.data || menus.data.length === 0}
+            onClick={() => setOpen(true)}
+          >
+            <PlusIcon aria-hidden="true" data-icon="inline-start" />
+            Add prices
+          </Button>
         }
       >
         <PageSkeleton loading={cards.loading && !cards.data} variant="table">
           {list.length === 0 ? (
             <EmptyState
+              icon={TagIcon}
               title="No prices yet"
-              description="Add prices to start billing. The menu says which items need one."
+              description={
+                menus.data && menus.data.length === 0
+                  ? "Prices come after the menu, which says which items need one."
+                  : "Choose Add prices to start billing. The menu says which items need one."
+              }
               action={
                 menus.data && menus.data.length === 0 ? (
                   <Button render={<Link href={`${ws.base}/setup/menu`} />} nativeButton={false}>
                     Go to Menu
                   </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    disabled={!ws.writable || !menus.data}
-                    onClick={() => setOpen(true)}
-                  >
-                    Add prices
-                  </Button>
-                )
+                ) : undefined
               }
             />
           ) : (

@@ -234,9 +234,13 @@ export function resolvePlate(
   date: IsoDate,
   serviceId: string,
   menuMealId: string,
-  opts: { without?: (e: LogEntry) => boolean } = {},
+  opts: {
+    without?: (e: LogEntry) => boolean;
+    /** Resolve the menu's own meal, as if no special had been made that day. */
+    noSpecial?: boolean;
+  } = {},
 ): ResolvedPlate {
-  const special = replaceSpecialAt(ix, date, serviceId);
+  const special = opts.noSpecial ? null : replaceSpecialAt(ix, date, serviceId);
   const mealId = special?.mealId ?? menuMealId;
   const version = plateOn(ix, mealId, date);
   const base = version ?? DEFAULT_PLATE;

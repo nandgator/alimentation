@@ -47,6 +47,11 @@ You cannot retire an item while a menu or a plate in force from today on still u
 **Retire** lists each plate and each regular change that still names it, with a button to take it
 off from a date.
 
+A retired service or item can be **brought back** from its row menu, whether the retirement has
+begun or not. Its name stays its own while it is retired, so this is also how you use the name
+again. It is offered again from then on; the days it was retired keep what the menus of those days
+said.
+
 ### The plate of a meal
 
 A meal on its own is one thing at one price. To say what is **on** it, give it a **plate**: open the
@@ -86,8 +91,8 @@ two meals the member picks between:
 
 In **Add up the dishes** mode each of the two has its own price, so there is no duplicate "Thali"
 meal. The editor has a shortcut, **This meal has choices**, that makes this plate for you. The
-meal-time choices when a kitchen is made ("Only lunch", "Breakfast and dinner") are built the same
-way.
+meal-time choices when a kitchen is made ("Only lunch", "Breakfast and dinner", "Breakfast, lunch
+and dinner") are built the same way.
 
 ## Services
 

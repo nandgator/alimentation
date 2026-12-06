@@ -8,8 +8,9 @@ import {
   type Weekday,
   weekOrder,
 } from "@alimentation/core";
-import { PlusIcon } from "lucide-react";
+import { CalendarDaysIcon, PlusIcon, UtensilsIcon } from "lucide-react";
 import { useState } from "react";
+import { Link } from "wouter";
 import { getJson } from "@/api";
 import { EmptyState, PageSkeleton } from "@/components/app";
 import {
@@ -123,8 +124,10 @@ export function MenuTab() {
     ? (rulesInForce(pols.data as unknown as PolicyVersion[], ws.boot.today) as PolicyView)
     : (ws.boot.policy ?? DEFAULT_POLICY);
   const working = current.workingDays as Weekday[];
-  // Meals are made in the menu's own dialog, so only a service is needed.
-  const canMake = liveOn(ws.boot.services, ws.boot.today).length > 0;
+  // A menu puts meals on days in a service: it needs one of each, made first under What you serve.
+  const hasService = liveOn(ws.boot.services, ws.boot.today).length > 0;
+  const hasMeal = liveOn(ws.boot.catalogue, ws.boot.today).some((i) => i.kind === "meal");
+  const canMake = hasService && hasMeal;
   const [newest, ...older] = list;
   const loading = menus.loading && !menus.data;
   return (
@@ -139,6 +142,7 @@ export function MenuTab() {
       <Section
         title="Menu"
         description="What is served on each day the kitchen cooks. A new menu applies from its date onwards."
+        // The one button stays where it is, empty or not; an empty list only says what to do with it.
         actions={
           <Button
             type="button"
@@ -153,18 +157,24 @@ export function MenuTab() {
         <PageSkeleton loading={loading} variant="table">
           {(menus.error ?? pols.error) && !menus.data ? null : !canMake ? (
             <EmptyState
-              title="Add a service first"
-              description="A menu puts meals on days in a service, such as Lunch. Add one under What you serve."
+              icon={UtensilsIcon}
+              title={hasService ? "Add what you serve first" : "Add a service first"}
+              description={
+                hasService
+                  ? "A menu puts meals on days. Add a meal, such as Thali, under What you serve."
+                  : "A menu puts meals on days in a service, such as Lunch. Add one under What you serve."
+              }
+              action={
+                <Button nativeButton={false} render={<Link href={`${ws.base}/setup/items`} />}>
+                  Go to What you serve
+                </Button>
+              }
             />
           ) : list.length === 0 ? (
             <EmptyState
+              icon={CalendarDaysIcon}
               title="No menu yet"
-              description="Meals are counted from the day a menu starts. Make the meals and their plates in the same step."
-              action={
-                <Button type="button" disabled={!ws.writable} onClick={() => setOpen(true)}>
-                  New menu
-                </Button>
-              }
+              description="Meals are counted from the day a menu starts. Choose New menu, and make the meals and their plates in the same step."
             />
           ) : (
             <div className="flex flex-col gap-4">

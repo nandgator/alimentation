@@ -60,7 +60,8 @@ The technical side of a move, for whoever sets up the other end, is in
 1. **The keys are destroyed first.** From that moment nothing in the kitchen can be read by anyone,
    including whoever runs the service.
 2. **The database is removed.**
-3. **Every record of who was in it is removed.**
+3. **Every record of who was in it is removed.** People who belonged to no other kitchen lose their
+   sign-in too. Yours stays: you land on your kitchens, which may be none, and can start another.
 
 Then you get a **receipt**. It records that the keys were destroyed, the database removed and the
 directory entry gone, and **names no one**: no kitchen name, no address, no person.

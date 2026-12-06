@@ -43,8 +43,18 @@ export const PolicySchema = z
       .object({ minDays: z.number().int().min(1).max(31) })
       .strict()
       .nullable(),
-    /** Share of the day's meal price charged on a leave day, in basis points. */
-    leave: z.object({ chargeBps: z.number().int().min(0).max(10000) }).strict(),
+    /**
+     * Share of the day's meal price charged on a leave day, in basis points, and which plate it is a share of:
+     * `menu`, the plate as the menu has it; `usual`, the plate the person has by their regular preference (the same
+     * as the menu's for someone with none); `cheapest`, the cheapest plate the day offers, taking each dish at its
+     * cheapest swap. Left out, `usual`.
+     */
+    leave: z
+      .object({
+        chargeBps: z.number().int().min(0).max(10000),
+        basis: z.enum(["menu", "usual", "cheapest"]).optional(),
+      })
+      .strict(),
     monthClose: z.discriminatedUnion("mode", [
       z.object({ mode: z.literal("off") }).strict(),
       z.object({ mode: z.literal("manual"), afterClose: AfterClose }).strict(),

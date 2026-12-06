@@ -148,6 +148,8 @@ export const UpdateService = z.object({
   name: z.string().min(1).max(40).optional(),
   archived: z.literal(true).optional(),
   archiveOn: IsoDate.optional(),
+  /** Bring a retired service back. */
+  restore: z.literal(true).optional(),
 });
 
 /**
@@ -168,6 +170,8 @@ export const UpdateItem = z.object({
   name: z.string().min(1).max(60).optional(),
   archived: z.literal(true).optional(),
   archiveOn: IsoDate.optional(),
+  /** Bring a retired item back. */
+  restore: z.literal(true).optional(),
   /** Switch parts on or off; off is refused once anything has been recorded in parts. */
   fractions: z.boolean().optional(),
 });

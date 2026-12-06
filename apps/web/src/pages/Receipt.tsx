@@ -1,5 +1,5 @@
 import { CheckIcon, CopyIcon, PrinterIcon, XIcon } from "lucide-react";
-import { useParams } from "wouter";
+import { Link, useParams } from "wouter";
 import { NotAvailable, PageHeader, PageSkeleton, toast } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -99,7 +99,20 @@ export function ReceiptPage() {
     );
   return (
     <OutsideLayout width="max-w-2xl">
-      <PageHeader title="Wipe receipt" description="What was removed, and what was checked." />
+      <PageHeader
+        title="Wipe receipt"
+        description="What was removed, and what was checked. It names no one: keep this link, since nothing else of the kitchen remains."
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            render={<Link href="/app" />}
+            nativeButton={false}
+          >
+            Your kitchens
+          </Button>
+        }
+      />
       <div className="flex flex-col gap-4">
         <PageSkeleton loading={r.loading} variant="form" />
         <LoadProblem error={r.error} onRetry={r.reload} title="The receipt could not be read" />

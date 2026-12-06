@@ -31,7 +31,8 @@ in the guides, [Your data](/guides/fair/your-data/).
 2. **Remove any old copy** left from a move.
 3. **Remove the database.** Whatever the placement does for its kind: drop a database, delete a Neon
    project, or, for a database someone else owns, remove only our tables and role.
-4. **Remove the records here:** members, invitations, usage, and any account left with no kitchen.
+4. **Remove the records here:** members, invitations, usage, and the account of anyone who belonged
+   to no other kitchen or organisation. The kitchen's admins keep their accounts.
 5. **Check each of those**, then issue a receipt.
 
 Keys first is the point of the order. If anything after step 1 fails, the kitchen is `WIPING`,

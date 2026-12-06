@@ -20,6 +20,7 @@ export const BILLING_FIELDS = [
   "workingDays",
   "holidays",
   "leavePct",
+  "leaveBasis",
   "feeDays",
   "cutoffDays",
   "cutoffTime",
@@ -49,6 +50,8 @@ export interface RulesFields {
   holidays: "confirmed" | "all";
   /** Percent of the day's meal price, as typed. */
   leavePct: string;
+  /** Which plate a leave day is a share of. */
+  leaveBasis: "menu" | "usual" | "cheapest";
   /** Days with a meal that bring the monthly fee; empty or 0 for none. */
   feeDays: string;
   payments: "claim_confirm" | "direct";
@@ -83,6 +86,7 @@ export function rulesFields(current: PolicyView, from: string): RulesFields {
     workingDays: [...current.workingDays],
     holidays: current.holidays.count,
     leavePct: String((current.leave?.chargeBps ?? DEFAULT_POLICY.leave.chargeBps) / 100),
+    leaveBasis: current.leave?.basis ?? "usual",
     feeDays: String(current.monthlyFee?.minDays ?? 0),
     payments: current.payments ?? DEFAULT_POLICY.payments,
     close: close.mode,
@@ -169,7 +173,7 @@ export function rulesDoc(f: RulesFields, current: PolicyView, money: boolean): P
   const full: Policy = {
     ...(doc as Policy),
     monthlyFee: days > 0 ? { minDays: days } : null,
-    leave: { chargeBps: parsePercent(f.leavePct) ?? 0 },
+    leave: { chargeBps: parsePercent(f.leavePct) ?? 0, basis: f.leaveBasis },
     payments: f.payments,
     rateCards: { backdating: f.backdating },
   };
@@ -227,7 +231,10 @@ export function ruleCards(current: PolicyView, money: boolean): RuleCard[] {
         id: "leave",
         title: "Charge on a leave day",
         description: "The share of the day's meal price a leave day still costs.",
-        value: bps === 0 ? "Nothing" : `${bps / 100}% of the meal`,
+        value:
+          bps === 0
+            ? "Nothing"
+            : `${bps / 100}% of ${LEAVE_BASIS[current.leave?.basis ?? "usual"].short}`,
       },
       {
         id: "fee",
@@ -312,6 +319,28 @@ export function ruleCards(current: PolicyView, money: boolean): RuleCard[] {
 }
 
 /** The three answers to "who can change a plate", each with the one line that explains it. */
+/** What a leave day is a share of: three choices, in the words of the rules screen and of its card. */
+export const LEAVE_BASIS: Record<
+  RulesFields["leaveBasis"],
+  { label: string; short: string; hint: string }
+> = {
+  usual: {
+    label: "The person's usual plate",
+    short: "their usual plate",
+    hint: "What they have by their regular preference, such as Chicken for Paneer.",
+  },
+  cheapest: {
+    label: "The cheapest plate",
+    short: "the cheapest plate",
+    hint: "The least the day's plate can cost, each dish at its cheapest option.",
+  },
+  menu: {
+    label: "The menu's plate",
+    short: "the menu's plate",
+    hint: "The plate as the menu has it, whatever the person usually has.",
+  },
+};
+
 export const PLATE_WHO: Record<RulesFields["plateWho"], { title: string; hint: string }> = {
   staff: {
     title: "Only the cook or an admin",

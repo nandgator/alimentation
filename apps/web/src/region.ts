@@ -148,7 +148,8 @@ let zoneRegions: Map<string, string> | null = null;
 /**
  * The country a time zone is in, which says roughly where the person is: Asia/Calcutta is IN. It needs no permission and
  * sends nothing anywhere, since the browser already knows its zone and the zones of each country. Null when the browser
- * cannot list the zones of a country (Firefox), or the zone is not one of a country kitchens are likely to be in.
+ * cannot list the zones of a country (a version from before 2026), when it reports UTC (a browser set to hide its zone),
+ * or when the zone is not in one of the countries kitchens are likely to be in.
  */
 export function regionOfZone(zone: string): string | null {
   if (!zoneRegions) {

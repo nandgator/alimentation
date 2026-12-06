@@ -1097,7 +1097,13 @@ export class WorkspaceService {
   async updateItem(
     actor: Actor,
     id: string,
-    input: { name?: string; archived?: true; archiveOn?: string; fractions?: boolean },
+    input: {
+      name?: string;
+      archived?: true;
+      archiveOn?: string;
+      fractions?: boolean;
+      restore?: true;
+    },
   ): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
@@ -1110,11 +1116,12 @@ export class WorkspaceService {
           ...(name !== undefined ? { name } : {}),
           ...(archiveOn !== undefined ? { archiveOn } : {}),
           ...(input.fractions !== undefined ? { fractions: input.fractions } : {}),
+          ...(input.restore ? { restore: true as const } : {}),
         }),
       );
       await tx.query(
-        "UPDATE catalogue_item SET name = coalesce($2, name), archived_on = coalesce($3::date, archived_on), fractions = coalesce($4::boolean, fractions) WHERE id = $1",
-        [id, name ?? null, archiveOn ?? null, input.fractions ?? null],
+        "UPDATE catalogue_item SET name = coalesce($2, name), archived_on = CASE WHEN $5::boolean THEN NULL ELSE coalesce($3::date, archived_on) END, fractions = coalesce($4::boolean, fractions) WHERE id = $1",
+        [id, name ?? null, archiveOn ?? null, input.fractions ?? null, input.restore === true],
       );
     });
   }
@@ -1152,7 +1159,7 @@ export class WorkspaceService {
   async updateService(
     actor: Actor,
     id: string,
-    input: { name?: string; archived?: true; archiveOn?: string },
+    input: { name?: string; archived?: true; archiveOn?: string; restore?: true },
   ): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
@@ -1164,11 +1171,12 @@ export class WorkspaceService {
           id,
           ...(name !== undefined ? { name } : {}),
           ...(archiveOn !== undefined ? { archiveOn } : {}),
+          ...(input.restore ? { restore: true as const } : {}),
         }),
       );
       await tx.query(
-        "UPDATE service SET name = coalesce($2, name), archived_on = coalesce($3::date, archived_on) WHERE id = $1",
-        [id, name ?? null, archiveOn ?? null],
+        "UPDATE service SET name = coalesce($2, name), archived_on = CASE WHEN $4::boolean THEN NULL ELSE coalesce($3::date, archived_on) END WHERE id = $1",
+        [id, name ?? null, archiveOn ?? null, input.restore === true],
       );
     });
   }

@@ -1,5 +1,5 @@
 import type { Holiday, HolidayImportMode, HolidayImportResult } from "@alimentation/core";
-import { FileUpIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { CalendarOffIcon, FileUpIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { api, postJson } from "@/api";
@@ -460,13 +460,9 @@ export function HolidaysTab() {
           }}
           empty={
             <EmptyState
+              icon={CalendarOffIcon}
               title="No holidays yet"
-              description="Add the days the kitchen does not cook, or import a list."
-              action={
-                <Button type="button" disabled={!ws.writable} onClick={() => setDialog("add")}>
-                  Add a holiday
-                </Button>
-              }
+              description="Choose Add a holiday for the days the kitchen does not cook, or Import to bring in a list."
             />
           }
         />

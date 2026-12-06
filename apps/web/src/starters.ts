@@ -9,7 +9,7 @@ export interface StarterService {
 }
 
 export interface Starter {
-  id: "home" | "mess" | "blank";
+  id: "home" | "mess" | "full" | "blank";
   title: string;
   about: string;
   services: StarterService[];
@@ -19,19 +19,25 @@ export const STARTERS: readonly Starter[] = [
   {
     id: "home",
     title: "Only lunch",
-    about: "Adds a Lunch service. You add what is served, and the menu, next.",
+    about: "Like a home kitchen or a tiffin service.",
     services: [{ name: "Lunch" }],
   },
   {
     id: "mess",
     title: "Breakfast and dinner",
-    about: "Adds Breakfast and Dinner services. You add what is served, and the menu, next.",
+    about: "Like a hostel or a paying-guest house.",
     services: [{ name: "Breakfast" }, { name: "Dinner" }],
+  },
+  {
+    id: "full",
+    title: "Breakfast, lunch and dinner",
+    about: "Like a mess or a canteen.",
+    services: [{ name: "Breakfast" }, { name: "Lunch" }, { name: "Dinner" }],
   },
   {
     id: "blank",
     title: "I'll set it up later",
-    about: "Nothing is added. You name your meal times, what is served and the menu under Setup.",
+    about: "Nothing yet. You name your meal times under Setup.",
     services: [],
   },
 ];

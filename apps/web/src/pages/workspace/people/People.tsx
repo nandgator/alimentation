@@ -207,15 +207,8 @@ function PeopleList() {
             title={SHOW_EMPTY[show]}
             description={
               show === "all"
-                ? "Add the people you feed, and anyone who helps run the kitchen."
+                ? "Choose Add a person for the people you feed, and anyone who helps run the kitchen."
                 : "Nobody matches this filter."
-            }
-            action={
-              show === "all" ? (
-                <Button type="button" disabled={!ws.writable} onClick={dialogs.add}>
-                  Add a person
-                </Button>
-              ) : undefined
             }
           />
         }
