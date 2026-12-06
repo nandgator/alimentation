@@ -15,10 +15,10 @@ import {
   type PlateDraft,
   plateNeeds,
 } from "@/plates";
-import { CountInput } from "./CountInput";
 import { type ComboOption, CreatableCombobox, CreatableMultiCombobox } from "./CreatableCombobox";
 import { InlineCreate } from "./InlineCreate";
 import { MoneyInput } from "./MoneyInput";
+import { QtyInput } from "./QtyInput";
 
 /**
  * A meal's plate (the admin's "Recipe"): the dishes it holds, how much of each, whether a person may have more or
@@ -202,9 +202,10 @@ export function PlateEditor({
                 <div className="flex flex-col gap-1">
                   <Label htmlFor={`qty-${l.key}`}>Usually</Label>
                   <div className="flex items-center gap-2">
-                    <CountInput
+                    <QtyInput
                       id={`qty-${l.key}`}
-                      className="w-20"
+                      className="w-24"
+                      parts={catalogue.find((i) => i.id === l.dishId)?.fractions === true}
                       value={l.qty}
                       onChange={(v) => setLine(l.key, { qty: v })}
                     />

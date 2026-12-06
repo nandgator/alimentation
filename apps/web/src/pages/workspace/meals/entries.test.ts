@@ -1,4 +1,5 @@
 import type { LogEntryDto } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import type { Words } from "../../../catalogue.ts";
 import { byDay, entryTitle, lateWords } from "./entries.ts";
@@ -36,9 +37,9 @@ describe("an entry in words", () => {
   });
 
   it("says skip, change and extra the way a person would", () => {
-    expect(entryTitle(two, { action: "Extra", serviceId: "dinner", itemId: "curd", qty: 2 })).toBe(
-      "Extra: 2 Curd · Dinner",
-    );
+    expect(
+      entryTitle(two, { action: "Extra", serviceId: "dinner", itemId: "curd", qty: whole(2) }),
+    ).toBe("Extra: 2 Curd · Dinner");
     expect(
       entryTitle(one, {
         action: "Plate",
@@ -54,7 +55,7 @@ describe("an entry in words", () => {
         serviceId: "dinner",
         itemId: "curd",
         swapTo: null,
-        qty: 5,
+        qty: whole(5),
       }),
     ).toBe("Change: Curd ×5 · Dinner");
     expect(

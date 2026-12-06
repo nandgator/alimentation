@@ -1,4 +1,4 @@
-import { localNow, type Month, type Policy, rupees } from "@alimentation/core";
+import { localNow, type Month, type Policy, rupees, whole } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "../src/workspace/context.ts";
 import { ApiError } from "../src/workspace/errors.ts";
@@ -30,7 +30,7 @@ const extraOf = (who: Actor, ids: CatalogueIds, date: string, item: string, qty:
   action: "Extra" as const,
   serviceId: ids.lunch,
   itemId: item,
-  qty,
+  qty: whole(qty),
 });
 const leaveOf = (who: Actor, date: string) => ({
   date,
@@ -72,7 +72,7 @@ describe("the spec, end to end: database, row-level security, encryption and eng
     expect(by.Jovial!.counts).toMatchObject({
       meals: 20,
       items: { [ids.veg]: 12, [ids.nonVeg]: 8 },
-      addOns: { [ids.bhakri]: 2 },
+      addOns: { [ids.bhakri]: whole(2) },
     });
     expect(by.Jovial!.label).toBe("Due");
   });
@@ -462,7 +462,7 @@ describe("rules that differ by workspace", () => {
         action: "Extra",
         serviceId: ids.lunch,
         itemId: ids.bhakri,
-        qty: 1,
+        qty: whole(1),
       });
       fx.clock.now = at("2026-11-17T12:30:00Z"); // 18:00: the cut-off has arrived
       expect((await thrown(extra(jovial))).code).toBe("invalid");

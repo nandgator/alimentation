@@ -1,4 +1,4 @@
-import type { LogEntryDto } from "@alimentation/core";
+import { formatQty, type LogEntryDto, QTY_SCALE } from "@alimentation/core";
 import {
   everSeveral,
   itemName,
@@ -32,7 +32,7 @@ export function entryTitle(
       return `${ACTION_WORD.Join}: ${special ? itemName(w, special.mealId) : "a special"}${where}`;
     }
     case "Extra":
-      return `${ACTION_WORD.Extra}: ${e.qty ?? 1} ${itemName(w, e.itemId)}${where}`;
+      return `${ACTION_WORD.Extra}: ${formatQty(e.qty ?? QTY_SCALE)} ${itemName(w, e.itemId)}${where}`;
   }
 }
 

@@ -8,7 +8,7 @@ import type {
   Service,
   Special,
 } from "@alimentation/core";
-import { weekdayOf } from "@alimentation/core";
+import { formatQty, QTY_SCALE, weekdayOf } from "@alimentation/core";
 import { itemName, type Words } from "../../../catalogue.ts";
 import { plural } from "../../../format.ts";
 import { headcountWords } from "../../../words.ts";
@@ -188,7 +188,8 @@ export function headcount(
 /** One kind of thing to cook, with its lines: "Dishes", "Changes", "Joined", "Extras". */
 export interface PrepGroup {
   title: string;
-  lines: { text: string; n: number }[];
+  /** `n` orders the lines; `label` is the count as it is said ("3½" of a dish, "4" people). */
+  lines: { text: string; n: number; label: string }[];
 }
 
 const byCount = (a: { n: number; text: string }, b: { n: number; text: string }) =>
@@ -199,17 +200,18 @@ const byCount = (a: { n: number; text: string }, b: { n: number; text: string })
  * up), the swaps ("Egg curry instead of Curry"), who joined each special, and the extras. Nil lines are left out.
  */
 export function prepGroups(p: PrepService, w: Words): PrepGroup[] {
-  const list = (r: Record<string, number>, text: (k: string) => string) =>
+  // Dishes and extras are counted in 120ths of a unit, so a half is said as a half; people and swaps are counted whole.
+  const list = (r: Record<string, number>, text: (k: string) => string, parts = false) =>
     Object.entries(r)
       .filter(([, n]) => n > 0)
-      .map(([k, n]) => ({ text: text(k), n }))
+      .map(([k, n]) => ({ text: text(k), n, label: parts ? formatQty(n) : String(n) }))
       .sort(byCount);
   const swap = (k: string) => {
     const [from, to] = k.split(">");
     return `${itemName(w, to ?? null)} instead of ${itemName(w, from ?? null)}`;
   };
   const groups: PrepGroup[] = [
-    { title: "Dishes", lines: list(p.dishes, (k) => itemName(w, k)) },
+    { title: "Dishes", lines: list(p.dishes, (k) => itemName(w, k), true) },
     { title: "Changed", lines: list(p.swaps, swap) },
     {
       title: "Joined",
@@ -218,7 +220,7 @@ export function prepGroups(p: PrepService, w: Words): PrepGroup[] {
         return s ? itemName(w, s.mealId) : "A special";
       }),
     },
-    { title: "Extras", lines: list(p.extras, (k) => itemName(w, k)) },
+    { title: "Extras", lines: list(p.extras, (k) => itemName(w, k), true) },
   ];
   return groups.filter((g) => g.lines.length > 0);
 }
@@ -227,7 +229,7 @@ export function prepGroups(p: PrepService, w: Words): PrepGroup[] {
 export function prepSummary(p: PrepService, w: Words, most = 6): string {
   const g = prepGroups(p, w);
   const part = (title: string, suffix: string) =>
-    (g.find((x) => x.title === title)?.lines ?? []).map((l) => `${l.text}${suffix} ${l.n}`);
+    (g.find((x) => x.title === title)?.lines ?? []).map((l) => `${l.text}${suffix} ${l.label}`);
   const parts = [...part("Dishes", ""), ...part("Joined", " joins"), ...part("Extras", " extra")];
   const shown = parts.slice(0, most);
   const rest = parts.length - shown.length;
@@ -271,7 +273,7 @@ export function rollPrep(
     for (const r of s.rows) {
       if (r.state !== "eating") continue;
       const p = plateOf?.(r) ?? null;
-      add(plates, p?.mealId ?? s.replace?.mealId ?? s.mealId, 1);
+      add(plates, p?.mealId ?? s.replace?.mealId ?? s.mealId, QTY_SCALE);
       for (const l of p?.lines ?? []) add(items, l.dishId, l.qty);
       for (const x of r.extras) add(items, x.itemId, x.qty);
     }
@@ -280,5 +282,5 @@ export function rollPrep(
 
 /** "Veg 3 · Non Veg 1": a list of counts in words, or "" when there is none. */
 export function countWords(list: readonly { id: string; n: number }[], w: Words): string {
-  return list.map((x) => `${itemName(w, x.id)} ${x.n}`).join(" · ");
+  return list.map((x) => `${itemName(w, x.id)} ${formatQty(x.n)}`).join(" · ");
 }

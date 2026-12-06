@@ -247,7 +247,7 @@ test.describe("Plates", () => {
           effectiveFrom: boot.today,
           pricing: "plate",
           lessCredits: true,
-          lines: [{ dishId: curry, qty: 1, portion: false, swaps: [egg] }],
+          lines: [{ dishId: curry, qty: 120, portion: false, swaps: [egg] }],
           ...(n === 0
             ? {
                 prices: [

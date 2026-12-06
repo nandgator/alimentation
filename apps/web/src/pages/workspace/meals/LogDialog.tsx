@@ -1,19 +1,23 @@
 import {
   addDays,
   addMonths,
+  formatQty,
   type IsoDate,
   type Issue,
   type LogEntryDto,
   logChoices,
   monthStart,
   noServiceCause,
+  parseQty,
+  QTY_MAX,
+  QTY_SCALE,
   weekdayOf,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef } from "react";
 import { z } from "zod";
 import { ApiFailure, api, postJson } from "@/api";
-import { CountInput, FormDialog, FormField, toast, useAppForm } from "@/components/app";
+import { FormDialog, FormField, QtyInput, toast, useAppForm } from "@/components/app";
 import { AppForm } from "@/components/app/form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -134,7 +138,7 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
         : (defaults?.serviceIds ?? []).slice(0, intent === "skip" || intent === "off" ? 9 : 1),
       serviceId: editing?.serviceId ?? defaults?.serviceIds?.[0] ?? "",
       itemId: editing?.specialId ?? editing?.itemId ?? "",
-      qty: String(editing?.qty ?? 1),
+      qty: formatQty(editing?.qty ?? QTY_SCALE),
       note: editing?.note ?? "",
     };
   }, [editing, defaults, mayPick, intent, today, boot.me.personId, boot.policy.workingDays]);
@@ -170,10 +174,10 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
               bad("itemId", n.intent === "join" ? "Choose a special." : "Choose an item.");
           }
           if (n.intent === "extra") {
-            const q = Number(v.qty);
-            const max = n.max ?? 99;
-            if (!Number.isInteger(q) || q < 1 || q > max)
-              bad("qty", `Enter how many, from 1 to ${max}.`);
+            const q = parseQty(v.qty);
+            const max = n.max ?? QTY_MAX;
+            if (q === null || q < 1 || q > max)
+              bad("qty", `Enter how many, up to ${formatQty(max)}.`);
           }
         }),
     [],
@@ -202,6 +206,7 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   }, [src.data, intent, consumers, person, date, ws.role, boot.policy.plateChanges]);
   const options = useMemo(() => intentOptions(choices, intent), [choices, intent]);
   const max = options.items[serviceId]?.find((i) => i.itemId === itemId)?.maxQty ?? null;
+  const takesParts = boot.catalogue.find((i) => i.id === itemId)?.fractions === true;
   need.current = { mayPick, intent, services: options.services, max };
   const waitingForPerson = mayPick && !personId;
   const nothing = !waitingForPerson && !loading && options.none && !menuStart;
@@ -506,8 +511,12 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
         ) : null}
 
         {intent === "extra" ? (
-          <FormField name="qty" label="How many?" description={max ? `Up to ${max}.` : undefined}>
-            {(f) => <CountInput {...f} className="w-28" />}
+          <FormField
+            name="qty"
+            label="How many?"
+            description={max ? `Up to ${formatQty(max)}.` : undefined}
+          >
+            {(f) => <QtyInput {...f} parts={takesParts} max={max ?? undefined} className="w-28" />}
           </FormField>
         ) : null}
 

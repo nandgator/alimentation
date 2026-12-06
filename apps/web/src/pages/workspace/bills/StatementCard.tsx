@@ -1,4 +1,4 @@
-import type { StatementDto } from "@alimentation/core";
+import { formatQty, type StatementDto } from "@alimentation/core";
 import { PrinterIcon, Share2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Money, StatusBadge, toast } from "@/components/app";
@@ -192,11 +192,11 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
                 <TableCell className="text-right tabular-nums">
                   {l.child && l.qty !== 0
                     ? l.qty > 0
-                      ? `+${l.qty}`
-                      : l.qty
+                      ? `+${formatQty(l.qty)}`
+                      : `-${formatQty(-l.qty)}`
                     : l.child
                       ? ""
-                      : l.qty}
+                      : formatQty(l.qty)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {rate ? (

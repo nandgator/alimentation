@@ -10,6 +10,7 @@ import {
   prepare,
 } from "../../src/engine.ts";
 import { DEFAULT_POLICY, type Policy, withoutMoneyRules } from "../../src/policy.ts";
+import { QTY_SCALE, whole } from "../../src/quantity.ts";
 import type { CatalogueItem, LogEntry, PlateVersion } from "../../src/types.ts";
 import { homeKitchenSeed } from "../seed.ts";
 import { digestOf, errorCode, rowString } from "./canon.ts";
@@ -54,7 +55,12 @@ const PLATES: PlateVersion[] = (["veg", "nonVeg"] as const).map((k) => ({
   pricing: "plate",
   lessCredits: true,
   lines: [
-    { dishId: DISH[k], qty: 1, portion: false, swaps: [DISH[k === "veg" ? "nonVeg" : "veg"]] },
+    {
+      dishId: DISH[k],
+      qty: whole(1),
+      portion: false,
+      swaps: [DISH[k === "veg" ? "nonVeg" : "veg"]],
+    },
   ],
   note: null,
 }));
@@ -108,7 +114,7 @@ function entryOf(l: GoldenLog, s: GoldenScenario): Shape {
         serviceId: seed.ids.lunch,
         itemId: ITEM[l.addOn],
         swapTo: null,
-        qty: l.qty,
+        qty: whole(l.qty),
       };
   }
 }
@@ -248,10 +254,10 @@ export function runScenario(s: GoldenScenario): GoldenExpected {
             basis: st.basis,
             meals: st.counts.meals,
             leave: st.counts.leave,
-            veg: n(st.counts.dishes[DISH.veg]),
-            nonVeg: n(st.counts.dishes[DISH.nonVeg]),
-            chapati: n(st.counts.addOns[ITEM.chapati]),
-            bhakri: n(st.counts.addOns[ITEM.bhakri]),
+            veg: n(st.counts.dishes[DISH.veg]) / QTY_SCALE,
+            nonVeg: n(st.counts.dishes[DISH.nonVeg]) / QTY_SCALE,
+            chapati: n(st.counts.addOns[ITEM.chapati]) / QTY_SCALE,
+            bhakri: n(st.counts.addOns[ITEM.bhakri]) / QTY_SCALE,
             mealsAmount: st.mealsAmount,
             addOnAmount: st.addOnAmount,
             leaveAmount: st.leaveAmount,
@@ -280,10 +286,10 @@ export function runScenario(s: GoldenScenario): GoldenExpected {
         basis: ms.basis,
         meals: ms.counts.meals,
         leave: ms.counts.leave,
-        veg: n(ms.counts.dishes[DISH.veg]),
-        nonVeg: n(ms.counts.dishes[DISH.nonVeg]),
-        chapati: n(ms.counts.addOns[ITEM.chapati]),
-        bhakri: n(ms.counts.addOns[ITEM.bhakri]),
+        veg: n(ms.counts.dishes[DISH.veg]) / QTY_SCALE,
+        nonVeg: n(ms.counts.dishes[DISH.nonVeg]) / QTY_SCALE,
+        chapati: n(ms.counts.addOns[ITEM.chapati]) / QTY_SCALE,
+        bhakri: n(ms.counts.addOns[ITEM.bhakri]) / QTY_SCALE,
         closed: ms.closed,
       });
 
@@ -292,8 +298,8 @@ export function runScenario(s: GoldenScenario): GoldenExpected {
           date: d.date,
           status: d.status,
           meal: mealKey(d.plate[0]?.dishId ?? null),
-          chapati: n(d.addOns.find((a) => a.itemId === ITEM.chapati)?.qty),
-          bhakri: n(d.addOns.find((a) => a.itemId === ITEM.bhakri)?.qty),
+          chapati: n(d.addOns.find((a) => a.itemId === ITEM.chapati)?.qty) / QTY_SCALE,
+          bhakri: n(d.addOns.find((a) => a.itemId === ITEM.bhakri)?.qty) / QTY_SCALE,
           mealPrice: d.mealPrice,
           addOnAmount: d.addOnAmount,
           leaveAmount: d.leaveAmount,

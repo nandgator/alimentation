@@ -29,6 +29,7 @@ import {
   specialDeadline,
 } from "../src/index.ts";
 import { MSG } from "../src/messages.ts";
+import { whole } from "../src/quantity.ts";
 import { close, entry, policyWith } from "./fixtures.ts";
 import {
   asha,
@@ -90,7 +91,7 @@ const plateEntry = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
   serviceId: LUNCH,
   itemId: ROTI,
   swapTo: null,
-  qty: 5,
+  qty: whole(5),
   ...over,
 });
 const extraEntry = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
@@ -100,7 +101,7 @@ const extraEntry = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
   action: "Extra",
   serviceId: LUNCH,
   itemId: CURD,
-  qty: 1,
+  qty: whole(1),
   ...over,
 });
 const joinEntry = (specialId: string, over: Partial<NewLogEntry> = {}): NewLogEntry => ({
@@ -220,10 +221,10 @@ describe("what a plate change must name", () => {
   });
 
   it("is a portion within the dish's range, on a dish whose portion may change", () => {
-    expect(e({ qty: 0 })).toEqual([]);
-    expect(e({ qty: 6 })).toEqual([]);
-    for (const bad of [7, -1, 1.5]) expect(e({ qty: bad })).toEqual(["PORTION_RANGE"]);
-    expect(e({ itemId: DAL, qty: 2 })).toEqual(["PORTION_FIXED"]);
+    expect(e({ qty: whole(0) })).toEqual([]);
+    expect(e({ qty: whole(6) })).toEqual([]);
+    for (const bad of [whole(7), -1, 1.5]) expect(e({ qty: bad })).toEqual(["PORTION_RANGE"]);
+    expect(e({ itemId: DAL, qty: whole(2) })).toEqual(["PORTION_FIXED"]);
   });
 
   it("takes the new dish's ceiling when a swap comes with a portion", () => {
@@ -236,12 +237,12 @@ describe("what a plate change must name", () => {
       plates: portioned,
       catalogue: CATALOGUE.map((i) => (i.id === CHICKEN ? { ...i, maxQty: 2 } : i)),
     });
-    expect(e({ itemId: PANEER, swapTo: CHICKEN, qty: 2 }, p)).toEqual([]);
-    expect(e({ itemId: PANEER, swapTo: CHICKEN, qty: 3 }, p)).toEqual(["PORTION_RANGE"]);
+    expect(e({ itemId: PANEER, swapTo: CHICKEN, qty: whole(2) }, p)).toEqual([]);
+    expect(e({ itemId: PANEER, swapTo: CHICKEN, qty: whole(3) }, p)).toEqual(["PORTION_RANGE"]);
   });
 
   it("is a change, not what is already served", () => {
-    expect(e({ qty: 3 })).toEqual(["NO_CHANGE"]);
+    expect(e({ qty: whole(3) })).toEqual(["NO_CHANGE"]);
     expect(e({ itemId: PANEER, swapTo: null, qty: null })).toEqual(["NO_CHANGE"]);
     // Going back to the menu's own dish is refused when nothing had changed it: delete the change instead.
     expect(e({ itemId: PANEER, swapTo: PANEER, qty: null })).toEqual(["NO_CHANGE"]);
@@ -252,16 +253,18 @@ describe("what a plate change must name", () => {
   });
 
   it("is not a plate with nothing on it: that is a skip", () => {
-    const single = [plate(THALI, { lines: [{ dishId: RICE, qty: 1, portion: true, swaps: [] }] })];
-    expect(e({ itemId: RICE, qty: 0 }, k({ plates: single }))).toEqual(["EMPTY_PLATE"]);
+    const single = [
+      plate(THALI, { lines: [{ dishId: RICE, qty: whole(1), portion: true, swaps: [] }] }),
+    ];
+    expect(e({ itemId: RICE, qty: whole(0) }, k({ plates: single }))).toEqual(["EMPTY_PLATE"]);
     // With another dish still on it, none of this one is fine.
-    expect(e({ itemId: RICE, qty: 0 })).toEqual([]);
+    expect(e({ itemId: RICE, qty: whole(0) })).toEqual([]);
   });
 
   it("is one change per slot per day", () => {
-    const p = k({ log: [day(MON, "asha", ROTI, { qty: 5 })] });
-    expect(e({ qty: 4 }, p)).toContain("DUPLICATE");
-    expect(e({ itemId: RICE, qty: 2 }, p)).toEqual([]);
+    const p = k({ log: [day(MON, "asha", ROTI, { qty: whole(5) })] });
+    expect(e({ qty: whole(4) }, p)).toContain("DUPLICATE");
+    expect(e({ itemId: RICE, qty: whole(2) }, p)).toEqual([]);
   });
 
   it("needs a service, and no dish or extras it should not carry", () => {
@@ -363,12 +366,12 @@ describe("a batch of changes is judged as one", () => {
     const two = [
       plate(THALI, {
         lines: [
-          { dishId: RICE, qty: 1, portion: true, swaps: [] },
-          { dishId: ROTI, qty: 1, portion: true, swaps: [] },
+          { dishId: RICE, qty: whole(1), portion: true, swaps: [] },
+          { dishId: ROTI, qty: whole(1), portion: true, swaps: [] },
         ],
       }),
     ];
-    const zero = (itemId: string) => plateEntry({ itemId, qty: 0 });
+    const zero = (itemId: string) => plateEntry({ itemId, qty: whole(0) });
     const alone = checkLogBatch(k({ plates: two }), cook, [zero(RICE)], NOW);
     expect(alone.ok).toBe(true);
     const both = checkLogBatch(k({ plates: two }), cook, [zero(RICE), zero(ROTI)], NOW);
@@ -494,9 +497,9 @@ describe("making a special", () => {
   it("asks before it clears the changes a person made to a plate it replaces", () => {
     const changed = k({
       log: [
-        day(SAT, "asha", ROTI, { qty: 5 }),
+        day(SAT, "asha", ROTI, { qty: whole(5) }),
         day(SAT, "ravi", PANEER, { swapTo: EGG }),
-        day(SAT, "ravi", DAL, { qty: 0 }),
+        day(SAT, "ravi", DAL, { qty: whole(0) }),
       ],
     });
     const ask = checkSpecial(changed, cook, input, NOW).find(
@@ -516,7 +519,7 @@ describe("making a special", () => {
     expect(errors(checkSpecial(changed, cook, { ...input, mode: "optin" }, NOW))).toEqual([]);
     const fitting = {
       ...changed.data,
-      log: [day(SAT, "asha", ROTI, { qty: 5 })],
+      log: [day(SAT, "asha", ROTI, { qty: whole(5) })],
       plates: [plate(THALI), plate(BIRYANI)],
     };
     expect(errors(checkSpecial(prepare(fitting), cook, input, NOW))).toEqual([]);
@@ -600,31 +603,35 @@ describe("making a plate", () => {
   it("is a plate for a meal, of dishes, each once, with swaps that are other dishes", () => {
     expect(errors(check({ mealId: DAL }))).toEqual(["ITEM_KIND"]);
     expect(
-      errors(check({ lines: [{ dishId: THALI, qty: 1, portion: false, swaps: [] }] })),
+      errors(check({ lines: [{ dishId: THALI, qty: whole(1), portion: false, swaps: [] }] })),
     ).toEqual(["NOT_A_DISH"]);
     expect(errors(check({ lines: [...lines(), lines()[0]!] }))).toEqual(["DUPLICATE"]);
     expect(
-      errors(check({ lines: [{ dishId: PANEER, qty: 1, portion: false, swaps: [PANEER] }] })),
+      errors(
+        check({ lines: [{ dishId: PANEER, qty: whole(1), portion: false, swaps: [PANEER] }] }),
+      ),
     ).toEqual(["SHAPE"]);
     expect(
-      errors(check({ lines: [{ dishId: PANEER, qty: 1, portion: false, swaps: [EGG, EGG] }] })),
+      errors(
+        check({ lines: [{ dishId: PANEER, qty: whole(1), portion: false, swaps: [EGG, EGG] }] }),
+      ),
     ).toEqual(["DUPLICATE"]);
     expect(
-      errors(check({ lines: [{ dishId: PANEER, qty: 1, portion: false, swaps: [CURD] }] })),
+      errors(check({ lines: [{ dishId: PANEER, qty: whole(1), portion: false, swaps: [CURD] }] })),
     ).toEqual(["NOT_A_DISH"]);
     expect(
-      errors(check({ lines: [{ dishId: "ghost", qty: 1, portion: false, swaps: [] }] })),
+      errors(check({ lines: [{ dishId: "ghost", qty: whole(1), portion: false, swaps: [] }] })),
     ).toEqual(["UNKNOWN_ITEM"]);
   });
 
   it("has portions within each dish's own ceiling, and not every dish at none", () => {
-    expect(errors(check({ lines: [{ dishId: ROTI, qty: 7, portion: true, swaps: [] }] }))).toEqual([
-      "PORTION_RANGE",
-    ]);
+    expect(
+      errors(check({ lines: [{ dishId: ROTI, qty: whole(7), portion: true, swaps: [] }] })),
+    ).toEqual(["PORTION_RANGE"]);
     expect(errors(check({ lines: [{ dishId: ROTI, qty: -1, portion: true, swaps: [] }] }))).toEqual(
       ["PORTION_RANGE"],
     );
-    expect(errors(check({ lines: lines().map((l) => ({ ...l, qty: 0 })) }))).toEqual([
+    expect(errors(check({ lines: lines().map((l) => ({ ...l, qty: whole(0) })) }))).toEqual([
       "EMPTY_PLATE",
     ]);
     expect(check({ lines: [] })).toEqual([]); // a meal of one price and no dishes
@@ -716,13 +723,13 @@ describe("a regular change", () => {
   });
 
   it("names a dish, a swap and a portion that some plate has, and changes something", () => {
-    expect(st({ swapTo: null, qty: 4, dishId: ROTI })).toEqual([]);
+    expect(st({ swapTo: null, qty: whole(4), dishId: ROTI })).toEqual([]);
     expect(errors(st({ swapTo: null, qty: null }))).toEqual(["NO_CHANGE"]);
     expect(errors(st({ dishId: RAITA }))).toEqual(["NOT_ON_PLATE"]);
     expect(errors(st({ swapTo: ROTI }))).toEqual(["NOT_ON_PLATE"]);
-    expect(errors(st({ swapTo: null, qty: 2, dishId: DAL }))).toEqual(["NOT_ON_PLATE"]);
+    expect(errors(st({ swapTo: null, qty: whole(2), dishId: DAL }))).toEqual(["NOT_ON_PLATE"]);
     expect(errors(st({ dishId: THALI }))).toEqual(["NOT_A_DISH"]);
-    expect(errors(st({ swapTo: null, qty: 9, dishId: ROTI }))).toEqual(["PORTION_RANGE"]);
+    expect(errors(st({ swapTo: null, qty: whole(9), dishId: ROTI }))).toEqual(["PORTION_RANGE"]);
     // Any plate will do, not only the one served on its first day.
     const other = k({ plates: [plate(THALI, { lines: [] }), plate(TIFFIN)] });
     expect(st({}, other)).toEqual([]);
@@ -760,7 +767,7 @@ describe("a regular change", () => {
     expect(errors(st({ from: "2026-12-14" }, have))).toEqual([]);
     expect(errors(st({ to: MON }, have))).toEqual([]);
     expect(errors(st({ personId: "ravi" }, have))).toEqual([]);
-    expect(errors(st({ dishId: ROTI, swapTo: null, qty: 4 }, have))).toEqual([]);
+    expect(errors(st({ dishId: ROTI, swapTo: null, qty: whole(4) }, have))).toEqual([]);
     const forDinner = k({ ...withDinner, standing: [standing({ id: "old", serviceId: DINNER })] });
     expect(errors(st({ serviceId: LUNCH }, forDinner))).toEqual([]);
     expect(errors(st({ serviceId: DINNER }, forDinner))).toEqual(["OVERLAPPING_STANDING"]);
@@ -856,7 +863,7 @@ describe("an ask", () => {
     serviceId: LUNCH,
     dishId: ROTI,
     swapTo: null,
-    qty: 5,
+    qty: whole(5),
     endsId: null,
     ...over,
   });
@@ -871,9 +878,9 @@ describe("an ask", () => {
   });
 
   it("is judged like the change it asks for", () => {
-    expect(errors(check(ask({ qty: 9 })))).toEqual(["PORTION_RANGE"]);
-    expect(errors(check(ask({ dishId: DAL, qty: 2 })))).toEqual(["PORTION_FIXED"]);
-    expect(errors(check(ask({ qty: 3 })))).toEqual(["NO_CHANGE"]);
+    expect(errors(check(ask({ qty: whole(9) })))).toEqual(["PORTION_RANGE"]);
+    expect(errors(check(ask({ dishId: DAL, qty: whole(2) })))).toEqual(["PORTION_FIXED"]);
+    expect(errors(check(ask({ qty: whole(3) })))).toEqual(["NO_CHANGE"]);
     expect(errors(check(ask({ serviceId: null })))).toEqual(["SHAPE"]);
     expect(errors(check(ask({ dishId: null })))).toEqual(["SHAPE"]);
     expect(
@@ -919,7 +926,7 @@ describe("an ask", () => {
       serviceId: LUNCH,
       dishId: ROTI,
       swapTo: null,
-      qty: 5,
+      qty: whole(5),
       endsId: null,
       note: null,
       requestedBy: "asha",
@@ -962,7 +969,7 @@ describe("an ask", () => {
       serviceId: LUNCH,
       dishId: ROTI,
       swapTo: null,
-      qty: 5,
+      qty: whole(5),
       endsId: null,
       note: null,
       requestedBy: "asha",

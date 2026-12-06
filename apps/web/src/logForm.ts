@@ -1,5 +1,5 @@
 import type { LogAction, LogChoice, MenuVersion, Weekday } from "@alimentation/core";
-import { LOG_ACTIONS } from "@alimentation/core";
+import { LOG_ACTIONS, parseQty, QTY_SCALE } from "@alimentation/core";
 import type { PlateRule } from "./plates.ts";
 
 const WEEKDAY_NAMES = [
@@ -311,7 +311,7 @@ export function bodiesFor(intent: Intent, v: LogFormValues, o: IntentOptions): L
       ...base,
       serviceId: v.serviceId,
       itemId: v.itemId,
-      qty: intent === "extra" ? Number(v.qty) || 1 : null,
+      qty: intent === "extra" ? (parseQty(v.qty) ?? QTY_SCALE) : null,
     },
   ];
 }

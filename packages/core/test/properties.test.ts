@@ -14,6 +14,7 @@ import {
   type Settlement,
   weekdayOf,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import {
   BHAKRI,
   CARD_APR,
@@ -118,7 +119,9 @@ describe("statement invariants over arbitrary logs", () => {
         );
         // Nothing was left unpriced, and what was swapped is counted as the dishes served.
         expect(s.unpriced).toEqual([]);
-        expect(Object.values(s.counts.dishes).reduce((a, b) => a + b, 0)).toBe(s.counts.meals);
+        expect(Object.values(s.counts.dishes).reduce((a, b) => a + b, 0)).toBe(
+          whole(s.counts.meals),
+        );
       }),
       RUNS,
     );

@@ -90,7 +90,13 @@ export type Step =
       kind: "item";
       label: string;
       path: "/catalogue";
-      body: { kind: CatalogueItem["kind"]; name: string; unit: string; maxQty: number };
+      body: {
+        kind: CatalogueItem["kind"];
+        name: string;
+        unit: string;
+        maxQty: number;
+        fractions: boolean;
+      };
     }
   | { kind: "plate"; label: string; path: "/plates"; body: NamedPlate }
   | { kind: "menu"; label: string; path: "/menus"; body: NamedMenu }
@@ -355,7 +361,13 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
         kind: "item",
         label: `${it.kind === "meal" ? "Meal" : it.kind === "dish" ? "Dish" : "Extra"}: ${it.name}`,
         path: "/catalogue",
-        body: { kind: it.kind, name: it.name, unit: it.unit, maxQty: it.maxQty },
+        body: {
+          kind: it.kind,
+          name: it.name,
+          unit: it.unit,
+          maxQty: it.maxQty,
+          fractions: it.fractions === true,
+        },
       });
     } else if (there.kind !== it.kind || there.unit !== it.unit) {
       clash.set(

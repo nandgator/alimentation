@@ -1,4 +1,5 @@
 import type { CatalogueItem, LogEntryDto, MenuVersion, Service } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   beforeMenuWords,
@@ -118,12 +119,15 @@ describe("what a kitchen calls things", () => {
 
   it("names a log entry in the kitchen's words, with the service only when there are several", () => {
     expect(
-      describeEntry(maple, entry({ action: "Extra", serviceId: "meals", itemId: "curd", qty: 2 })),
+      describeEntry(
+        maple,
+        entry({ action: "Extra", serviceId: "meals", itemId: "curd", qty: whole(2) }),
+      ),
     ).toBe("Extra Curd");
     expect(
       describeEntry(
         willow,
-        entry({ action: "Extra", serviceId: "dinner", itemId: "curd", qty: 2 }),
+        entry({ action: "Extra", serviceId: "dinner", itemId: "curd", qty: whole(2) }),
       ),
     ).toBe("Extra Curd · Dinner");
     expect(describeEntry(willow, entry({ action: "Leave" }))).toBe("Skip");
@@ -137,10 +141,16 @@ describe("what a kitchen calls things", () => {
       ),
     ).toBe("Change: Thali for Curd · Lunch");
     expect(
-      describeEntry(willow, entry({ action: "Plate", serviceId: "lunch", itemId: "curd", qty: 0 })),
+      describeEntry(
+        willow,
+        entry({ action: "Plate", serviceId: "lunch", itemId: "curd", qty: whole(0) }),
+      ),
     ).toBe("Change: Curd: none · Lunch");
     expect(
-      describeEntry(willow, entry({ action: "Plate", serviceId: "lunch", itemId: "curd", qty: 3 })),
+      describeEntry(
+        willow,
+        entry({ action: "Plate", serviceId: "lunch", itemId: "curd", qty: whole(3) }),
+      ),
     ).toBe("Change: Curd ×3 · Lunch");
     expect(
       describeEntry(

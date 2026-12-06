@@ -5,6 +5,7 @@ import {
   type Policy,
   rupees,
   type Special,
+  whole,
 } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "../src/workspace/context.ts";
@@ -86,8 +87,8 @@ describe("the meal model through the service", () => {
       pricing: "sum",
       lessCredits: true,
       lines: [
-        { dishId: "new:rice", qty: 1, portion: false, swaps: ["new:curry"] },
-        { dishId: "new:roti", qty: 3, portion: true, swaps: [] },
+        { dishId: "new:rice", qty: whole(1), portion: false, swaps: ["new:curry"] },
+        { dishId: "new:roti", qty: whole(3), portion: true, swaps: [] },
       ],
       newItems: [
         { ref: "new:rice", kind: "dish", name: "Rice", unit: "bowl", maxQty: 2 },
@@ -118,8 +119,8 @@ describe("the meal model through the service", () => {
       effectiveFrom: "2026-11-01",
       pricing: "sum",
       lines: [
-        { dishId: dishes.rice, qty: 1, portion: false, swaps: [dishes.curry] },
-        { dishId: dishes.roti, qty: 3, portion: true, swaps: [] },
+        { dishId: dishes.rice, qty: whole(1), portion: false, swaps: [dishes.curry] },
+        { dishId: dishes.roti, qty: whole(3), portion: true, swaps: [] },
       ],
     });
     // The prices went onto a card of their own from that day, with what the card in force said carried forward.
@@ -136,8 +137,8 @@ describe("the meal model through the service", () => {
       pricing: "sum",
       lessCredits: true,
       lines: [
-        { dishId: dishes.rice, qty: 1, portion: false, swaps: [dishes.curry] },
-        { dishId: dishes.roti, qty: 3, portion: true, swaps: [] },
+        { dishId: dishes.rice, qty: whole(1), portion: false, swaps: [dishes.curry] },
+        { dishId: dishes.roti, qty: whole(3), portion: true, swaps: [] },
       ],
     });
     expect(again.id).not.toBe(boot.plates[0]?.id);
@@ -162,7 +163,7 @@ describe("the meal model through the service", () => {
         effectiveFrom: "2026-11-02",
         pricing: "plate",
         lessCredits: true,
-        lines: [{ dishId: "new:soup", qty: 0, portion: false, swaps: [] }],
+        lines: [{ dishId: "new:soup", qty: whole(0), portion: false, swaps: [] }],
         newItems: [{ ref: "new:soup", kind: "dish", name: "Soup", unit: "bowl", maxQty: 2 }],
       }),
     );
@@ -174,8 +175,8 @@ describe("the meal model through the service", () => {
     const day = "2026-11-03";
     const base = await row(jovial, "2026-11", day);
     expect(base.plate.map((d) => [d.dishId, d.qty])).toEqual([
-      [dishes.rice, 1],
-      [dishes.roti, 3],
+      [dishes.rice, whole(1)],
+      [dishes.roti, whole(3)],
     ]);
     expect(base.mealPrice).toBe(rupees(50 + 15));
     // Curry instead of rice, and five roti: 70 + 25.
@@ -186,12 +187,12 @@ describe("the meal model through the service", () => {
     );
     await fx.svc.addLog(
       jovial,
-      plateEntry(jovial, day, ids.lunch, { itemId: dishes.roti, qty: 5 }),
+      plateEntry(jovial, day, ids.lunch, { itemId: dishes.roti, qty: whole(5) }),
     );
     const changed = await row(jovial, "2026-11", day);
     expect(changed.plate.map((d) => [d.dishId, d.qty])).toEqual([
-      [dishes.curry, 1],
-      [dishes.roti, 5],
+      [dishes.curry, whole(1)],
+      [dishes.roti, whole(5)],
     ]);
     expect(changed.mealPrice).toBe(rupees(70 + 25));
     // The other person is not touched, and the cook sees the same plate the bill is made from.
@@ -203,8 +204,8 @@ describe("the meal model through the service", () => {
     })) as { served: boolean; words: string; slots: { dishId: string; qty: number }[] };
     expect(plate.served).toBe(true);
     expect(plate.slots.map((s) => [s.dishId, s.qty])).toEqual([
-      [dishes.curry, 1],
-      [dishes.roti, 5],
+      [dishes.curry, whole(1)],
+      [dishes.roti, whole(5)],
     ]);
     expect(plate.words).toContain("Curry");
     expect(plate.words).toContain("Roti 5 piece (0–6)");
@@ -221,23 +222,23 @@ describe("the meal model through the service", () => {
     expect(codes(await bad({ itemId: dishes.rice, swapTo: dishes.roti }))).toContain(
       "SWAP_NOT_OFFERED",
     );
-    expect(codes(await bad({ itemId: dishes.rice, qty: 2 }))).toContain("PORTION_FIXED");
-    expect(codes(await bad({ itemId: dishes.roti, qty: 7 }))).toContain("PORTION_RANGE");
-    expect(codes(await bad({ itemId: ids.chapati, qty: 1 }))).toContain("NOT_A_DISH");
-    expect(codes(await bad({ itemId: dishes.curry, qty: 1 }))).toContain("NOT_ON_PLATE");
+    expect(codes(await bad({ itemId: dishes.rice, qty: whole(2) }))).toContain("PORTION_FIXED");
+    expect(codes(await bad({ itemId: dishes.roti, qty: whole(7) }))).toContain("PORTION_RANGE");
+    expect(codes(await bad({ itemId: ids.chapati, qty: whole(1) }))).toContain("NOT_A_DISH");
+    expect(codes(await bad({ itemId: dishes.curry, qty: whole(1) }))).toContain("NOT_ON_PLATE");
     expect(codes(await bad({ itemId: dishes.roti }))).toContain("NO_CHANGE");
   });
 
   it("lets the cook change many plates at once, and refuses the lot when one is refused", async () => {
     const day = "2026-11-05";
     const entry = (who: Actor, qty: number) =>
-      plateEntry(who, day, ids.lunch, { itemId: dishes.roti, qty });
+      plateEntry(who, day, ids.lunch, { itemId: dishes.roti, qty: whole(qty) });
     // 2026-11-05 is a Thursday, served by Veg.
     const done = await fx.svc.addLogBatch(fx.supplier, [entry(jovial, 4), entry(smruti, 2)]);
     expect(done.ids).toHaveLength(2);
     expect(
       (await row(smruti, "2026-11", day)).plate.find((d) => d.dishId === dishes.roti)?.qty,
-    ).toBe(2);
+    ).toBe(whole(2));
 
     // Closing November for one person closes the whole batch to them: nothing of it is written.
     fx.clock.now = at("2026-12-05T06:00:00Z");
@@ -247,8 +248,8 @@ describe("the meal model through the service", () => {
     const other = "2026-11-12";
     const err = await thrown(
       fx.svc.addLogBatch(fx.supplier, [
-        plateEntry(jovial, other, ids.lunch, { itemId: dishes.roti, qty: 1 }),
-        plateEntry(smruti, other, ids.lunch, { itemId: dishes.roti, qty: 1 }),
+        plateEntry(jovial, other, ids.lunch, { itemId: dishes.roti, qty: whole(1) }),
+        plateEntry(smruti, other, ids.lunch, { itemId: dishes.roti, qty: whole(1) }),
       ]),
     );
     expect(err.extra?.entries).toHaveLength(2);
@@ -269,7 +270,11 @@ describe("the meal model through the service", () => {
     const lunch = must(prep.services.find((s) => s.serviceId === ids.lunch));
     expect(lunch.plates).toBe(2);
     // Jovial has curry and five roti, Smruti the plate as it is: 1 rice, 1 curry, 8 roti.
-    expect(lunch.dishes).toMatchObject({ [dishes.rice]: 1, [dishes.curry]: 1, [dishes.roti]: 8 });
+    expect(lunch.dishes).toMatchObject({
+      [dishes.rice]: whole(1),
+      [dishes.curry]: whole(1),
+      [dishes.roti]: whole(8),
+    });
     expect(JSON.stringify(prep)).not.toMatch(/Jovial|Smruti/);
     expect(await thrown(fx.svc.prep(jovial, "2026-11-03"))).toMatchObject({ status: 403 });
   });
@@ -282,7 +287,7 @@ describe("the meal model through the service", () => {
         serviceId: null,
         dishId: dishes.roti,
         swapTo: null,
-        qty: 5,
+        qty: whole(5),
         from: "2026-11-16",
         to: null,
       });
@@ -295,7 +300,7 @@ describe("the meal model through the service", () => {
               serviceId: ids.lunch,
               dishId: dishes.roti,
               swapTo: null,
-              qty: 2,
+              qty: whole(2),
               from: "2026-11-23",
               to: null,
             }),
@@ -306,13 +311,13 @@ describe("the meal model through the service", () => {
       const on = (await rows(arun, "2026-11")).find(
         (r) => r.date === "2026-11-17" && r.serviceId === ids.lunch,
       );
-      expect(on?.plate.find((d) => d.dishId === dishes.roti)?.qty).toBe(5);
+      expect(on?.plate.find((d) => d.dishId === dishes.roti)?.qty).toBe(whole(5));
       expect(on?.mealPrice).toBe(rupees(50 + 25));
       expect(
         (await rows(arun, "2026-11"))
           .find((r) => r.date === "2026-11-12")
           ?.plate.find((d) => d.dishId === dishes.roti)?.qty,
-      ).toBe(3);
+      ).toBe(whole(3));
 
       // The person goes: the change ends the day they do, and the trail says so.
       await fx.svc.updatePerson(fx.admin, arun.personId, { activeTo: "2026-11-20" });
@@ -362,7 +367,7 @@ describe("the meal model through the service", () => {
         serviceId: ids.lunch,
         dishId: dishes.roti,
         swapTo: null,
-        qty: 4,
+        qty: whole(4),
         from: "2026-11-02",
         to: "2026-11-27",
       });
@@ -380,7 +385,7 @@ describe("the meal model through the service", () => {
         serviceId: ids.lunch,
         dishId: dishes.roti,
         swapTo: null,
-        qty: 2,
+        qty: whole(2),
         from: "2026-11-30",
         to: null,
       });
@@ -402,7 +407,7 @@ describe("the meal model through the service", () => {
           serviceId: null,
           dishId: dishes.roti,
           swapTo: null,
-          qty: 4,
+          qty: whole(4),
           from: "2026-12-07",
           to: null,
         }),
@@ -413,7 +418,7 @@ describe("the meal model through the service", () => {
         serviceId: null,
         dishId: dishes.roti,
         swapTo: null,
-        qty: 4,
+        qty: whole(4),
         from: "2026-12-07",
         to: "2026-12-11",
       });
@@ -438,7 +443,7 @@ describe("the meal model through the service", () => {
         serviceId: ids.lunch,
         dishId: dishes.roti,
         swapTo: null,
-        qty: 4,
+        qty: whole(4),
         endsId: null,
         ...rest,
       }) as Parameters<Fixture["svc"]["addRequest"]>[1];
@@ -451,8 +456,8 @@ describe("the meal model through the service", () => {
         pricing: "sum",
         lessCredits: true,
         lines: [
-          { dishId: dishes.rice, qty: 1, portion: false, swaps: [dishes.curry] },
-          { dishId: dishes.roti, qty: 3, portion: true, swaps: [] },
+          { dishId: dishes.rice, qty: whole(1), portion: false, swaps: [dishes.curry] },
+          { dishId: dishes.roti, qty: whole(3), portion: true, swaps: [] },
         ],
       });
     });
@@ -466,7 +471,7 @@ describe("the meal model through the service", () => {
           action: "Extra",
           serviceId: ids.lunch,
           itemId: ids.chapati,
-          qty: 1,
+          qty: whole(1),
         }),
       );
       expect(codes(refused)).toEqual(["ROLE_CANNOT"]);
@@ -479,14 +484,14 @@ describe("the meal model through the service", () => {
           await thrown(
             fx.svc.addLog(
               jovial,
-              plateEntry(jovial, "2027-01-05", ids.lunch, { itemId: dishes.roti, qty: 4 }),
+              plateEntry(jovial, "2027-01-05", ids.lunch, { itemId: dishes.roti, qty: whole(4) }),
             ),
           ),
         ),
       ).toContain("ASK_INSTEAD");
       const made = await fx.svc.addRequest(jovial, ask({}));
       // The same ask again replaces the first.
-      const second = await fx.svc.addRequest(jovial, ask({ qty: 5 }));
+      const second = await fx.svc.addRequest(jovial, ask({ qty: whole(5) }));
       const mine = await fx.svc.listRequests(jovial);
       expect(mine.find((r) => r.id === made.id)?.status).toBe("withdrawn");
       expect(mine.find((r) => r.id === second.id)?.status).toBe("pending");
@@ -514,7 +519,7 @@ describe("the meal model through the service", () => {
         action: "Plate",
         requestId: pending.id,
         itemId: dishes.roti,
-        qty: 5,
+        qty: whole(5),
       });
       expect((await row(jovial, "2027-01", "2027-01-05")).mealPrice).toBe(rupees(50 + 25));
       // The cook may not decline what was accepted; the admin may take the decision back.
@@ -538,7 +543,7 @@ describe("the meal model through the service", () => {
     });
 
     it("lets a member withdraw their own ask, and no one else's", async () => {
-      const r = await fx.svc.addRequest(jovial, ask({ date: "2027-01-07", qty: 2 }));
+      const r = await fx.svc.addRequest(jovial, ask({ date: "2027-01-07", qty: whole(2) }));
       expect(await thrown(fx.svc.withdrawRequest(smruti, r.id))).toMatchObject({ status: 404 });
       await fx.svc.withdrawRequest(jovial, r.id);
       expect(
@@ -810,7 +815,7 @@ describe("the meal model through the service", () => {
       effectiveFrom: "2026-11-03",
       pricing: "plate",
       lessCredits: true,
-      lines: [{ dishId: made.id, qty: 1, portion: false, swaps: [] }],
+      lines: [{ dishId: made.id, qty: whole(1), portion: false, swaps: [] }],
     });
     expect(plate.id).toBeTruthy();
     expect(
@@ -842,7 +847,12 @@ describe("the meal model through the service", () => {
       effectiveFrom: on,
       pricing: "sum" as const,
       lessCredits: true,
-      lines: refs.map((dishId) => ({ dishId, qty: 1, portion: false, swaps: [] as string[] })),
+      lines: refs.map((dishId) => ({
+        dishId,
+        qty: whole(1),
+        portion: false,
+        swaps: [] as string[],
+      })),
     });
     const first = await fx.svc.addPlate(fx.admin, {
       ...plateOf(["new:a"]),
@@ -854,8 +864,8 @@ describe("the meal model through the service", () => {
     const second = await fx.svc.addPlate(fx.admin, {
       ...plateOf(["new:a", "new:b"]),
       lines: [
-        { dishId: must(first.created["new:a"]), qty: 1, portion: false, swaps: [] },
-        { dishId: "new:b", qty: 1, portion: false, swaps: [] },
+        { dishId: must(first.created["new:a"]), qty: whole(1), portion: false, swaps: [] },
+        { dishId: "new:b", qty: whole(1), portion: false, swaps: [] },
       ],
       newItems: [dish("new:b", "Pickle")],
       prices: [{ itemId: "new:b", serviceId: null, amount: rupees(10) }],
@@ -879,12 +889,12 @@ describe("the meal model through the service", () => {
     fx.clock.now = at("2026-11-02T06:00:00Z");
     const logged = await fx.svc.addLog(
       jovial,
-      plateEntry(jovial, "2026-11-09", ids.lunch, { itemId: dishes.roti, qty: 5 }),
+      plateEntry(jovial, "2026-11-09", ids.lunch, { itemId: dishes.roti, qty: whole(5) }),
     );
     await fx.svc.removeLog(fx.supplier, logged.id);
     expect(
       (await row(jovial, "2026-11", "2026-11-09")).plate.find((d) => d.dishId === dishes.roti)?.qty,
-    ).toBe(3);
+    ).toBe(whole(3));
   });
 
   it("is told of in words in the trail, and in the member's own", async () => {
@@ -917,7 +927,7 @@ describe("an extra the cook records for someone", () => {
     action: "Extra",
     serviceId: ids.lunch,
     itemId: ids.chapati,
-    qty: 1,
+    qty: whole(1),
   });
 
   it("is refused in a kitchen where members change their own plate, and in one where the cook decides asks", async () => {

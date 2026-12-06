@@ -52,7 +52,7 @@ const log = (actor: Parameters<typeof asActor>[1], r: Row) =>
       r.item ?? null,
       r.kind ?? null,
       r.swapTo ?? null,
-      r.qty ?? null,
+      r.qty == null ? null : r.qty * 120,
       s.admin.personId,
     ],
   );
@@ -89,7 +89,7 @@ beforeAll(async () => {
     s.ids.veg,
   ]);
   await q(
-    `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, true)`,
+    `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 120, true)`,
     [plate, rice],
   );
   await q(`INSERT INTO plate_swap (plate_id, dish_id, position, swap_to) VALUES ($1, $2, 0, $3)`, [
@@ -566,7 +566,13 @@ describe("what a log entry may be, with a service and an item", () => {
       }),
     ).toBe("23514");
     expect(
-      await bad({ date: "2027-01-05", person: jov, action: "Extra", service: lunch, qty: 1 }),
+      await bad({
+        date: "2027-01-05",
+        person: jov,
+        action: "Extra",
+        service: lunch,
+        qty: 1,
+      }),
     ).toBe("23514");
     // A leave and a Supplier Off name no item and no quantity.
     expect(

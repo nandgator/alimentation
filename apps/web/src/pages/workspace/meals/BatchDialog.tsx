@@ -1,12 +1,12 @@
 import type { ChoiceData, IsoDate, LogEntryDto } from "@alimentation/core";
-import { logChoices } from "@alimentation/core";
+import { formatQty, logChoices, parseQty, QTY_MAX, QTY_SCALE } from "@alimentation/core";
 import { useEffect, useId, useMemo, useState } from "react";
 import { ApiFailure, api } from "@/api";
-import { CountInput, FormDialog, PlateSheet, toast } from "@/components/app";
+import { FormDialog, PlateSheet, QtyInput, toast } from "@/components/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Label } from "@/components/ui/label";
-import { itemName, serviceName, severalServices } from "../../../catalogue.ts";
+import { itemName, serviceName, severalServices, takesParts } from "../../../catalogue.ts";
 import { dayMonth, plural, weekday } from "../../../format.ts";
 import { intentOptions } from "../../../logForm.ts";
 import {
@@ -90,11 +90,12 @@ export function BatchDialog({
   const ids = people.map((p) => p.id);
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? ws.nameOf(id);
   const changes = plate ? changesFrom(plate, edits) : [];
-  const max = options.find((o) => o.itemId === itemId)?.maxQty ?? 99;
+  const max = options.find((o) => o.itemId === itemId)?.maxQty ?? QTY_MAX;
+  const howMany = parseQty(qty);
   const ready =
     kind === "plate"
       ? changes.length > 0
-      : itemId !== "" && (kind === "join" || (Number(qty) >= 1 && Number(qty) <= max));
+      : itemId !== "" && (kind === "join" || (howMany !== null && howMany >= 1 && howMany <= max));
   const where = severalServices(boot, date) ? ` · ${serviceName(boot, serviceId)}` : "";
 
   const send = async () => {
@@ -120,7 +121,7 @@ export function BatchDialog({
           serviceId,
           itemId: kind === "extra" ? itemId : null,
           specialId: kind === "join" ? itemId : null,
-          qty: kind === "extra" ? Number(qty) : null,
+          qty: kind === "extra" ? howMany : null,
           note: null,
         }));
       }
@@ -133,7 +134,7 @@ export function BatchDialog({
         kind === "plate"
           ? plateChangeSummary(boot, changes)
           : kind === "extra"
-            ? `${qty} ${itemName(boot, itemId)}`
+            ? `${formatQty(howMany ?? QTY_SCALE)} ${itemName(boot, itemId)}`
             : itemName(boot, options.find((o) => o.itemId === itemId)?.mealId ?? itemId);
       const gone = removed;
       toast.undo(
@@ -272,8 +273,15 @@ export function BatchDialog({
             {kind === "extra" ? (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="batch-qty">How many each?</Label>
-                <CountInput id="batch-qty" value={qty} onChange={setQty} className="w-28" />
-                <p className="text-sm text-muted-foreground">Up to {max}.</p>
+                <QtyInput
+                  id="batch-qty"
+                  value={qty}
+                  onChange={setQty}
+                  parts={takesParts(boot, itemId)}
+                  max={max}
+                  className="w-28"
+                />
+                <p className="text-sm text-muted-foreground">Up to {formatQty(max)}.</p>
               </div>
             ) : null}
           </>

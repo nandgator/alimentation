@@ -1,4 +1,5 @@
 import type { StatementDto, StatementLine } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   billRows,
@@ -93,8 +94,8 @@ describe("the months of the chart", () => {
 
 describe("the rate of a bill line", () => {
   it("is the amount over the quantity, and says when that is an average", () => {
-    expect(rateOf(17, 93500)).toEqual({ paise: 5500, exact: true });
-    expect(rateOf(3, 10000)).toEqual({ paise: 3333, exact: false });
+    expect(rateOf(whole(17), 93500)).toEqual({ paise: 5500, exact: true });
+    expect(rateOf(whole(3), 10000)).toEqual({ paise: 3333, exact: false });
     expect(rateOf(0, 0)).toBeNull();
   });
 });
@@ -131,23 +132,23 @@ describe("the lines of a bill", () => {
     fromItemId: null,
     groupId: null,
     pricing: "plate",
-    qty: 1,
+    qty: whole(1),
     amount: 0,
     ...over,
   });
 
   it("puts what changed a meal under that meal, then the extras", () => {
     const rows = billRows(w, [
-      line({ kind: "meal", qty: 20, amount: 2400 }),
+      line({ kind: "meal", qty: whole(20), amount: 2400 }),
       line({
         kind: "swap",
         itemId: "egg",
         fromItemId: "curry",
         groupId: "veg",
-        qty: 3,
+        qty: whole(3),
         amount: 90,
       }),
-      line({ kind: "extra", itemId: "roti", pricing: null, qty: 4, amount: 40 }),
+      line({ kind: "extra", itemId: "roti", pricing: null, qty: whole(4), amount: 40 }),
     ]);
     expect(rows.map((r) => [r.label, r.child, r.amount])).toEqual([
       ["Veg", false, 2400],
@@ -158,9 +159,16 @@ describe("the lines of a bill", () => {
 
   it("shows a meal priced two ways in the month as two rows that say how", () => {
     const rows = billRows(w, [
-      line({ kind: "meal", pricing: "plate", qty: 10, amount: 1200 }),
-      line({ kind: "meal", pricing: "sum", qty: 5, amount: 0 }),
-      line({ kind: "dish", itemId: "curry", groupId: "veg", pricing: "sum", qty: 5, amount: 400 }),
+      line({ kind: "meal", pricing: "plate", qty: whole(10), amount: 1200 }),
+      line({ kind: "meal", pricing: "sum", qty: whole(5), amount: 0 }),
+      line({
+        kind: "dish",
+        itemId: "curry",
+        groupId: "veg",
+        pricing: "sum",
+        qty: whole(5),
+        amount: 400,
+      }),
     ]);
     expect(rows.map((r) => r.label)).toEqual(["Veg (one price)", "Veg (priced by dish)", "Curry"]);
     // The dish belongs under the sum-priced meal, not the one-price one.

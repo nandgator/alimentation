@@ -44,7 +44,7 @@ test("a money kitchen with plates and a priced special moves to a kitchen withou
       effectiveFrom: firstOfMonth(),
       pricing: "plate",
       lessCredits: true,
-      lines: [{ dishId: curry, qty: 1, portion: false, swaps: [egg] }],
+      lines: [{ dishId: curry, qty: 120, portion: false, swaps: [egg] }],
       prices: [
         { itemId: curry, serviceId: null, amount: 0 },
         { itemId: egg, serviceId: null, amount: 3000 },

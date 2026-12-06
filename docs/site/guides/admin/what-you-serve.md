@@ -20,12 +20,19 @@ Open **Setup**, then **What you serve**, and choose **Add an item**. An item is 
   another, or taken in a smaller portion;
 - an **extra** is something a member asks for on top of the plate, in a number: a piece, a cup.
 
-| Field                 | What to put                                                              |
-| --------------------- | ------------------------------------------------------------------------ |
-| **Kind**              | _Meal_, _Dish_ or _Extra_.                                               |
-| **Name**              | What your people call it.                                                |
-| **Counted in**        | The unit: plate, piece, cup.                                             |
-| **Most in one entry** | For an extra or a dish, the largest number a member may take (up to 99). |
+| Field                     | What to put                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Kind**                  | _Meal_, _Dish_ or _Extra_.                                                                                     |
+| **Name**                  | What your people call it.                                                                                      |
+| **Counted in**            | The unit: plate, piece, cup.                                                                                   |
+| **Most in one entry**     | For an extra or a dish, the largest number a member may take (up to 99).                                       |
+| **Can be taken in parts** | Off by default. On, a member or the cook can say half a plate, a quarter of a cup or any fraction such as 3/8. |
+
+**Parts.** Half a plate costs half the price, rounded once to the smallest coin of the day. The
+usual portions (¼, ⅓, ½, 1½, 2) are one tap away, and any other fraction can be typed. A dish that
+takes parts shows its totals in the prep as they are, such as "Rice 3½". It works the same in a
+kitchen that keeps no money. You can switch parts on at any time; once something has been recorded
+in parts it cannot go back to whole units.
 
 The kind, the unit and the largest number **cannot be changed** after the item is made. The name
 can. If the food is different, make a new item: _"new food means a new item"_. Names are not shared

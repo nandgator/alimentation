@@ -390,7 +390,7 @@ describe("[P3] a large workspace moves in reasonable time", () => {
       await enrolEveryone(fx.ws.owner, ids.lunch);
       await fx.ws.owner.query(
         `INSERT INTO log_entry (on_date, person_id, action, service_id, item_id, item_kind, qty, logged_by)
-         SELECT d::date, p.id, 'Extra', $1, i.id, 'addon', 1 + (extract(day FROM d)::int % 3), p.id
+         SELECT d::date, p.id, 'Extra', $1, i.id, 'addon', 120 * (1 + (extract(day FROM d)::int % 3)), p.id
            FROM generate_series('2026-06-01'::date, '2026-10-30'::date, '1 day') d,
                 person p, catalogue_item i
           WHERE p.name_enc IS NOT NULL AND p.role = 'consumer' AND p.active_from = '2026-06-01'

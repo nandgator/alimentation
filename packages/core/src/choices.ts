@@ -12,6 +12,7 @@ import {
   plateOn,
   resolvePlate,
 } from "./plate.ts";
+import { maxOf } from "./quantity.ts";
 import type {
   CatalogueItem,
   Enrolment,
@@ -168,7 +169,7 @@ export function logChoices(
     const extraIds = new Set(menu.extras[sv.id] ?? []);
     for (const it of data.catalogue)
       if (extraIds.has(it.id) && !archived(it, date) && it.kind === "addon")
-        out.push({ action: "Extra", serviceId: sv.id, itemId: it.id, maxQty: it.maxQty });
+        out.push({ action: "Extra", serviceId: sv.id, itemId: it.id, maxQty: maxOf(it) });
     if (!isSkipping(data, person.id, date, sv.id))
       for (const sp of optInsAt(ix, date, sv.id))
         out.push({ action: "Join", serviceId: sv.id, specialId: sp.id, itemId: sp.mealId });

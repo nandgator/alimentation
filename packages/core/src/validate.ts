@@ -41,6 +41,7 @@ import {
   rateCardStartAllowed,
   specialRules,
 } from "./policy.ts";
+import { isQty, isWhole, maxOf, QTY_MAX, QTY_SCALE, QTY_WHOLE_MAX, qtyFits } from "./quantity.ts";
 import {
   type CatalogueItem,
   type Enrolment,
@@ -82,6 +83,7 @@ export type IssueCode =
   | "SWAP_NOT_OFFERED"
   | "PORTION_FIXED"
   | "PORTION_RANGE"
+  | "NOT_IN_PARTS"
   | "NO_CHANGE"
   | "EMPTY_PLATE"
   | "SPECIAL_NOT_OPTIN"
@@ -236,7 +238,11 @@ const archivedOn = (x: { archivedOn: IsoDate | null }, date: IsoDate): boolean =
   x.archivedOn !== null && x.archivedOn <= date;
 
 /** The most one entry may ask for when the item is unknown: what the database allows. */
-const QTY_CEILING = 99;
+const QTY_CEILING = QTY_MAX;
+
+/** The dish a regular change's portion is of: the one it swaps to, else its own. */
+const standingTarget = (p: Prepared, s: { dishId: string; swapTo: string | null }) =>
+  p.data.catalogue.find((i) => i.id === (s.swapTo ?? s.dishId));
 
 /** The hypothetical entry that stands in for a change being checked, ordered after every real one. */
 const PENDING_AT = "9999-12-31T00:00:00Z";
@@ -266,6 +272,7 @@ function plateChangeIssues(
   if (swapTo === null && qty === null) return [err("NO_CHANGE", MSG.swapOrPortion)];
 
   let maxQty = line.maxQty;
+  let portionOf = p.data.catalogue.find((i) => i.id === line.dishId);
   if (swapTo !== null) {
     const item = p.data.catalogue.find((i) => i.id === swapTo);
     if (!item) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
@@ -273,11 +280,15 @@ function plateChangeIssues(
     else if (swapTo !== slotId && !line.swaps.includes(swapTo))
       out.push(err("SWAP_NOT_OFFERED", MSG.swapNotOffered));
     else if (archivedOn(item, date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
-    else maxQty = item.maxQty;
+    else {
+      maxQty = maxOf(item);
+      portionOf = item;
+    }
   }
   if (qty !== null) {
-    if (!Number.isInteger(qty) || qty < 0 || qty > maxQty)
-      out.push(err("PORTION_RANGE", MSG.portionRange(maxQty)));
+    if (!isQty(qty) || qty > maxQty)
+      out.push(err("PORTION_RANGE", MSG.portionRange(maxQty / QTY_SCALE)));
+    else if (!isWhole(qty) && !portionOf?.fractions) out.push(err("NOT_IN_PARTS", MSG.notInParts));
     else if (!line.portion) out.push(err("PORTION_FIXED", MSG.portionFixed));
   }
   if (hasErrors(out)) return out;
@@ -418,10 +429,12 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
   }
 
   if (e.action === "Extra") {
-    const max = item ? item.maxQty : QTY_CEILING;
+    const max = item ? maxOf(item) : QTY_CEILING;
     if (e.qty === null) out.push(err("QTY_REQUIRED", MSG.qtyRequired));
-    else if (!Number.isInteger(e.qty) || e.qty < 1 || e.qty > max)
-      out.push(err("QTY_RANGE", MSG.qtyRange(max)));
+    else if (!isQty(e.qty) || e.qty < 1 || e.qty > max)
+      out.push(err("QTY_RANGE", MSG.qtyRange(max / QTY_SCALE)));
+    else if (item && !item.fractions && !isWhole(e.qty))
+      out.push(err("NOT_IN_PARTS", MSG.notInParts));
   } else if (e.action !== "Plate" && e.qty !== null) {
     out.push(err("QTY_NOT_ALLOWED", MSG.qtyNotAllowed));
   }
@@ -983,8 +996,8 @@ const nameClash = (names: readonly string[], name: string, exceptIndex: number):
 
 /** A new catalogue item, or a change to one: a rename, and retiring it from a date (once). */
 export type CatalogueChange =
-  | { id: null; kind: string; name: string; unit: string; maxQty: number }
-  | { id: string; name?: string; archiveOn?: IsoDate };
+  | { id: null; kind: string; name: string; unit: string; maxQty: number; fractions?: boolean }
+  | { id: string; name?: string; archiveOn?: IsoDate; fractions?: boolean };
 
 /** Whether an item may be added, renamed or retired. Only the admin may, and a retired item keeps its name. */
 export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueChange): Issue[] {
@@ -1007,8 +1020,8 @@ export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueC
     else if (nameClash(names, change.name, -1)) out.push(err("NAME_TAKEN", MSG.nameTaken));
     if (change.unit.trim().length < 1 || change.unit.trim().length > 20)
       out.push(err("SHAPE", MSG.unitLength));
-    if (!Number.isInteger(change.maxQty) || change.maxQty < 1 || change.maxQty > QTY_CEILING)
-      out.push(err("QTY_RANGE", MSG.qtyRange(QTY_CEILING)));
+    if (!Number.isInteger(change.maxQty) || change.maxQty < 1 || change.maxQty > QTY_WHOLE_MAX)
+      out.push(err("QTY_RANGE", MSG.qtyRange(QTY_WHOLE_MAX)));
     if (items.length >= MAX_ITEMS) out.push(err("TOO_MANY", MSG.tooMany("items", MAX_ITEMS)));
     return out;
   }
@@ -1016,8 +1029,10 @@ export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueC
   const idx = items.findIndex((i) => i.id === change.id);
   const item = items[idx];
   if (!item) return [err("UNKNOWN_ITEM", MSG.unknownItem)];
-  if (change.name === undefined && change.archiveOn === undefined)
+  if (change.name === undefined && change.archiveOn === undefined && change.fractions === undefined)
     return [err("SHAPE", MSG.nothingChanged)];
+  if (change.fractions === false && item.fractions && fractionsInUse(p, item))
+    out.push(err("ITEM_IN_USE", MSG.partsInUse));
   if (change.name !== undefined) {
     if (badName(change.name)) out.push(err("SHAPE", MSG.nameLength(60)));
     else if (nameClash(names, change.name, idx)) out.push(err("NAME_TAKEN", MSG.nameTaken));
@@ -1028,6 +1043,16 @@ export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueC
     else if (itemInUse(p, item, change.archiveOn)) out.push(err("ITEM_IN_USE", MSG.itemInUse));
   }
   return out;
+}
+
+/** Whether any recorded quantity of the item is a part of a unit, so it cannot go back to whole units only. */
+function fractionsInUse(p: Prepared, item: CatalogueItem): boolean {
+  const part = (q: number | null) => q !== null && !isWhole(q);
+  return (
+    p.data.log.some((e) => (e.itemId === item.id || e.swapTo === item.id) && part(e.qty)) ||
+    p.data.plates.some((v) => v.lines.some((l) => l.dishId === item.id && part(l.qty))) ||
+    p.data.standing.some((x) => (x.dishId === item.id || x.swapTo === item.id) && part(x.qty))
+  );
 }
 
 /**
@@ -1211,7 +1236,7 @@ function standingFits(
   let fits = false;
   for (const v of p.data.plates)
     for (const l of v.lines) if (l.dishId === dishId && changeFitsLine(l, swapTo, qty)) fits = true;
-  return { fits, maxQty: item?.maxQty ?? QTY_CEILING };
+  return { fits, maxQty: item ? maxOf(item) : QTY_CEILING };
 }
 
 /** A new special, or the change of an existing one (`id` set). */
@@ -1403,8 +1428,7 @@ export function checkPlate(p: Prepared, actor: Actor, v: NewPlate): Issue[] {
       if (dish.kind !== "dish") out.push(err("NOT_A_DISH", PLATE_MSG.plateDishKind));
       if (archivedOn(dish, v.effectiveFrom))
         out.push(err("ITEM_ARCHIVED", PLATE_MSG.plateDishArchived));
-      if (!Number.isInteger(l.qty) || l.qty < 0 || l.qty > dish.maxQty)
-        out.push(err("PORTION_RANGE", PLATE_MSG.plateQty(dish.maxQty)));
+      if (!qtyFits(dish, l.qty)) out.push(err("PORTION_RANGE", PLATE_MSG.plateQty(dish.maxQty)));
     }
     if (seen.has(l.dishId)) out.push(err("DUPLICATE", PLATE_MSG.plateDuplicateDish));
     seen.add(l.dishId);
@@ -1528,8 +1552,10 @@ function standingShapeIssues(p: Prepared, s: NewStanding, existingId?: string): 
   }
   if (hasErrors(out)) return out;
   const { fits, maxQty } = standingFits(p, s.dishId, s.swapTo, s.qty);
-  if (s.qty !== null && (!Number.isInteger(s.qty) || s.qty < 0 || s.qty > maxQty))
-    out.push(err("PORTION_RANGE", MSG.portionRange(maxQty)));
+  if (s.qty !== null && (!isQty(s.qty) || s.qty > maxQty))
+    out.push(err("PORTION_RANGE", MSG.portionRange(maxQty / QTY_SCALE)));
+  else if (s.qty !== null && !isWhole(s.qty) && !standingTarget(p, s)?.fractions)
+    out.push(err("NOT_IN_PARTS", MSG.notInParts));
   else if (!fits) out.push(err("NOT_ON_PLATE", STANDING_MSG.notOnAnyPlate));
 
   for (const x of p.data.standing) {

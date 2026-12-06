@@ -1,4 +1,9 @@
-import { COOK_RECORDED, type PlateRequest, type ResolvedPlate } from "@alimentation/core";
+import {
+  COOK_RECORDED,
+  formatQty,
+  type PlateRequest,
+  type ResolvedPlate,
+} from "@alimentation/core";
 import {
   CalendarOffIcon,
   CheckCircle2Icon,
@@ -141,15 +146,15 @@ export function RollRowView({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  aria-label={`Take off ${x.qty} ${itemName(words, x.itemId)} for ${person.name}`}
+                  aria-label={`Take off ${formatQty(x.qty)} ${itemName(words, x.itemId)} for ${person.name}`}
                   onClick={() => onRemoveExtra(x.itemId)}
                 >
-                  {x.qty} {itemName(words, x.itemId)}
+                  {formatQty(x.qty)} {itemName(words, x.itemId)}
                   <XIcon aria-hidden="true" data-icon="inline-end" />
                 </Button>
               ) : (
                 <Badge variant="secondary">
-                  {x.qty} {itemName(words, x.itemId)}
+                  {formatQty(x.qty)} {itemName(words, x.itemId)}
                 </Badge>
               )}
               {x.byCook ? <Badge variant="outline">{COOK_RECORDED}</Badge> : null}

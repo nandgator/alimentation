@@ -6,6 +6,7 @@ import type {
   MenuVersion,
   Service,
 } from "@alimentation/core";
+import { formatQty } from "@alimentation/core";
 import { date } from "./format.ts";
 import { ACTION_WORD, skipTitle } from "./words.ts";
 
@@ -38,6 +39,10 @@ export const inOrder = (services: readonly Service[]): Service[] =>
 
 export const itemName = (w: Words, id: string | null): string =>
   id === null ? "" : (w.catalogue.find((i) => i.id === id)?.name ?? "an item");
+
+/** Whether an item can be taken in parts. */
+export const takesParts = (w: Words, id: string | null): boolean =>
+  id !== null && w.catalogue.find((i) => i.id === id)?.fractions === true;
 
 export const serviceName = (w: Words, id: string | null): string =>
   id === null ? "Whole day" : (w.services.find((s) => s.id === id)?.name ?? "a service");
@@ -77,7 +82,7 @@ export const beforeMenuWords = (start: IsoDate): string =>
 
 /** `2 Roti`, `1 Roti`: a quantity of an add-on. */
 export const quantity = (w: Words, itemId: string, qty: number): string =>
-  `${qty} ${itemName(w, itemId)}`;
+  `${formatQty(qty)} ${itemName(w, itemId)}`;
 
 /** What a log entry did, in the kitchen's own words. The service is named only where there are several. */
 export function describeEntry(w: Words, e: LogEntryDto): string {
@@ -111,7 +116,7 @@ export function plateChangeWords(
   const left = swapped ? `${slot} for ${itemName(w, c.swapTo)}` : slot;
   if (c.qty === null) return swapped ? left : `${slot}, as on the menu`;
   if (c.qty === 0) return `${left}: none`;
-  return swapped ? `${left}, ${c.qty}` : `${slot} ×${c.qty}`;
+  return swapped ? `${left}, ${formatQty(c.qty)}` : `${slot} ×${formatQty(c.qty)}`;
 }
 
 /** Whether a name is already taken by an item of this kind, live or retired, and which: the match ignores case and spacing. */

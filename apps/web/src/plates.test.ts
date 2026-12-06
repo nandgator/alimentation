@@ -1,4 +1,5 @@
 import type { PlateVersion, ResolvedPlate } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { comboRows } from "./components/app/CreatableCombobox.tsx";
 import {
@@ -61,12 +62,12 @@ const version: PlateVersion = {
   lines: [
     {
       dishId: "curry",
-      qty: 1,
+      qty: whole(1),
       portion: false,
       swaps: ["egg", "paneer"],
       variants: { egg: "Egg", paneer: "Veg" },
     },
-    { dishId: "rice", qty: 2, portion: true, swaps: [] },
+    { dishId: "rice", qty: whole(2), portion: true, swaps: [] },
   ],
   note: null,
 };
@@ -85,8 +86,8 @@ const plate: ResolvedPlate = {
     {
       slotId: "curry",
       dishId: "curry",
-      qty: 1,
-      defaultQty: 1,
+      qty: whole(1),
+      defaultQty: whole(1),
       source: "menu",
       changeId: null,
       portion: false,
@@ -96,8 +97,8 @@ const plate: ResolvedPlate = {
     {
       slotId: "rice",
       dishId: "rice",
-      qty: 2,
-      defaultQty: 2,
+      qty: whole(2),
+      defaultQty: whole(2),
       source: "menu",
       changeId: null,
       portion: true,
@@ -179,6 +180,25 @@ describe("a plate draft", () => {
     expect(msgs).toContain("Chicken curry cannot be swapped for itself.");
   });
 
+  it("reads a part, and asks for whole units where the dish does not take parts", () => {
+    const d = draftFromVersion(version);
+    const rice = (qty: string) => {
+      const line = { ...newLine("rice"), qty };
+      return draftIssues({ ...d, lines: [line] }, (id) => {
+        const c = words.catalogue.find((x) => x.id === id);
+        return c ? { ...c, fractions: false } : undefined;
+      }).map((i) => i.message);
+    };
+    expect(rice("1")).toEqual([]);
+    expect(rice("1/2")).toEqual(["Rice is counted in whole units. Use a whole number."]);
+    expect(rice("1/7")[0]).toMatch(/Say how much Rice/);
+    const parts = draftIssues({ ...d, lines: [{ ...newLine("rice"), qty: "3/8" }] }, (id) => {
+      const c = words.catalogue.find((x) => x.id === id);
+      return c ? { ...c, fractions: true } : undefined;
+    });
+    expect(parts).toEqual([]);
+  });
+
   it("makes refs that do not collide", () => {
     expect(newItem(["new:1", "new:2"], "meal", "Biryani")).toMatchObject({
       ref: "new:3",
@@ -198,10 +218,10 @@ describe("the sheet that changes one person's plate", () => {
   });
 
   it("writes only what differs from the plate as it stands", () => {
-    expect(changesFrom(plate, { curry: { swapTo: "curry" }, rice: { qty: 2 } })).toEqual([]);
-    expect(changesFrom(plate, { curry: { swapTo: "egg" }, rice: { qty: 0 } })).toEqual([
+    expect(changesFrom(plate, { curry: { swapTo: "curry" }, rice: { qty: whole(2) } })).toEqual([]);
+    expect(changesFrom(plate, { curry: { swapTo: "egg" }, rice: { qty: whole(0) } })).toEqual([
       { itemId: "curry", swapTo: "egg", qty: null },
-      { itemId: "rice", swapTo: null, qty: 0 },
+      { itemId: "rice", swapTo: null, qty: whole(0) },
     ]);
   });
 
@@ -257,7 +277,7 @@ describe("specials, chips and drafts", () => {
       ...plate,
       lines: [
         { ...plate.lines[0]!, dishId: "egg", source: "standing" as const },
-        { ...plate.lines[1]!, qty: 0, source: "day" as const },
+        { ...plate.lines[1]!, qty: whole(0), source: "day" as const },
       ],
     };
     expect(summaryChips(words, p)).toEqual([
@@ -266,7 +286,7 @@ describe("specials, chips and drafts", () => {
     ]);
     expect(summaryChips(words, plate)[1]?.text).toBe("Rice");
     expect(
-      summaryChips(words, { ...plate, lines: [{ ...plate.lines[1]!, qty: 5 }] })[0]?.text,
+      summaryChips(words, { ...plate, lines: [{ ...plate.lines[1]!, qty: whole(5) }] })[0]?.text,
     ).toBe("Rice 5");
   });
 
@@ -340,12 +360,12 @@ describe("what is sent to the server", () => {
   it("writes one entry, regular change or ask per changed slot", () => {
     const changes = [
       { itemId: "curry", swapTo: "egg", qty: null },
-      { itemId: "rice", swapTo: null, qty: 0 },
+      { itemId: "rice", swapTo: null, qty: whole(0) },
     ];
     expect(plateEntries("p1", "lunch", "2026-12-03", changes)).toHaveLength(2);
     expect(standingBodies("p1", null, "2026-12-03", null, changes)[1]).toMatchObject({
       dishId: "rice",
-      qty: 0,
+      qty: whole(0),
       to: null,
     });
     expect(requestBodies("day", "lunch", "2026-12-03", "2026-12-09", changes)[0]).toMatchObject({
@@ -368,7 +388,7 @@ describe("what is sent to the server", () => {
       serviceId: "lunch",
       dishId: "rice",
       swapTo: null,
-      qty: 0,
+      qty: whole(0),
       endsId: null,
       note: null,
       requestedBy: "p1",
@@ -411,10 +431,19 @@ describe("what a plate costs", () => {
 
   it("is the plate's price, and what a swap and a portion add to it", () => {
     expect(plateCost(plate, {}, plateCard)).toEqual({ now: 10000, usual: 10000 });
-    expect(plateCost(plate, { curry: { swapTo: "paneer" }, rice: { qty: 3 } }, plateCard)).toEqual({
+    expect(
+      plateCost(plate, { curry: { swapTo: "paneer" }, rice: { qty: whole(3) } }, plateCard),
+    ).toEqual({
       now: 10000 + 3000 + 1000,
       usual: 10000,
     });
+  });
+
+  it("charges a part of a portion as that part of the dish's price, rounded once", () => {
+    // Rice is 10 rupees (1000 paise) and the plate usually has two: a half more is 500, an eighth more 125.
+    expect(plateCost(plate, { rice: { qty: whole(2) + 60 } }, plateCard)?.now).toBe(10000 + 500);
+    expect(plateCost(plate, { rice: { qty: whole(2) + 15 } }, plateCard)?.now).toBe(10000 + 125);
+    expect(plateCost(plate, { rice: { qty: whole(1) + 60 } }, plateCard)?.now).toBe(10000 - 500);
   });
 
   it("charges less for a cheaper swap only where the plate allows it", () => {

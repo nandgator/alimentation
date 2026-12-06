@@ -1,7 +1,13 @@
-import type { IsoDate, ResolvedLine, ResolvedPlate } from "@alimentation/core";
+import {
+  formatQty,
+  type IsoDate,
+  parseQty,
+  type ResolvedLine,
+  type ResolvedPlate,
+} from "@alimentation/core";
 import { PlusIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { itemName, type Words } from "@/catalogue";
+import { type ReactNode, useState } from "react";
+import { itemName, takesParts, type Words } from "@/catalogue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,9 +30,9 @@ import {
   variantChips,
   variantOn,
 } from "@/plates";
-import { CountInput } from "./CountInput";
 import { DateField } from "./DateField";
 import { Money } from "./Money";
+import { QtyInput } from "./QtyInput";
 
 /** Most swaps shown as buttons; more than this becomes a native select, which is easier to reach on a phone. */
 const BUTTONS_UP_TO = 4;
@@ -95,6 +101,8 @@ export function PlateSheet({
   const sum = total?.(edits) ?? null;
   const dish = (id: string) => itemName(words, id);
 
+  // What is typed for a portion stays as typed ("1/" on the way to "1/2"); the edit follows once it reads.
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const setEdit = (slotId: string, patch: { swapTo?: string; qty?: number }) =>
     onEdits({ ...edits, [slotId]: { ...edits[slotId], ...patch } });
 
@@ -215,16 +223,20 @@ export function PlateSheet({
                 {l.portion ? (
                   <div className="flex items-center gap-2">
                     <Label htmlFor={`portion-${l.slotId}`}>How much</Label>
-                    <CountInput
+                    <QtyInput
                       id={`portion-${l.slotId}`}
-                      className="w-20"
-                      value={String(applied.qty)}
-                      onChange={(v) =>
-                        setEdit(l.slotId, { qty: Math.min(l.maxQty, Number(v) || 0) })
-                      }
+                      className="w-24"
+                      parts={takesParts(words, applied.dishId)}
+                      max={l.maxQty}
+                      value={typed[l.slotId] ?? formatQty(applied.qty)}
+                      onChange={(v) => {
+                        setTyped({ ...typed, [l.slotId]: v });
+                        const q = v.trim() === "" ? 0 : parseQty(v);
+                        if (q !== null) setEdit(l.slotId, { qty: Math.min(l.maxQty, q) });
+                      }}
                     />
                     <span className="text-sm text-muted-foreground">
-                      {applied.qty === 0 ? "None" : `of ${l.maxQty} at most`}
+                      {applied.qty === 0 ? "None" : `of ${formatQty(l.maxQty)} at most`}
                     </span>
                   </div>
                 ) : null}

@@ -1,3 +1,4 @@
+import { whole } from "@alimentation/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Client, makePlatform, type TestPlatform } from "./support/platform.ts";
 import { setUpHomeKitchen } from "./support/setup.ts";
@@ -51,8 +52,8 @@ describe("the routes of the meal model", () => {
       effectiveFrom: "2026-12-01",
       pricing: "sum",
       lines: [
-        { dishId: "new:rice", qty: 1, swaps: ["new:curry"] },
-        { dishId: "new:roti", qty: 3, portion: true },
+        { dishId: "new:rice", qty: whole(1), swaps: ["new:curry"] },
+        { dishId: "new:roti", qty: whole(3), portion: true },
       ],
       newItems: [
         { ref: "new:rice", kind: "dish", name: "Rice", unit: "bowl", maxQty: 2 },
@@ -81,7 +82,7 @@ describe("the routes of the meal model", () => {
     for (const who of [owner, jovial]) {
       const plates = (await who.get(`${w}/plates?meal=${ids.veg}`)).json;
       expect(plates).toHaveLength(1);
-      expect(plates[0].lines[1]).toMatchObject({ dishId: roti, qty: 3, portion: true });
+      expect(plates[0].lines[1]).toMatchObject({ dishId: roti, qty: whole(3), portion: true });
     }
     // The body is held to its shape.
     expect((await owner.post(`${w}/plates`, { ...body, pricing: "free" })).status).toBe(422);
@@ -146,12 +147,12 @@ describe("the routes of the meal model", () => {
         action: "Plate",
         serviceId: ids.lunch,
         itemId: roti,
-        qty: 5,
+        qty: whole(5),
       },
     ];
     expect((await jovial.post(`${w}/log/batch`, { entries })).status).toBe(403);
     const bad = await owner.post(`${w}/log/batch`, {
-      entries: [...entries, { ...entries[0], itemId: roti, qty: 9, date: "2026-12-10" }],
+      entries: [...entries, { ...entries[0], itemId: roti, qty: whole(9), date: "2026-12-10" }],
     });
     expect(bad.status).toBe(422);
     expect(bad.json.error.entries).toHaveLength(2);
@@ -167,7 +168,7 @@ describe("the routes of the meal model", () => {
     expect(plate.words).toBe(
       "Rice (can swap for Curry), Roti 5 piece (0–6) (changed from Roti, usually 3)",
     );
-    expect(plate.slots[1]).toMatchObject({ dishId: roti, qty: 5, source: "day" });
+    expect(plate.slots[1]).toMatchObject({ dishId: roti, qty: whole(5), source: "day" });
     expect((await jovial.get(`${w}/plate?date=2026-12-08&service=nowhere`)).status).toBe(422);
     // Another member's plate is not theirs to read.
     expect((await jovial.get(`${w}/plate?date=2026-12-08&person=${ids.lunch}`)).status).toBe(403);
@@ -194,7 +195,7 @@ describe("the routes of the meal model", () => {
           date: "2026-12-15",
           serviceId: ids.lunch,
           dishId: roti,
-          qty: 4,
+          qty: whole(4),
         })
       ).json.error.issues.map((i: { code: string }) => i.code),
     ).toContain("ASK_NOT_NEEDED");

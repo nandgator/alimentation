@@ -1,4 +1,5 @@
 import type { CatalogueItem, PlateVersion, RateCard, StandingChange } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import { changedPrices, plateIn, pricesFrom } from "./plateDrafts.ts";
 import { retirePlan, retireWords } from "./retirePlan.ts";
@@ -13,7 +14,12 @@ const v = (
   effectiveFrom,
   pricing: "plate",
   lessCredits: false,
-  lines: dishes.map((x) => ({ dishId: x.dish, qty: 1, portion: false, swaps: x.swaps ?? [] })),
+  lines: dishes.map((x) => ({
+    dishId: x.dish,
+    qty: whole(1),
+    portion: false,
+    swaps: x.swaps ?? [],
+  })),
   note: null,
 });
 const item = (id: string, kind: CatalogueItem["kind"]): CatalogueItem => ({
@@ -95,7 +101,7 @@ describe("retiring a dish that is on plates", () => {
       ["thali", "2026-12-01"],
     ]);
     for (const p of plan.plates)
-      expect(p.body.lines).toEqual([{ dishId: "curry", qty: 1, portion: false, swaps: [] }]);
+      expect(p.body.lines).toEqual([{ dishId: "curry", qty: whole(1), portion: false, swaps: [] }]);
     expect(retireWords("egg", plan).plates).toBe(
       "egg is on the plate of thali. Take it off to retire it.",
     );

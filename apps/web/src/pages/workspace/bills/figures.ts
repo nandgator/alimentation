@@ -1,6 +1,8 @@
 import {
   addMonths,
   type Month,
+  QTY_SCALE,
+  roundDiv,
   type StatementCounts,
   type StatementDto,
   type StatementLine,
@@ -90,8 +92,9 @@ export function monthTotals(
 /** The line of a statement as quantity, rate and amount. The rate is exact unless the price changed during the month. */
 export function rateOf(qty: number, amount: number): { paise: number; exact: boolean } | null {
   if (qty <= 0) return null;
-  const paise = Math.round(amount / qty);
-  return { paise, exact: paise * qty === amount };
+  // The quantity is in 120ths of a unit, so the price of one unit is the amount times 120 over it.
+  const paise = roundDiv(amount * QTY_SCALE, qty);
+  return { paise, exact: paise * qty === amount * QTY_SCALE };
 }
 
 const WORD: Record<Status, string> = {
@@ -130,7 +133,7 @@ export interface BillRow {
   kind: StatementLine["kind"];
   /** Under a meal: a swap, a portion, a dish of a sum-priced plate, or a floor. */
   child: boolean;
-  /** Signed for a portion (+3 more, -2 fewer); else servings, units or extras. */
+  /** Signed for a portion (+3 more, -2 fewer); else servings, units or extras. In 120ths of a unit. */
   qty: number;
   amount: number;
   /** Whether quantity and amount give a rate (not for a change that only adjusts a meal). */

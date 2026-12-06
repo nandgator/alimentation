@@ -8,6 +8,7 @@ import {
   type Role,
   whoLabel,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 
 const ROLES: Record<string, Role> = {
   jovial: "consumer",
@@ -91,14 +92,22 @@ describe("the trail in words", () => {
     expect(describeAudit(row({ after: entry }), me)).toBe("You logged Leave on 14-Oct-2026.");
     expect(
       describeAudit(
-        row({ after: { ...entry, action: "Extra", service_id: "lunch", item_id: "curd", qty: 2 } }),
+        row({
+          after: { ...entry, action: "Extra", service_id: "lunch", item_id: "curd", qty: whole(2) },
+        }),
         me,
       ),
     ).toBe("You logged Extra Curd ×2 on 14-Oct-2026.");
   });
 
   it("marks an extra the cook recorded for someone else, and no other", () => {
-    const extra = { ...entry, action: "Extra", service_id: "lunch", item_id: "curd", qty: 2 };
+    const extra = {
+      ...entry,
+      action: "Extra",
+      service_id: "lunch",
+      item_id: "curd",
+      qty: whole(2),
+    };
     expect(describeAudit(row({ actor: "maple", after: extra }), me)).toBe(
       "The cook logged Extra Curd ×2 on 14-Oct-2026 for you. Recorded by the cook.",
     );
@@ -336,7 +345,7 @@ describe("the trail in words", () => {
     const at = (patch: Record<string, unknown>) => ({ ...entry, ...patch });
 
     it("names the service only where there are several", () => {
-      const extra = at({ action: "Extra", service_id: "dinner", item_id: "curd", qty: 2 });
+      const extra = at({ action: "Extra", service_id: "dinner", item_id: "curd", qty: whole(2) });
       expect(describeAudit(row({ after: extra }), many)).toBe(
         "You logged Extra Curd ×2 in Dinner on 14-Oct-2026.",
       );
@@ -390,7 +399,7 @@ describe("the trail in words", () => {
       ).toBe("The cook removed the kitchen-off day for Dinner on 14-Oct-2026.");
     });
     it("shows the current name for an item or service it cannot find as a plain noun", () => {
-      const lost = at({ action: "Extra", service_id: "gone", item_id: "gone", qty: 1 });
+      const lost = at({ action: "Extra", service_id: "gone", item_id: "gone", qty: whole(1) });
       expect(describeAudit(row({ after: lost }), many)).toBe(
         "You logged Extra an item ×1 in a service on 14-Oct-2026.",
       );

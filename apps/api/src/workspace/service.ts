@@ -41,6 +41,7 @@ import {
   earliestBillingStart,
   expandHolidayItem,
   expandHolidayItems,
+  formatQty,
   type HistoryContext,
   type HistoryEventDto,
   type HolidayDay,
@@ -99,6 +100,7 @@ import {
   policyView,
   prepare,
   prepFor,
+  QTY_SCALE,
   type RateCard,
   type Role,
   type RowProblem,
@@ -1073,7 +1075,7 @@ export class WorkspaceService {
 
   async addItem(
     actor: Actor,
-    input: { kind: string; name: string; unit: string; maxQty: number },
+    input: { kind: string; name: string; unit: string; maxQty: number; fractions?: boolean },
   ): Promise<{ id: string }> {
     this.assertWritable();
     // The cook may add a dish where the kitchen lets them edit plates (the rules judge it); nothing else.
@@ -1083,8 +1085,8 @@ export class WorkspaceService {
       requireOk(checkCatalogueItem(prepare(await load()), actor, { id: null, ...item }));
       // The database chooses the id (time-ordered), so that the catalogue lists items in the order they were added.
       const [made] = await tx.query<R>(
-        `INSERT INTO catalogue_item (kind, name, unit, max_qty, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-        [item.kind, item.name, item.unit, item.maxQty, actor.personId],
+        `INSERT INTO catalogue_item (kind, name, unit, max_qty, fractions, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [item.kind, item.name, item.unit, item.maxQty, item.fractions ?? false, actor.personId],
       );
       return { id: must(made).id as string };
     });
@@ -1094,7 +1096,7 @@ export class WorkspaceService {
   async updateItem(
     actor: Actor,
     id: string,
-    input: { name?: string; archived?: true; archiveOn?: string },
+    input: { name?: string; archived?: true; archiveOn?: string; fractions?: boolean },
   ): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
@@ -1106,11 +1108,12 @@ export class WorkspaceService {
           id,
           ...(name !== undefined ? { name } : {}),
           ...(archiveOn !== undefined ? { archiveOn } : {}),
+          ...(input.fractions !== undefined ? { fractions: input.fractions } : {}),
         }),
       );
       await tx.query(
-        "UPDATE catalogue_item SET name = coalesce($2, name), archived_on = coalesce($3::date, archived_on) WHERE id = $1",
-        [id, name ?? null, archiveOn ?? null],
+        "UPDATE catalogue_item SET name = coalesce($2, name), archived_on = coalesce($3::date, archived_on), fractions = coalesce($4::boolean, fractions) WHERE id = $1",
+        [id, name ?? null, archiveOn ?? null, input.fractions ?? null],
       );
     });
   }
@@ -2980,12 +2983,13 @@ export class WorkspaceService {
       const words = choices.slots
         .map((l) => {
           const parts = [name(l.dishId)];
-          if (l.maxQty !== null || l.qty !== 1) parts.push(`${l.qty} ${unit(l.dishId)}`);
-          if (l.maxQty !== null) parts.push(`(0–${l.maxQty})`);
+          if (l.maxQty !== null || l.qty !== QTY_SCALE)
+            parts.push(`${formatQty(l.qty)} ${unit(l.dishId)}`);
+          if (l.maxQty !== null) parts.push(`(0–${formatQty(l.maxQty)})`);
           if (l.swaps.length > 0) parts.push(`(can swap for ${or(l.swaps.map(name))})`);
           if (l.changed)
             parts.push(
-              `(changed from ${name(l.slotId)}${l.qty !== l.defaultQty ? `, usually ${l.defaultQty}` : ""})`,
+              `(changed from ${name(l.slotId)}${l.qty !== l.defaultQty ? `, usually ${formatQty(l.defaultQty)}` : ""})`,
             );
           return parts.join(" ");
         })

@@ -9,6 +9,7 @@ import {
   type Special,
   type StandingChange,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import { entry, policyWith } from "./fixtures.ts";
 
 /**
@@ -66,10 +67,10 @@ export const CATALOGUE: CatalogueItem[] = [
   item(CURD, "addon", 5),
 ];
 export const lines = (): PlateVersion["lines"] => [
-  { dishId: DAL, qty: 1, portion: false, swaps: [] },
-  { dishId: RICE, qty: 1, portion: true, swaps: [] },
-  { dishId: PANEER, qty: 1, portion: false, swaps: [CHICKEN, EGG] },
-  { dishId: ROTI, qty: 3, portion: true, swaps: [] },
+  { dishId: DAL, qty: whole(1), portion: false, swaps: [] },
+  { dishId: RICE, qty: whole(1), portion: true, swaps: [] },
+  { dishId: PANEER, qty: whole(1), portion: false, swaps: [CHICKEN, EGG] },
+  { dishId: ROTI, qty: whole(3), portion: true, swaps: [] },
 ];
 export const plate = (mealId: string, over: Partial<PlateVersion> = {}): PlateVersion => ({
   id: `plate-${mealId}`,

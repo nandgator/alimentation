@@ -102,8 +102,9 @@ const LOG_TOOL_PROPERTIES: Record<string, Record<string, unknown>> = {
       "Join: the name of the special's meal, among the opt-in specials of that day and service.",
   },
   qty: {
-    type: "integer",
-    description: "How many, for Extra: from 1 to the item's largest quantity.",
+    type: ["integer", "string"],
+    description:
+      'How many, for Extra: from 1 to the item\'s largest quantity. Something counted in parts also takes a part, such as "1/2" or "3/8".',
   },
   personId: {
     type: "string",

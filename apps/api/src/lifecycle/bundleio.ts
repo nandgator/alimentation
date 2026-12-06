@@ -95,7 +95,7 @@ export async function readBundleBody(
   ] = await Promise.all([
     tx.query<R>("SELECT effective_from, billing_from, doc, created_by FROM policy_version"),
     tx.query<R>(
-      "SELECT id, kind, name, unit, max_qty, archived_on, created_by FROM catalogue_item",
+      "SELECT id, kind, name, unit, max_qty, fractions, archived_on, created_by FROM catalogue_item",
     ),
     tx.query<R>("SELECT id, name, position, archived_on, created_by FROM service"),
     tx.query<R>("SELECT id, person_id, service_id, active_from, active_to FROM person_service"),
@@ -230,6 +230,7 @@ export async function readBundleBody(
         name: i.name as string,
         unit: i.unit as string,
         maxQty: i.max_qty as number,
+        ...(i.fractions === true ? { fractions: true } : {}),
         archivedOn: (i.archived_on as string | null) ?? null,
         createdBy: (i.created_by as string | null) ?? null,
       })),

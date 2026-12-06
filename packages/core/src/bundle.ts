@@ -11,6 +11,7 @@ import {
 } from "./engine.ts";
 import { DATE_FORMATS, NO_CURRENCY } from "./locale.ts";
 import { type Policy, PolicySchema, withoutMoneyRules } from "./policy.ts";
+import { maxOf, QTY_MAX } from "./quantity.ts";
 import { firstMonthWithData, openingsAt } from "./retention.ts";
 import { LOG_ACTIONS, PAY_METHODS, SETTLEMENT_TYPES } from "./types.ts";
 
@@ -132,6 +133,7 @@ export const BundleSchema = z
           name: z.string().min(1).max(60),
           unit: z.string().min(1).max(20),
           maxQty: int.min(1).max(99),
+          fractions: z.boolean().optional(),
           archivedOn: nullable(date),
           createdBy: nullable(uuid),
         })
@@ -186,7 +188,7 @@ export const BundleSchema = z
             z
               .object({
                 dishId: uuid,
-                qty: int.min(0).max(99),
+                qty: int.min(0).max(QTY_MAX),
                 portion: z.boolean(),
                 swaps: z.array(uuid),
                 /** A label on swaps ("Non veg"), keyed by the swap's dish id. */
@@ -225,7 +227,7 @@ export const BundleSchema = z
           serviceId: nullable(uuid),
           dishId: uuid,
           swapTo: nullable(uuid),
-          qty: nullable(int.min(0).max(99)),
+          qty: nullable(int.min(0).max(QTY_MAX)),
           from: date,
           to: nullable(date),
           note: nullable(z.string()),
@@ -247,7 +249,7 @@ export const BundleSchema = z
           serviceId: nullable(uuid),
           dishId: nullable(uuid),
           swapTo: nullable(uuid),
-          qty: nullable(int.min(0).max(99)),
+          qty: nullable(int.min(0).max(QTY_MAX)),
           endsId: nullable(uuid),
           note: nullable(z.string()),
           requestedBy: uuid,
@@ -320,7 +322,7 @@ export const BundleSchema = z
           serviceId: nullable(uuid),
           itemId: nullable(uuid),
           swapTo: nullable(uuid),
-          qty: nullable(int.min(0).max(99)),
+          qty: nullable(int.min(0).max(QTY_MAX)),
           specialId: nullable(uuid),
           requestId: nullable(uuid),
           note: nullable(z.string()),
@@ -700,7 +702,7 @@ export function referenceProblems(b: BundleBody): string[] {
       const dish = item("plates", l.dishId);
       if (dish && dish.kind !== "dish")
         out.push("plates: a plate holds something that is not a dish");
-      if (dish && l.qty > dish.maxQty)
+      if (dish && l.qty > maxOf(dish))
         out.push("plates: a dish is on a plate for more than its largest quantity");
       if (onPlate.has(l.dishId)) out.push("plates: a dish is on a plate twice");
       onPlate.add(l.dishId);
@@ -826,7 +828,7 @@ export function referenceProblems(b: BundleBody): string[] {
     }
     if (e.action === "Extra" && e.itemId !== null) {
       const i = items.get(e.itemId);
-      if (i && e.qty !== null && e.qty > i.maxQty)
+      if (i && e.qty !== null && e.qty > maxOf(i))
         out.push("log: an extra is for more than the item's largest quantity");
     }
     if (e.personId !== null && !people.has(e.personId))
@@ -840,7 +842,7 @@ export function referenceProblems(b: BundleBody): string[] {
       if (e.swapTo === null && e.qty === null) out.push("log: a plate change changes nothing");
       if (e.swapTo !== null && (sw?.kind !== "dish" || e.swapTo === e.itemId))
         out.push("log: a plate change swaps to a dish other than its own");
-      if (i && e.qty !== null && e.qty > (sw?.maxQty ?? i.maxQty))
+      if (i && e.qty !== null && e.qty > maxOf(sw ?? i))
         out.push("log: a portion is more than the dish's largest quantity");
       // The dish must be on the plate that was served, and the swap and portion allowed by it.
       const menu = menusSorted.filter((m) => m.effectiveFrom <= e.date).at(-1);

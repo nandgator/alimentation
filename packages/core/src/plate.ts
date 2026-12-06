@@ -1,5 +1,6 @@
 import { type IsoDate, weekdayOf } from "./dates.ts";
 import type { EngineData } from "./engine.ts";
+import { maxOf } from "./quantity.ts";
 import {
   type CatalogueItem,
   EngineError,
@@ -298,7 +299,7 @@ export function resolvePlate(
   }
 
   for (const l of lines) {
-    l.maxQty = itemOf(ix, l.dishId).maxQty;
+    l.maxQty = maxOf(itemOf(ix, l.dishId));
     const clamped = Math.min(Math.max(l.qty, 0), l.maxQty);
     if (clamped !== l.qty) {
       ignored.push({ changeId: l.changeId, slotId: l.slotId, reason: "CLAMPED" });

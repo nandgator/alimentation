@@ -9,6 +9,7 @@ import {
   monthOf,
   must,
   PAY_METHODS,
+  parseQty,
   type Role,
   type Service,
   weekdayOf,
@@ -746,10 +747,11 @@ export interface LogWords {
   /** Plate: the dish served instead. */
   swap_to?: string;
   /** Plate: the portion, 0 for none. */
-  portion?: number;
+  portion?: number | string;
   /** Join: the special's meal. */
   special?: string;
-  qty?: number;
+  /** How many: a whole number, or a part such as `1/2` for something that is counted in parts. */
+  qty?: number | string;
   personId?: string | null;
   note?: string | null;
 }
@@ -810,7 +812,14 @@ export function logBody(
   let itemId: string | null = null;
   let swapTo: string | null = null;
   let specialId: string | null = null;
-  let qty: number | null = w.qty ?? null;
+  const quantity = (v: number | string | undefined): number | null | "bad" => {
+    if (v === undefined || v === null) return null;
+    return parseQty(String(v)) ?? "bad";
+  };
+  const said = "Say how many as a whole number or a part such as 1/2.";
+  const q1 = quantity(w.qty);
+  if (q1 === "bad") return { ok: false, message: said };
+  let qty: number | null = q1;
   if (action === "Plate") {
     const slot = named(w.dish) ? w.dish : w.item;
     if (!named(slot)) return { ok: false, message: "Which dish on the plate? Say `dish`." };
@@ -822,7 +831,9 @@ export function logBody(
       if (!t.ok) return t;
       swapTo = t.id;
     }
-    qty = w.portion ?? w.qty ?? null;
+    const q2 = quantity(w.portion ?? w.qty);
+    if (q2 === "bad") return { ok: false, message: said };
+    qty = q2;
   } else if (action === "Join") {
     if (!named(w.special))
       return { ok: false, message: "Which special? Say `special`, the name of its meal." };

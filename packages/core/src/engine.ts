@@ -29,6 +29,7 @@ import {
   policyForMonth,
   policyOn,
 } from "./policy.ts";
+import { lineAmount, QTY_SCALE } from "./quantity.ts";
 import {
   type CatalogueItem,
   type Claim,
@@ -653,7 +654,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
       if (special && special.amount !== null) return special.amount;
       const pv = plateOn(p.plateIx, mealId, date);
       if (!pv || pv.pricing === "plate") return price(cd, mealId);
-      return pv.lines.reduce((a, l) => a + price(cd, l.dishId) * l.qty, 0);
+      return pv.lines.reduce((a, l) => a + lineAmount(price(cd, l.dishId), l.qty), 0);
     };
 
     const special = replaceSpecialAt(p.plateIx, date, c.serviceId);
@@ -729,8 +730,8 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
           let swap =
             d.dishId === d.slotId
               ? 0
-              : (price(mealCard, d.dishId) - price(mealCard, d.slotId)) * d.defaultQty;
-          let portion = (d.qty - d.defaultQty) * price(mealCard, d.dishId);
+              : lineAmount(price(mealCard, d.dishId) - price(mealCard, d.slotId), d.defaultQty);
+          let portion = lineAmount(price(mealCard, d.dishId), d.qty - d.defaultQty);
           if (!rp.lessCredits && swap + portion < 0) [swap, portion] = floorAtZero(swap, portion);
           d.swapAmount = swap;
           d.portionAmount = portion;
@@ -741,7 +742,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
         capAdjust = mealPrice - (plateBase + diffs);
       } else {
         for (const d of plate) {
-          d.amount = price(mealCard, d.dishId) * d.qty;
+          d.amount = lineAmount(price(mealCard, d.dishId), d.qty);
           mealPrice += d.amount;
         }
       }
@@ -752,7 +753,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
       .map(([itemId, qty]) => ({
         itemId,
         qty,
-        amount: mealCard ? qty * price(mealCard, itemId) : 0,
+        amount: mealCard ? lineAmount(price(mealCard, itemId), qty) : 0,
       }));
     const optIns: LedgerOptIn[] = [...joined.values()]
       .sort((a, b) => compareText(a.id, b.id))
@@ -901,15 +902,16 @@ function statementLines(p: Prepared, rows: readonly LedgerRow[]): StatementLine[
     const meal = must(r.mealId);
     const ownAmount =
       r.specialId !== null && p.plateIx.specialsById.get(r.specialId)?.amount !== null;
-    if (ownAmount) add("special", meal, null, null, "plate", 1, r.plateBase);
-    else add("meal", meal, null, null, r.pricing, 1, r.plateBase);
+    if (ownAmount) add("special", meal, null, null, "plate", QTY_SCALE, r.plateBase);
+    else add("meal", meal, null, null, r.pricing, QTY_SCALE, r.plateBase);
     for (const d of r.plate) {
       if (r.pricing === "sum") {
         if (d.qty !== 0 || d.dishId !== d.slotId)
           add("dish", d.dishId, null, meal, "sum", d.qty, d.amount);
         continue;
       }
-      if (d.dishId !== d.slotId) add("swap", d.dishId, d.slotId, meal, "plate", 1, d.swapAmount);
+      if (d.dishId !== d.slotId)
+        add("swap", d.dishId, d.slotId, meal, "plate", QTY_SCALE, d.swapAmount);
       if (d.qty !== d.defaultQty)
         add(
           "portion",
@@ -922,8 +924,8 @@ function statementLines(p: Prepared, rows: readonly LedgerRow[]): StatementLine[
           d.qty > d.defaultQty ? "more" : "less",
         );
     }
-    if (r.capAdjust !== 0) add("cap", meal, null, meal, r.pricing, 1, r.capAdjust);
-    for (const o of r.optIns) add("optin", o.itemId, null, null, null, 1, o.amount);
+    if (r.capAdjust !== 0) add("cap", meal, null, meal, r.pricing, QTY_SCALE, r.capAdjust);
+    for (const o of r.optIns) add("optin", o.itemId, null, null, null, QTY_SCALE, o.amount);
     for (const a of r.addOns) add("extra", a.itemId, null, null, null, a.qty, a.amount);
   }
   return [...acc.values()].sort(

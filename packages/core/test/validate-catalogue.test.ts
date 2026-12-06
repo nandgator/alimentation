@@ -16,6 +16,7 @@ import {
   type NewLogEntry,
   type Service,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import {
   BHAKRI,
   CARD_APR,
@@ -118,7 +119,7 @@ const extra = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
   action: "Extra",
   serviceId: DINNER,
   itemId: CURD,
-  qty: 1,
+  qty: whole(1),
   ...over,
 });
 /** On the Wednesday Non Veg is served: swap its dish for Veg's. */
@@ -239,13 +240,15 @@ describe("log entries against the catalogue", () => {
 
   it("holds an extra to the item's own maximum, on both sides of it", () => {
     const p = two();
-    const q = (qty: number) => check(p, extra({ qty }));
+    const q = (qty: number) => check(p, extra({ qty: whole(qty) }));
     expect(q(5)).toEqual([]);
     expect(q(6)).toEqual(["QTY_RANGE"]);
     expect(q(1)).toEqual([]);
     expect(q(0)).toEqual(["QTY_RANGE"]);
-    expect(check(p, extra({ serviceId: LUNCH, itemId: CHAPATI, qty: 20 }))).toEqual([]);
-    expect(check(p, extra({ serviceId: LUNCH, itemId: CHAPATI, qty: 21 }))).toEqual(["QTY_RANGE"]);
+    expect(check(p, extra({ serviceId: LUNCH, itemId: CHAPATI, qty: whole(20) }))).toEqual([]);
+    expect(check(p, extra({ serviceId: LUNCH, itemId: CHAPATI, qty: whole(21) }))).toEqual([
+      "QTY_RANGE",
+    ]);
   });
 
   it("keeps a whole day and one of its services from both being logged", () => {
@@ -298,11 +301,11 @@ describe("log entries against the catalogue", () => {
       action: "Extra",
       serviceId: LUNCH,
       itemId: CHAPATI,
-      qty: 1,
+      qty: whole(1),
     });
     const p = (log: ReturnType<typeof entry>[]) => twoChoice({ log });
     expect(check(p([swOld]), sw())).toEqual(["DUPLICATE"]);
-    expect(check(p([swOld]), sw({ qty: 1 }))).toContain("DUPLICATE");
+    expect(check(p([swOld]), sw({ qty: whole(1) }))).toContain("DUPLICATE");
     // Another service is another plate.
     expect(check(p([swOld]), sw({ serviceId: DINNER }))).not.toContain("DUPLICATE");
     expect(check(p([exOld]), extra({ serviceId: LUNCH, itemId: CHAPATI }))).toEqual(["DUPLICATE"]);
@@ -404,7 +407,7 @@ describe("menus against the catalogue and the log", () => {
       action: "Extra",
       serviceId: LUNCH,
       itemId: CHAPATI,
-      qty: 1,
+      qty: whole(1),
     });
     const noChapati = { ...MENU_APR.extras, [LUNCH]: [BHAKRI] };
     const m = (effectiveFrom: string, extras = noChapati) => ({

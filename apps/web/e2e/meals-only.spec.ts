@@ -1,3 +1,4 @@
+import { whole } from "@alimentation/core";
 import { expect, type Page, test } from "@playwright/test";
 import { type Seeded, seedHome } from "./seed.ts";
 import { aWorkingDayThisMonth, expectAccessible, firstOfMonth, shot, signIn } from "./support.ts";
@@ -95,7 +96,7 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
         action: "Extra",
         serviceId: seeded.services[0],
         itemId: seeded.chapati,
-        qty: 3,
+        qty: 360,
       },
     });
     expect(logged.status()).toBe(201);
@@ -269,7 +270,7 @@ test("a kitchen with money moves to another instance as one without: what is lef
       action: "Extra",
       serviceId: seeded.services[0],
       itemId: seeded.chapati,
-      qty: 3,
+      qty: 360,
     },
   });
   expect(logged.status()).toBe(201);
@@ -281,7 +282,7 @@ test("a kitchen with money moves to another instance as one without: what is lef
     return rows.map((r) => r.counts);
   };
   const before = await counts(page.request, w);
-  expect(before[0]?.addOns[seeded.chapati]).toBe(3);
+  expect(before[0]?.addOns[seeded.chapati]).toBe(whole(3));
 
   await test.step("the money kitchen is moved to the other instance, leaving its money behind", async () => {
     await page.goto(`/w/${slug}/books/data`);

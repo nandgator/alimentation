@@ -47,6 +47,7 @@ export const catalogueItemFromRow = (r: R): CatalogueItem => ({
   name: r.name,
   unit: r.unit,
   maxQty: r.max_qty,
+  fractions: r.fractions === true,
   archivedOn: r.archived_on ?? null,
 });
 
@@ -257,7 +258,11 @@ export const logEntryFromRow = (e: R): LogEntry => ({
 });
 
 export const loadCatalogue = async (tx: Tx): Promise<CatalogueItem[]> =>
-  (await tx.query<R>("SELECT id, kind, name, unit, max_qty, archived_on FROM catalogue_item"))
+  (
+    await tx.query<R>(
+      "SELECT id, kind, name, unit, max_qty, fractions, archived_on FROM catalogue_item",
+    )
+  )
     .map(catalogueItemFromRow)
     .sort(byId);
 

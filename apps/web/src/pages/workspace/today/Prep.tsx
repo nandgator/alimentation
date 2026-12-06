@@ -48,7 +48,7 @@ export function Prep({ prep, words }: { prep: PrepService; words: Words }) {
                     {g.lines.map((l) => (
                       <li key={l.text} className="flex justify-between gap-3 tabular-nums">
                         <span>{l.text}</span>
-                        <span className="font-medium">{l.n}</span>
+                        <span className="font-medium">{l.label}</span>
                       </li>
                     ))}
                   </ul>

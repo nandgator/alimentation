@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { addMonths, localNow, type Month, rupees } from "@alimentation/core";
+import { addMonths, localNow, type Month, rupees, whole } from "@alimentation/core";
 import pg from "pg";
 import { type CatalogueIds, enrolEveryone, logRow, seedCatalogue } from "./catalogue.ts";
 import type { Client, TestPlatform } from "./platform.ts";
@@ -121,7 +121,7 @@ export async function oldKitchen(
     action: "Extra",
     service: catalogue.lunch,
     item: catalogue.chapati,
-    qty: 3,
+    qty: whole(3),
     by: ids.smruti!,
   });
   await logRow(pool, {

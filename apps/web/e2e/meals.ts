@@ -65,7 +65,7 @@ export async function seedMeals(
       effectiveFrom: boot.today,
       pricing: "plate",
       lessCredits: true,
-      lines: [{ dishId: curry, qty: 1, portion: false, swaps: [egg] }],
+      lines: [{ dishId: curry, qty: 120, portion: false, swaps: [egg] }],
       // The first plate brings the dishes' prices (one new rate card); the others find them in force.
       ...(n === 0
         ? {

@@ -39,6 +39,11 @@ export interface CatalogueItem {
    * portion ceiling). For a meal it is 1.
    */
   maxQty: number;
+  /**
+   * Whether it can be taken in parts (half a plate, a quarter of a cup). Off by default: a dish counted in whole
+   * units is never asked for in fractions, whatever is typed.
+   */
+  fractions?: boolean;
   /** From this date the item is not offered any more. Null while it is. */
   archivedOn: IsoDate | null;
 }
@@ -78,7 +83,7 @@ export type PlatePricing = "plate" | "sum";
 /** One dish on a meal's plate. */
 export interface PlateLine {
   dishId: string;
-  /** How much of it the plate holds by default, in the dish's unit: 0 to the dish's `maxQty`. */
+  /** How much of it the plate holds by default, in 120ths of the dish's unit (`quantity.ts`): 0 to the dish's `maxQty`. */
   qty: number;
   /** Whether a person may have more or less of it (0 to the dish's `maxQty`). */
   portion: boolean;

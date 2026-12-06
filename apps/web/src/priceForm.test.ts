@@ -5,6 +5,7 @@ import type {
   RateCard,
   Special,
 } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   cardGroups,
@@ -63,7 +64,7 @@ const plate = (
   effectiveFrom,
   pricing,
   lessCredits: false,
-  lines: [{ dishId: "curry", qty: 1, portion: false, swaps: ["egg"] }],
+  lines: [{ dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"] }],
   note: null,
 });
 const facts = (over: Partial<PriceFacts> = {}): PriceFacts => ({

@@ -15,6 +15,7 @@ import {
   type NewLogEntry,
   rupees,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import {
   BHAKRI,
   CARD_APR,
@@ -104,9 +105,9 @@ describe("shape of an entry", () => {
     const extra = (qty: number | null) =>
       e({ action: "Extra", serviceId: LUNCH, itemId: CHAPATI, qty });
     expect(extra(null)).toContain("QTY_REQUIRED");
-    for (const bad of [0, 21, 1.5, -1]) expect(extra(bad)).toContain("QTY_RANGE");
-    for (const ok of [1, 20]) expect(extra(ok)).toEqual([]);
-    expect(e({ qty: 2 })).toContain("QTY_NOT_ALLOWED");
+    for (const bad of [0, whole(21), 1.5, -1]) expect(extra(bad)).toContain("QTY_RANGE");
+    for (const ok of [whole(1), whole(20)]) expect(extra(ok)).toEqual([]);
+    expect(e({ qty: whole(2) })).toContain("QTY_NOT_ALLOWED");
   });
   it("rejects a change it does not know", () => {
     expect(e({ action: "Teleport" as never })).toEqual(["UNKNOWN_CHANGE"]);
@@ -138,7 +139,7 @@ describe("shape of an entry", () => {
           action: "Extra",
           serviceId: LUNCH,
           itemId: BHAKRI,
-          qty: 1,
+          qty: whole(1),
         }),
       ],
     });
@@ -147,7 +148,7 @@ describe("shape of an entry", () => {
         checkLogEntry(
           extras,
           admin,
-          leave({ action: "Extra", serviceId: LUNCH, itemId: CHAPATI, qty: 2 }),
+          leave({ action: "Extra", serviceId: LUNCH, itemId: CHAPATI, qty: whole(2) }),
           NOW,
         ),
         "error",

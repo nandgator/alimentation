@@ -1,4 +1,5 @@
 import type { CatalogueItem, Holiday, IsoDate, PlateVersion, Service } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { homeKitchenSeed } from "@alimentation/core/seed";
 import { describe, expect, it } from "vitest";
 import { applyPlan, planCopy, type Snapshot, type What } from "./copySetup.ts";
@@ -116,10 +117,10 @@ describe("copying a kitchen setup to another", () => {
     expect(
       plan.steps.filter((s) => s.kind === "item").map((s) => (s.kind === "item" ? s.body : null)),
     ).toEqual([
-      { kind: "meal", name: "Veg", unit: "plate", maxQty: 20 },
-      { kind: "meal", name: "Non Veg", unit: "plate", maxQty: 20 },
-      { kind: "addon", name: "Chapati", unit: "piece", maxQty: 20 },
-      { kind: "addon", name: "Bhakri", unit: "piece", maxQty: 20 },
+      { kind: "meal", name: "Veg", unit: "plate", maxQty: 20, fractions: false },
+      { kind: "meal", name: "Non Veg", unit: "plate", maxQty: 20, fractions: false },
+      { kind: "addon", name: "Chapati", unit: "piece", maxQty: 20, fractions: false },
+      { kind: "addon", name: "Bhakri", unit: "piece", maxQty: 20, fractions: false },
     ]);
     const menu = plan.steps.find((s) => s.kind === "menu");
     expect(menu).toMatchObject({
@@ -380,7 +381,7 @@ describe("copying plates", () => {
       lines: [
         {
           dishId: id("curry"),
-          qty: 1,
+          qty: whole(1),
           portion: true,
           swaps: [id("egg")],
           variants: { [id("egg")]: "Non veg" },

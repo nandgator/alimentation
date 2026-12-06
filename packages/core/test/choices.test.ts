@@ -8,6 +8,7 @@ import {
   priceNeeds,
   type Special,
   unpricedItems,
+  whole,
 } from "../src/index.ts";
 import {
   CATALOGUE,
@@ -54,8 +55,8 @@ describe("logChoices", () => {
       { action: "Leave", serviceId: null },
       { action: "Supplier Off", serviceId: null },
       { action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG, swaps: [DISH_VEG], maxQty: null },
-      { action: "Extra", serviceId: LUNCH, itemId: chapati, maxQty: 20 },
-      { action: "Extra", serviceId: LUNCH, itemId: bhakri, maxQty: 20 },
+      { action: "Extra", serviceId: LUNCH, itemId: chapati, maxQty: whole(20) },
+      { action: "Extra", serviceId: LUNCH, itemId: bhakri, maxQty: whole(20) },
     ]);
     // On a Tuesday Veg is the menu meal, so its dish is the one that may be swapped.
     expect(choices({ date: "2026-10-06" }).filter((c) => c.action === "Plate")).toEqual([
@@ -81,7 +82,9 @@ describe("logChoices", () => {
       choices({ more: { plates: portions, catalogue: dishes } }).filter(
         (c) => c.action === "Plate",
       ),
-    ).toEqual([{ action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG, swaps: [], maxQty: 5 }]);
+    ).toEqual([
+      { action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG, swaps: [], maxQty: whole(5) },
+    ]);
   });
 
   it("includes the first and the last day of a person's time in the kitchen", () => {
@@ -185,7 +188,7 @@ describe("logChoices", () => {
         { action: "Plate", serviceId: "b", itemId: DISH_NON_VEG, swaps: [DISH_VEG], maxQty: null },
       ]);
       expect(choicesOf().filter((c) => c.action === "Extra")).toEqual([
-        { action: "Extra", serviceId: "a", itemId: chapati, maxQty: 20 },
+        { action: "Extra", serviceId: "a", itemId: chapati, maxQty: whole(20) },
       ]);
     });
   });

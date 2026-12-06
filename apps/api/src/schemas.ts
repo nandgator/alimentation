@@ -4,6 +4,7 @@ import {
   LIMIT_MAXIMA,
   LOG_ACTIONS,
   PAY_METHODS,
+  QTY_MAX,
   type Role,
   SETTLEMENT_TYPES,
 } from "@alimentation/core";
@@ -158,6 +159,8 @@ export const CreateItem = z.object({
   name: z.string().min(1).max(60),
   unit: z.string().min(1).max(20),
   maxQty: z.number().int().min(1).max(99).default(20),
+  /** Whether it can be taken in parts (half a plate). Off by default. */
+  fractions: z.boolean().default(false),
 });
 
 /** Rename an item, or retire it (once) from a date: `archived: true` means from today. */
@@ -165,6 +168,8 @@ export const UpdateItem = z.object({
   name: z.string().min(1).max(60).optional(),
   archived: z.literal(true).optional(),
   archiveOn: IsoDate.optional(),
+  /** Switch parts on or off; off is refused once anything has been recorded in parts. */
+  fractions: z.boolean().optional(),
 });
 
 /** Which services a member takes, from when to when (both days included): the whole list, replacing the last. */
@@ -209,6 +214,7 @@ const NewItem = z.object({
   name: z.string().min(1).max(60),
   unit: z.string().min(1).max(20),
   maxQty: z.number().int().min(1).max(99).default(20),
+  fractions: z.boolean().default(false),
 });
 
 /** The price of an item made on the way or already there, to be added to the card in force (admin, money kitchens). */
@@ -221,7 +227,7 @@ const PriceBody = z.object({
 /** One dish of a plate: how much of it, whether a person may have more or less, and what may stand in for it. */
 const PlateLineBody = z.object({
   dishId: IdOrRef,
-  qty: z.number().int().min(0).max(99),
+  qty: z.number().int().min(0).max(QTY_MAX),
   portion: z.boolean().default(false),
   swaps: z.array(IdOrRef).max(30).default([]),
   /** A label on swaps ("Non veg"), keyed by the swap's id. */
@@ -319,7 +325,7 @@ export const LogBody = z.object({
   /** Plate: the dish served instead. */
   swapTo: Id.nullable().default(null),
   /** Plate: the portion (0 for none). Extra: how many. */
-  qty: z.number().int().nullable().default(null),
+  qty: z.number().int().min(0).max(QTY_MAX).nullable().default(null),
   /** Join: the opt-in special. */
   specialId: Id.nullable().default(null),
   note: z.string().max(500).nullish(),
@@ -371,7 +377,7 @@ export const CreateStanding = z.object({
   serviceId: Id.nullable().default(null),
   dishId: Id,
   swapTo: Id.nullable().default(null),
-  qty: z.number().int().min(0).max(99).nullable().default(null),
+  qty: z.number().int().min(0).max(QTY_MAX).nullable().default(null),
   from: IsoDate,
   to: IsoDate.nullable().default(null),
   note: z.string().max(500).nullish(),
@@ -389,7 +395,7 @@ export const CreateRequest = z.object({
   serviceId: Id.nullable().default(null),
   dishId: Id.nullable().default(null),
   swapTo: Id.nullable().default(null),
-  qty: z.number().int().min(0).max(99).nullable().default(null),
+  qty: z.number().int().min(0).max(QTY_MAX).nullable().default(null),
   endsId: Id.nullable().default(null),
   note: z.string().max(500).nullish(),
 });

@@ -435,13 +435,13 @@ test.describe("the documentation sites", () => {
     await page.goto("/docs/concepts/billing-engine/");
     const block = page.getByRole("figure").filter({ hasText: "EngineData" }).first();
     await expect(block.getByText("packages/core/src/engine.ts", { exact: true })).toBeVisible();
-    await expect(block.getByText("lines 54\u201391", { exact: true })).toBeVisible();
+    await expect(block.getByText("lines 55\u201392", { exact: true })).toBeVisible();
     const first = block.locator("code > span").first();
     const margin = await first.evaluate((el) => {
       const c = getComputedStyle(el, "::before");
       return { content: c.content, select: c.userSelect };
     });
-    expect(margin).toEqual({ content: '"54"', select: "none" });
+    expect(margin).toEqual({ content: '"55"', select: "none" });
     // Highlighted: a keyword is not the colour of the text around it.
     const colours = await block.evaluate((el) => ({
       text: getComputedStyle(el.querySelector("code")!).color,

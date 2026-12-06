@@ -21,6 +21,7 @@ import {
   type RateCard,
   type Service,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import { entry, policyWith } from "./fixtures.ts";
 
 /**
@@ -75,7 +76,12 @@ const PLATES: PlateVersion[] = MEALS.map((m) => ({
   pricing: "plate",
   lessCredits: true,
   lines: [
-    { dishId: dish(m), qty: 1, portion: false, swaps: MEALS.filter((x) => x !== m).map(dish) },
+    {
+      dishId: dish(m),
+      qty: whole(1),
+      portion: false,
+      swaps: MEALS.filter((x) => x !== m).map(dish),
+    },
   ],
   note: null,
 }));
@@ -167,8 +173,8 @@ const LOG: LogEntry[] = [
   log({ date: "2026-10-05", ...swapTo(D, RICE, THALI) }, 1),
   log({ date: "2026-10-07", action: "Leave" }, 2),
   log({ date: "2026-10-08", ...swapTo(B, IDLI, RICE) }, 3),
-  log({ date: "2026-10-08", action: "Extra", serviceId: B, itemId: PAPAD, qty: 3 }, 4),
-  log({ date: "2026-10-08", action: "Extra", serviceId: L, itemId: CURD, qty: 2 }, 5),
+  log({ date: "2026-10-08", action: "Extra", serviceId: B, itemId: PAPAD, qty: whole(3) }, 4),
+  log({ date: "2026-10-08", action: "Extra", serviceId: L, itemId: CURD, qty: whole(2) }, 5),
   log({ date: "2026-10-08", action: "Leave", serviceId: D }, 6),
   entry({
     date: "2026-10-08",
@@ -177,8 +183,8 @@ const LOG: LogEntry[] = [
     serviceId: L,
     loggedAt: at(7),
   }),
-  log({ date: "2026-10-09", action: "Extra", serviceId: L, itemId: CURD, qty: 1 }, 8),
-  log({ date: "2026-10-09", action: "Extra", serviceId: D, itemId: PAPAD, qty: 2 }, 9),
+  log({ date: "2026-10-09", action: "Extra", serviceId: L, itemId: CURD, qty: whole(1) }, 8),
+  log({ date: "2026-10-09", action: "Extra", serviceId: D, itemId: PAPAD, qty: whole(2) }, 9),
 ];
 const POLICY = policyWith({ leave: { chargeBps: 3333 }, monthlyFee: { minDays: 4 } });
 
@@ -267,10 +273,10 @@ describe("three services, by hand: asha", () => {
       meals: 6,
       leave: 4,
       items: { [IDLI]: 2, [THALI]: 2, [RICE]: 2 },
-      dishes: { [dish(IDLI)]: 1, [dish(THALI)]: 3, [dish(RICE)]: 2 },
+      dishes: { [dish(IDLI)]: whole(1), [dish(THALI)]: whole(3), [dish(RICE)]: whole(2) },
       swaps: { [`${dish(IDLI)}>${dish(RICE)}`]: 1, [`${dish(RICE)}>${dish(THALI)}`]: 1 },
       optIns: {},
-      addOns: { [PAPAD]: 5, [CURD]: 1 },
+      addOns: { [PAPAD]: whole(5), [CURD]: whole(1) },
     });
   });
 
@@ -287,7 +293,7 @@ describe("three services, by hand: asha", () => {
       fromItemId: more.fromItemId ?? null,
       groupId: more.groupId ?? null,
       pricing: kind === "extra" ? null : "plate",
-      qty,
+      qty: whole(qty),
       amount,
     });
     const s = stmt("asha");
@@ -513,11 +519,17 @@ describe("the mutants this fixture is built to kill", () => {
 describe("entries that say nothing", () => {
   it("ignores an Extra of nothing, a plate change of nothing and an entry for a service that is not there", () => {
     const l = [
-      log({ date: "2026-10-05", action: "Extra", serviceId: L, itemId: CURD, qty: 0 }, 1),
+      log({ date: "2026-10-05", action: "Extra", serviceId: L, itemId: CURD, qty: whole(0) }, 1),
       log({ date: "2026-10-05", action: "Extra", serviceId: L, itemId: CURD, qty: null }, 2),
       log({ date: "2026-10-05", action: "Plate", serviceId: L, itemId: null, swapTo: null }, 3),
       log(
-        { date: "2026-10-05", action: "Extra", serviceId: "svc-nowhere", itemId: CURD, qty: 2 },
+        {
+          date: "2026-10-05",
+          action: "Extra",
+          serviceId: "svc-nowhere",
+          itemId: CURD,
+          qty: whole(2),
+        },
         4,
       ),
     ];
@@ -573,13 +585,13 @@ describe("entries that say nothing", () => {
       mealId: RICE,
       menuMealId: RICE,
       specialId: null,
-      addOns: [{ itemId: PAPAD, qty: 2 }],
+      addOns: [{ itemId: PAPAD, qty: whole(2) }],
       plate: [
         {
           slotId: dish(RICE),
           dishId: dish(RICE),
-          qty: 1,
-          defaultQty: 1,
+          qty: whole(1),
+          defaultQty: whole(1),
           source: "menu",
           changeId: null,
         },

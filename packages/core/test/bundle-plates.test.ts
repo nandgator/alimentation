@@ -23,6 +23,7 @@ import {
   rupees,
   sliceBody,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import { entry } from "./fixtures.ts";
 import {
   asha,
@@ -59,7 +60,7 @@ const request = (over: Partial<PlateRequest> = {}): PlateRequest => ({
   serviceId: LUNCH,
   dishId: ROTI,
   swapTo: null,
-  qty: 5,
+  qty: whole(5),
   endsId: null,
   note: null,
   requestedBy: "asha",
@@ -91,12 +92,18 @@ function meals(over: Partial<EngineData> = {}) {
         personId: "ravi",
         dishId: ROTI,
         swapTo: null,
-        qty: 4,
+        qty: whole(4),
         to: "2026-12-13",
       }),
     ],
     log: [
-      day(TUE, "asha", ROTI, { qty: 5 }, { id: "log-roti", requestId: "req-1", loggedBy: "cook" }),
+      day(
+        TUE,
+        "asha",
+        ROTI,
+        { qty: whole(5) },
+        { id: "log-roti", requestId: "req-1", loggedBy: "cook" },
+      ),
       join(FRI, "asha", "sp-2"),
       join(FRI, "ravi", "sp-2"),
       entry({
@@ -105,7 +112,7 @@ function meals(over: Partial<EngineData> = {}) {
         action: "Extra",
         serviceId: LUNCH,
         itemId: CURD,
-        qty: 1,
+        qty: whole(1),
       }),
     ],
     people: [
@@ -321,7 +328,7 @@ describe("a bundle with plates, specials, regular changes and asks", () => {
     const e = body.expected.find((t) => t.personId === u("asha") && t.month === "2026-12")!;
     expect(e.optIns).toEqual({ [u(FISHFRY)]: 1 });
     expect(e.swaps).toEqual({ [`${u(PANEER)}>${u(CHICKEN)}`]: 26 });
-    expect(e.dishes[u(ROTI)]).toBe(26 * 3 + 2);
+    expect(e.dishes[u(ROTI)]).toBe(whole(26 * 3 + 2));
     // Asha's Saturday special has her on Biryani, so there is one meal of it and no dishes.
     expect(e.items).toEqual({ [u(THALI)]: 26, [u(BIRYANI)]: 1 });
     const lost = body.expected.map((t) =>
@@ -371,7 +378,7 @@ describe("a bundle with plates, specials, regular changes and asks", () => {
     expect(bad(withPlate({ mealId: u(ROTI) }))).toMatch(/not a meal/);
     expect(bad(withPlate({ mealId: crypto.randomUUID() }))).toMatch(/not in the catalogue/);
     expect(bad(withLine({ dishId: u(THALI) }))).toMatch(/not a dish/);
-    expect(bad(withLine({ qty: 50 }))).toMatch(/more than its largest/);
+    expect(bad(withLine({ qty: whole(50) }))).toMatch(/more than its largest/);
     expect(bad({ plates: [...body.plates, { ...plate0, id: crypto.randomUUID() }] })).toMatch(
       /two plates from the same day/,
     );
@@ -414,11 +421,13 @@ describe("a bundle with plates, specials, regular changes and asks", () => {
     expect(bad(rq(1, { kind: "end", endsId: null }))).toMatch(/must name it/);
     expect(bad(rq(0, { decidedAt: null }))).toMatch(/no decision time/);
 
-    expect(bad(lg("log-roti", { qty: 9 }))).toMatch(/more than the dish's largest/);
+    expect(bad(lg("log-roti", { qty: whole(9) }))).toMatch(/more than the dish's largest/);
     expect(bad(lg("log-roti", { swapTo: u(ROTI) }))).toMatch(/swaps to a dish other than its own/);
     expect(bad(lg("log-roti", { qty: null }))).toMatch(/changes nothing/);
-    expect(bad(lg("log-roti", { itemId: u(RAITA), qty: 1 }))).toMatch(/not on the plate/);
-    expect(bad(lg("log-roti", { itemId: u(PANEER), qty: 3 }))).toMatch(/not one the plate allows/);
+    expect(bad(lg("log-roti", { itemId: u(RAITA), qty: whole(1) }))).toMatch(/not on the plate/);
+    expect(bad(lg("log-roti", { itemId: u(PANEER), qty: whole(3) }))).toMatch(
+      /not one the plate allows/,
+    );
     expect(bad(lg("log-roti", { serviceId: null }))).toMatch(/must name a service/);
     expect(bad(lg("log-roti", { requestId: crypto.randomUUID() }))).toMatch(
       /ask that is not in the bundle/,
@@ -432,7 +441,7 @@ describe("a bundle with plates, specials, regular changes and asks", () => {
       /opt-in special of that day and service/,
     );
     expect(bad(joinPatch({ date: MON }))).toMatch(/opt-in special of that day and service/);
-    expect(bad(joinPatch({ qty: 1 }))).toMatch(/takes no item or quantity/);
+    expect(bad(joinPatch({ qty: whole(1) }))).toMatch(/takes no item or quantity/);
     expect(
       bad({
         log: [...body.log, { ...body.log.find((x) => x.id === joinId)!, id: crypto.randomUUID() }],
@@ -479,15 +488,15 @@ describe("a cut takes the month's specials, asks and sign-ups together, and keep
           personId: "ravi",
           dishId: ROTI,
           swapTo: null,
-          qty: 4,
+          qty: whole(4),
           from: "2026-12-01",
           to: "2027-01-31",
         }),
         standing({ id: "st-open", from: "2026-12-14", dishId: PANEER, swapTo: EGG }),
       ],
       log: [
-        day("2026-12-08", "asha", ROTI, { qty: 5 }),
-        day("2027-01-12", "asha", ROTI, { qty: 5 }),
+        day("2026-12-08", "asha", ROTI, { qty: whole(5) }),
+        day("2027-01-12", "asha", ROTI, { qty: whole(5) }),
         join("2027-01-08", "asha", "sp-jan"),
       ],
       ...over,

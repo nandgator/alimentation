@@ -4,6 +4,7 @@ import {
   type BundleBody,
   parseBundle,
   rupees,
+  whole,
 } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FieldCipher } from "../src/crypto/fields.ts";
@@ -182,7 +183,7 @@ describe("a slice of a kitchen without money", () => {
         action: "Extra",
         serviceId: ids.c.lunch,
         itemId: ids.c.bhakri,
-        qty: 2,
+        qty: whole(2),
       });
       fx.clock.now = at("2026-11-15T06:00:00Z");
       await svc.closeMonth(admin, "2026-10", jovial.personId);

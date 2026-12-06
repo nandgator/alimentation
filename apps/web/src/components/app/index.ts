@@ -40,6 +40,7 @@ export { InsideHub, PageHeader } from "./PageHeader";
 export { PlateEditor } from "./PlateEditor";
 export { PlateSheet } from "./PlateSheet";
 export { PlateSummary } from "./PlateSummary";
+export { QtyInput } from "./QtyInput";
 export { RegionFields, regionParts, regionSummary } from "./RegionFields";
 export { RequestList } from "./RequestList";
 export { SpecialFields } from "./SpecialFields";

@@ -1,5 +1,6 @@
 import {
   addDays,
+  formatQty,
   type IsoDate,
   isValidDate,
   type LogEntryDto,
@@ -347,7 +348,7 @@ export function Daily() {
       for (const e of x.entries) await api.del(`${ws.api}/log/${e.id}`);
       prep.reload();
       toast.undo(
-        `${x.qty} ${itemName(boot, itemId)} taken off for ${row.person.name}.`,
+        `${formatQty(x.qty)} ${itemName(boot, itemId)} taken off for ${row.person.name}.`,
         attempt(async () => {
           for (const e of x.entries)
             await postJson(`${ws.api}/log`, {

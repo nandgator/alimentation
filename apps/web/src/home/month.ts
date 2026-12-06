@@ -26,6 +26,7 @@ import {
   type Service,
   type Statement,
   weekdayOf,
+  whole,
 } from "@alimentation/core";
 
 /**
@@ -102,7 +103,7 @@ export const SAMPLE_PLATES: PlateVersion[] = [
     effectiveFrom: "2000-01-01",
     pricing: "plate",
     lessCredits: true,
-    lines: [{ dishId: VEG_CURRY, qty: 1, portion: false, swaps: [CHICKEN_CURRY] }],
+    lines: [{ dishId: VEG_CURRY, qty: whole(1), portion: false, swaps: [CHICKEN_CURRY] }],
     note: null,
   },
   {
@@ -111,7 +112,7 @@ export const SAMPLE_PLATES: PlateVersion[] = [
     effectiveFrom: "2000-01-01",
     pricing: "plate",
     lessCredits: true,
-    lines: [{ dishId: CHICKEN_CURRY, qty: 1, portion: false, swaps: [VEG_CURRY] }],
+    lines: [{ dishId: CHICKEN_CURRY, qty: whole(1), portion: false, swaps: [VEG_CURRY] }],
     note: null,
   },
 ];
@@ -261,7 +262,7 @@ export function board(marks: Marks, today: IsoDate, month: Month): Board {
   const log: LogEntry[] = [];
   for (const [date, mark] of Object.entries(marks)) {
     if (mark === "leave") log.push(entry(date, "Leave", null, null));
-    if (mark === "extra") log.push(entry(date, "Extra", ROTI, EXTRAS));
+    if (mark === "extra") log.push(entry(date, "Extra", ROTI, whole(EXTRAS)));
     if (mark === "swap") {
       // The curry on the day's plate becomes the other one.
       const served = SAMPLE_MENU.days[SAMPLE_SERVICE.id]?.[weekdayOf(date)];

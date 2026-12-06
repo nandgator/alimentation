@@ -407,7 +407,7 @@ describe("what a log entry may be", () => {
         what.service ?? null,
         what.item ?? null,
         what.kind ?? null,
-        qty,
+        qty === null ? null : qty * 120,
         s.admin.personId,
       ],
     );

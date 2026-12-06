@@ -16,6 +16,7 @@ import {
   type Settlement,
   weekdayOf,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import { homeKitchenSeed } from "./seed.ts";
 
 /** The spec's seed data (section 10) as the home kitchen: one service, two meals, two add-ons. */
@@ -72,7 +73,7 @@ export const CHOICE_PLATES: PlateVersion[] = [VEG, NON_VEG].map((mealId) => ({
   lines: [
     {
       dishId: dishOfMeal(mealId),
-      qty: 1,
+      qty: whole(1),
       portion: false,
       swaps: [dishOfMeal(mealId === VEG ? NON_VEG : VEG)],
     },
@@ -167,7 +168,7 @@ export const extraOf = (
   itemId: string,
   qty: number,
   over: Extras = {},
-) => entry({ date, personId, action: "Extra", serviceId: LUNCH, itemId, qty, ...over });
+) => entry({ date, personId, action: "Extra", serviceId: LUNCH, itemId, qty: whole(qty), ...over });
 export const offOf = (date: string, over: Extras = {}) =>
   entry({ date, allConsumers: true, action: "Supplier Off", ...over });
 

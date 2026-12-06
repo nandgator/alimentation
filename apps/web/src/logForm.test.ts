@@ -1,4 +1,4 @@
-import { type ChoiceData, type LogChoice, logChoices } from "@alimentation/core";
+import { type ChoiceData, type LogChoice, logChoices, whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   allowedActions,
@@ -162,7 +162,7 @@ describe("the log form, built from the legal choices", () => {
           effectiveFrom: "2026-04-01",
           pricing: "plate",
           lessCredits: true,
-          lines: [{ dishId: "curry", qty: 1, portion: false, swaps: ["egg"], variants: {} }],
+          lines: [{ dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"], variants: {} }],
           note: null,
         },
       ],
@@ -270,9 +270,16 @@ describe("the entries a form stands for", () => {
   it("sends an extra with its quantity, and a sign-up to a special with the special", () => {
     const e = { ...v, serviceId: "lunch", itemId: "curd", qty: "3" };
     expect(bodiesFor("extra", e, intentOptions(three, "extra"))).toEqual([
-      expect.objectContaining({ action: "Extra", serviceId: "lunch", itemId: "curd", qty: 3 }),
+      expect.objectContaining({
+        action: "Extra",
+        serviceId: "lunch",
+        itemId: "curd",
+        qty: whole(3),
+      }),
     ]);
-    expect(bodiesFor("extra", { ...e, qty: "" }, intentOptions(three, "extra"))[0]?.qty).toBe(1);
+    expect(bodiesFor("extra", { ...e, qty: "" }, intentOptions(three, "extra"))[0]?.qty).toBe(
+      whole(1),
+    );
     expect(bodiesFor("join", { ...e, itemId: "sp1" }, intentOptions(one, "join"))[0]).toMatchObject(
       { action: "Join", serviceId: "lunch", itemId: null, qty: null, specialId: "sp1" },
     );

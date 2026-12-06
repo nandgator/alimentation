@@ -17,6 +17,7 @@ import {
   type StandingChange,
   standingToEnd,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import { entry, policyWith } from "./fixtures.ts";
 import {
   asha,
@@ -63,12 +64,12 @@ describe("A. plate pricing: the plate's price, and what a person changes", () =>
   });
 
   it("adds a day's portion to the regular swap", () => {
-    const log = [day(TUE, "asha", ROTI, { qty: 5 })];
+    const log = [day(TUE, "asha", ROTI, { qty: whole(5) })];
     expect(total("asha", TUE, { standing: reg, log })).toBe(rupees(146)); // 130 + 2 x 8
   });
 
   it("takes a portion off, or not, as the plate says", () => {
-    const log = [day(WED, "asha", RICE, { qty: 0 })];
+    const log = [day(WED, "asha", RICE, { qty: whole(0) })];
     expect(total("asha", WED, { standing: reg, log })).toBe(rupees(115)); // 130 - 15
     const stingy = [plate(THALI, { lessCredits: false }), plate(TIFFIN, { pricing: "sum" })];
     expect(total("asha", WED, { standing: reg, log, plates: stingy })).toBe(rupees(130));
@@ -86,7 +87,7 @@ describe("A. plate pricing: the plate's price, and what a person changes", () =>
 
   it("prices a portion of a swapped dish at the swapped dish's price", () => {
     // Chicken curry twice: 100 + (60 - 30) x 1 + (2 - 1) x 60 = 190.
-    const log = [day(FRI, "asha", PANEER, { qty: 2 })];
+    const log = [day(FRI, "asha", PANEER, { qty: whole(2) })];
     // Paneer's portion is fixed, so a portion is ignored; give the slot a portion first.
     const portioned = [
       plate(THALI, {
@@ -97,7 +98,7 @@ describe("A. plate pricing: the plate's price, and what a person changes", () =>
     expect(r.rowTotal).toBe(rupees(190));
     expect(r.plate.find((d) => d.slotId === PANEER)).toMatchObject({
       dishId: CHICKEN,
-      qty: 2,
+      qty: whole(2),
       swapAmount: rupees(30),
       portionAmount: rupees(60),
       amount: rupees(90),
@@ -112,7 +113,7 @@ describe("A. plate pricing: the plate's price, and what a person changes", () =>
     // Change a dish and only then is the price asked for: the row is flagged, and the rest is still billed.
     const changed = row("asha", MON, {
       rateCards: [bare],
-      log: [day(MON, "asha", ROTI, { qty: 4 })],
+      log: [day(MON, "asha", ROTI, { qty: whole(4) })],
     });
     expect(changed.unpriced).toEqual([ROTI]);
     expect(changed.rowTotal).toBe(rupees(100));
@@ -137,12 +138,12 @@ describe("B. sum pricing: the meal is what its dishes come to", () => {
       total("asha", MON, { ...sumMenu(), log, standing: st });
     expect(t([])).toBe(rupees(89)); // 20 + 15 + 30 + 3 x 8
     expect(t([], [standing()])).toBe(rupees(119)); // chicken for paneer
-    expect(t([day(MON, "asha", ROTI, { qty: 5 })])).toBe(rupees(105)); // 5 x 8
-    expect(t([day(MON, "asha", RICE, { qty: 0 })])).toBe(rupees(74));
+    expect(t([day(MON, "asha", ROTI, { qty: whole(5) })])).toBe(rupees(105)); // 5 x 8
+    expect(t([day(MON, "asha", RICE, { qty: whole(0) })])).toBe(rupees(74));
   });
   it("ignores the lessCredits switch, which is about plate pricing", () => {
     const stingy = [plate(TIFFIN, { pricing: "sum", lessCredits: false })];
-    const log = [day(MON, "asha", RICE, { qty: 0 })];
+    const log = [day(MON, "asha", RICE, { qty: whole(0) })];
     expect(total("asha", MON, { ...sumMenu(), log, plates: stingy })).toBe(rupees(74));
   });
 });
@@ -178,11 +179,11 @@ describe("C. a special instead of the meal", () => {
 
   it("applies a day's change only when the special's plate has that dish", () => {
     const raita = plate(BIRYANI, {
-      lines: [{ dishId: RAITA, qty: 1, portion: true, swaps: [] }],
+      lines: [{ dishId: RAITA, qty: whole(1), portion: true, swaps: [] }],
     });
-    const log = [day(SAT, "asha", RAITA, { qty: 0 })];
+    const log = [day(SAT, "asha", RAITA, { qty: whole(0) })];
     const withRaita = row("asha", SAT, { specials: [sat], log, plates: [plate(THALI), raita] });
-    expect(withRaita.plate[0]).toMatchObject({ dishId: RAITA, qty: 0, source: "day" });
+    expect(withRaita.plate[0]).toMatchObject({ dishId: RAITA, qty: whole(0), source: "day" });
     expect(withRaita.rowTotal).toBe(rupees(145)); // 150 - 5
     const without = row("asha", SAT, { specials: [sat], log });
     expect(without.ignored).toEqual([
@@ -279,7 +280,7 @@ describe("D. a special people sign up for", () => {
         action: "Extra",
         serviceId: LUNCH,
         itemId: CURD,
-        qty: 1,
+        qty: whole(1),
       }),
     ];
     const r = row("asha", FRI, { specials: [fish], standing: reg, log });
@@ -364,9 +365,16 @@ describe("E. a statement groups what changed a meal", () => {
   });
   const log = [
     join(FRI, "asha", "sp-2"),
-    day(TUE, "asha", ROTI, { qty: 5 }),
-    day(WED, "asha", RICE, { qty: 0 }),
-    entry({ date: MON, personId: "asha", action: "Extra", serviceId: LUNCH, itemId: CURD, qty: 2 }),
+    day(TUE, "asha", ROTI, { qty: whole(5) }),
+    day(WED, "asha", RICE, { qty: whole(0) }),
+    entry({
+      date: MON,
+      personId: "asha",
+      action: "Extra",
+      serviceId: LUNCH,
+      itemId: CURD,
+      qty: whole(2),
+    }),
   ];
   const stmt = (over: Partial<EngineData> = {}) =>
     buildStatements(
@@ -385,7 +393,7 @@ describe("E. a statement groups what changed a meal", () => {
         fromItemId: null,
         groupId: null,
         pricing: "plate",
-        qty: 26,
+        qty: whole(26),
         amount: rupees(2600),
       },
     ]);
@@ -396,13 +404,13 @@ describe("E. a statement groups what changed a meal", () => {
         fromItemId: PANEER,
         groupId: THALI,
         pricing: "plate",
-        qty: 26,
+        qty: whole(26),
         amount: rupees(780),
       },
     ]);
     expect(by("portion").map((l) => [l.itemId, l.qty, l.amount])).toEqual([
-      [RICE, -1, -rupees(15)],
-      [ROTI, 2, rupees(16)],
+      [RICE, whole(-1), -rupees(15)],
+      [ROTI, whole(2), rupees(16)],
     ]);
     expect(by("special")).toEqual([
       {
@@ -411,7 +419,7 @@ describe("E. a statement groups what changed a meal", () => {
         fromItemId: null,
         groupId: null,
         pricing: "plate",
-        qty: 1,
+        qty: whole(1),
         amount: rupees(150),
       },
     ]);
@@ -422,7 +430,7 @@ describe("E. a statement groups what changed a meal", () => {
         fromItemId: null,
         groupId: null,
         pricing: null,
-        qty: 1,
+        qty: whole(1),
         amount: rupees(70),
       },
     ]);
@@ -433,7 +441,7 @@ describe("E. a statement groups what changed a meal", () => {
         fromItemId: null,
         groupId: null,
         pricing: null,
-        qty: 2,
+        qty: whole(2),
         amount: rupees(30),
       },
     ]);
@@ -447,9 +455,9 @@ describe("E. a statement groups what changed a meal", () => {
       items: { [THALI]: 26, [BIRYANI]: 1 },
       swaps: { [`${PANEER}>${CHICKEN}`]: 26 },
       optIns: { [FISHFRY]: 1 },
-      addOns: { [CURD]: 2 },
+      addOns: { [CURD]: whole(2) },
     });
-    expect(s.counts.dishes[ROTI]).toBe(26 * 3 + 2);
+    expect(s.counts.dishes[ROTI]).toBe(whole(26 * 3 + 2));
   });
 
   it("shows a change of pricing mode in the middle of a month as two lines of the one meal", () => {
@@ -460,8 +468,8 @@ describe("E. a statement groups what changed a meal", () => {
     const s = stmt({ plates: sumFromTheTenth, specials: [], log: [], standing: [] });
     const meal = s.lines.filter((l) => l.kind === "meal");
     expect(meal.map((l) => [l.pricing, l.qty])).toEqual([
-      ["plate", 8],
-      ["sum", 19],
+      ["plate", whole(8)],
+      ["sum", whole(19)],
     ]);
     // Sum pricing puts the money on the dishes, and the meal line itself is zero.
     expect(meal.find((l) => l.pricing === "sum")!.amount).toBe(0);
@@ -495,16 +503,19 @@ describe("what comes first, and what the later layer overrides", () => {
   it("merges field by field: a day's portion keeps a regular swap, and a day's swap keeps a regular portion", () => {
     const both = [
       standing({ swapTo: CHICKEN }),
-      standing({ id: "st-2", dishId: ROTI, swapTo: null, qty: 4 }),
+      standing({ id: "st-2", dishId: ROTI, swapTo: null, qty: whole(4) }),
     ];
-    const log = [day(TUE, "asha", ROTI, { qty: 5 }), day(TUE, "asha", PANEER, { swapTo: EGG })];
+    const log = [
+      day(TUE, "asha", ROTI, { qty: whole(5) }),
+      day(TUE, "asha", PANEER, { swapTo: EGG }),
+    ];
     const r = row("asha", TUE, { standing: both, log });
     expect(r.plate.find((d) => d.slotId === PANEER)).toMatchObject({ dishId: EGG, source: "day" });
-    expect(r.plate.find((d) => d.slotId === ROTI)).toMatchObject({ qty: 5, source: "day" });
+    expect(r.plate.find((d) => d.slotId === ROTI)).toMatchObject({ qty: whole(5), source: "day" });
     // A day that sets only a portion keeps the regular swap.
     const onlyQty = row("asha", TUE, {
       standing: [standing()],
-      log: [day(TUE, "asha", PANEER, { qty: 1 })],
+      log: [day(TUE, "asha", PANEER, { qty: whole(1) })],
     });
     expect(onlyQty.plate.find((d) => d.slotId === PANEER)).toMatchObject({ dishId: CHICKEN });
   });
@@ -512,9 +523,9 @@ describe("what comes first, and what the later layer overrides", () => {
   it("says why a change did not apply, and applies the rest of it", () => {
     const retired = CATALOGUE.map((i) => (i.id === EGG ? { ...i, archivedOn: "2026-12-05" } : i));
     const log = [
-      day(MON, "asha", PANEER, { swapTo: EGG, qty: 2 }), // egg is retired; paneer's portion is fixed
-      day(MON, "asha", DAL, { qty: 2 }), // dal's portion is fixed
-      day(MON, "asha", RAITA, { qty: 1 }), // not on the plate
+      day(MON, "asha", PANEER, { swapTo: EGG, qty: whole(2) }), // egg is retired; paneer's portion is fixed
+      day(MON, "asha", DAL, { qty: whole(2) }), // dal's portion is fixed
+      day(MON, "asha", RAITA, { qty: whole(1) }), // not on the plate
     ];
     const r = row("asha", MON, { log, catalogue: retired });
     expect(r.ignored.map((i) => [i.slotId, i.reason])).toEqual([
@@ -529,16 +540,28 @@ describe("what comes first, and what the later layer overrides", () => {
   });
 
   it("keeps a portion within the dish's own ceiling and says so", () => {
-    const r = row("asha", MON, { log: [day(MON, "asha", ROTI, { qty: 9 })] });
-    expect(r.plate.find((d) => d.slotId === ROTI)!.qty).toBe(6);
+    const r = row("asha", MON, { log: [day(MON, "asha", ROTI, { qty: whole(9) })] });
+    expect(r.plate.find((d) => d.slotId === ROTI)!.qty).toBe(whole(6));
     expect(r.ignored).toEqual([expect.objectContaining({ reason: "CLAMPED", slotId: ROTI })]);
     expect(r.rowTotal).toBe(rupees(100 + 3 * 8));
+  });
+
+  it("prices a part of a portion as that part of the price, rounded once", () => {
+    const more = (extra: number) =>
+      row("asha", MON, { log: [day(MON, "asha", ROTI, { qty: whole(3) + extra })] }).rowTotal;
+    expect(more(60)).toBe(rupees(100) + rupees(4)); // half a roti more at 8
+    expect(more(15)).toBe(rupees(100) + rupees(1)); // an eighth more: 100 paise
+    expect(more(40)).toBe(rupees(100) + 267); // a third more: 266.67, rounded to 267
+    const less = row("asha", MON, { log: [day(MON, "asha", ROTI, { qty: whole(2) + 60 })] });
+    expect(less.rowTotal).toBeLessThanOrEqual(rupees(100)); // half a roti less is never more
   });
 
   it("refuses ids that are not in the catalogue as a defect, not as a skipped change", () => {
     expect(() =>
       row("asha", MON, {
-        plates: [plate(THALI, { lines: [{ dishId: "ghost", qty: 1, portion: false, swaps: [] }] })],
+        plates: [
+          plate(THALI, { lines: [{ dishId: "ghost", qty: whole(1), portion: false, swaps: [] }] }),
+        ],
       }),
     ).toThrowError(EngineError);
   });
@@ -547,10 +570,10 @@ describe("what comes first, and what the later layer overrides", () => {
     const ix = plateIndex(kitchen());
     const r = resolvePlate(ix, null, MON, LUNCH, THALI);
     expect(r.lines.map((l) => [l.slotId, l.dishId, l.qty, l.source])).toEqual([
-      [DAL, DAL, 1, "menu"],
-      [RICE, RICE, 1, "menu"],
-      [PANEER, PANEER, 1, "menu"],
-      [ROTI, ROTI, 3, "menu"],
+      [DAL, DAL, whole(1), "menu"],
+      [RICE, RICE, whole(1), "menu"],
+      [PANEER, PANEER, whole(1), "menu"],
+      [ROTI, ROTI, whole(3), "menu"],
     ]);
   });
 });
@@ -561,7 +584,7 @@ describe("a plate priced by plate, with a smaller portion or a cheaper swap", ()
 
   it("takes each line's net once and floors it at nothing, when a smaller portion may not lower the price", () => {
     // Chicken in place of Paneer, and none of it: +30 for the swap, -60 for the portion, net -30 floored at 0.
-    const log = [day(MON, "asha", PANEER, { swapTo: CHICKEN, qty: 0 })];
+    const log = [day(MON, "asha", PANEER, { swapTo: CHICKEN, qty: whole(0) })];
     const kind = (lessCredits: boolean) =>
       row("asha", MON, { log, plates: [plate(THALI, { lessCredits, lines: portioned })] });
     expect(kind(true).rowTotal).toBe(rupees(70)); // 100 + 30 - 60
@@ -578,8 +601,8 @@ describe("a plate priced by plate, with a smaller portion or a cheaper swap", ()
     const reg = [standing({ swapTo: CHICKEN })];
     const log = [
       day(MON, "asha", PANEER, { swapTo: EGG }), // 60 -> 40: cheaper by 20 than the regular swap, +10 over paneer
-      day(MON, "asha", ROTI, { qty: 5 }), // +16
-      day(MON, "asha", RICE, { qty: 0 }), // -15, floored
+      day(MON, "asha", ROTI, { qty: whole(5) }), // +16
+      day(MON, "asha", RICE, { qty: whole(0) }), // -15, floored
     ];
     const r = row("asha", MON, { standing: reg, log, plates: stingy() });
     expect(r.rowTotal).toBe(rupees(100 + 10 + 16));
@@ -587,7 +610,7 @@ describe("a plate priced by plate, with a smaller portion or a cheaper swap", ()
 
   it("raises a plate to nothing at least, and says by how much", () => {
     const tiny = special({ amount: rupees(10), mealId: THALI });
-    const log = [day(SAT, "asha", ROTI, { qty: 0 })];
+    const log = [day(SAT, "asha", ROTI, { qty: whole(0) })];
     const r = row("asha", SAT, { specials: [tiny], log });
     // 10 - 24 is -14: the plate is not paid for, and is not paid to the person either.
     expect(r.mealPrice).toBe(0);
@@ -604,7 +627,10 @@ describe("a plate priced by plate, with a smaller portion or a cheaper swap", ()
       ["asha"],
       ["2026-12"],
     )[0]!;
-    expect(s.lines.find((l) => l.kind === "cap")).toMatchObject({ amount: rupees(14), qty: 1 });
+    expect(s.lines.find((l) => l.kind === "cap")).toMatchObject({
+      amount: rupees(14),
+      qty: whole(1),
+    });
     expect(s.lines.reduce((a, l) => a + l.amount, 0)).toBe(
       s.mealsAmount + s.optInAmount + s.addOnAmount,
     );
@@ -769,7 +795,7 @@ describe("a person who stops being served", () => {
 describe("a kitchen without money", () => {
   it("counts the same dishes, swaps, sign-ups and servings, and prices none of it", () => {
     const fish = special({ id: "sp-2", date: FRI, mealId: FISHFRY, mode: "optin", amount: null });
-    const log = [join(FRI, "asha", "sp-2"), day(TUE, "asha", ROTI, { qty: 5 })];
+    const log = [join(FRI, "asha", "sp-2"), day(TUE, "asha", ROTI, { qty: whole(5) })];
     const base = { specials: [fish], standing: [standing()], log };
     const money = buildStatements(prepare(kitchen(base)), ["asha"], ["2026-12"])[0]!;
     const meals = prepare(kitchen({ ...base, moneyEnabled: false, rateCards: [] }));
@@ -786,7 +812,7 @@ describe("a kitchen without money", () => {
   });
 
   it("gives the cook's prep with no names and no prices", () => {
-    const log = [day(TUE, "asha", ROTI, { qty: 5 }), join(TUE, "ravi", "sp-2")];
+    const log = [day(TUE, "asha", ROTI, { qty: whole(5) }), join(TUE, "ravi", "sp-2")];
     const p = prepare(kitchen({ standing: [standing()], log, moneyEnabled: false, rateCards: [] }));
     const [svc] = prepFor(p, TUE);
     expect(svc).toMatchObject({
@@ -796,7 +822,13 @@ describe("a kitchen without money", () => {
       plates: 2,
       skipping: 0,
       off: false,
-      dishes: { [DAL]: 2, [RICE]: 2, [PANEER]: 1, [CHICKEN]: 1, [ROTI]: 8 },
+      dishes: {
+        [DAL]: whole(2),
+        [RICE]: whole(2),
+        [PANEER]: whole(1),
+        [CHICKEN]: whole(1),
+        [ROTI]: whole(8),
+      },
       swaps: { [`${PANEER}>${CHICKEN}`]: 1 },
     });
   });

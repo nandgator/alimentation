@@ -13,6 +13,7 @@ import {
   rupees,
   withoutMoneyRules,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import {
   BHAKRI,
   close,
@@ -72,7 +73,7 @@ describe("a kitchen without money counts and never prices", () => {
       log: [extraOf("2026-10-01", "jovial", BHAKRI, 2)],
     });
     const [jovial] = buildMealStatements(p, ["jovial"], ["2026-10"]);
-    expect(jovial?.counts).toMatchObject({ meals: 20, leave: 0, addOns: { [BHAKRI]: 2 } });
+    expect(jovial?.counts).toMatchObject({ meals: 20, leave: 0, addOns: { [BHAKRI]: whole(2) } });
     expect(jovial && "billed" in jovial).toBe(false);
     expect(jovial && isMoneyStatement({ ...jovial, name: "x" })).toBe(false);
   });

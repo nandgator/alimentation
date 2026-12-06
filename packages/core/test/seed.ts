@@ -1,5 +1,6 @@
 import { rupees } from "../src/money.ts";
 import { DEFAULT_POLICY, type PolicyVersion } from "../src/policy.ts";
+import { whole } from "../src/quantity.ts";
 import type {
   CatalogueItem,
   Enrolment,
@@ -161,7 +162,7 @@ export function homeKitchenSeed(): HomeKitchenSeed {
         serviceId: ids.lunch,
         itemId: ids.bhakri,
         swapTo: null,
-        qty: 2,
+        qty: whole(2),
         specialId: null,
         requestId: null,
         note: null,

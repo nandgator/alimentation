@@ -1,4 +1,5 @@
 import type { LogEntryDto, MenuVersion, PrepService, Special } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   buildRoll,
@@ -121,17 +122,17 @@ describe("the roll for a day", () => {
       [
         entry({ id: "p1", action: "Plate", serviceId: "lunch", itemId: "curry", swapTo: "egg" }),
         entry({ id: "j1", action: "Join", serviceId: "lunch", specialId: "sp" }),
-        entry({ id: "x1", action: "Extra", serviceId: "lunch", itemId: "curd", qty: 1 }),
-        entry({ id: "x2", action: "Extra", serviceId: "lunch", itemId: "curd", qty: 2 }),
+        entry({ id: "x1", action: "Extra", serviceId: "lunch", itemId: "curd", qty: whole(1) }),
+        entry({ id: "x2", action: "Extra", serviceId: "lunch", itemId: "curd", qty: whole(2) }),
       ],
       DAY,
     );
     const asha = r.services[1]?.rows[0];
     expect(asha?.changes.map((e) => e.id)).toEqual(["p1"]);
     expect(asha?.joins.map((e) => e.id)).toEqual(["j1"]);
-    expect(asha?.extras).toMatchObject([{ itemId: "curd", qty: 3 }]);
+    expect(asha?.extras).toMatchObject([{ itemId: "curd", qty: whole(3) }]);
     expect(asha?.extras[0]?.entries).toHaveLength(2);
-    expect(r.services[1]?.extras).toBe(3);
+    expect(r.services[1]?.extras).toBe(whole(3));
     expect(r.services[1]?.joined).toBe(1);
     // The other service has none of it.
     expect(r.services[0]?.rows[0]?.changes).toEqual([]);
@@ -139,7 +140,7 @@ describe("the roll for a day", () => {
 
   it("marks the extras the cook recorded for a person, and not the admin's or the person's own", () => {
     const x = (id: string, itemId: string, loggedBy: string) =>
-      entry({ id, action: "Extra", serviceId: "lunch", itemId, qty: 1, loggedBy });
+      entry({ id, action: "Extra", serviceId: "lunch", itemId, qty: whole(1), loggedBy });
     const r = buildRoll(
       kitchen,
       menu,
@@ -243,23 +244,23 @@ describe("what to cook", () => {
     plates: 31,
     skipping: 2,
     off: false,
-    dishes: { roti: 97, curry: 23, egg: 8 },
+    dishes: { roti: whole(97), curry: whole(23), egg: whole(8) },
     swaps: { "curry>egg": 8 },
     optIns: { sp: 6 },
-    extras: { curd: 4, roti: 0 },
+    extras: { curd: whole(4), roti: 0 },
   };
 
   it("groups the dishes, swaps, sign-ups and extras, biggest first, leaving out what is nil", () => {
     const g = prepGroups(prep, w);
     expect(g.map((x) => x.title)).toEqual(["Dishes", "Changed", "Joined", "Extras"]);
     expect(g[0]?.lines).toEqual([
-      { text: "Roti", n: 97 },
-      { text: "Curry", n: 23 },
-      { text: "Egg", n: 8 },
+      { text: "Roti", n: whole(97), label: "97" },
+      { text: "Curry", n: whole(23), label: "23" },
+      { text: "Egg", n: whole(8), label: "8" },
     ]);
-    expect(g[1]?.lines).toEqual([{ text: "Egg instead of Curry", n: 8 }]);
-    expect(g[2]?.lines).toEqual([{ text: "Fry", n: 6 }]);
-    expect(g[3]?.lines).toEqual([{ text: "Curd", n: 4 }]);
+    expect(g[1]?.lines).toEqual([{ text: "Egg instead of Curry", n: 8, label: "8" }]);
+    expect(g[2]?.lines).toEqual([{ text: "Fry", n: 6, label: "6" }]);
+    expect(g[3]?.lines).toEqual([{ text: "Curd", n: whole(4), label: "4" }]);
   });
 
   it("says it in one line, and how many more there are", () => {
@@ -315,22 +316,22 @@ describe("the prep counted from the roll", () => {
     );
     const plate = (r: { person: { id: string } }) =>
       r.person.id === "c"
-        ? { mealId: "nonveg", lines: [{ dishId: "bhakri", qty: 2 }] }
+        ? { mealId: "nonveg", lines: [{ dishId: "bhakri", qty: whole(2) }] }
         : {
             mealId: "veg",
             lines: [
-              { dishId: "chapati", qty: 2 },
-              { dishId: "bhakri", qty: 0 },
+              { dishId: "chapati", qty: whole(2) },
+              { dishId: "bhakri", qty: whole(0) },
             ],
           };
     const p = rollPrep(s, plate);
     expect(p.plates).toEqual([
-      { id: "veg", n: 2 },
-      { id: "nonveg", n: 1 },
+      { id: "veg", n: whole(2) },
+      { id: "nonveg", n: whole(1) },
     ]);
     expect(p.items).toEqual([
-      { id: "chapati", n: 4 },
-      { id: "bhakri", n: 2 },
+      { id: "chapati", n: whole(4) },
+      { id: "bhakri", n: whole(2) },
     ]);
     expect(countWords(p.plates, { catalogue: [], services: [] })).toContain("2");
   });
@@ -338,13 +339,13 @@ describe("the prep counted from the roll", () => {
   it("adds extras, and falls back to the menu's meal without plate data", () => {
     const s = svc(
       rows([
-        ["a", "eating", [{ itemId: "curd", qty: 2 }]],
+        ["a", "eating", [{ itemId: "curd", qty: whole(2) }]],
         ["b", "eating"],
       ]),
     );
     const p = rollPrep(s);
-    expect(p.plates).toEqual([{ id: "thali", n: 2 }]);
-    expect(p.items).toEqual([{ id: "curd", n: 2 }]);
+    expect(p.plates).toEqual([{ id: "thali", n: whole(2) }]);
+    expect(p.items).toEqual([{ id: "curd", n: whole(2) }]);
   });
 
   it("is empty when the kitchen is off", () => {

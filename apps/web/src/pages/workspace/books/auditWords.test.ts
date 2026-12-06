@@ -1,3 +1,4 @@
+import { whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   type AuditEntry,
@@ -81,16 +82,16 @@ describe("what changed", () => {
     expect(
       changesOf({
         action: "UPDATE",
-        before: { qty: 2, note: "x", same: 1 },
-        after: { qty: 3, note: "x", same: 1 },
+        before: { qty: whole(2), note: "x", same: 1 },
+        after: { qty: whole(3), note: "x", same: 1 },
       }),
     ).toEqual([{ field: "Qty", before: "2", after: "3" }]);
   });
   it("lists what an add holds and what a removal held", () => {
-    expect(changesOf({ action: "INSERT", before: null, after: { qty: 3 } })).toEqual([
+    expect(changesOf({ action: "INSERT", before: null, after: { qty: whole(3) } })).toEqual([
       { field: "Qty", before: null, after: "3" },
     ]);
-    expect(changesOf({ action: "DELETE", before: { qty: 3 }, after: null })).toEqual([
+    expect(changesOf({ action: "DELETE", before: { qty: whole(3) }, after: null })).toEqual([
       { field: "Qty", before: "3", after: null },
     ]);
   });
@@ -137,8 +138,8 @@ describe("filtering", () => {
     entry({
       id: 3,
       actor: "p1",
-      before: { qty: 2 },
-      after: { qty: 9 },
+      before: { qty: whole(2) },
+      after: { qty: whole(9) },
       at: "2026-11-25T05:00:00Z",
     }),
     entry({ id: 2, action: "DELETE", actor: null, table: "holiday", at: "2026-11-20T05:00:00Z" }),

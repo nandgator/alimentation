@@ -8,6 +8,7 @@ import {
 } from "./dates.ts";
 import type { MoneyLocale } from "./locale.ts";
 import { formatMoney } from "./money.ts";
+import { formatQty, QTY_SCALE } from "./quantity.ts";
 import type { Role } from "./types.ts";
 
 /**
@@ -117,7 +118,7 @@ function plateWhat(
   if (qty !== null && qty !== undefined) {
     const n = num(qty);
     parts.push(
-      `${swapped ? itemOf(swapTo, c) : from}: ${n === 0 ? "none" : n}${usually ? ` (usually ${num(usually)})` : ""}`,
+      `${swapped ? itemOf(swapTo, c) : from}: ${n === 0 ? "none" : formatQty(n)}${usually ? ` (usually ${formatQty(num(usually))})` : ""}`,
     );
   }
   return parts.join(", ") || from;
@@ -144,7 +145,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
           : `${by} marked the kitchen off${scope} on ${date}.`;
       }
       const target = str(rec.person_id);
-      const qty = rec.qty ? ` ×${num(rec.qty)}` : "";
+      const qty = rec.qty ? ` ×${formatQty(num(rec.qty))}` : "";
       const action = str(rec.action);
       if (action === "Plate") {
         const what = plateWhat(rec.item_id, rec.swap_to, rec.qty ?? null, c);
@@ -311,7 +312,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
         .map((l) => {
           const swaps =
             l.swaps.length > 0 ? ` (or ${l.swaps.map((id) => itemOf(id, c)).join(", ")})` : "";
-          return `${itemOf(l.dishId, c)}${swaps}${l.qty > 1 ? ` ${l.qty}` : ""}`;
+          return `${itemOf(l.dishId, c)}${swaps}${l.qty > QTY_SCALE ? ` ${formatQty(l.qty)}` : l.qty > 0 && l.qty < QTY_SCALE ? ` ${formatQty(l.qty)}` : ""}`;
         })
         .join(", ");
       const priced =

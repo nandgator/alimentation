@@ -68,7 +68,7 @@ test("[P8] older months are handed over: prepare, download, upload, type the mon
       action: "Extra",
       serviceId: seeded.services[0],
       itemId: seeded.chapati,
-      qty: 3,
+      qty: 360,
     });
     await entry(mondayOf(now), "Willow", { action: "Leave" });
     // Willow pays part of the first month; Maple pays nothing, so there is something to carry.

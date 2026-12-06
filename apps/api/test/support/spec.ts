@@ -1,3 +1,4 @@
+import { whole } from "@alimentation/core";
 import type { Actor } from "../../src/workspace/context.ts";
 import { type CatalogueIds, seedCatalogue } from "./catalogue.ts";
 import type { Fixture } from "./fixture.ts";
@@ -40,7 +41,7 @@ export async function seedSpec(fx: Fixture): Promise<{
     action: "Extra",
     serviceId: ids.lunch,
     itemId: ids.bhakri,
-    qty: 2,
+    qty: whole(2),
   });
   await svc.addLog(smruti, {
     date: "2026-10-16",

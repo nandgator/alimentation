@@ -18,6 +18,7 @@ import {
   STATUS_LABEL,
   withoutMoneyRules,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import {
   BHAKRI,
   CARD_APR,
@@ -257,8 +258,8 @@ describe("same-day entries combine predictably", () => {
       ]),
     ).toMatchObject({
       addOns: [
-        { itemId: BHAKRI, qty: 1, amount: rupees(30) },
-        { itemId: CHAPATI, qty: 5, amount: 5 * rupees(15) },
+        { itemId: BHAKRI, qty: whole(1), amount: rupees(30) },
+        { itemId: CHAPATI, qty: whole(5), amount: 5 * rupees(15) },
       ],
       addOnAmount: 5 * rupees(15) + rupees(30),
     });

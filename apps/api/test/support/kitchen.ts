@@ -1,4 +1,4 @@
-import { rupees } from "@alimentation/core";
+import { rupees, whole } from "@alimentation/core";
 import pg from "pg";
 import { type CatalogueIds, enrolEveryone, logRow, seedCatalogue } from "./catalogue.ts";
 import { ADMIN_URL } from "./pg.ts";
@@ -32,7 +32,7 @@ async function seedEntries(
     action: "Extra",
     service: c.lunch,
     item: c.chapati,
-    qty: 3,
+    qty: whole(3),
     by: smruti,
   });
   await logRow(db, {
@@ -41,7 +41,7 @@ async function seedEntries(
     action: "Extra",
     service: c.lunch,
     item: c.bhakri,
-    qty: 2,
+    qty: whole(2),
     by: jovial,
   });
   await logRow(db, { date: "2026-10-07", person: null, action: "Supplier Off", by: supplier });

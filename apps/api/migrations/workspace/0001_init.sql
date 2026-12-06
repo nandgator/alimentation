@@ -184,6 +184,9 @@ CREATE TABLE catalogue_item (
   name       text NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
   unit       text NOT NULL CHECK (length(unit) BETWEEN 1 AND 20),
   max_qty    integer NOT NULL DEFAULT 20 CHECK (max_qty BETWEEN 1 AND 99),
+  -- Whether it can be taken in parts (half a plate). A quantity is a whole number of 120ths of a unit, so a whole
+  -- unit is 120, a half is 60, and a dish that does not take parts only ever holds multiples of 120.
+  fractions  boolean NOT NULL DEFAULT false,
   archived_on date,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
@@ -259,7 +262,7 @@ CREATE TABLE plate_line (
   position  integer NOT NULL CHECK (position >= 0),
   dish_id   uuid NOT NULL,
   dish_kind text NOT NULL DEFAULT 'dish' CHECK (dish_kind = 'dish'),
-  qty       integer NOT NULL CHECK (qty BETWEEN 0 AND 99),
+  qty       integer NOT NULL CHECK (qty BETWEEN 0 AND 11880),
   portion   boolean NOT NULL,
   FOREIGN KEY (dish_id, dish_kind) REFERENCES catalogue_item (id, kind),
   PRIMARY KEY (plate_id, dish_id)
@@ -347,7 +350,7 @@ CREATE TABLE plate_request (
   dish_kind       text GENERATED ALWAYS AS (CASE WHEN dish_id IS NULL THEN NULL ELSE 'dish' END) STORED,
   swap_to         uuid,
   swap_kind       text GENERATED ALWAYS AS (CASE WHEN swap_to IS NULL THEN NULL ELSE 'dish' END) STORED,
-  qty             integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 99),
+  qty             integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 11880),
   ends_id         uuid,
   note_enc        enc_blob,
   requested_by    uuid NOT NULL REFERENCES person (id),
@@ -382,7 +385,7 @@ CREATE TABLE standing_change (
   dish_kind  text NOT NULL DEFAULT 'dish' CHECK (dish_kind = 'dish'),
   swap_to    uuid,
   swap_kind  text GENERATED ALWAYS AS (CASE WHEN swap_to IS NULL THEN NULL ELSE 'dish' END) STORED,
-  qty        integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 99),
+  qty        integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 11880),
   from_date  date NOT NULL,
   to_date    date CHECK (to_date IS NULL OR to_date >= from_date),
   note_enc   enc_blob,
@@ -410,7 +413,7 @@ CREATE TABLE log_entry (
   swap_to       uuid,
   swap_kind     text GENERATED ALWAYS AS (CASE WHEN swap_to IS NULL THEN NULL ELSE 'dish' END) STORED,
   -- Plate: the portion (0 to the dish's largest), or null to keep it. Extra: how many.
-  qty           integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 99),
+  qty           integer CHECK (qty IS NULL OR qty BETWEEN 0 AND 11880),
   -- Join: the opt-in special joined.
   special_id    uuid,
   special_mode  text CHECK (special_mode IS NULL OR special_mode = 'optin'),
@@ -738,6 +741,7 @@ DECLARE
   target record;
   plate uuid;
   max_allowed integer;
+  parts_ok boolean;
   slot_kind text;
 BEGIN
   IF TG_OP = 'INSERT' AND is_app_session() THEN
@@ -787,8 +791,11 @@ BEGIN
         END IF;
         -- An item named as the wrong kind is the foreign key's to refuse, and says so in its own words.
         IF NEW.action = 'Extra' AND NEW.item_kind IS NOT DISTINCT FROM it.kind THEN
-          IF NEW.qty > it.max_qty THEN
+          IF NEW.qty > it.max_qty * 120 THEN
             RAISE EXCEPTION 'ALIMENTATION_RULE: at most % of % at a time', it.max_qty, it.name USING ERRCODE = 'P0001';
+          END IF;
+          IF NEW.qty % 120 <> 0 AND NOT it.fractions THEN
+            RAISE EXCEPTION 'ALIMENTATION_RULE: % is not counted in parts', it.name USING ERRCODE = 'P0001';
           END IF;
           IF NEW.service_id IS NOT NULL AND NOT EXISTS (
                SELECT 1 FROM menu_offer o
@@ -810,7 +817,7 @@ BEGIN
       IF NOT FOUND THEN
         RAISE EXCEPTION 'ALIMENTATION_RULE: that dish is not on the plate on %', NEW.on_date USING ERRCODE = 'P0001';
       END IF;
-      max_allowed := (SELECT max_qty FROM catalogue_item WHERE id = NEW.item_id);
+      SELECT max_qty * 120, fractions INTO max_allowed, parts_ok FROM catalogue_item WHERE id = NEW.item_id;
       IF NEW.swap_to IS NOT NULL AND NEW.swap_to <> NEW.item_id THEN
         IF NOT EXISTS (SELECT 1 FROM plate_swap WHERE plate_id = plate AND dish_id = NEW.item_id AND swap_to = NEW.swap_to) THEN
           RAISE EXCEPTION 'ALIMENTATION_RULE: the plate does not offer that swap' USING ERRCODE = 'P0001';
@@ -819,14 +826,18 @@ BEGIN
         IF target.archived_on IS NOT NULL AND target.archived_on <= NEW.on_date THEN
           RAISE EXCEPTION 'ALIMENTATION_RULE: % is no longer served on %', target.name, NEW.on_date USING ERRCODE = 'P0001';
         END IF;
-        max_allowed := target.max_qty;
+        max_allowed := target.max_qty * 120;
+        parts_ok := target.fractions;
       END IF;
       IF NEW.qty IS NOT NULL THEN
         IF NOT line.portion THEN
           RAISE EXCEPTION 'ALIMENTATION_RULE: the portion of that dish is fixed' USING ERRCODE = 'P0001';
         END IF;
         IF NEW.qty > max_allowed THEN
-          RAISE EXCEPTION 'ALIMENTATION_RULE: at most % of that dish at a time', max_allowed USING ERRCODE = 'P0001';
+          RAISE EXCEPTION 'ALIMENTATION_RULE: at most % of that dish at a time', max_allowed / 120 USING ERRCODE = 'P0001';
+        END IF;
+        IF NEW.qty % 120 <> 0 AND NOT parts_ok THEN
+          RAISE EXCEPTION 'ALIMENTATION_RULE: that dish is not counted in parts' USING ERRCODE = 'P0001';
         END IF;
       END IF;
       -- Who may change a plate is the kitchen's rule for the day. An ask that was accepted is recorded by the
@@ -898,6 +909,14 @@ BEGIN
   IF NEW.kind IS DISTINCT FROM OLD.kind OR NEW.unit IS DISTINCT FROM OLD.unit
      OR NEW.max_qty IS DISTINCT FROM OLD.max_qty THEN
     RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: the kind, unit and largest quantity of an item cannot change; add a new item' USING ERRCODE = 'P0001';
+  END IF;
+  -- Parts can be switched on at any time, and off only while nothing has been recorded in parts.
+  IF OLD.fractions AND NOT NEW.fractions AND (
+       EXISTS (SELECT 1 FROM plate_line WHERE dish_id = NEW.id AND qty % 120 <> 0)
+    OR EXISTS (SELECT 1 FROM standing_change WHERE (dish_id = NEW.id OR swap_to = NEW.id) AND qty % 120 <> 0)
+    OR EXISTS (SELECT 1 FROM plate_request WHERE (dish_id = NEW.id OR swap_to = NEW.id) AND qty % 120 <> 0)
+    OR EXISTS (SELECT 1 FROM log_entry WHERE (item_id = NEW.id OR swap_to = NEW.id) AND qty % 120 <> 0)) THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: some of this has been recorded in parts, so it cannot go back to whole units' USING ERRCODE = 'P0001';
   END IF;
   RETURN NEW;
 END $$;
@@ -1075,8 +1094,11 @@ DECLARE
 BEGIN
   IF TG_TABLE_NAME = 'plate_line' THEN
     SELECT * INTO it FROM catalogue_item WHERE id = NEW.dish_id;
-    IF NEW.qty > it.max_qty THEN
+    IF NEW.qty > it.max_qty * 120 THEN
       RAISE EXCEPTION 'ALIMENTATION_RULE: at most % of % on a plate', it.max_qty, it.name USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.qty % 120 <> 0 AND NOT it.fractions THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is not counted in parts', it.name USING ERRCODE = 'P0001';
     END IF;
   ELSE
     SELECT * INTO it FROM catalogue_item WHERE id = NEW.swap_to;

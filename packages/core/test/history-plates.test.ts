@@ -6,6 +6,7 @@ import {
   type HistoryContext,
   type Role,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 
 const ROLES: Record<string, Role> = {
   asha: "consumer",
@@ -45,9 +46,9 @@ const as = (viewerId: string, severalServices = false, moneyEnabled = true): His
       ? {
           pricing: id === "plate2" ? "sum" : "plate",
           lines: [
-            { dishId: "dal", qty: 1, swaps: [] },
-            { dishId: "paneer", qty: 1, swaps: ["chicken", "egg"] },
-            { dishId: "roti", qty: 3, swaps: [] },
+            { dishId: "dal", qty: whole(1), swaps: [] },
+            { dishId: "paneer", qty: whole(1), swaps: ["chicken", "egg"] },
+            { dishId: "roti", qty: whole(3), swaps: [] },
           ],
         }
       : undefined,
@@ -89,18 +90,18 @@ describe("the trail of a plate change", () => {
     );
     expect(
       say(
-        { actor: "asha", after: { ...plateRow, swap_to: null, item_id: "roti", qty: 5 } },
+        { actor: "asha", after: { ...plateRow, swap_to: null, item_id: "roti", qty: whole(5) } },
         as("asha"),
       ),
     ).toBe("You changed the plate: Roti: 5 on 15-Dec-2026.");
     expect(
       say(
-        { actor: "asha", after: { ...plateRow, swap_to: null, item_id: "rice", qty: 0 } },
+        { actor: "asha", after: { ...plateRow, swap_to: null, item_id: "rice", qty: whole(0) } },
         as("asha"),
       ),
     ).toBe("You changed the plate: Rice: none on 15-Dec-2026.");
     expect(
-      say({ actor: "asha", after: { ...plateRow, swap_to: "chicken", qty: 2 } }, as("asha")),
+      say({ actor: "asha", after: { ...plateRow, swap_to: "chicken", qty: whole(2) } }, as("asha")),
     ).toBe(
       "You changed the plate: Chicken curry instead of Paneer sabzi, Chicken curry: 2 on 15-Dec-2026.",
     );
@@ -127,7 +128,12 @@ describe("the trail of a plate change", () => {
     );
     expect(
       say(
-        { action: "UPDATE", actor: "admin", before: plateRow, after: { ...plateRow, qty: 1 } },
+        {
+          action: "UPDATE",
+          actor: "admin",
+          before: plateRow,
+          after: { ...plateRow, qty: whole(1) },
+        },
         as("asha"),
       ),
     ).toBe(
@@ -280,7 +286,7 @@ describe("the trail of an ask", () => {
     service_id: "lunch",
     dish_id: "roti",
     swap_to: null,
-    qty: 5,
+    qty: whole(5),
     status: "pending",
     decision_note: null,
   };

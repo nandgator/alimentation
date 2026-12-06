@@ -287,13 +287,14 @@ export async function importBundle(
       await insertMany(
         tx,
         "catalogue_item",
-        ["id", "kind", "name", "unit", "max_qty", "archived_on", "created_by"],
+        ["id", "kind", "name", "unit", "max_qty", "fractions", "archived_on", "created_by"],
         bundle.catalogue.map((i) => [
           i.id,
           i.kind,
           i.name,
           i.unit,
           i.maxQty,
+          i.fractions ?? false,
           i.archivedOn,
           i.createdBy,
         ]),

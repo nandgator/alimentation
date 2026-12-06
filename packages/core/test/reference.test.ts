@@ -9,6 +9,7 @@ import {
   STATUS_LABEL,
   weekdayOf,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import {
   BHAKRI,
   CARD_APR,
@@ -59,7 +60,7 @@ describe("spec section 11: October 2026", () => {
       meals: 20,
       leave: 0,
       items: { [VEG]: 12, [NON_VEG]: 8 },
-      addOns: { [BHAKRI]: 2 },
+      addOns: { [BHAKRI]: whole(2) },
     });
   });
 

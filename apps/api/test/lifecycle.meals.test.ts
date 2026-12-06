@@ -1,4 +1,4 @@
-import { DEFAULT_POLICY, rupees } from "@alimentation/core";
+import { DEFAULT_POLICY, rupees, whole } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FieldCipher } from "../src/crypto/fields.ts";
 import { Keyring, loadWorkspaceKeys, newWorkspaceKeys } from "../src/crypto/keys.ts";
@@ -51,12 +51,12 @@ async function populated(): Promise<Kitchen> {
     lines: [
       {
         dishId: "new:rice",
-        qty: 1,
+        qty: whole(1),
         portion: false,
         swaps: ["new:curry"],
         variants: { "new:curry": "Non veg" },
       },
-      { dishId: "new:roti", qty: 3, portion: true, swaps: [] },
+      { dishId: "new:roti", qty: whole(3), portion: true, swaps: [] },
     ],
     note: "From the new year's menu",
     newItems: [
@@ -127,7 +127,7 @@ async function populated(): Promise<Kitchen> {
     serviceId: null,
     dishId: roti,
     swapTo: null,
-    qty: 5,
+    qty: whole(5),
     from: "2026-11-09",
     to: "2026-11-27",
     note: "Hungry",
@@ -150,8 +150,8 @@ async function populated(): Promise<Kitchen> {
     pricing: "sum",
     lessCredits: false,
     lines: [
-      { dishId: rice, qty: 1, portion: false, swaps: [curry] },
-      { dishId: roti, qty: 3, portion: true, swaps: [] },
+      { dishId: rice, qty: whole(1), portion: false, swaps: [curry] },
+      { dishId: roti, qty: whole(3), portion: true, swaps: [] },
     ],
   });
   const ask = (date: string, qty: number) =>
@@ -162,7 +162,7 @@ async function populated(): Promise<Kitchen> {
       serviceId: ids.lunch,
       dishId: roti,
       swapTo: null,
-      qty,
+      qty: whole(qty),
       endsId: null,
       note: `${qty} please`,
     });

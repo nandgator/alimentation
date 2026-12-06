@@ -37,6 +37,7 @@ import {
   type Special,
   type StandingChange,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import { policyWith } from "./fixtures.ts";
 
 /**
@@ -98,8 +99,8 @@ const plates: PlateVersion[] = MEALS.map((mealId, i) => ({
   pricing: i === 1 ? "sum" : "plate",
   lessCredits: i !== 2,
   lines: [
-    { dishId: "d1", qty: 2, portion: true, swaps: [] },
-    { dishId: "d2", qty: 1, portion: false, swaps: ["d3"] },
+    { dishId: "d1", qty: whole(2), portion: true, swaps: [] },
+    { dishId: "d2", qty: whole(1), portion: false, swaps: ["d3"] },
   ],
   note: null,
 }));

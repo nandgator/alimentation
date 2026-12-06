@@ -4,6 +4,7 @@
  * snake_case column names, and none of them reach the screen.
  */
 
+import { formatQty } from "@alimentation/core";
 import { date, formatLocale, weekday } from "../../../format.ts";
 
 export interface AuditEntry {
@@ -86,7 +87,9 @@ export function fieldWords(name: string): string {
 }
 
 /** A stored value as text: nothing is "empty", a flag "Yes" or "No", the rest as it is. */
-export function valueWords(v: unknown): string {
+export function valueWords(v: unknown, key?: string): string {
+  // A quantity is kept in 120ths of a unit and said as people say it: 2, ½, 1½.
+  if (key === "qty" && typeof v === "number") return formatQty(v);
   if (v === null || v === undefined || v === "") return "Empty";
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "string" || typeof v === "number") return String(v);
@@ -108,19 +111,19 @@ export function changesOf(e: Pick<AuditEntry, "action" | "before" | "after">): F
       .filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
       .map((k) => ({
         field: fieldWords(k),
-        before: valueWords(before[k]),
-        after: valueWords(after[k]),
+        before: valueWords(before[k], k),
+        after: valueWords(after[k], k),
       }));
   }
   if (e.action === "INSERT")
     return Object.entries(after).map(([k, v]) => ({
       field: fieldWords(k),
       before: null,
-      after: valueWords(v),
+      after: valueWords(v, k),
     }));
   return Object.entries(before).map(([k, v]) => ({
     field: fieldWords(k),
-    before: valueWords(v),
+    before: valueWords(v, k),
     after: null,
   }));
 }

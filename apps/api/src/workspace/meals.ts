@@ -28,6 +28,7 @@ export interface NewItemInput {
   name: string;
   unit: string;
   maxQty: number;
+  fractions?: boolean;
 }
 
 export interface PriceInput {
@@ -95,12 +96,13 @@ export async function createInlineItems(
           name,
           unit,
           maxQty: it.maxQty,
+          fractions: it.fractions ?? false,
         }),
       ),
     );
     const [made] = await tx.query<R>(
-      `INSERT INTO catalogue_item (kind, name, unit, max_qty, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [it.kind, name, unit, it.maxQty, actor.personId],
+      `INSERT INTO catalogue_item (kind, name, unit, max_qty, fractions, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [it.kind, name, unit, it.maxQty, it.fractions ?? false, actor.personId],
     );
     const id = must(made).id as string;
     created[it.ref] = id;
@@ -108,7 +110,15 @@ export async function createInlineItems(
       ...staged,
       catalogue: [
         ...staged.catalogue,
-        { id, kind: it.kind, name, unit, maxQty: it.maxQty, archivedOn: null },
+        {
+          id,
+          kind: it.kind,
+          name,
+          unit,
+          maxQty: it.maxQty,
+          fractions: it.fractions ?? false,
+          archivedOn: null,
+        },
       ],
     };
   }

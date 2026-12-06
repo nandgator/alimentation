@@ -1,4 +1,4 @@
-import { LOG_ACTIONS, PAY_METHODS } from "@alimentation/core";
+import { LOG_ACTIONS, PAY_METHODS, whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   actionsFor,
@@ -429,7 +429,7 @@ describe("an entry said in names", () => {
         serviceId: THALI.services[1]?.id,
         itemId: roti,
         swapTo: null,
-        qty: 4,
+        qty: whole(4),
         specialId: null,
       },
     });
@@ -452,7 +452,7 @@ describe("an entry said in names", () => {
     );
     expect(extra).toMatchObject({
       ok: true,
-      body: { serviceId: lunch, itemId: curd, qty: 2, personId: "p2" },
+      body: { serviceId: lunch, itemId: curd, qty: whole(2), personId: "p2" },
     });
   });
 

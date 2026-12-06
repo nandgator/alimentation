@@ -19,13 +19,24 @@ granted at the end of the migration.
 | `paise`    | A whole number of paise, from 0 to 10,000,000,000. All money is this.                                         |
 | `enc_blob` | Ciphertext: version byte 1, a 12-byte nonce, the ciphertext, a 16-byte tag. Plain text by mistake is refused. |
 
+## Quantities
+
+A quantity (`qty` on a plate line, a plate change, a regular change, an ask and a log entry; and in
+every count) is a whole number of **120ths of a unit**: 120 is one, 60 is a half, 40 a third, 30 a
+quarter, 45 three eighths. No quantity is ever a float, and 120 divides by every denominator a
+kitchen says (2, 3, 4, 5, 6, 8, 10, 12). An item that is not counted in parts only takes multiples
+of 120; the largest quantity (`max_qty`, 1 to 99) is in whole units. A line's price is the unit
+price times the quantity over 120, rounded once to the smallest money unit, half up, so a whole
+quantity costs exactly the price times the count. Nothing here needs money: counts, the prep totals
+and the plate editor work in a kitchen that keeps none.
+
 ## Tables
 
 | Table             | Holds                                                                                                                                                                                                                                                                                                                       | Changed by the application?                                |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `workspace`       | One row: name, time zone, currency, caps, `money_enabled` (fixed at creation), and the `read_only` flag.                                                                                                                                                                                                                    | Admin may update (not the caps, not `money_enabled`)       |
 | `service`         | A time of day the kitchen serves (Lunch, Dinner): a name and an order. Retired by a date, never deleted.                                                                                                                                                                                                                    | Admin: insert, rename, retire                              |
-| `catalogue_item`  | A meal, a dish or an addon: name, unit and largest quantity. The kind, unit and largest quantity are fixed; retired by a date, never deleted.                                                                                                                                                                               | Admin: insert, rename, retire                              |
+| `catalogue_item`  | A meal, a dish or an addon: name, unit, largest quantity and whether it can be taken in parts (`fractions`, off by default; on at any time, off again only while nothing is recorded in parts). The kind, unit and largest quantity are fixed; retired by a date, never deleted.                                            | Admin: insert, rename, retire                              |
 | `person_service`  | Which services a member takes, and from which date to which. A member's rows of one service never overlap.                                                                                                                                                                                                                  | Admin: insert, update, delete (closed months refused)      |
 | `person`          | A member, a cook (role `supplier`) or an admin: encrypted name, contact, billed dates, status, an optional `external_key`.                                                                                                                                                                                                  | Insert and update (admin)                                  |
 | `policy_version`  | The kitchen's rules as a JSON document, saved on a day (`effective_from`, from when the operational rules apply) with the first of a month its billing rules start (`billing_from`).                                                                                                                                        | Insert only                                                |

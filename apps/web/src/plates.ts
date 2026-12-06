@@ -16,7 +16,7 @@ import type {
   Special,
   SpecialMode,
 } from "@alimentation/core";
-import { priceOf } from "@alimentation/core";
+import { formatQty, lineAmount, maxOf, parseQty, priceOf, QTY_SCALE } from "@alimentation/core";
 import {
   itemName,
   plateChangeWords,
@@ -33,6 +33,8 @@ export interface NewItemDraft {
   name: string;
   unit: string;
   maxQty: number;
+  /** Whether it can be taken in parts. */
+  fractions?: boolean;
 }
 
 export const isRef = (id: string): boolean => id.startsWith("new:");
@@ -100,7 +102,7 @@ export function draftFromVersion(
     lines: (v?.lines ?? []).map((l) => ({
       key: `line-${++lineCounter}`,
       dishId: l.dishId,
-      qty: String(l.qty),
+      qty: formatQty(l.qty),
       portion: l.portion,
       swaps: [...l.swaps],
       variants: { ...(l.variants ?? {}) },
@@ -136,7 +138,7 @@ export interface DraftIssue {
 /** What is wrong with a plate before it is sent, in words: a dish not chosen, twice, a swap for itself, too much. */
 export function draftIssues(
   d: PlateDraft,
-  dishOf: (id: string) => Pick<CatalogueItem, "name" | "maxQty"> | undefined,
+  dishOf: (id: string) => Pick<CatalogueItem, "name" | "maxQty" | "fractions"> | undefined,
 ): DraftIssue[] {
   const out: DraftIssue[] = [];
   const seen = new Set<string>();
@@ -150,11 +152,19 @@ export function draftIssues(
     if (seen.has(l.dishId))
       out.push({ lineKey: l.key, message: `${name} is on the plate twice. Use one line.` });
     seen.add(l.dishId);
-    const qty = Number(l.qty);
-    if (l.qty === "" || !Number.isInteger(qty))
-      out.push({ lineKey: l.key, message: `Say how much ${name} the plate has.` });
-    else if (dish && qty > dish.maxQty)
+    const qty = parseQty(l.qty);
+    if (qty === null)
+      out.push({
+        lineKey: l.key,
+        message: `Say how much ${name} the plate has, such as 1 or 1/2.`,
+      });
+    else if (dish && qty > maxOf(dish))
       out.push({ lineKey: l.key, message: `${name} is at most ${dish.maxQty} on a plate.` });
+    else if (dish && qty % QTY_SCALE !== 0 && !dish.fractions)
+      out.push({
+        lineKey: l.key,
+        message: `${name} is counted in whole units. Use a whole number.`,
+      });
     if (l.swaps.includes(l.dishId))
       out.push({ lineKey: l.key, message: `${name} cannot be swapped for itself.` });
   }
@@ -199,7 +209,7 @@ export function plateBody(
       );
       return {
         dishId: l.dishId,
-        qty: Number(l.qty) || 0,
+        qty: parseQty(l.qty) ?? 0,
         portion: l.portion,
         swaps: l.swaps,
         ...(Object.keys(variants).length > 0 ? { variants } : {}),
@@ -282,7 +292,7 @@ export function plateCost(
       let sum = 0;
       for (const l of plate.lines) {
         const s = served(l);
-        sum += price(s.dishId) * s.qty;
+        sum += lineAmount(price(s.dishId), s.qty);
       }
       return sum;
     }
@@ -290,8 +300,9 @@ export function plateCost(
     for (const l of plate.lines) {
       const s = served(l);
       if (s.dishId === l.slotId && s.qty === l.defaultQty) continue;
-      let swap = s.dishId === l.slotId ? 0 : (price(s.dishId) - price(l.slotId)) * l.defaultQty;
-      let portion = (s.qty - l.defaultQty) * price(s.dishId);
+      let swap =
+        s.dishId === l.slotId ? 0 : lineAmount(price(s.dishId) - price(l.slotId), l.defaultQty);
+      let portion = lineAmount(price(s.dishId), s.qty - l.defaultQty);
       if (!plate.lessCredits && swap + portion < 0) {
         if (swap > 0 && portion < 0) portion = -swap;
         else if (swap < 0 && portion > 0) swap = -portion;
@@ -539,7 +550,7 @@ export function summaryChips(w: Words, p: ResolvedPlate): SummaryChip[] {
       l.qty === 0
         ? `${name} none`
         : l.portion && l.qty !== l.defaultQty
-          ? `${name} ${l.qty}`
+          ? `${name} ${formatQty(l.qty)}`
           : name;
     const source: ChipSource = l.source === "menu" && p.special ? "special" : l.source;
     return { slotId: l.slotId, text, source };

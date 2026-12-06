@@ -74,7 +74,7 @@ const plateEntry = (
       s.ids.lunch,
       rest.item ?? rice,
       rest.swap ?? null,
-      rest.qty ?? (rest.swap ? null : 2),
+      (rest.qty ?? (rest.swap ? null : 2)) === null ? null : (rest.qty ?? 2) * 120,
       actor.personId,
     ],
   );
@@ -93,7 +93,7 @@ beforeAll(async () => {
     s.ids.veg,
   ]);
   await q(
-    `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, true), ($1, 1, $3, 3, true)`,
+    `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 120, true), ($1, 1, $3, 360, true)`,
     [plate, rice, roti],
   );
   await q(`INSERT INTO plate_swap (plate_id, dish_id, position, swap_to) VALUES ($1, $2, 0, $3)`, [
@@ -161,7 +161,7 @@ describe("who may change a plate, by the kitchen's rule", () => {
       [nv, s.ids.nonVeg],
     );
     await q(
-      `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, false)`,
+      `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 120, false)`,
       [nv, dal],
     );
     await q(
@@ -225,7 +225,7 @@ describe("who may change a plate, by the kitchen's rule", () => {
       as(
         actor,
         `INSERT INTO log_entry (on_date, person_id, action, service_id, item_id, item_kind, qty, logged_by)
-         VALUES ($1, $2, 'Extra', $3, $4, 'addon', 1, $5)`,
+         VALUES ($1, $2, 'Extra', $3, $4, 'addon', 120, $5)`,
         [date, person, s.ids.lunch, item, actor.personId],
       );
     const results: Record<string, string[]> = {};
@@ -292,7 +292,7 @@ describe("regular changes", () => {
         rest.service === undefined ? null : rest.service,
         rest.dish ?? rice,
         rest.swap === undefined ? curry : rest.swap,
-        rest.qty ?? null,
+        rest.qty == null ? null : rest.qty * 120,
         from,
         rest.to ?? null,
         actor.personId,
@@ -365,7 +365,7 @@ describe("regular changes", () => {
       qty: 4,
     })) as [{ id: string }];
     expect(
-      await outcome(as(s.admin, `UPDATE standing_change SET qty = 5 WHERE id = $1`, [id])),
+      await outcome(as(s.admin, `UPDATE standing_change SET qty = 600 WHERE id = $1`, [id])),
     ).toBe("P0001");
     await as(s.admin, `UPDATE standing_change SET to_date = '2030-06-30' WHERE id = $1`, [id]);
     expect(
@@ -446,7 +446,7 @@ describe("asks", () => {
       actor,
       `INSERT INTO plate_request (person_id, kind, on_date, service_id, dish_id, qty, requested_by)
        VALUES ($1, 'day', $2, $3, $4, $5, $6) RETURNING id`,
-      [person, date, s.ids.lunch, roti, qty, actor.personId],
+      [person, date, s.ids.lunch, roti, qty * 120, actor.personId],
     );
   const set = (actor: Actor, id: string, status: string) =>
     as(actor, `UPDATE plate_request SET status = $2 WHERE id = $1 RETURNING status`, [id, status]);
@@ -486,9 +486,9 @@ describe("asks", () => {
       ).length,
     ).toBe(0);
     // Not edited.
-    expect(await outcome(as(s.admin, `UPDATE plate_request SET qty = 1 WHERE id = $1`, [id]))).toBe(
-      "P0001",
-    );
+    expect(
+      await outcome(as(s.admin, `UPDATE plate_request SET qty = 120 WHERE id = $1`, [id])),
+    ).toBe("P0001");
     expect(await outcome(set(s.supplier, id, "accepted"))).toBe("ok");
     const decided = (await q(`SELECT status, decided_by FROM plate_request WHERE id = $1`, [id]))
       .rows[0]!;
@@ -573,7 +573,7 @@ describe("closed months and the new tables", () => {
           [id, s.ids.nonVeg, date],
         );
         await c.query(
-          `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, false)`,
+          `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 120, false)`,
           [id, rice],
         );
       });
@@ -592,7 +592,7 @@ describe("what a meal is made of", () => {
           [id, meal, date],
         );
         await c.query(
-          `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, true)`,
+          `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 120, true)`,
           [id, rice],
         );
         await c.query(
@@ -626,7 +626,7 @@ describe("what a meal is made of", () => {
             [made, s.ids.nonVeg],
           );
           await c.query(
-            `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, true)`,
+            `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 120, true)`,
             [made, rice],
           );
           await c.query(
@@ -676,7 +676,7 @@ describe("what a meal is made of", () => {
           [id, s.ids.nonVeg],
         );
         await c.query(
-          `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, false)`,
+          `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 120, false)`,
           [id, rice],
         );
       });
@@ -710,7 +710,7 @@ describe("what a meal is made of", () => {
           [id, s.ids.veg, date],
         );
         await c.query(
-          `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 1, true)`,
+          `INSERT INTO plate_line (plate_id, position, dish_id, qty, portion) VALUES ($1, 0, $2, 120, true)`,
           [id, rice],
         );
         if (swaps)

@@ -1,4 +1,5 @@
 import type { ChoiceData, LogEntryDto, PlateRequest } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import {
   asksFor,
@@ -47,8 +48,8 @@ const data = (over: Partial<ChoiceData> = {}, two = false): ChoiceData =>
         pricing: "plate",
         lessCredits: true,
         lines: [
-          { dishId: "curry", qty: 1, portion: false, swaps: ["egg"], variants: {} },
-          { dishId: "roti", qty: 3, portion: true, swaps: [], variants: {} },
+          { dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"], variants: {} },
+          { dishId: "roti", qty: whole(3), portion: true, swaps: [], variants: {} },
         ],
         note: null,
       },
@@ -82,7 +83,7 @@ const entry = (over: Partial<LogEntryDto>): LogEntryDto => ({
   serviceId: "lunch",
   itemId: "roti",
   swapTo: null,
-  qty: 5,
+  qty: whole(5),
   specialId: null,
   requestId: null,
   note: null,
@@ -97,12 +98,12 @@ describe("a person's plate on a day", () => {
   it("is the menu's plate, with their change laid over it", () => {
     const plain = plateOf(data(), a, DAY, "lunch");
     expect(plain?.lines.map((l) => [l.dishId, l.qty])).toEqual([
-      ["curry", 1],
-      ["roti", 3],
+      ["curry", whole(1)],
+      ["roti", whole(3)],
     ]);
     expect(plain && plateDiffers(plain)).toBe(false);
     const changed = plateOf(data({ log: [entry({})] }), a, DAY, "lunch");
-    expect(changed?.lines.find((l) => l.slotId === "roti")?.qty).toBe(5);
+    expect(changed?.lines.find((l) => l.slotId === "roti")?.qty).toBe(whole(5));
     expect(changed && plateDiffers(changed)).toBe(true);
   });
 
@@ -124,7 +125,7 @@ describe("a person's plate on a day", () => {
 
 describe("writing a day's changes", () => {
   it("adds one entry for a changed slot", () => {
-    const w = dayWrites("a", "lunch", DAY, [{ itemId: "roti", swapTo: null, qty: 5 }], []);
+    const w = dayWrites("a", "lunch", DAY, [{ itemId: "roti", swapTo: null, qty: whole(5) }], []);
     expect(w.remove).toEqual([]);
     expect(w.add).toEqual([
       {
@@ -134,16 +135,22 @@ describe("writing a day's changes", () => {
         serviceId: "lunch",
         itemId: "roti",
         swapTo: null,
-        qty: 5,
+        qty: whole(5),
       },
     ]);
   });
 
   it("replaces the slot's earlier change, keeping the half that was not touched", () => {
     const old = entry({ id: "old", itemId: "curry", swapTo: "egg", qty: null });
-    const w = dayWrites("a", "lunch", DAY, [{ itemId: "curry", swapTo: null, qty: 2 }], [old]);
+    const w = dayWrites(
+      "a",
+      "lunch",
+      DAY,
+      [{ itemId: "curry", swapTo: null, qty: whole(2) }],
+      [old],
+    );
     expect(w.remove.map((e) => e.id)).toEqual(["old"]);
-    expect(w.add[0]).toMatchObject({ itemId: "curry", swapTo: "egg", qty: 2 });
+    expect(w.add[0]).toMatchObject({ itemId: "curry", swapTo: "egg", qty: whole(2) });
   });
 
   it("writes nothing when a slot is put back to what it was, which undoes the day's change", () => {
@@ -165,7 +172,7 @@ describe("writing a day's changes", () => {
       ["a", "b"],
       "lunch",
       DAY,
-      [{ itemId: "roti", swapTo: null, qty: 4 }],
+      [{ itemId: "roti", swapTo: null, qty: whole(4) }],
       [old],
     );
     expect(w.remove.map((e) => e.id)).toEqual(["old"]);
@@ -191,7 +198,7 @@ describe("asks and refusals", () => {
     serviceId: "lunch",
     dishId: "roti",
     swapTo: null,
-    qty: 5,
+    qty: whole(5),
     endsId: null,
     note: null,
     requestedBy: "a",

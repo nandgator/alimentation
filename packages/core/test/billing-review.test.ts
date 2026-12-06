@@ -15,6 +15,7 @@ import {
   type RateCard,
   type Service,
 } from "../src/index.ts";
+import { whole } from "../src/quantity.ts";
 import { entry, policyWith } from "./fixtures.ts";
 
 /**
@@ -89,7 +90,7 @@ const PLATES: PlateVersion[] = [POHA, DOSA].map((meal) => ({
   lines: [
     {
       dishId: dish(meal),
-      qty: 1,
+      qty: whole(1),
       portion: false,
       swaps: [POHA, DOSA, KHICHDI].filter((m) => m !== meal).map(dish),
     },
@@ -133,9 +134,18 @@ const log = (e: Partial<LogEntry> & Pick<LogEntry, "date" | "action">, n: number
 // Listed latest first on purpose: the engine orders by when each was logged.
 const LOG: LogEntry[] = [
   log({ date: "2026-11-06", ...swapTo(EVENING, POHA, DOSA) }, 30),
-  log({ date: "2026-11-06", action: "Extra", serviceId: EVENING, itemId: KHEER, qty: 4 }, 31),
-  log({ date: "2026-11-05", action: "Extra", serviceId: EVENING, itemId: LASSI, qty: 1 }, 29),
-  log({ date: "2026-11-05", action: "Extra", serviceId: EVENING, itemId: KHEER, qty: 3 }, 28),
+  log(
+    { date: "2026-11-06", action: "Extra", serviceId: EVENING, itemId: KHEER, qty: whole(4) },
+    31,
+  ),
+  log(
+    { date: "2026-11-05", action: "Extra", serviceId: EVENING, itemId: LASSI, qty: whole(1) },
+    29,
+  ),
+  log(
+    { date: "2026-11-05", action: "Extra", serviceId: EVENING, itemId: KHEER, qty: whole(3) },
+    28,
+  ),
   log({ date: "2026-11-05", ...swapTo(EVENING, POHA, KHICHDI) }, 27),
   log({ date: "2026-11-05", ...swapTo(EVENING, POHA, DOSA) }, 26),
   entry({
@@ -146,11 +156,20 @@ const LOG: LogEntry[] = [
     loggedAt: at(25),
   }),
   log({ date: "2026-11-04", action: "Leave" }, 24),
-  log({ date: "2026-11-03", action: "Extra", serviceId: EVENING, itemId: LASSI, qty: 2 }, 23),
-  log({ date: "2026-11-03", action: "Extra", serviceId: MORNING, itemId: LASSI, qty: 1 }, 22),
+  log(
+    { date: "2026-11-03", action: "Extra", serviceId: EVENING, itemId: LASSI, qty: whole(2) },
+    23,
+  ),
+  log(
+    { date: "2026-11-03", action: "Extra", serviceId: MORNING, itemId: LASSI, qty: whole(1) },
+    22,
+  ),
   log({ date: "2026-11-03", ...swapTo(MORNING, POHA, DOSA) }, 21),
   log({ date: "2026-11-03", action: "Leave", serviceId: EVENING }, 20),
-  log({ date: "2026-11-02", action: "Extra", serviceId: MORNING, itemId: KHEER, qty: 1 }, 19),
+  log(
+    { date: "2026-11-02", action: "Extra", serviceId: MORNING, itemId: KHEER, qty: whole(1) },
+    19,
+  ),
   log({ date: "2026-11-02", action: "Leave" }, 18),
 ];
 const kitchen = (over: Partial<EngineData> = {}): EngineData => ({
@@ -206,10 +225,10 @@ describe("a two-service month worked out by hand", () => {
       meals: 4,
       leave: 4,
       items: { [DOSA]: 1, [POHA]: 3 },
-      dishes: { [dish(DOSA)]: 2, [dish(KHICHDI)]: 1, [dish(POHA)]: 1 },
+      dishes: { [dish(DOSA)]: whole(2), [dish(KHICHDI)]: whole(1), [dish(POHA)]: whole(1) },
       swaps: { [`${dish(POHA)}>${dish(DOSA)}`]: 1, [`${dish(POHA)}>${dish(KHICHDI)}`]: 1 },
       optIns: {},
-      addOns: { [KHEER]: 3, [LASSI]: 2 },
+      addOns: { [KHEER]: whole(3), [LASSI]: whole(2) },
     });
     const line = (
       kind: "meal" | "swap" | "extra",
@@ -223,7 +242,7 @@ describe("a two-service month worked out by hand", () => {
       fromItemId: more.fromItemId ?? null,
       groupId: more.groupId ?? null,
       pricing: kind === "extra" ? null : "plate",
-      qty,
+      qty: whole(qty),
       amount,
     });
     expect(s.lines).toEqual([
@@ -277,7 +296,7 @@ describe("a two-service month worked out by hand", () => {
       meals: 1,
       leave: 0,
       items: { [POHA]: 1 },
-      dishes: { [dish(POHA)]: 1 },
+      dishes: { [dish(POHA)]: whole(1) },
       swaps: {},
       optIns: {},
       addOns: {},

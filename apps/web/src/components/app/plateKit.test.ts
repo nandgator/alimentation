@@ -1,4 +1,5 @@
 import type { PlateRequest, ResolvedPlate } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -38,8 +39,8 @@ const plate: ResolvedPlate = {
     pricing: "plate",
     lessCredits: true,
     lines: [
-      { dishId: "curry", qty: 1, portion: false, swaps: ["egg"], variants: { egg: "Egg" } },
-      { dishId: "rice", qty: 2, portion: true, swaps: [] },
+      { dishId: "curry", qty: whole(1), portion: false, swaps: ["egg"], variants: { egg: "Egg" } },
+      { dishId: "rice", qty: whole(2), portion: true, swaps: [] },
     ],
     note: null,
   },
@@ -50,8 +51,8 @@ const plate: ResolvedPlate = {
     {
       slotId: "curry",
       dishId: "curry",
-      qty: 1,
-      defaultQty: 1,
+      qty: whole(1),
+      defaultQty: whole(1),
       source: "menu",
       changeId: null,
       portion: false,
@@ -61,8 +62,8 @@ const plate: ResolvedPlate = {
     {
       slotId: "rice",
       dishId: "rice",
-      qty: 2,
-      defaultQty: 2,
+      qty: whole(2),
+      defaultQty: whole(2),
       source: "standing",
       changeId: "s",
       portion: true,
@@ -173,7 +174,7 @@ describe("the plate kit renders", () => {
       serviceId: "lunch",
       dishId: "rice",
       swapTo: null,
-      qty: 5,
+      qty: whole(5),
       endsId: null,
       note: null,
       requestedBy: "p",

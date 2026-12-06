@@ -1,3 +1,4 @@
+import { whole } from "@alimentation/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Client, makePlatform, type TestPlatform } from "./support/platform.ts";
 import { setUpHomeKitchen } from "./support/setup.ts";
@@ -199,13 +200,13 @@ describe("the routes for what a kitchen serves", () => {
     expect((await jovial.post(`${w}/log`, body({ action: "Swap" }))).status).toBe(422);
     const check = await jovial.post(
       `${w}/log/check`,
-      body({ action: "Extra", serviceId: ids.lunch, itemId: ids.bhakri, qty: 99 }),
+      body({ action: "Extra", serviceId: ids.lunch, itemId: ids.bhakri, qty: whole(99) }),
     );
     expect(check.status).toBe(200);
     expect(check.json.issues.map((i: { code: string }) => i.code)).toEqual(["QTY_RANGE"]);
     const ok = await jovial.post(
       `${w}/log`,
-      body({ action: "Extra", serviceId: ids.lunch, itemId: ids.bhakri, qty: 2 }),
+      body({ action: "Extra", serviceId: ids.lunch, itemId: ids.bhakri, qty: whole(2) }),
     );
     expect(ok.status, JSON.stringify(ok.json)).toBe(201);
     const listed = (await jovial.get(`${w}/log?from=2026-10-28&to=2026-10-28`)).json;
@@ -213,7 +214,7 @@ describe("the routes for what a kitchen serves", () => {
       action: "Extra",
       serviceId: ids.lunch,
       itemId: ids.bhakri,
-      qty: 2,
+      qty: whole(2),
       by: "You",
     });
     expect(listed[0]).not.toHaveProperty("change");

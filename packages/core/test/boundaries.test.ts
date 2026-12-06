@@ -29,6 +29,7 @@ import {
   rupees,
   STATUS_LABEL,
   toEpochDay,
+  whole,
 } from "../src/index.ts";
 import {
   ADMIN,
@@ -214,7 +215,7 @@ describe("statements, at the edges", () => {
       extraOf("2026-10-06", "jovial", BHAKRI, 1),
     ];
     const s = stmt({ log });
-    expect(s.counts.addOns).toEqual({ [CHAPATI]: 5, [BHAKRI]: 1 });
+    expect(s.counts.addOns).toEqual({ [CHAPATI]: whole(5), [BHAKRI]: whole(1) });
     expect(s.addOnAmount).toBe(5 * rupees(15) + rupees(30));
   });
 

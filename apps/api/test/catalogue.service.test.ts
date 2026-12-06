@@ -1,4 +1,11 @@
-import { type Enrolment, type LedgerRow, rupees, type StatementDto } from "@alimentation/core";
+import {
+  type Enrolment,
+  type LedgerRow,
+  whole as qtyOf,
+  rupees,
+  type StatementDto,
+  whole,
+} from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "../src/workspace/context.ts";
 import { ApiError } from "../src/workspace/errors.ts";
@@ -166,7 +173,7 @@ describe("the home kitchen, set up through the service", () => {
         action: "Extra",
         serviceId: ids.lunch,
         itemId: ids.bhakri,
-        qty: 1,
+        qty: qtyOf(1),
       }),
     );
     await fx.svc.updateItem(fx.admin, ids.bhakri, { name: "Jowar roti" });
@@ -209,7 +216,12 @@ describe("the home kitchen, set up through the service", () => {
     const extra = (date: string) =>
       fx.svc.addLog(
         jovial,
-        entry(jovial, date, { action: "Extra", serviceId: ids.lunch, itemId: ids.chapati, qty: 1 }),
+        entry(jovial, date, {
+          action: "Extra",
+          serviceId: ids.lunch,
+          itemId: ids.chapati,
+          qty: qtyOf(1),
+        }),
       );
     expect(issues(await thrown(extra("2026-11-03")))).toContain("ITEM_ARCHIVED");
     await extra("2026-10-28");
@@ -219,7 +231,7 @@ describe("the home kitchen, set up through the service", () => {
       ["2026-10"],
       jovial.personId,
     )) as StatementDto[];
-    expect(bill[0]?.counts.addOns[ids.chapati]).toBe(1);
+    expect(bill[0]?.counts.addOns[ids.chapati]).toBe(whole(1));
   });
 
   it("refuses a menu that names what does not exist, serves no working day, or orphans an entry", async () => {
@@ -368,8 +380,8 @@ describe("a kitchen with a lunch and a dinner", () => {
     expect(s.feeAmount).toBe(rupees(40));
     expect(s.lines.map((l) => [l.itemId, l.qty])).toEqual(
       expect.arrayContaining([
-        [veg, 24],
-        [nonVeg, 16],
+        [veg, whole(24)],
+        [nonVeg, whole(16)],
       ]),
     );
   });
@@ -445,7 +457,12 @@ describe("a kitchen with a lunch and a dinner", () => {
     await fx.svc.addLog(smruti, entry(smruti, "2026-11-19", { serviceId: dinner }));
     await fx.svc.addLog(
       smruti,
-      entry(smruti, "2026-11-20", { action: "Extra", serviceId: lunch, itemId: curd, qty: 1 }),
+      entry(smruti, "2026-11-20", {
+        action: "Extra",
+        serviceId: lunch,
+        itemId: curd,
+        qty: qtyOf(1),
+      }),
     );
     const nov = await rows(smruti, "2026-11");
     const on = (date: string) =>

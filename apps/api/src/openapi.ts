@@ -1509,7 +1509,15 @@ export const OPERATIONS: Operation[] = [
             kind: { enum: ["meal", "dish", "addon"] },
             name: string(),
             unit: string(),
-            maxQty: { type: "integer" },
+            maxQty: {
+              type: "integer",
+              description: "The most of it one entry can have, in whole units.",
+            },
+            fractions: {
+              type: "boolean",
+              description:
+                "Whether it can be taken in parts (half a plate, a quarter of a cup). A quantity (`qty` everywhere) is a whole number of 120ths of a unit: 120 is one, 60 a half, 45 three eighths. An item that is not counted in parts only takes multiples of 120. Prices work per unit: a part costs the price times the part, rounded once to the smallest money unit, half up.",
+            },
             archivedOn: { type: ["string", "null"], format: "date" },
             prices: {
               type: "array",
@@ -2796,7 +2804,8 @@ export const ISSUE_CODES: [string, string][] = [
   ["NOT_ON_PLATE", "The dish is not on the plate served to that service on that day."],
   ["SWAP_NOT_OFFERED", "The plate does not offer that dish instead."],
   ["PORTION_FIXED", "The portion of that dish is fixed: a person cannot have more or less of it."],
-  ["PORTION_RANGE", "The portion is not a whole number from 0 to the dish’s largest."],
+  ["PORTION_RANGE", "The portion is not from 0 to the dish’s largest."],
+  ["NOT_IN_PARTS", "The quantity is a part of a unit, and that item is counted in whole units."],
   ["NO_CHANGE", "That is what the plate already is, or the person is skipping the day."],
   ["EMPTY_PLATE", "The plate would be left with nothing on it. Use Skip."],
   ["SPECIAL_NOT_OPTIN", "Only an opt-in special can be joined."],

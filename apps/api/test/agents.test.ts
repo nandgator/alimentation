@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { whole } from "@alimentation/core";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AGENT_SCOPES } from "../src/agent-scopes.ts";
@@ -521,8 +522,8 @@ describe("the MCP server", () => {
       effectiveFrom: "2027-01-01",
       pricing: "sum",
       lines: [
-        { dishId: "new:rice", qty: 1, portion: false, swaps: ["new:curry"] },
-        { dishId: "new:roti", qty: 3, portion: true, swaps: [] },
+        { dishId: "new:rice", qty: whole(1), portion: false, swaps: ["new:curry"] },
+        { dishId: "new:roti", qty: whole(3), portion: true, swaps: [] },
       ],
       newItems: [
         { ref: "new:rice", kind: "dish", name: "Rice", unit: "bowl", maxQty: 2 },
@@ -557,7 +558,11 @@ describe("the MCP server", () => {
     });
     expect(done.json.result.isError, done.json.result.content?.[0]?.text).toBe(false);
     const row = (await k.jovial.get(`${w}/log?from=${day}&to=${day}`)).json[0];
-    expect(row).toMatchObject({ action: "Plate", qty: 5, by: expect.stringMatching(/agent|You/i) });
+    expect(row).toMatchObject({
+      action: "Plate",
+      qty: whole(5),
+      by: expect.stringMatching(/agent|You/i),
+    });
     // A dish that is not the plate's is answered in the kitchen's words, with the choices.
     const wrong = await call(logs, "tools/call", {
       name: "post_log",
@@ -705,7 +710,7 @@ describe("the MCP server", () => {
     expect(row).toMatchObject({
       service_id: lunch,
       item_id: k.catalogue.chapati,
-      qty: 2,
+      qty: whole(2),
       person_id: k.ids.jovial,
     });
     const history = (await k.jovial.get(`${w}/history`)).json.events.map(

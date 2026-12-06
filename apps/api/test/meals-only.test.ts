@@ -1,4 +1,5 @@
 import type { Bundle } from "@alimentation/core";
+import { whole } from "@alimentation/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FieldCipher } from "../src/crypto/fields.ts";
 import { Keyring, loadWorkspaceKeys, newWorkspaceKeys } from "../src/crypto/keys.ts";
@@ -46,7 +47,7 @@ async function mealsKitchen(): Promise<{
     action: "Extra",
     serviceId: ids.lunch,
     itemId: ids.bhakri,
-    qty: 2,
+    qty: whole(2),
   });
   await svc.addLog(smruti, {
     date: "2026-10-16",
@@ -101,7 +102,7 @@ describe("a kitchen without money, as the service keeps it", () => {
     expect(s).toMatchObject({
       month: "2026-10",
       closed: true,
-      counts: { addOns: { [ids.bhakri]: 2 } },
+      counts: { addOns: { [ids.bhakri]: whole(2) } },
     });
     expect(Object.keys(s ?? {}).sort()).toEqual(
       ["basis", "closed", "counts", "month", "name", "personId"].sort(),
@@ -510,7 +511,7 @@ describe("a kitchen without money, over HTTP", () => {
       /rowTotal|mealPrice|addOnAmount|leaveAmount|amount/,
     );
     expect(ledger.json.rows.find((d: { date: string }) => d.date === "2026-10-01")).toMatchObject({
-      addOns: [{ itemId: kitchen.catalogue.bhakri, qty: 2 }],
+      addOns: [{ itemId: kitchen.catalogue.bhakri, qty: whole(2) }],
     });
   });
 

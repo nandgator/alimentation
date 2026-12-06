@@ -198,7 +198,7 @@ export async function seed(owner: pg.Pool): Promise<Seeded> {
         opts.service ?? null,
         opts.item ?? null,
         opts.kind ?? null,
-        qty,
+        qty === null ? null : qty * 120,
         by,
       ],
     );

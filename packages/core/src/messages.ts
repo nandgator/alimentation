@@ -50,6 +50,9 @@ export const MSG = {
   shape3: "Choose who this is for.",
   qtyRequired: "Enter how many.",
   qtyRange: (max: number): string => `How many must be a whole number between 1 and ${max}.`,
+  partsInUse:
+    "Some of this has already been recorded in parts, so it cannot go back to whole units.",
+  notInParts: "That dish is not counted in parts. Use a whole number.",
   qtyNotAllowed: "A quantity only applies to an extra.",
   roleCannot: "Only the supplier can mark the kitchen off.",
   forSelfOnly: "You can only log for yourself.",

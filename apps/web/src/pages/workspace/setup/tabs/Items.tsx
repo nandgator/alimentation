@@ -1,6 +1,7 @@
 import { addDays, type CatalogueItemDto, type ItemKind, type Service } from "@alimentation/core";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { Controller } from "react-hook-form";
 import { z } from "zod";
 import { api, getJson, postJson } from "@/api";
 import {
@@ -27,9 +28,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { FieldContent, FieldDescription, FieldTitle } from "@/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldTitle,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
 import { inOrder, retiredBy, standing } from "../../../../catalogue.ts";
 import { date, money } from "../../../../format.ts";
 import { DEFAULT_NEW } from "../../../../plates.ts";
@@ -105,6 +113,7 @@ const itemSchema = z
       .min(1, "Enter what it is counted in, such as plate")
       .max(20, "Use 20 characters or fewer"),
     maxQty: z.string(),
+    fractions: z.boolean(),
   })
   .superRefine((v, ctx) => {
     if (v.kind === "meal") return;
@@ -148,6 +157,7 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
     name: "",
     unit: DEFAULT_NEW.meal.unit,
     maxQty: String(DEFAULT_NEW.addon.maxQty),
+    fractions: false,
   });
   const kind = form.watch("kind");
   return (
@@ -166,6 +176,7 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
             name: v.name,
             unit: v.unit,
             maxQty: v.kind === "meal" ? DEFAULT_NEW.meal.maxQty : Number(v.maxQty),
+            fractions: v.kind !== "meal" && v.fractions,
           });
         } catch (e) {
           throw aboutName(e);
@@ -209,6 +220,30 @@ function AddItem({ onClose, onDone }: { onClose: () => void; onDone: () => void 
         >
           {(f) => <CountInput {...f} maxLength={2} />}
         </FormField>
+      ) : null}
+      {kind !== "meal" ? (
+        <Controller
+          control={form.control}
+          name="fractions"
+          render={({ field }) => (
+            <Field orientation="horizontal">
+              <Switch
+                id="item-fractions"
+                checked={field.value}
+                onCheckedChange={(on) => field.onChange(on)}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor="item-fractions" className="font-normal">
+                  Can be taken in parts
+                </FieldLabel>
+                <FieldDescription>
+                  Half a plate, a quarter of a cup. Off: only whole numbers. You can turn it on
+                  later; once something is recorded in parts it cannot go back.
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+          )}
+        />
       ) : null}
     </FormModal>
   );
@@ -476,6 +511,19 @@ export function ItemsTab() {
   const items = useLoad(() => getJson<CatalogueItemDto[]>(`${ws.api}/catalogue`), ws.api);
   const [adding, setAdding] = useState<"service" | "item" | null>(null);
   const [rename, setRename] = useState<Target | null>(null);
+  const setParts = async (item: CatalogueItemDto) => {
+    try {
+      await api.patch(`${ws.api}/catalogue/${item.id}`, { fractions: !item.fractions });
+      toast.success(
+        item.fractions
+          ? `${item.name} is counted in whole units.`
+          : `${item.name} can be taken in parts.`,
+      );
+      done();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That did not save.");
+    }
+  };
   const [retire, setRetire] = useState<Target | null>(null);
   const [plate, setPlate] = useState<CatalogueItemDto | null>(null);
   const all = items.data ?? (boot.catalogue as CatalogueItemDto[]);
@@ -507,7 +555,12 @@ export function ItemsTab() {
       sort: kindOf,
       facet: { label: "Type", value: kindOf },
     },
-    { id: "unit", header: "Counted in", cell: (i) => i.unit, search: (i) => i.unit },
+    {
+      id: "unit",
+      header: "Counted in",
+      cell: (i) => (i.fractions ? `${i.unit} · in parts` : i.unit),
+      search: (i) => i.unit,
+    },
     {
       id: "max",
       header: "Most in one entry",
@@ -547,6 +600,16 @@ export function ItemsTab() {
         <DropdownMenuItem disabled={!ws.writable} onClick={() => setRename(target(row))}>
           Rename
         </DropdownMenuItem>
+        {target(row).what === "item" && (target(row).row as CatalogueItemDto).kind !== "meal" ? (
+          <DropdownMenuItem
+            disabled={!ws.writable}
+            onClick={() => void setParts(target(row).row as CatalogueItemDto)}
+          >
+            {(target(row).row as CatalogueItemDto).fractions
+              ? "Count in whole units only"
+              : "Allow parts (half, quarter)"}
+          </DropdownMenuItem>
+        ) : null}
         {canRetire(row) ? (
           <DropdownMenuItem
             variant="destructive"
@@ -591,7 +654,9 @@ export function ItemsTab() {
           mobile={{
             title: (i) => i.name,
             description: (i) =>
-              [kindOf(i), i.unit, priceOf(i)].filter((x) => x !== null && x !== "").join(" · "),
+              [kindOf(i), i.fractions ? `${i.unit} · in parts` : i.unit, priceOf(i)]
+                .filter((x) => x !== null && x !== "")
+                .join(" · "),
             trailing: (i) => <Standing row={i} today={boot.today} />,
           }}
           empty={
