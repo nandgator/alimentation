@@ -83,9 +83,8 @@ function OptionalDate({ label, ...props }: ComponentProps<typeof DateField> & { 
           size="icon"
           aria-label={`Clear ${label}`}
           onClick={() => props.onChange("")}
-        >
-          <XIcon aria-hidden="true" />
-        </Button>
+          icon={<XIcon />}
+        ></Button>
       ) : null}
     </div>
   );

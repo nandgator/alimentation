@@ -48,8 +48,12 @@ const EMPTY_NOTE: Record<TabValue, string> = {
 function PrimaryAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   const wide = useMediaQuery("(min-width: 1024px)");
   const button = (
-    <Button type="button" onClick={onClick} className={wide ? undefined : "w-full"}>
-      <BanknoteIcon aria-hidden="true" data-icon="inline-start" />
+    <Button
+      type="button"
+      onClick={onClick}
+      className={wide ? undefined : "w-full"}
+      icon={<BanknoteIcon />}
+    >
       {children}
     </Button>
   );

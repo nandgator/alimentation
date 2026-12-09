@@ -135,8 +135,8 @@ function PeopleList() {
       variant="ghost"
       size="sm"
       onClick={() => downloadCsv("people.csv", peopleToCsv(ws.boot.people))}
+      icon={<DownloadIcon />}
     >
-      <DownloadIcon aria-hidden="true" data-icon="inline-start" />
       Export CSV
     </Button>
   );
@@ -153,12 +153,11 @@ function PeopleList() {
               variant="outline"
               disabled={!ws.writable}
               onClick={() => setImporting(true)}
+              icon={<UploadIcon />}
             >
-              <UploadIcon aria-hidden="true" data-icon="inline-start" />
               Import
             </Button>
-            <Button type="button" disabled={!ws.writable} onClick={dialogs.add}>
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
+            <Button type="button" disabled={!ws.writable} onClick={dialogs.add} icon={<PlusIcon />}>
               Add a person
             </Button>
           </>

@@ -236,8 +236,12 @@ export function AgentKeys() {
       <LoadProblem error={list.error} onRetry={list.reload} />
       {fresh ? <FreshKey made={fresh} onDone={() => setFresh(null)} /> : null}
       <div>
-        <Button type="button" disabled={!ws.writable} onClick={() => setMaking(true)}>
-          <PlusIcon aria-hidden="true" data-icon="inline-start" />
+        <Button
+          type="button"
+          disabled={!ws.writable}
+          onClick={() => setMaking(true)}
+          icon={<PlusIcon />}
+        >
           New key
         </Button>
       </div>

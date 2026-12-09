@@ -436,9 +436,8 @@ export function Audit() {
                       aria-label="Previous page"
                       disabled={page <= 1}
                       onClick={() => setPage(String(page - 1))}
-                    >
-                      <ChevronLeftIcon aria-hidden="true" />
-                    </Button>
+                      icon={<ChevronLeftIcon />}
+                    ></Button>
                     <Button
                       type="button"
                       variant="outline"
@@ -446,9 +445,8 @@ export function Audit() {
                       aria-label="Next page"
                       disabled={page >= pages}
                       onClick={() => setPage(String(page + 1))}
-                    >
-                      <ChevronRightIcon aria-hidden="true" />
-                    </Button>
+                      icon={<ChevronRightIcon />}
+                    ></Button>
                   </>
                 ) : null}
               </div>

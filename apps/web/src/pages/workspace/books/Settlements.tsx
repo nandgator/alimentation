@@ -151,8 +151,12 @@ export function Settlements() {
   const [open, setOpen] = useState(false);
   const hasConsumers = ws.boot.people.some((p) => p.role === "consumer");
   const record = (
-    <Button type="button" disabled={!ws.writable || !hasConsumers} onClick={() => setOpen(true)}>
-      <PlusIcon aria-hidden="true" data-icon="inline-start" />
+    <Button
+      type="button"
+      disabled={!ws.writable || !hasConsumers}
+      onClick={() => setOpen(true)}
+      icon={<PlusIcon />}
+    >
       Record a correction
     </Button>
   );

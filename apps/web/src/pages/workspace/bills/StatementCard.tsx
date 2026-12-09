@@ -93,12 +93,15 @@ export function StatementActions({
 }) {
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => void share(s, name)}>
-        <Share2Icon aria-hidden="true" data-icon="inline-start" />
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => void share(s, name)}
+        icon={<Share2Icon />}
+      >
         Share receipt
       </Button>
-      <Button type="button" variant="outline" onClick={() => window.print()}>
-        <PrinterIcon aria-hidden="true" data-icon="inline-start" />
+      <Button type="button" variant="outline" onClick={() => window.print()} icon={<PrinterIcon />}>
         Print
       </Button>
     </>

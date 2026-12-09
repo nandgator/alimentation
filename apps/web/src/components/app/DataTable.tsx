@@ -479,18 +479,16 @@ export function DataTable<T extends RowData>({
                 aria-label="Previous page"
                 disabled={!table.getCanPreviousPage()}
                 onClick={() => table.previousPage()}
-              >
-                <ChevronLeftIcon aria-hidden="true" />
-              </Button>
+                icon={<ChevronLeftIcon />}
+              ></Button>
               <Button
                 variant="outline"
                 size="icon"
                 aria-label="Next page"
                 disabled={!table.getCanNextPage()}
                 onClick={() => table.nextPage()}
-              >
-                <ChevronRightIcon aria-hidden="true" />
-              </Button>
+                icon={<ChevronRightIcon />}
+              ></Button>
             </div>
           ) : null}
         </div>

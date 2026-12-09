@@ -350,11 +350,10 @@ test.describe("Meals", () => {
     const member: BrowserContext = await browser.newContext({ ...info.project.use });
     const mp = await member.newPage();
     const { slug, w, id } = await seed(page, mp, "dup");
-    // The day the consumer's form opens on: the first working day after the kitchen's today.
+    // The day the consumer's form opens on: the kitchen's today, or the first working day after it.
     const boot = (await (await page.request.get(`${w}/bootstrap`)).json()) as { today: string };
     const first = new Date(`${boot.today}T00:00:00Z`);
-    do first.setUTCDate(first.getUTCDate() + 1);
-    while ([0, 6].includes(first.getUTCDay()));
+    while ([0, 6].includes(first.getUTCDay())) first.setUTCDate(first.getUTCDate() + 1);
     const logged = await page.request.post(`${w}/log`, {
       data: {
         date: first.toISOString().slice(0, 10),

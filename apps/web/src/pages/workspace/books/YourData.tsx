@@ -419,6 +419,7 @@ function Export() {
           variant="outline"
           loading={act.busy}
           loadingText="Preparing the copy…"
+          icon={<DownloadIcon />}
           onClick={() =>
             void act.run(async () => {
               const res = await fetch(`${ws.api}/export`, { credentials: "same-origin" });
@@ -427,7 +428,6 @@ function Export() {
             })
           }
         >
-          <DownloadIcon aria-hidden="true" data-icon="inline-start" />
           Download everything (JSON)
         </Button>
       </div>

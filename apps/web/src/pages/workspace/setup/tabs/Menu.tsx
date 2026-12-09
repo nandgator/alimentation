@@ -150,8 +150,8 @@ export function MenuTab() {
             type="button"
             disabled={!ws.writable || !canMake || !menus.data}
             onClick={() => setOpen(true)}
+            icon={<PlusIcon />}
           >
-            <PlusIcon aria-hidden="true" data-icon="inline-start" />
             New menu
           </Button>
         }
@@ -188,8 +188,8 @@ export function MenuTab() {
                       size="sm"
                       disabled={!ws.writable}
                       onClick={() => setEditing(newest)}
+                      icon={<PencilIcon />}
                     >
-                      <PencilIcon aria-hidden="true" data-icon="inline-start" />
                       Edit
                     </Button>
                   </div>
@@ -209,8 +209,8 @@ export function MenuTab() {
                           className="mb-3"
                           disabled={!ws.writable}
                           onClick={() => setEditing(m)}
+                          icon={<PencilIcon />}
                         >
-                          <PencilIcon aria-hidden="true" data-icon="inline-start" />
                           Edit
                         </Button>
                         <MenuView menu={m} working={working} />

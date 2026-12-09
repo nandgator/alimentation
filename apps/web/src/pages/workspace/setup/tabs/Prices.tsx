@@ -408,8 +408,8 @@ export function PricesTab() {
             type="button"
             disabled={!ws.writable || !menus.data || menus.data.length === 0}
             onClick={() => setOpen(true)}
+            icon={<PlusIcon />}
           >
-            <PlusIcon aria-hidden="true" data-icon="inline-start" />
             Add prices
           </Button>
         }

@@ -864,8 +864,12 @@ export function ItemsTab() {
             : "Meals, the dishes on their plates, and extras. The menu puts meals on days."
         }
         actions={
-          <Button type="button" disabled={!ws.writable} onClick={() => setAdding("item")}>
-            <PlusIcon aria-hidden="true" data-icon="inline-start" />
+          <Button
+            type="button"
+            disabled={!ws.writable}
+            onClick={() => setAdding("item")}
+            icon={<PlusIcon />}
+          >
             Add an item
           </Button>
         }
@@ -903,8 +907,12 @@ export function ItemsTab() {
         title={liveServices.length > 1 ? "Services" : "Service"}
         description="The times of day the kitchen serves."
         actions={
-          <Button type="button" disabled={!ws.writable} onClick={() => setAdding("service")}>
-            <PlusIcon aria-hidden="true" data-icon="inline-start" />
+          <Button
+            type="button"
+            disabled={!ws.writable}
+            onClick={() => setAdding("service")}
+            icon={<PlusIcon />}
+          >
             Add a service
           </Button>
         }
@@ -938,8 +946,12 @@ export function ItemsTab() {
         title="Diets"
         description="Meals and dishes carry one, and each person has one. Where a plate offers a swap in a person's diet, they are served it without asking."
         actions={
-          <Button type="button" disabled={!ws.writable} onClick={() => setAdding("diet")}>
-            <PlusIcon aria-hidden="true" data-icon="inline-start" />
+          <Button
+            type="button"
+            disabled={!ws.writable}
+            onClick={() => setAdding("diet")}
+            icon={<PlusIcon />}
+          >
             Add a diet
           </Button>
         }

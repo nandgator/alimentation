@@ -332,8 +332,8 @@ function ImportBody({ onOpenChange }: { onOpenChange: (open: boolean) => void })
                   variant="outline"
                   size="sm"
                   onClick={() => pickFile(".csv,.tsv,.txt,text/csv,text/plain", readFile)}
+                  icon={<UploadIcon />}
                 >
-                  <UploadIcon aria-hidden="true" data-icon="inline-start" />
                   Choose a file
                 </Button>
                 <Button

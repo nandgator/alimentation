@@ -124,8 +124,7 @@ export function Places() {
   const sole = me?.account ? soleKitchen(me, asked) : null;
   if (sole) return <Redirect to={`/w/${sole}`} replace />;
   const newKitchen = (
-    <Button nativeButton={false} render={<Link href="/app/new" />}>
-      <PlusIcon aria-hidden="true" data-icon="inline-start" />
+    <Button nativeButton={false} render={<Link href="/app/new" />} icon={<PlusIcon />}>
       New kitchen
     </Button>
   );

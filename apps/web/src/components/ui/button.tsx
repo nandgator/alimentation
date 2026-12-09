@@ -1,5 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
+import { cloneElement, isValidElement } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,8 @@ const buttonVariants = cva(
 /**
  * A button. `loading` marks the action as in progress (FRM-10): a spinner goes before the label, the button
  * stops taking presses and says it is busy, and `loadingText` replaces the label while it is (for "Saving…").
+ * `icon` is the icon before the label (the "+" of an add action): it is hidden from assistive technology and
+ * sized and padded for the button, and the spinner takes its place while the button is loading.
  */
 function Button({
   className,
@@ -50,11 +53,16 @@ function Button({
   size = "default",
   loading = false,
   loadingText,
+  icon,
   children,
   disabled,
   ...props
 }: ButtonPrimitive.Props &
-  VariantProps<typeof buttonVariants> & { loading?: boolean; loadingText?: React.ReactNode }) {
+  VariantProps<typeof buttonVariants> & {
+    loading?: boolean;
+    loadingText?: React.ReactNode;
+    icon?: React.ReactElement<Record<string, unknown>>;
+  }) {
   return (
     <ButtonPrimitive
       data-slot="button"
@@ -64,7 +72,11 @@ function Button({
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading ? <Spinner aria-hidden="true" role="presentation" /> : null}
+      {loading ? (
+        <Spinner aria-hidden="true" role="presentation" />
+      ) : isValidElement(icon) ? (
+        cloneElement(icon, { "aria-hidden": "true", "data-icon": "inline-start" })
+      ) : null}
       {loading && loadingText !== undefined ? loadingText : children}
     </ButtonPrimitive>
   );

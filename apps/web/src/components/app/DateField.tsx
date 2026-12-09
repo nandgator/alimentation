@@ -110,8 +110,8 @@ export function DateField({
       )}
       onClick={narrow ? () => setOpen(true) : undefined}
       {...props}
+      icon={<CalendarIcon />}
     >
-      <CalendarIcon aria-hidden="true" />
       {value ? showDate(value) : placeholder}
     </Button>
   );

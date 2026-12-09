@@ -520,8 +520,8 @@ export function NewKitchen() {
           className="-ml-2 mb-2"
           nativeButton={false}
           render={<Link href="/app" />}
+          icon={<ArrowLeftIcon />}
         >
-          <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />
           Your kitchens
         </Button>
         <PageHeader

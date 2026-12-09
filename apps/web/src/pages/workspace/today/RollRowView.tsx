@@ -180,18 +180,16 @@ export function RollRowView({
                 variant="outline"
                 aria-label={`Accept ${person.name}'s ask`}
                 onClick={() => onAccept(r.id)}
-              >
-                <CheckIcon aria-hidden="true" />
-              </Button>
+                icon={<CheckIcon />}
+              ></Button>
               <Button
                 type="button"
                 size="icon-sm"
                 variant="ghost"
                 aria-label={`Decline ${person.name}'s ask`}
                 onClick={() => onDecline(r.id)}
-              >
-                <XIcon aria-hidden="true" />
-              </Button>
+                icon={<XIcon />}
+              ></Button>
             </span>
           ) : null}
         </div>
@@ -205,8 +203,8 @@ export function RollRowView({
               variant="outline"
               aria-label={`Change ${person.name}'s plate`}
               onClick={onPlate}
+              icon={<UtensilsCrossedIcon />}
             >
-              <UtensilsCrossedIcon aria-hidden="true" data-icon="inline-start" />
               Plate
             </Button>
           ) : null}
@@ -216,8 +214,8 @@ export function RollRowView({
               variant="outline"
               aria-label={`Add an extra for ${person.name}`}
               onClick={onExtra}
+              icon={<PlusIcon />}
             >
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
               Extra
             </Button>
           ) : null}
@@ -233,8 +231,8 @@ export function RollRowView({
                     aria-pressed={on}
                     aria-label={`${on ? "Take" : "Sign up"} ${person.name} ${on ? "off" : "for"} ${meal}`}
                     onClick={() => onJoin(sp.id, !on)}
+                    icon={<SparklesIcon />}
                   >
-                    <SparklesIcon aria-hidden="true" data-icon="inline-start" />
                     {on ? `Joined ${meal}` : `Join ${meal}`}
                   </Button>
                 );

@@ -475,8 +475,12 @@ export function PersonPage({ id }: { id: string }) {
         actions={
           <>
             {canInvite(member) && !off ? (
-              <Button type="button" disabled={!ws.writable} onClick={() => dialogs.invite(member)}>
-                <SendIcon aria-hidden="true" data-icon="inline-start" />
+              <Button
+                type="button"
+                disabled={!ws.writable}
+                onClick={() => dialogs.invite(member)}
+                icon={<SendIcon />}
+              >
                 {accountState(member, dialogs.invites) === "link-made" ? "New link" : "Invite"}
               </Button>
             ) : null}
@@ -485,8 +489,8 @@ export function PersonPage({ id }: { id: string }) {
               variant="outline"
               disabled={!ws.writable}
               onClick={() => dialogs.edit(member)}
+              icon={<PencilIcon />}
             >
-              <PencilIcon aria-hidden="true" data-icon="inline-start" />
               Edit
             </Button>
             {off ? (

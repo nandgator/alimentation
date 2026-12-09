@@ -232,8 +232,12 @@ function ImportHolidays({ onClose }: { onClose: () => void }) {
           take(e.dataTransfer.files[0]);
         }}
       >
-        <Button type="button" variant="outline" onClick={() => picker.current?.click()}>
-          <UploadIcon aria-hidden="true" data-icon="inline-start" />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => picker.current?.click()}
+          icon={<UploadIcon />}
+        >
           Choose a file
         </Button>
         <p className="text-sm text-muted-foreground">
@@ -389,12 +393,16 @@ export function HolidaysTab() {
               variant="outline"
               disabled={!ws.writable}
               onClick={() => setDialog("import")}
+              icon={<UploadIcon />}
             >
-              <UploadIcon aria-hidden="true" data-icon="inline-start" />
               Import
             </Button>
-            <Button type="button" disabled={!ws.writable} onClick={() => setDialog("add")}>
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
+            <Button
+              type="button"
+              disabled={!ws.writable}
+              onClick={() => setDialog("add")}
+              icon={<PlusIcon />}
+            >
               Add a holiday
             </Button>
           </>

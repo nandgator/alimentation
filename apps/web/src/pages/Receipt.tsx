@@ -123,8 +123,12 @@ export function ReceiptPage() {
               data.manifest.resumedAfterInterruption ? " (finished after an interruption)" : ""
             }`}
             actions={
-              <Button type="button" variant="outline" onClick={() => window.print()}>
-                <PrinterIcon aria-hidden="true" data-icon="inline-start" />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => window.print()}
+                icon={<PrinterIcon />}
+              >
                 Print
               </Button>
             }
@@ -166,8 +170,8 @@ export function ReceiptPage() {
                     onClick={() =>
                       void navigator.clipboard?.writeText(id).then(() => toast.success("Copied."))
                     }
+                    icon={<CopyIcon />}
                   >
-                    <CopyIcon aria-hidden="true" data-icon="inline-start" />
                     Copy
                   </Button>
                 </span>

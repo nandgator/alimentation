@@ -522,8 +522,8 @@ export function Daily() {
                     className="-ml-2"
                     aria-label={`Take ${itemName(boot, s.replace.mealId)} off the day`}
                     onClick={() => s.replace && void removeSpecial(s.replace)}
+                    icon={<XIcon />}
                   >
-                    <XIcon aria-hidden="true" data-icon="inline-start" />
                     Remove
                   </Button>
                 ) : null}
@@ -550,8 +550,8 @@ export function Daily() {
                     className="-ml-2"
                     aria-label={`Take ${itemName(boot, sp.mealId)} off the day`}
                     onClick={() => void removeSpecial(sp)}
+                    icon={<XIcon />}
                   >
-                    <XIcon aria-hidden="true" data-icon="inline-start" />
                     Remove
                   </Button>
                 ) : null}
@@ -564,8 +564,8 @@ export function Daily() {
                 size="sm"
                 className="self-start"
                 onClick={() => setSpecialFor(s.service.id)}
+                icon={<PlusIcon />}
               >
-                <PlusIcon aria-hidden="true" data-icon="inline-start" />
                 Add a special
               </Button>
             ) : null}
@@ -652,8 +652,8 @@ export function Daily() {
                   variant={selecting ? "secondary" : "outline"}
                   aria-pressed={selecting}
                   onClick={() => (selecting ? endSelect() : setSelecting(true))}
+                  icon={<CheckSquareIcon />}
                 >
-                  <CheckSquareIcon aria-hidden="true" data-icon="inline-start" />
                   {selecting ? "Done selecting" : "Select"}
                 </Button>
               ) : null}
@@ -739,8 +739,7 @@ export function Daily() {
   ) : null;
   const asksButton =
     ws.role !== "consumer" && pending.length > 0 ? (
-      <Button type="button" variant="outline" onClick={() => setAsksOpen(true)}>
-        <BellIcon aria-hidden="true" data-icon="inline-start" />
+      <Button type="button" variant="outline" onClick={() => setAsksOpen(true)} icon={<BellIcon />}>
         {pending.length === 1 ? "1 ask" : `${pending.length} asks`}
       </Button>
     ) : null;

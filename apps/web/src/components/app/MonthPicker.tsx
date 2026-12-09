@@ -38,9 +38,8 @@ export function MonthPicker({
         aria-label="Previous month"
         disabled={!!min && prev < min}
         onClick={() => onChange(prev)}
-      >
-        <ChevronLeftIcon aria-hidden="true" />
-      </Button>
+        icon={<ChevronLeftIcon />}
+      ></Button>
       <output aria-live="polite" className="min-w-36 text-center text-sm font-medium tabular-nums">
         {monthLong(value)}
       </output>
@@ -51,9 +50,8 @@ export function MonthPicker({
         aria-label="Next month"
         disabled={!!max && next > max}
         onClick={() => onChange(next)}
-      >
-        <ChevronRightIcon aria-hidden="true" />
-      </Button>
+        icon={<ChevronRightIcon />}
+      ></Button>
     </div>
   );
 }
