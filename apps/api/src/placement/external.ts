@@ -289,6 +289,7 @@ export const OUR_FUNCTIONS = [
   "guard_special_money",
   "guard_close",
   "keep_money_enabled",
+  "keep_service_mode",
   "money_enabled",
   "currency_in_use",
   "keep_currency",

@@ -31,6 +31,9 @@ export function standing(
 }
 
 /** The things still offered on `date`. */
+/** A service that counts nobody until they are added for a day. */
+export const onRequest = (s: { mode?: "everyone" | "request" }): boolean => s.mode === "request";
+
 export const liveOn = <T extends { archivedOn: IsoDate | null }>(xs: readonly T[], date: IsoDate) =>
   xs.filter((x) => !retiredBy(x, date));
 

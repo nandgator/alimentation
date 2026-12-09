@@ -92,7 +92,7 @@ export type Step =
       path: "/policies";
       body: { doc: unknown };
     }
-  | { kind: "service"; label: string; path: "/services"; body: { name: string } }
+  | { kind: "service"; label: string; path: "/services"; body: { name: string; mode?: "request" } }
   | {
       kind: "item";
       label: string;
@@ -361,7 +361,7 @@ export function planCopy(source: Snapshot, target: Snapshot, what: What): Plan {
       kind: "service",
       label: `Service: ${sv.name}`,
       path: "/services",
-      body: { name: sv.name },
+      body: { name: sv.name, ...(sv.mode === "request" ? { mode: "request" as const } : {}) },
     });
   }
   for (const [key, it] of want.items) {

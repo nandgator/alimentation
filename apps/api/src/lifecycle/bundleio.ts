@@ -98,7 +98,7 @@ export async function readBundleBody(
     tx.query<R>(
       "SELECT id, kind, name, unit, max_qty, fractions, diet_id, archived_on, created_by FROM catalogue_item",
     ),
-    tx.query<R>("SELECT id, name, position, archived_on, created_by FROM service"),
+    tx.query<R>("SELECT id, name, position, archived_on, mode, created_by FROM service"),
     tx.query<R>("SELECT id, name, position, archived_on, created_by FROM diet_tag"),
     tx.query<R>("SELECT id, person_id, service_id, active_from, active_to FROM person_service"),
     tx.query<R>("SELECT id, effective_from, note, created_by FROM menu"),
@@ -258,6 +258,7 @@ export async function readBundleBody(
         name: x.name as string,
         position: x.position as number,
         archivedOn: (x.archived_on as string | null) ?? null,
+        mode: x.mode as "everyone" | "request",
         createdBy: (x.created_by as string | null) ?? null,
       })),
       (x) => x.id,

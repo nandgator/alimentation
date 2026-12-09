@@ -42,6 +42,11 @@ export const MSG = {
   shapeJoinOnly: "Only joining a special takes a special.",
   serviceNotServed: "That service is not served on that day.",
   notEnrolled: "That person does not take that service on that date.",
+  onRequestDayByDay: "A service on request is added one day at a time, not as a stretch of days.",
+  notOnRequest: "That service counts everyone who takes it; nobody is added for a day.",
+  alreadyAdded: "That person is already added for that day.",
+  notAdded: "That person is not added for that day.",
+  addedHasChanges: "Take off that day's changes and extras first.",
   overlappingScope:
     "That overlaps something already logged for this day: a whole day and a single service cannot both be logged.",
   notADate: "A date is required.",

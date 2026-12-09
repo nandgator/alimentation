@@ -26,7 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { date, month, monthLong } from "@/format";
 import { useUrlState } from "@/hooks/use-url-state";
-import { describeEntry, serviceName } from "../../../catalogue.ts";
+import { describeEntry, onRequest, serviceName } from "../../../catalogue.ts";
 import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
 import {
@@ -94,7 +94,13 @@ function Overview({ member, invites }: { member: Member; invites: readonly Invit
   const ws = useWorkspace();
   const eats = useEats();
   const row = member.rows.find((r) => r.role === "consumer");
-  const mine = row ? ws.boot.enrolments.filter((e) => e.personId === row.id) : [];
+  const requestIds = new Set(ws.boot.services.filter(onRequest).map((s) => s.id));
+  const all = row ? ws.boot.enrolments.filter((e) => e.personId === row.id) : [];
+  const mine = all.filter((e) => !requestIds.has(e.serviceId));
+  // The days added to a service on request, soonest first; the ones already past are the history's.
+  const asked = all
+    .filter((e) => requestIds.has(e.serviceId) && e.activeFrom >= ws.boot.today)
+    .sort((a, b) => (a.activeFrom < b.activeFrom ? -1 : 1));
   const several = ws.boot.services.length >= 2;
   const st = row
     ? ws.boot.statements.find((s) => s.personId === row.id && s.month === ws.boot.currentMonth)
@@ -171,6 +177,18 @@ function Overview({ member, invites }: { member: Member; invites: readonly Invit
                         {e.activeTo ? ` until ${date(e.activeTo)}` : ""}
                       </li>
                     ))}
+                </ul>
+              </div>
+            ) : null}
+            {asked.length > 0 ? (
+              <div className="flex flex-col gap-1 text-sm">
+                <p className="font-medium">Added on request</p>
+                <ul className="flex flex-col gap-1 text-muted-foreground">
+                  {asked.map((e) => (
+                    <li key={`${e.serviceId}-${e.activeFrom}`}>
+                      {serviceName(ws.boot, e.serviceId)}: {date(e.activeFrom)}
+                    </li>
+                  ))}
                 </ul>
               </div>
             ) : null}

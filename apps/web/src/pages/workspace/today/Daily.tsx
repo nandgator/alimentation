@@ -45,6 +45,7 @@ import { AsksSheet } from "./AsksSheet.tsx";
 import { longDay, offDay, relativeDay, shortDay } from "./days.ts";
 import { LoadError } from "./LoadError.tsx";
 import { Prep } from "./Prep.tsx";
+import { RequestBar } from "./RequestBar.tsx";
 import { RollRowView, type RowMay } from "./RollRowView.tsx";
 import {
   buildRoll,
@@ -500,6 +501,9 @@ export function Daily() {
     const people = s.rows.filter((r) => r.state === "eating").length;
     return (
       <div className="flex flex-col gap-4">
+        {s.service.mode === "request" && !s.kitchenOff ? (
+          <RequestBar service={s} date={date} onChanged={afterWrite} />
+        ) : null}
         {s.kitchenOff ? null : (
           <div className="flex flex-col gap-2">
             {s.replace ? (

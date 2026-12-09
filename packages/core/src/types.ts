@@ -69,7 +69,15 @@ export interface Service {
   name: string;
   position: number;
   archivedOn: IsoDate | null;
+  /**
+   * `everyone`: whoever takes the service is counted on every day it is served. `request`: nobody is counted
+   * until they are added for a day, by themselves, a cook or an admin. Fixed when the service is made.
+   * Missing means `everyone`.
+   */
+  mode?: ServiceMode;
 }
+
+export type ServiceMode = "everyone" | "request";
 
 /** A consumer takes a service from `activeFrom` to `activeTo`, both days included. */
 export interface Enrolment {

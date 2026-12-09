@@ -58,6 +58,7 @@ export const serviceFromRow = (r: R): Service => ({
   name: r.name,
   position: r.position,
   archivedOn: r.archived_on ?? null,
+  mode: r.mode === "request" ? "request" : "everyone",
 });
 
 export const dietFromRow = (r: R): DietTag => ({
@@ -278,7 +279,7 @@ export const loadDiets = async (tx: Tx): Promise<DietTag[]> =>
     .sort((a, b) => a.position - b.position || byId(a, b));
 
 export const loadServices = async (tx: Tx): Promise<Service[]> =>
-  (await tx.query<R>("SELECT id, name, position, archived_on FROM service"))
+  (await tx.query<R>("SELECT id, name, position, archived_on, mode FROM service"))
     .map(serviceFromRow)
     .sort((a, b) => a.position - b.position || byId(a, b));
 

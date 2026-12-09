@@ -188,6 +188,9 @@ CREATE TABLE service (
   name       text NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
   position   smallint NOT NULL DEFAULT 0,
   archived_on date,
+  -- 'everyone': whoever takes the service is counted every day it is served. 'request': nobody is counted until
+  -- they are added for a day (a one-day row in person_service, made by the person, a cook or an admin).
+  mode       text NOT NULL DEFAULT 'everyone' CHECK (mode IN ('everyone', 'request')),
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid
 );
@@ -939,6 +942,17 @@ BEGIN
 END $$;
 CREATE TRIGGER service_keep_archived_once BEFORE UPDATE ON service
   FOR EACH ROW EXECUTE FUNCTION keep_archived_once();
+-- How a service counts people is fixed when it is made: retire it and add another to change it.
+CREATE FUNCTION keep_service_mode() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.mode IS DISTINCT FROM OLD.mode THEN
+    RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: how % counts people cannot change; retire it and add another', OLD.name USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER service_keep_mode BEFORE UPDATE ON service
+  FOR EACH ROW EXECUTE FUNCTION keep_service_mode();
 CREATE TRIGGER catalogue_item_keep_archived_once BEFORE UPDATE ON catalogue_item
   FOR EACH ROW EXECUTE FUNCTION keep_archived_once();
 CREATE TRIGGER diet_tag_keep_archived_once BEFORE UPDATE ON diet_tag
@@ -984,6 +998,11 @@ BEGIN
       RAISE EXCEPTION 'ALIMENTATION_RULE: only consumers take a service' USING ERRCODE = 'P0001';
     END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('person_service' || NEW.person_id::text, 0));
+    -- A service that is on request is added one day at a time.
+    IF EXISTS (SELECT 1 FROM service sv WHERE sv.id = NEW.service_id AND sv.mode = 'request')
+       AND NEW.active_to IS DISTINCT FROM NEW.active_from THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: a service on request is added for one day at a time' USING ERRCODE = 'P0001';
+    END IF;
     IF EXISTS (
          SELECT 1 FROM person_service x
           WHERE x.person_id = NEW.person_id AND x.service_id = NEW.service_id AND x.id <> NEW.id
@@ -1760,6 +1779,14 @@ CREATE POLICY person_service_read ON person_service FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR person_id = app_person());
 CREATE POLICY person_service_admin_write ON person_service FOR ALL
   USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+-- A day on a service that is on request is added or taken away by the person, a cook or an admin.
+CREATE POLICY person_service_request_write ON person_service FOR ALL
+  USING (
+    (app_role() = 'supplier' OR person_id = app_person())
+    AND EXISTS (SELECT 1 FROM service sv WHERE sv.id = service_id AND sv.mode = 'request'))
+  WITH CHECK (
+    (app_role() = 'supplier' OR person_id = app_person())
+    AND EXISTS (SELECT 1 FROM service sv WHERE sv.id = service_id AND sv.mode = 'request'));
 
 CREATE POLICY menu_read ON menu FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY menu_admin_insert ON menu FOR INSERT WITH CHECK (app_role() = 'admin');

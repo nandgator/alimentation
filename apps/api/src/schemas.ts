@@ -145,7 +145,18 @@ const Id = z.string().uuid();
 const WeekdayKey = z.string().regex(/^[0-6]$/);
 
 /** A new service, such as lunch or dinner. Its name is the kitchen's own and can be changed; it is never deleted. */
-export const CreateService = z.object({ name: z.string().min(1).max(40) });
+export const CreateService = z.object({
+  name: z.string().min(1).max(40),
+  /** `everyone` (the default): whoever takes it is counted. `request`: nobody is counted until added for a day. */
+  mode: z.enum(["everyone", "request"]).optional(),
+});
+
+/** One person added to a service that is on request, for one day. */
+export const ServiceDay = z.object({
+  personId: z.string().uuid(),
+  serviceId: z.string().uuid(),
+  date: IsoDate,
+});
 
 /** Rename a service, or retire it (once) from a date: `archived: true` means from today. */
 export const UpdateService = z.object({

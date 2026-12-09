@@ -24,6 +24,7 @@ import {
   checkPlateDecision,
   checkRateCard,
   checkRequest,
+  checkRequestDay,
   checkReversal,
   checkService,
   checkSpecial,
@@ -668,7 +669,9 @@ export class WorkspaceService {
     const ids =
       serviceIds ??
       (
-        await tx.query<R>("SELECT id FROM service WHERE archived_on IS NULL ORDER BY position, id")
+        await tx.query<R>(
+          "SELECT id FROM service WHERE archived_on IS NULL AND mode = 'everyone' ORDER BY position, id",
+        )
       ).map((r) => r.id as string);
     for (const serviceId of ids)
       await tx.query(
@@ -689,8 +692,9 @@ export class WorkspaceService {
     from: string,
   ): Promise<void> {
     const rows = await tx.query<R>(
-      `SELECT id, service_id, active_from, active_to FROM person_service
-        WHERE person_id = $1 AND (active_to IS NULL OR active_to >= $2) ORDER BY active_from`,
+      `SELECT ps.id, ps.service_id, ps.active_from, ps.active_to FROM person_service ps
+         JOIN service sv ON sv.id = ps.service_id AND sv.mode = 'everyone'
+        WHERE ps.person_id = $1 AND (ps.active_to IS NULL OR ps.active_to >= $2) ORDER BY ps.active_from`,
       [personId, from],
     );
     const covered = new Set<string>();
@@ -721,7 +725,8 @@ export class WorkspaceService {
   private async reachBack(tx: Tx, personId: string, was: string, now: string): Promise<void> {
     if (now >= was) return;
     await tx.query(
-      "UPDATE person_service SET active_from = $3 WHERE person_id = $1 AND active_from = $2",
+      `UPDATE person_service SET active_from = $3 WHERE person_id = $1 AND active_from = $2
+        AND service_id IN (SELECT id FROM service WHERE mode = 'everyone')`,
       [personId, was, now],
     );
   }
@@ -1270,7 +1275,10 @@ export class WorkspaceService {
   }
 
   /** A new service. Members already in the kitchen take it from the first of this month (or when they began). */
-  async addService(actor: Actor, input: { name: string }): Promise<{ id: string }> {
+  async addService(
+    actor: Actor,
+    input: { name: string; mode?: "everyone" | "request" },
+  ): Promise<{ id: string }> {
     this.assertWritable();
     this.mustBeAdmin(actor);
     const name = input.name.trim();
@@ -1278,11 +1286,13 @@ export class WorkspaceService {
       const data = await load();
       requireOk(checkService(prepare(data), actor, { id: null, name }));
       const [made] = await tx.query<R>(
-        `INSERT INTO service (name, position, created_by)
-         VALUES ($1, (SELECT coalesce(max(position) + 1, 0) FROM service), $2) RETURNING id`,
-        [name, actor.personId],
+        `INSERT INTO service (name, position, mode, created_by)
+         VALUES ($1, (SELECT coalesce(max(position) + 1, 0) FROM service), $3, $2) RETURNING id`,
+        [name, actor.personId, input.mode ?? "everyone"],
       );
       const id = must(made).id as string;
+      // On request, nobody takes it until they are added for a day.
+      if (input.mode === "request") return { id };
       const first = monthStart(monthOf(data.today));
       for (const p of data.people) {
         if (p.role !== "consumer" || p.activeFrom === null) continue;
@@ -1291,6 +1301,31 @@ export class WorkspaceService {
         await this.enrol(tx, p.id, from, [id]);
       }
       return { id };
+    });
+  }
+
+  /**
+   * Adds a person to a service that is on request for one day, or takes them off it. A consumer acts for
+   * themselves; the cook and the admin for anyone.
+   */
+  async setRequestDay(
+    actor: Actor,
+    input: { personId: string; serviceId: string; date: string },
+    remove: boolean,
+  ): Promise<void> {
+    this.assertWritable();
+    await this.run(actor, async (tx, load) => {
+      requireOk(checkRequestDay(prepare(await load()), actor, input, remove, this.local()));
+      if (remove)
+        await tx.query(
+          "DELETE FROM person_service WHERE person_id = $1 AND service_id = $2 AND active_from = $3 AND active_to = $3",
+          [input.personId, input.serviceId, input.date],
+        );
+      else
+        await tx.query(
+          "INSERT INTO person_service (person_id, service_id, active_from, active_to) VALUES ($1, $2, $3, $3)",
+          [input.personId, input.serviceId, input.date],
+        );
     });
   }
 
@@ -1335,7 +1370,9 @@ export class WorkspaceService {
     await this.run(actor, async (tx, load) => {
       requireOk(checkEnrolment(prepare(await load()), actor, personId, rows));
       const old = await tx.query<R>(
-        "SELECT id, service_id, active_from, active_to FROM person_service WHERE person_id = $1",
+        `SELECT ps.id, ps.service_id, ps.active_from, ps.active_to FROM person_service ps
+           JOIN service sv ON sv.id = ps.service_id AND sv.mode = 'everyone'
+          WHERE ps.person_id = $1`,
         [personId],
       );
       const key = (s: string, f: string) => `${s}|${f}`;

@@ -2,7 +2,7 @@ import type { Role } from "@alimentation/core";
 import type { Status } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { date } from "@/format";
-import { serviceName } from "../../../catalogue.ts";
+import { onRequest, serviceName } from "../../../catalogue.ts";
 import { takenOn } from "../../../enrolment.ts";
 import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
@@ -43,7 +43,11 @@ export function useEats() {
     const row = m.rows.find((r) => r.role === "consumer");
     if (!row) return "";
     const ids = takenOn(
-      ws.boot.enrolments.filter((e) => e.personId === row.id),
+      ws.boot.enrolments.filter(
+        (e) =>
+          e.personId === row.id &&
+          !ws.boot.services.some((s) => s.id === e.serviceId && onRequest(s)),
+      ),
       ws.boot.today,
     );
     return ids.map((id) => serviceName(ws.boot, id)).join(", ") || "None";

@@ -121,6 +121,16 @@ it starts. A new member takes every service. A member who only takes lunch is no
 for dinner on every day. If you change it later, the change applies from the date you give, and a
 month that is closed cannot be touched.
 
+**Who is counted.** When you add a service you choose how it counts people. _Everyone who takes it_
+is the usual: whoever takes the service is counted every day it is served, unless they skip. _Only
+on request_ is for something cooked for those who ask, such as an evening snack or a second helping
+of the sweet: nobody is counted until they are added for a day. A member adds themselves from **On
+request** on Home, the cook adds or takes off a person on **Today**, and you can do the same. A
+service on request is left out of each member's checklist on People, because it is added one day at
+a time; a member added for a day is billed for that day like any other meal. A member's cut-off, a
+closed month and a day the service is not served all apply. The choice is made when the service is
+added and cannot be changed later; retire it and add another to change it.
+
 ## The menu
 
 Open **Menu** and choose **New menu**. It is a grid with a row for each weekday and a column for

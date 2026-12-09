@@ -41,6 +41,7 @@ import { useAsks } from "../meals/useAsks.ts";
 import { PayDialog } from "../payments/PayDialog.tsx";
 import { relativeDay, shortDay } from "../today/days.ts";
 import { MenuCard } from "./MenuCard.tsx";
+import { requestDays } from "./requests.ts";
 import { SharesTotals } from "./SharesTotals.tsx";
 import { type DaySlot, nextDays, upcomingSpecials } from "./today.ts";
 
@@ -571,6 +572,95 @@ function Specials({ me, src }: Own) {
   );
 }
 
+/**
+ * A service that is on request counts nobody until they are added for a day: here the person adds themselves to
+ * the days they want it, and takes themselves off again, each with Undo.
+ */
+function OnRequest({ me }: Own) {
+  const ws = useWorkspace();
+  const { boot } = ws;
+  const today = boot.today as IsoDate;
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!me) return null;
+  const days = requestDays(boot, today, me.id);
+  if (days.length === 0) return null;
+  const set = async (d: (typeof days)[number], remove: boolean) => {
+    const body = { personId: me.id, serviceId: d.serviceId, date: d.date };
+    const key = `${d.serviceId}|${d.date}`;
+    const send = async (off: boolean) => {
+      if (off) await api.del(`${ws.api}/service-days/${me.id}/${d.serviceId}/${d.date}`);
+      else await api.post(`${ws.api}/service-days`, body);
+      ws.reload();
+    };
+    setBusy(key);
+    try {
+      await send(remove);
+      toast.undo(
+        remove
+          ? `${d.serviceName} on ${shortDay(d.date)} is off.`
+          : `${d.serviceName} on ${shortDay(d.date)} is on.`,
+        async () => {
+          try {
+            await send(!remove);
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Could not undo that.");
+          }
+        },
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That did not work. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const services = [...new Set(days.map((d) => d.serviceId))];
+  return (
+    <Card aria-labelledby="request-title">
+      <CardHeader>
+        <CardTitle>
+          <CardHeading id="request-title">On request</CardHeading>
+        </CardTitle>
+        <CardDescription>
+          {services.length === 1
+            ? `${days[0]?.serviceName} is only cooked for those who ask. Pick the days you want it.`
+            : "These are only cooked for those who ask. Pick the days you want them."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y">
+          {days.map((d) => {
+            const key = `${d.serviceId}|${d.date}`;
+            const when =
+              relativeDay(d.date, today) === shortDay(d.date)
+                ? shortDay(d.date)
+                : `${relativeDay(d.date, today)} · ${shortDay(d.date)}`;
+            return (
+              <li key={key} className="flex items-center justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <span className="font-medium">
+                    {services.length > 1 ? `${d.serviceName}: ` : ""}
+                    {d.mealName ?? d.serviceName}
+                  </span>
+                  <span className="block text-sm text-muted-foreground">{when}</span>
+                </span>
+                <Button
+                  variant={d.added ? "secondary" : "outline"}
+                  size="sm"
+                  aria-pressed={d.added}
+                  disabled={!ws.writable || busy === key}
+                  onClick={() => void set(d, d.added)}
+                >
+                  {d.added ? "Added" : "Add"}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 /** The kinds of record that are about the person (U21): their meals, payments and bills, not the kitchen's own edits. */
 const ABOUT_ME = new Set(["meal", "payment", "bill"]);
 
@@ -700,6 +790,7 @@ export function ConsumerHome() {
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <div className="flex flex-col gap-4">
             <Specials {...own} />
+            <OnRequest {...own} />
             <NextMeals {...own} />
           </div>
           <div className="flex flex-col gap-4">

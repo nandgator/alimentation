@@ -89,7 +89,7 @@ const nameRule = (max: number) =>
 function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const ws = useWorkspace();
   const form = useAppForm(
-    z.object({ name: z.string() }).superRefine((v, ctx) => {
+    z.object({ name: z.string(), mode: z.enum(["everyone", "request"]) }).superRefine((v, ctx) => {
       const names = serviceNames(v.name);
       if (names.length === 0)
         ctx.addIssue({ code: "custom", path: ["name"], message: "Enter a name." });
@@ -100,7 +100,7 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
           message: "Keep each name to 40 characters or fewer.",
         });
     }),
-    { name: "" },
+    { name: "", mode: "everyone" as const },
   );
   const count = serviceNames(form.watch("name")).length;
   return (
@@ -112,12 +112,12 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
       busyLabel="Adding…"
       onClose={onClose}
       serverFields={NAME_FIELD}
-      onSubmit={async ({ name }) => {
+      onSubmit={async ({ name, mode }) => {
         const names = serviceNames(name);
         const added: string[] = [];
         for (const one of names) {
           try {
-            await postJson(`${ws.api}/services`, { name: one });
+            await postJson(`${ws.api}/services`, { name: one, mode });
             added.push(one);
           } catch (e) {
             // The ones before it are made; the dialog stays open on the one that was refused, with the rest.
@@ -140,6 +140,27 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
       >
         {(f) => <Input {...f} autoComplete="off" />}
       </FormField>
+      <GroupField label="Who is counted">
+        {(labelId) => (
+          <RadioGroup
+            aria-labelledby={labelId}
+            className="grid gap-2 sm:grid-cols-2"
+            value={form.watch("mode")}
+            onValueChange={(v) => form.setValue("mode", v as "everyone" | "request")}
+          >
+            <CheckKind
+              value="everyone"
+              title="Everyone who takes it"
+              hint="Counted every day it is served, unless they skip. Lunch, usually."
+            />
+            <CheckKind
+              value="request"
+              title="Only on request"
+              hint="Nobody is counted until they, the cook or you add them for a day. Cannot be changed later."
+            />
+          </RadioGroup>
+        )}
+      </GroupField>
     </FormModal>
   );
 }
@@ -763,6 +784,11 @@ export function ItemsTab() {
 
   const serviceColumns: DataColumn<Service>[] = [
     { id: "name", header: "Name", cell: (s) => s.name, sort: (s) => s.name },
+    {
+      id: "counts",
+      header: "Counted",
+      cell: (s) => (s.mode === "request" ? "Only on request" : "Everyone who takes it"),
+    },
     { id: "status", header: "Status", cell: (s) => <Standing row={s} today={boot.today} /> },
   ];
 

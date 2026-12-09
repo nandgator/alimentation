@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { inOrder, liveOn } from "../../../catalogue.ts";
+import { inOrder, liveOn, onRequest } from "../../../catalogue.ts";
 import { rowsAfter, type Slot, sameRows, slotOf } from "../../../enrolment.ts";
 import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
@@ -139,8 +139,11 @@ function PersonDialogBody({
   // The row that carries the dates, the key and the services: the consumer's, else the main one.
   const target = member ? (member.rows.find((r) => r.role === "consumer") ?? member.main) : null;
   const keyFixed = !!target?.externalKey;
-  const mine = ws.boot.enrolments.filter((e) => e.personId === target?.id);
-  const choosable = inOrder(liveOn(ws.boot.services, today));
+  const standing = new Set(ws.boot.services.filter((s) => !onRequest(s)).map((s) => s.id));
+  const mine = ws.boot.enrolments.filter(
+    (e) => e.personId === target?.id && standing.has(e.serviceId),
+  );
+  const choosable = inOrder(liveOn(ws.boot.services, today)).filter((s) => !onRequest(s));
   const diets = ws.boot.diets.filter((d) => d.archivedOn === null || d.id === target?.dietId);
   const askDiet = diets.length > 0;
   const askServices = !!target && target.role === "consumer" && choosable.length >= 2;

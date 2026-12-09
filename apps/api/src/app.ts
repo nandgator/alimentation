@@ -130,6 +130,7 @@ import {
   RetentionWindow,
   ReverseClaim,
   ROLE_ORDER,
+  ServiceDay,
   SetEnrolments,
   SetLimits,
   SetLocale,
@@ -1208,6 +1209,17 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   );
   w.delete("/log/:id", async (c) => {
     await svc(c).removeLog(who(c), c.req.param("id"));
+    return saved(c, undefined, 204);
+  });
+
+  w.post("/service-days", async (c) => {
+    await svc(c).setRequestDay(who(c), await parse(c, ServiceDay), false);
+    return saved(c, undefined, 204);
+  });
+  w.delete("/service-days/:personId/:serviceId/:date", async (c) => {
+    const p = c.req.param();
+    const day = ServiceDay.parse({ personId: p.personId, serviceId: p.serviceId, date: p.date });
+    await svc(c).setRequestDay(who(c), day, true);
     return saved(c, undefined, 204);
   });
 

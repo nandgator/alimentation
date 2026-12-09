@@ -1169,8 +1169,10 @@ export function checkEnrolment(
   const out: Issue[] = [];
   const next: Enrolment[] = rows.map((r) => ({ ...r, personId }));
   for (const r of next) {
-    if (!p.data.services.some((s) => s.id === r.serviceId))
-      out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
+    const named = p.data.services.find((s) => s.id === r.serviceId);
+    if (!named) out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
+    else if ((named.mode ?? "everyone") === "request")
+      out.push(err("SHAPE", MSG.onRequestDayByDay));
     if (!isValidDate(r.activeFrom) || (r.activeTo !== null && !isValidDate(r.activeTo)))
       out.push(err("NOT_A_DATE", MSG.notADate));
     else if (r.activeTo !== null && r.activeTo < r.activeFrom) out.push(err("SHAPE", MSG.badSpan));
@@ -1180,7 +1182,10 @@ export function checkEnrolment(
     return [err("DUPLICATE", MSG.overlappingEnrolment)];
 
   // Months in which what the person takes differs between the old rows and the new, service by service.
-  const before = p.data.enrolments.filter((e) => e.personId === personId);
+  const onRequest = new Set(p.data.services.filter((s) => s.mode === "request").map((s) => s.id));
+  const before = p.data.enrolments.filter(
+    (e) => e.personId === personId && !onRequest.has(e.serviceId),
+  );
   const same = (a: Enrolment, b: Enrolment) =>
     a.serviceId === b.serviceId && a.activeFrom === b.activeFrom && a.activeTo === b.activeTo;
   const changed = [
@@ -1215,6 +1220,82 @@ export function checkEnrolment(
     const ci = closedIssue(p, actor, mo, isMonthClosed(p, personId, mo));
     if (ci && !out.some((i) => i.code === ci.code)) out.push(ci);
   }
+  return out;
+}
+
+/** One person added to, or taken off, a service that is on request, for one day. */
+export interface RequestDay {
+  personId: string;
+  serviceId: string;
+  date: IsoDate;
+}
+
+/**
+ * Whether a person may be added to a service that is on request for a day (or taken off it again). A consumer
+ * acts for themselves and is held to the kitchen's cut-off; the cook and the admin act for anyone. A month
+ * that is closed is judged like a log entry in it.
+ */
+export function checkRequestDay(
+  p: Prepared,
+  actor: Actor,
+  r: RequestDay,
+  remove: boolean,
+  now: LocalNow,
+): Issue[] {
+  if (!isValidDate(r.date)) return [err("NOT_A_DATE", MSG.notADate)];
+  const service = p.data.services.find((s) => s.id === r.serviceId);
+  if (!service) return [err("UNKNOWN_SERVICE", MSG.unknownService)];
+  if ((service.mode ?? "everyone") !== "request") return [err("SHAPE", MSG.notOnRequest)];
+  const person = p.data.people.find((x) => x.id === r.personId);
+  if (!person) return [err("UNKNOWN_PERSON", MSG.unknownPerson)];
+  if (person.role !== "consumer") return [err("NOT_A_CONSUMER", MSG.notAConsumer)];
+  if (actor.role === "consumer" && actor.personId !== r.personId)
+    return [err("FOR_SELF_ONLY", MSG.forSelfOnly)];
+
+  const out: Issue[] = [];
+  const policy = policyForMonth(p.data.policies, monthOf(r.date));
+  const held = enrolledOn(p, r.personId, r.serviceId, r.date);
+  if (remove) {
+    if (!held) out.push(err("NOT_ENROLLED", MSG.notAdded));
+    else if (
+      p.data.log.some(
+        (x) =>
+          x.date === r.date &&
+          x.personId === r.personId &&
+          x.serviceId === r.serviceId &&
+          (x.action === "Plate" || x.action === "Extra" || x.action === "Join"),
+      )
+    )
+      out.push(err("NO_CHANGE", MSG.addedHasChanges));
+  } else {
+    if (!policy.workingDays.includes(weekdayOf(r.date)))
+      out.push(err("NOT_WORKING_DAY", MSG.notWorkingDay));
+    if (!servesOn(menuOn(p, r.date), service, r.date))
+      out.push(err("SERVICE_NOT_SERVED", MSG.serviceNotServed));
+    if (!isActiveOn(person, r.date)) out.push(err("INACTIVE_ON_DATE", MSG.inactiveOnDate));
+    if (held) out.push(err("DUPLICATE", MSG.alreadyAdded));
+  }
+  const ci = closedIssue(p, actor, monthOf(r.date), isMonthClosed(p, r.personId, monthOf(r.date)));
+  if (ci) out.push(ci);
+  if (actor.role === "consumer" && policy.exceptionCutoff) {
+    const deadline = wallClock(
+      addDays(r.date, -policy.exceptionCutoff.daysBefore),
+      policy.exceptionCutoff.time,
+    );
+    if (wallClock(now.date, now.time) >= deadline)
+      out.push(
+        err(
+          "CUTOFF_PASSED",
+          MSG.cutoffPassedOn(
+            r.date,
+            policy.exceptionCutoff.time,
+            policy.exceptionCutoff.daysBefore,
+          ),
+        ),
+      );
+  }
+  if (r.date < now.date && !out.some((i) => i.code === "CUTOFF_PASSED"))
+    out.push(warn("LATE_ENTRY", MSG.lateEntry));
   return out;
 }
 

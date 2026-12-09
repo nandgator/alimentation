@@ -294,8 +294,15 @@ export async function importBundle(
       await insertMany(
         tx,
         "service",
-        ["id", "name", "position", "archived_on", "created_by"],
-        bundle.services.map((x) => [x.id, x.name, x.position, x.archivedOn, x.createdBy]),
+        ["id", "name", "position", "archived_on", "mode", "created_by"],
+        bundle.services.map((x) => [
+          x.id,
+          x.name,
+          x.position,
+          x.archivedOn,
+          x.mode ?? "everyone",
+          x.createdBy,
+        ]),
       );
       await insertMany(
         tx,

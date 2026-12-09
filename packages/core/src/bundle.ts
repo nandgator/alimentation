@@ -161,6 +161,7 @@ export const BundleSchema = z
           name: z.string().min(1).max(40),
           position: int.min(0).max(32767),
           archivedOn: nullable(date),
+          mode: z.enum(["everyone", "request"]).optional(),
           createdBy: nullable(uuid),
         })
         .strict(),
@@ -670,6 +671,7 @@ export function referenceProblems(b: BundleBody): string[] {
 
   const items = new Map(b.catalogue.map((i) => [i.id, i]));
   const services = new Set(b.services.map((s) => s.id));
+  const onRequest = new Set(b.services.filter((s) => s.mode === "request").map((s) => s.id));
   const people = new Map(b.people.map((p) => [p.id, p]));
   const item = (where: string, id: string) => {
     const i = items.get(id);
@@ -686,6 +688,8 @@ export function referenceProblems(b: BundleBody): string[] {
       out.push("enrolments: names someone who is not a consumer in the bundle");
     if (e.activeTo !== null && e.activeTo < e.activeFrom)
       out.push("enrolments: ends before it starts");
+    if (onRequest.has(e.serviceId) && e.activeTo !== e.activeFrom)
+      out.push("enrolments: a service on request is added one day at a time");
   }
   const spans = new Map<string, { from: string; to: string }[]>();
   for (const e of b.enrolments) {

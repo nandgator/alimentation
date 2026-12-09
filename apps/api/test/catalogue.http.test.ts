@@ -42,7 +42,9 @@ describe("the routes for what a kitchen serves", () => {
   it("lists the services and the catalogue to every role, in order, and the catalogue with prices", async () => {
     for (const who of [owner, jovial]) {
       const services = (await who.get(`${w}/services`)).json;
-      expect(services).toEqual([{ id: ids.lunch, name: "Lunch", position: 0, archivedOn: null }]);
+      expect(services).toEqual([
+        { id: ids.lunch, name: "Lunch", position: 0, archivedOn: null, mode: "everyone" },
+      ]);
       const items = (await who.get(`${w}/catalogue`)).json as { id: string; prices: unknown[] }[];
       expect(items.map((i) => i.id)).toEqual([ids.veg, ids.nonVeg, ids.chapati, ids.bhakri]);
       expect(items[0]?.prices).toEqual([{ serviceId: null, amount: 15000 }]);

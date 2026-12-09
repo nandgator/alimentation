@@ -172,6 +172,7 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
       "service.name",
       // A diet the kitchen names (Veg, Jain): a few words chosen by the admin, like a service.
       "diet_tag.name",
+      "service.mode",
       "catalogue_item.kind",
       "catalogue_item.name",
       "catalogue_item.unit",
