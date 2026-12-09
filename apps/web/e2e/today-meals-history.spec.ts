@@ -288,7 +288,7 @@ test.describe("Plates", () => {
     await expect(
       page.getByRole("list", { name: "On the plate" }).getByText("Egg curry"),
     ).toBeVisible();
-    await expect(page.getByText(/1 plate · Egg curry 1/)).toBeVisible();
+    await expect(page.getByText(/To cook: .*Egg curry 1/)).toBeVisible();
     await shot(page, info, "roll-plate-changed");
 
     // Select mode: tick the person, skip them in one batch, undo.

@@ -53,6 +53,17 @@ export interface FormDialogProps {
   size?: "default" | "wide";
 }
 
+// A dialog that closes takes its own history entry back, and that Back is heard by every other dialog still open
+// (the one beneath it, say) as if the person had pressed it. This listener is added first, so it runs before theirs
+// and tells them whether the Back they hear is one a dialog made itself.
+let ownBack = false;
+let heardOwnBack = false;
+if (typeof window !== "undefined")
+  window.addEventListener("popstate", () => {
+    heardOwnBack = ownBack;
+    ownBack = false;
+  });
+
 /**
  * A form in a dialog (FRM-04, FRM-17, NAV-16). On ≥768px a Dialog; below it a full-height bottom Sheet. Either way:
  * a header with a close button, a body that scrolls, and a footer that stays in view with the secondary action first
@@ -111,7 +122,7 @@ export function FormDialog({
       pushed.current = true;
     }, 0);
     const onPop = () => {
-      if (!pushed.current) return;
+      if (heardOwnBack || !pushed.current) return;
       pushed.current = false;
       if (dirtyRef.current) {
         window.history.pushState({ formDialog: token }, "");
@@ -126,7 +137,10 @@ export function FormDialog({
       // Only its own entry is taken back: a page the form moved on to (a new kitchen's, say) is left where it is.
       if (pushed.current) {
         pushed.current = false;
-        if (window.history.state?.formDialog === token) window.history.back();
+        if (window.history.state?.formDialog === token) {
+          ownBack = true;
+          window.history.back();
+        }
       }
     };
   }, [open, token]);
