@@ -154,7 +154,12 @@ export function Home() {
                 every payment, and what each person still owes.
               </p>
               <div className="actions load" style={cssVars({ "--d": "500ms" })}>
-                <Button size="lg" className="btn-field" render={<Link href={start} />}>
+                <Button
+                  size="lg"
+                  nativeButton={false}
+                  className="btn-field"
+                  render={<Link href={start} />}
+                >
                   {signedIn ? "Open your kitchen" : "Start your kitchen"}
                 </Button>
                 <a href="#try" className="textlink">

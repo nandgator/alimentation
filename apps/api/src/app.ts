@@ -834,7 +834,19 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     const account = key
       ? { id: key.accountId, email: key.email, name: key.displayName }
       : needAccount(c);
-    const handle = await deps.directory.bySlug(slug);
+    const handle = await deps.directory.bySlug(slug).catch(async (e: unknown) => {
+      // The records say a kitchen is here and its database says there is none (3D000: it was dropped under
+      // us, as a reset dev server does). Nothing can be opened or recovered, so its records here are removed
+      // and it leaves everyone's list; the keys are destroyed first, as in a wipe.
+      if ((e as { code?: string }).code !== "3D000") throw e;
+      const row = await deps.control.workspaceBySlug(slug);
+      if (row) {
+        await deps.control.destroyKeys(row.id);
+        deps.directory.invalidate(slug);
+        await deps.control.deleteWorkspaceAndOrphans(row.id);
+      }
+      throw new ApiError(410, "gone", "This workspace has been deleted.");
+    });
     // A key is for one kitchen, and does not say whether another exists.
     if (key && (!handle || key.workspaceId !== handle.row.id))
       throw new ApiError(
@@ -870,7 +882,8 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     const cacheKey = `${handle.row.id}|${account.id}`;
     let hit = actorCache.get(cacheKey);
     if (!hit || deps.now().getTime() - hit.at > 60_000) {
-      hit = { at: deps.now().getTime(), actors: await resolveActors(handle.appDb, account.id) };
+      const actors = await resolveActors(handle.appDb, account.id);
+      hit = { at: deps.now().getTime(), actors };
       actorCache.set(cacheKey, hit);
     }
     if (hit.actors.length === 0) throw forbidden("You are not a member of this workspace.");

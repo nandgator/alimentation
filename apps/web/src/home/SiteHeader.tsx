@@ -39,7 +39,12 @@ export function SiteHeader({ chapters }: { chapters?: ReactNode }) {
             </a>
           ))}
         </nav>
-        <Button variant="outline" size="sm" render={<Link href={signedIn ? "/app" : "/signin"} />}>
+        <Button
+          variant="outline"
+          size="sm"
+          nativeButton={false}
+          render={<Link href={signedIn ? "/app" : "/signin"} />}
+        >
           {signedIn ? "Open your kitchen" : "Sign in"}
         </Button>
       </div>
