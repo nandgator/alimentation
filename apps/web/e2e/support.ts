@@ -59,8 +59,11 @@ export async function expectNoSidewaysScroll(page: Page, where: string) {
 
 export async function shot(page: Page, info: TestInfo, name: string) {
   await expectNoSidewaysScroll(page, name);
+  // A full-page capture makes the browser resize the viewport for a moment, which with a dialog open flips the
+  // shell to its phone layout and remounts the page under it, so the dialog is gone. A dialog is taken as seen.
+  const fullPage = (await page.locator("[role=dialog]").count()) === 0;
   const take = () =>
-    page.screenshot({ path: info.outputPath(`${info.project.name}-${name}.png`), fullPage: true });
+    page.screenshot({ path: info.outputPath(`${info.project.name}-${name}.png`), fullPage });
   try {
     await take();
   } catch (e) {
