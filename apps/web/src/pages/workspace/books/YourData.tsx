@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { count, date } from "@/format";
+import { forgetKitchen } from "@/pwa";
 import { bytesWords, monthWords, type Retention } from "../../../retention.ts";
 import { useSession } from "../../../session.tsx";
 import { useWorkspace } from "../context.tsx";
@@ -480,6 +481,7 @@ function Wipe() {
               // longer include it (a person with one kitchen is taken into it, and this one must not be), and they
               // land on their kitchens, which may be none. The receipt, which names no one, is one tap away.
               const receipt = r.receipt.workspaceId;
+              await forgetKitchen(ws.slug);
               await refresh();
               navigate("/app");
               toast.success("Kitchen deleted.", {

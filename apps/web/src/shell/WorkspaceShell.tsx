@@ -9,6 +9,7 @@ import { KitchenTitle } from "../hooks/use-page-title.ts";
 import { ALL_KITCHENS } from "../kitchens.ts";
 import { type Workspace, WorkspaceProvider } from "../pages/workspace/context.tsx";
 import { homeOf, ROLE_LABEL, switchTarget } from "../pages/workspace/sections.ts";
+import { forgetKitchen } from "../pwa.ts";
 import { DesktopShell } from "./DesktopShell.tsx";
 import { PageBoundary } from "./PageBoundary.tsx";
 import { PhoneShell } from "./PhoneShell.tsx";
@@ -161,6 +162,11 @@ function Kitchen({ slug }: { slug: string }) {
     [slug, reload],
   );
   const boot = patched && patched.base === res.data ? patched.boot : res.data?.data;
+
+  const errorStatus = res.error?.status;
+  useEffect(() => {
+    if (errorStatus === 410) void forgetKitchen(slug);
+  }, [errorStatus, slug]);
 
   if (res.error && !res.data) {
     const status = res.error.status;

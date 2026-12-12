@@ -17,6 +17,7 @@ import {
   toast,
   useAppForm,
 } from "@/components/app";
+import { ConfirmAction } from "@/components/app/ConfirmAction";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -24,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlState } from "@/hooks";
 import { count } from "../format.ts";
+import { forgetKitchen } from "../pwa.ts";
 import { useSession } from "../session.tsx";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
 import { LoadProblem, useLoad } from "./outside/parts.tsx";
@@ -398,6 +400,7 @@ const RETENTION = {
 
 function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }) {
   const [editing, setEditing] = useState<Row | null>(null);
+  const [wiping, setWiping] = useState<Row | null>(null);
   const release = useRun();
   return (
     <>
@@ -485,24 +488,55 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
           ),
         }}
         rowLabel={(w) => w.slug}
-        rowActions={(w) =>
-          w.state === "ACTIVE" && !data.capacity.dedicated ? (
-            <DropdownMenuItem onClick={() => setEditing(w)}>Edit limits</DropdownMenuItem>
-          ) : w.state === "MIGRATING" ? (
-            <DropdownMenuItem
-              onClick={() =>
-                void release.run(async () => {
-                  await api.post(`/api/platform/workspaces/${w.slug}/release`);
-                  toast.success("Released: writing is open again.");
-                  onChange();
-                })
-              }
-            >
-              Release
+        rowActions={(w) => (
+          <>
+            {w.state === "ACTIVE" && !data.capacity.dedicated ? (
+              <DropdownMenuItem onClick={() => setEditing(w)}>Edit limits</DropdownMenuItem>
+            ) : null}
+            {w.state === "MIGRATING" ? (
+              <DropdownMenuItem
+                onClick={() =>
+                  void release.run(async () => {
+                    await api.post(`/api/platform/workspaces/${w.slug}/release`);
+                    toast.success("Released: writing is open again.");
+                    onChange();
+                  })
+                }
+              >
+                Release
+              </DropdownMenuItem>
+            ) : null}
+            {/* The way out for a kitchen that will not open, so its own Your data page cannot be reached. */}
+            <DropdownMenuItem variant="destructive" onClick={() => setWiping(w)}>
+              Delete kitchen
             </DropdownMenuItem>
-          ) : null
-        }
+          </>
+        )}
       />
+      {wiping ? (
+        <ConfirmAction
+          level="typed"
+          open
+          onOpenChange={(o) => {
+            if (!o) setWiping(null);
+          }}
+          title="Delete this kitchen for good?"
+          description="The keys are destroyed, then the database and every record of who was in it. Nothing in it can be read afterwards, by anyone. This cannot be undone."
+          phrase={wiping.slug}
+          confirmLabel="Delete for good"
+          cancelLabel="Keep it"
+          onConfirm={async () => {
+            const r = await postJson<{ done: boolean; retry?: string }>(
+              `/api/platform/workspaces/${wiping.slug}/wipe`,
+              {},
+            );
+            void forgetKitchen(wiping.slug);
+            onChange();
+            if (!r.done) throw new Error(r.retry ?? "Started. The rest is removed shortly.");
+            toast.success("Kitchen deleted.");
+          }}
+        />
+      ) : null}
       {editing ? (
         <LimitsDialog
           key={editing.id}

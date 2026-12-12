@@ -24,3 +24,19 @@ export async function forgetThisDevice(): Promise<void> {
     // No cache storage here; nothing was kept.
   }
 }
+
+/**
+ * A kitchen that has been deleted is removed from what this device kept, and so is the list of kitchens: reading
+ * goes to the network first but falls back to the copy here when it is slow, and the copy would bring the kitchen back.
+ */
+export async function forgetKitchen(slug: string): Promise<void> {
+  try {
+    const cache = await caches.open("last-seen-v1");
+    for (const request of await cache.keys()) {
+      const path = new URL(request.url).pathname;
+      if (path === "/api/me" || path.startsWith(`/api/w/${slug}/`)) await cache.delete(request);
+    }
+  } catch {
+    // No cache storage here; nothing was kept.
+  }
+}
