@@ -72,8 +72,8 @@ test("an admin gives an agent a key, sees it once, uses it, and ends it", async 
   await expect(row).toContainText("read, log");
   await expect(page.getByText(token)).toHaveCount(0);
   // Ending a key is not undone, so it asks first, with "Keep it" as the default.
-  await row.getByRole("button", { name: "Actions for Lunch bot" }).click();
-  await page.getByRole("menuitem", { name: "End it" }).click();
+  // A key has one thing to do, so it is a button, not a menu of one.
+  await row.getByRole("button", { name: "End it: Lunch bot" }).click();
   const ask = page.getByRole("alertdialog", { name: "End Lunch bot?" });
   await expect(ask.getByRole("button", { name: "Keep it" })).toBeFocused();
   await ask.getByRole("button", { name: "End the key" }).click();

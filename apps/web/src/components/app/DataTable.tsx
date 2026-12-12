@@ -17,12 +17,23 @@ import {
   MoreHorizontalIcon,
   SearchIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -117,6 +128,29 @@ const compare = (a: unknown, b: unknown) => {
   if (typeof a === "number" && typeof b === "number") return a - b;
   return String(a).localeCompare(String(b), undefined, { sensitivity: "base", numeric: true });
 };
+
+type MenuItemProps = {
+  children?: ReactNode;
+  disabled?: boolean;
+  variant?: "default" | "destructive";
+  onClick?: (e: React.MouseEvent) => void;
+};
+
+/** What a row's actions are, with the nothing and the dividers left out and the fragments opened. */
+function actionsOf(node: ReactNode): ReactNode[] {
+  return Children.toArray(node).flatMap((c) => {
+    if (isValidElement<{ children?: ReactNode }>(c)) {
+      if (c.type === Fragment) return actionsOf(c.props.children);
+      if (c.type === DropdownMenuSeparator) return [];
+    }
+    return [c];
+  });
+}
+
+const textOf = (node: ReactNode): string =>
+  Children.toArray(node)
+    .map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : ""))
+    .join("");
 
 /**
  * The table (DAT-01, DAT-14), on TanStack: sortable headings, a search box, faceted filters, "1-50 of N" paging, a
@@ -236,6 +270,29 @@ export function DataTable<T extends RowData>({
     // A row with nothing to offer gets no menu at all.
     if (items == null || items === false || (Array.isArray(items) && items.length === 0))
       return null;
+    // One action is a button that says what it does, not a menu of one (two taps, and the action hidden); and a menu
+    // of nothing but a disabled line is no menu.
+    const only = actionsOf(items);
+    if (only.length === 0) return null;
+    const lone = only.length === 1 ? only[0] : undefined;
+    if (lone && isValidElement<MenuItemProps>(lone) && lone.type === DropdownMenuItem) {
+      if (lone.props.disabled) return null;
+      return (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={cn(lone.props.variant === "destructive" && "text-destructive")}
+          aria-label={rowLabel ? `${textOf(lone.props.children)}: ${rowLabel(r)}` : undefined}
+          onClick={(e) => {
+            e.stopPropagation();
+            lone.props.onClick?.(e as never);
+          }}
+        >
+          {lone.props.children}
+        </Button>
+      );
+    }
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -416,7 +473,7 @@ export function DataTable<T extends RowData>({
                       );
                     })}
                     {rowActions ? (
-                      <TableHead className="w-12">
+                      <TableHead className="w-px">
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     ) : null}
@@ -446,7 +503,10 @@ export function DataTable<T extends RowData>({
                       </TableCell>
                     ))}
                     {rowActions ? (
-                      <TableCell className="w-12 text-right" onClick={(e) => e.stopPropagation()}>
+                      <TableCell
+                        className="w-px whitespace-nowrap text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {actionsFor(row.original)}
                       </TableCell>
                     ) : null}
