@@ -15,6 +15,12 @@ const PG = process.env.ALIMENTATION_TEST_PG ?? "postgres://pgadmin@127.0.0.1:543
 const OTHER_PORT = Number(process.env.E2E_OTHER_PORT ?? 18901);
 const OTHER_ORIGIN = `http://localhost:${OTHER_PORT}`;
 const OTHER_TOKEN = "e2e-migration-token-0123456789abcdef";
+// The two servers' state folders, shared with the workers and with the teardown (e2e/sweep.ts), which reads the
+// control databases the servers made from them.
+process.env.E2E_MAIN_DIR ||= mkdtempSync(join(tmpdir(), "alim-e2e-"));
+process.env.E2E_OTHER_DIR ||= mkdtempSync(join(tmpdir(), "alim-e2e-other-"));
+const MAIN_DIR = process.env.E2E_MAIN_DIR;
+const OTHER_DIR = process.env.E2E_OTHER_DIR;
 const launchOptions = { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined };
 
 export default defineConfig({
@@ -22,6 +28,8 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 10_000 },
   workers: 1,
+  // What the run made in Postgres is dropped when it ends.
+  globalSetup: "./e2e/sweep.ts",
   reporter: [["list"]],
   outputDir: "test-results",
   // Reduced motion: the site honours it, and nothing is measured halfway through a fade.
@@ -55,7 +63,7 @@ export default defineConfig({
         AUTH_DEV: "1",
         SIGNUP: "open",
         WEB_DIR: "./dist",
-        INSTANCE_DIR: mkdtempSync(join(tmpdir(), "alim-e2e-")),
+        INSTANCE_DIR: MAIN_DIR,
         PLACEMENT_ADMIN_URL: PG,
         OPERATOR_EMAILS: "operator@example.org",
         // The journey is a whole kitchen's life in one sitting: more requests than the free day of 1,000.
@@ -76,7 +84,7 @@ export default defineConfig({
         AUTH_DEV: "1",
         SIGNUP: "open",
         WEB_DIR: "./dist",
-        INSTANCE_DIR: mkdtempSync(join(tmpdir(), "alim-e2e-other-")),
+        INSTANCE_DIR: OTHER_DIR,
         PLACEMENT_ADMIN_URL: PG,
         MIGRATION_TOKEN: OTHER_TOKEN,
       },

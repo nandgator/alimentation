@@ -2,6 +2,11 @@ import { expect, test } from "@playwright/test";
 import { seedMeals, workingDayAfter } from "./meals.ts";
 import { expectAccessible, shot } from "./support.ts";
 
+// The member's Home shows the card on a day the kitchen cooks, and the kitchen serves Monday to Friday.
+test.beforeEach(() => {
+  test.skip([0, 6].includes(new Date().getDay()), "needs a working day today");
+});
+
 // The day is a working day ahead of today, but the member's Home lists the next days, so any day will do.
 test("a service on request counts nobody until they are added: the member adds a day from Home, the cook sees them on Today, and takes them off", async ({
   page,
