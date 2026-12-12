@@ -6,3 +6,15 @@
   referrer-policy: same-origin
   permissions-policy: camera=(), microphone=(), geolocation=(), payment=()
   cross-origin-opener-policy: same-origin
+
+# Named by their content, so they never change.
+/assets/*
+  cache-control: public, max-age=31536000, immutable
+
+# Asked about each time, so a deploy is seen at once: the page and the service worker that keeps the rest.
+/
+  cache-control: no-cache
+/index.html
+  cache-control: no-cache
+/sw.js
+  cache-control: no-cache

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { nodeOpenDb } from "./db/node.ts";
 import { selfHost } from "./instance.ts";
 import { scheduleHousekeeping } from "./lifecycle/housekeeping.ts";
@@ -40,8 +40,18 @@ if (env.WEB_AT) {
   });
 } else if (existsSync(webDir)) {
   const rel = relative(process.cwd(), webDir) || ".";
-  root.use("*", serveStatic({ root: rel }));
-  root.get("*", serveStatic({ root: rel, path: "index.html" })); // the app routes itself
+  // Files under /assets/ are named by their content, so they never change and are kept for a year; everything else
+  // (the page, the service worker, the icons) is asked about each time, so a deploy is seen at once.
+  const cacheControl = (path: string, c: Context) =>
+    void c.header(
+      "cache-control",
+      /(^|\/)assets\//.test(path) ? "public, max-age=31536000, immutable" : "no-cache",
+    );
+  root.use("*", serveStatic({ root: rel, onFound: cacheControl }));
+  // A file that is not there is not the page: an open tab that asks for a file of a version that is gone must be told
+  // so (404), not be handed the page as a script.
+  root.get("*", async (c, next) => (c.req.path.startsWith("/assets/") ? c.notFound() : next()));
+  root.get("*", serveStatic({ root: rel, path: "index.html", onFound: cacheControl })); // the app routes itself
 }
 
 // Finishes wipes, removes old copies and frees stalled moves: on Workers a cron does this.
