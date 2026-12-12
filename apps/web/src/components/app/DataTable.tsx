@@ -265,6 +265,24 @@ export function DataTable<T extends RowData>({
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure again when the shape changes
   useEffect(measure, [rows.length, narrow, loading, columns]);
 
+  /** The one action a row has, when it has one that can be taken: it is shown as a button, not in a menu. */
+  const loneOf = (r: T) => {
+    const items = rowActions?.(r);
+    if (items == null || items === false) return undefined;
+    const only = actionsOf(items);
+    const lone = only.length === 1 ? only[0] : undefined;
+    return lone && isValidElement<MenuItemProps>(lone) && lone.type === DropdownMenuItem
+      ? lone
+      : undefined;
+  };
+  // Every row's actions end at the same edge: the column is as wide as the longest button in it, so a "…" menu on one
+  // row and a "Delete kitchen" button on the next line up.
+  const longest = rows.reduce((n, row) => {
+    const lone = loneOf(row.original);
+    return lone ? Math.max(n, textOf(lone.props.children).length) : n;
+  }, 0);
+  const actionsWidth = longest ? { minWidth: `calc(${longest}ch + 2rem)` } : undefined;
+
   const actionsFor = (r: T) => {
     const items = rowActions?.(r);
     // A row with nothing to offer gets no menu at all.
@@ -272,10 +290,9 @@ export function DataTable<T extends RowData>({
       return null;
     // One action is a button that says what it does, not a menu of one (two taps, and the action hidden); and a menu
     // of nothing but a disabled line is no menu.
-    const only = actionsOf(items);
-    if (only.length === 0) return null;
-    const lone = only.length === 1 ? only[0] : undefined;
-    if (lone && isValidElement<MenuItemProps>(lone) && lone.type === DropdownMenuItem) {
+    if (actionsOf(items).length === 0) return null;
+    const lone = loneOf(r);
+    if (lone) {
       if (lone.props.disabled) return null;
       return (
         <Button
@@ -473,7 +490,7 @@ export function DataTable<T extends RowData>({
                       );
                     })}
                     {rowActions ? (
-                      <TableHead className="w-px">
+                      <TableHead className="w-px" style={actionsWidth}>
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     ) : null}
@@ -505,9 +522,13 @@ export function DataTable<T extends RowData>({
                     {rowActions ? (
                       <TableCell
                         className="w-px whitespace-nowrap text-right"
+                        style={actionsWidth}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {actionsFor(row.original)}
+                        {/* A flex box, so the button or the "…" is centred in the row and not set on a text baseline. */}
+                        <div className="flex items-center justify-end">
+                          {actionsFor(row.original)}
+                        </div>
                       </TableCell>
                     ) : null}
                   </TableRow>
