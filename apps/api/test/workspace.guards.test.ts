@@ -456,6 +456,17 @@ describe("who is asking, and automatic closing", () => {
         )
       ).message,
     ).toContain("already a person in this kitchen");
+    // And the database itself holds it, for two invitations accepted at the same moment, when neither sees the other.
+    expect(
+      (
+        await dbError(
+          ws.owner.query("UPDATE person SET account_id = $1 WHERE id = $2", [
+            account,
+            s.sana.personId,
+          ]),
+        )
+      ).code,
+    ).toBe("23505");
   });
 
   it("does not resolve a disabled person", async () => {

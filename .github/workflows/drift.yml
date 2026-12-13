@@ -1,0 +1,51 @@
+# Breaks each database guard on purpose and checks that the test written for it notices (docs/DRIFT.md). It takes
+# far longer than the tests themselves, so it runs only when the guards, their tests or the check itself change.
+name: drift
+
+on:
+  push:
+    branches: [build, main]
+    paths: &paths
+      - "apps/api/migrations/**"
+      - "apps/api/src/db/**"
+      - "apps/api/src/placement/**"
+      - "apps/api/test/**"
+      - "scripts/drift-db.mjs"
+      - ".github/workflows/drift.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # In three pieces at once, each with its own Postgres.
+  db:
+    name: db (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s
+          --health-retries 20
+    env:
+      ALIMENTATION_TEST_PG: postgres://postgres:ci@127.0.0.1:5432/postgres
+      DRIFT_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run drift:db

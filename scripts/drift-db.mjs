@@ -5,6 +5,7 @@
 //
 //   node scripts/drift-db.mjs            run every defect
 //   node scripts/drift-db.mjs rls        run those whose name contains "rls"
+//   DRIFT_SHARD=2/3 node scripts/drift-db.mjs   run the second of three equal pieces, as CI does
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -214,7 +215,7 @@ const defects = [
     "append-only: reversal not unique",
     "owner",
     `ALTER TABLE claim_reversal DROP CONSTRAINT claim_reversal_pkey`,
-    "only the admin reverse",
+    "reverse a decision",
   ],
   [
     "append-only: decided claims deletable by the owner (no foreign key)",
@@ -259,12 +260,11 @@ const defects = [
   [
     "rules: anyone is billed on any day",
     "owner",
-    `CREATE OR REPLACE FUNCTION person_billing(p_person uuid) RETURNS TABLE (role text, active_from date, active_to date) LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$ SELECT 'consumer'::text, '2000-01-01'::date, NULL::date $$`,
+    `CREATE OR REPLACE FUNCTION person_billing(p_person uuid) RETURNS TABLE (is_member boolean, active_from date, active_to date) LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$ SELECT true, '2000-01-01'::date, NULL::date $$`,
     "not billed that day",
   ],
   ["rules: entry shape unchecked", "owner", dropChecks("log_entry"), "shape of an entry"],
   ["rules: second leave allowed", "owner", `DROP INDEX log_one_leave`, "second leave"],
-  ["rules: second switch allowed", "owner", `DROP INDEX log_one_switch`, "second leave"],
   ["rules: second Supplier Off allowed", "owner", `DROP INDEX log_one_off`, "second leave"],
   [
     "rules: payments without an amount",
@@ -471,10 +471,10 @@ const defects = [
   [
     "actor: disabled people still resolve",
     "owner",
-    `CREATE OR REPLACE FUNCTION resolve_actor(p_account uuid) RETURNS TABLE (person_id uuid, role text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$ SELECT id, role FROM person WHERE account_id = p_account $$`,
+    `CREATE OR REPLACE FUNCTION resolve_actor(p_account uuid) RETURNS TABLE (person_id uuid, role text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$ SELECT p.id, r.role FROM person p JOIN person_role r ON r.person_id = p.id WHERE p.account_id = p_account AND r.ended_at IS NULL $$`,
     "disabled person",
   ],
-  ["actor: second account can bind", "owner", `DROP INDEX person_account_role`, "second account"],
+  ["actor: second account can bind", "owner", `DROP INDEX person_account`, "second account"],
   [
     "close: automatic close ignores the due date",
     "owner",
@@ -727,11 +727,7 @@ const defects = [
   [
     "enrolment: anyone can take a service",
     "owner",
-    patch(
-      "stamp_person_service()",
-      "IS DISTINCT FROM 'consumer'",
-      "IS DISTINCT FROM 'consumer' AND false",
-    ),
+    patch("stamp_person_service()", "IF NOT who.is_member THEN", "IF false THEN"),
     "is for consumers only",
   ],
   [
@@ -773,8 +769,8 @@ const defects = [
     "owner",
     patch(
       "enrolment_locked(uuid, date, date)",
-      "IS DISTINCT FROM 'admin' OR close_blocks_admin(c.for_month)",
-      "IS DISTINCT FROM 'admin' OR true",
+      "<> 'all' OR close_blocks_admin(c.for_month)",
+      "<> 'all' OR true",
     ),
     "is allowed to the platform as the owner",
   ],
@@ -883,13 +879,17 @@ const defects = [
   [
     "log: a quantity above the largest of the item",
     "owner",
-    patch("stamp_log_entry()", "IF NEW.qty > it.max_qty THEN", "IF false THEN"),
+    patch("stamp_log_entry()", "IF NEW.qty > it.max_qty * 120 THEN", "IF false THEN"),
     "refuses a quantity above the largest",
   ],
   [
     "log: the largest quantity is refused too",
     "owner",
-    patch("stamp_log_entry()", "IF NEW.qty > it.max_qty THEN", "IF NEW.qty >= it.max_qty THEN"),
+    patch(
+      "stamp_log_entry()",
+      "IF NEW.qty > it.max_qty * 120 THEN",
+      "IF NEW.qty >= it.max_qty * 120 THEN",
+    ),
     "refuses a quantity above the largest",
   ],
   [
@@ -900,7 +900,7 @@ const defects = [
       "IF NEW.service_id IS NOT NULL AND NOT EXISTS (",
       "IF false AND NOT EXISTS (",
     ),
-    "refuses a switch or an extra the menu in force does not offer",
+    "refuses an extra the menu in force does not offer",
   ],
   [
     "log: the menu in force is the first and not the latest",
@@ -910,7 +910,7 @@ const defects = [
       "ORDER BY m.effective_from DESC LIMIT 1)",
       "ORDER BY m.effective_from ASC LIMIT 1)",
     ),
-    "refuses a switch or an extra the menu in force does not offer",
+    "refuses an extra the menu in force does not offer",
   ],
   [
     "log: a whole day and a service both left",
@@ -958,37 +958,37 @@ const defects = [
     "log: two whole-day leaves (a null service is taken to differ)",
     "owner",
     `DROP INDEX log_one_leave; CREATE UNIQUE INDEX log_one_leave ON log_entry (on_date, person_id, service_id) WHERE action = 'Leave'`,
-    "allows one leave, one switch",
+    "allows one leave, one change to a slot",
   ],
   [
     "log: two whole-day Supplier Offs (a null service is taken to differ)",
     "owner",
     `DROP INDEX log_one_off; CREATE UNIQUE INDEX log_one_off ON log_entry (on_date, service_id) WHERE action = 'Supplier Off'`,
-    "allows one leave, one switch",
+    "allows one leave, one change to a slot",
   ],
   [
-    "log: a second switch in a service",
+    "log: a second change to a slot of a plate",
     "owner",
-    `DROP INDEX log_one_switch`,
-    "allows one leave, one switch",
+    `DROP INDEX log_one_plate`,
+    "allows one leave, one change to a slot",
   ],
   [
     "log: a second extra of an item in a service",
     "owner",
     `DROP INDEX log_one_extra`,
-    "allows one leave, one switch",
+    "allows one leave, one change to a slot",
   ],
   [
-    "log: a switch needs no meal",
+    "log: a plate change needs no service or dish",
     "owner",
-    `ALTER TABLE log_entry DROP CONSTRAINT log_entry_check3`,
+    `ALTER TABLE log_entry DROP CONSTRAINT log_entry_check4`,
     "keeps the shape of each action",
   ],
   [
     "log: the supplier writes more than a Supplier Off",
     "owner",
     `ALTER POLICY log_insert ON log_entry WITH CHECK (app_role() = 'admin' OR (app_role() = 'consumer' AND person_id = app_person() AND action <> 'Supplier Off') OR app_role() = 'supplier')`,
-    "lets a consumer log only for themselves and the supplier only a Supplier Off",
+    "the supplier a Supplier Off, a plate change or a sign-up and no more",
   ],
 
   // The menu and the prices: written whole, never added to.
@@ -1057,12 +1057,6 @@ const defects = [
     "does not let the application role or the owner change",
   ],
   [
-    "menu: a meal can be served by a service that does not offer it",
-    "owner",
-    `ALTER TABLE menu_day DROP CONSTRAINT menu_day_menu_id_service_id_meal_id_fkey`,
-    "serves a meal only in a service that offers it",
-  ],
-  [
     "menu: an add-on can be served as the meal of the day",
     "owner",
     `ALTER TABLE menu_day DROP CONSTRAINT menu_day_meal_id_meal_kind_fkey`,
@@ -1072,13 +1066,13 @@ const defects = [
     "menu: a weekday out of range",
     "owner",
     dropChecks("menu_day"),
-    "serves a meal only in a service that offers it",
+    "serves a meal on a weekday of a service",
   ],
   [
     "menu: two meals on one weekday",
     "owner",
     `ALTER TABLE menu_day DROP CONSTRAINT menu_day_pkey`,
-    "serves a meal only in a service that offers it",
+    "serves a meal on a weekday of a service",
   ],
   [
     "menu: two prices for an item in every service (a null service is taken to differ)",
@@ -1241,8 +1235,8 @@ const defects = [
     "owner",
     `${patch(
       "archive_delete_allowed(text, jsonb)",
-      "'month_close', 'log_entry']",
-      "'month_close', 'log_entry', 'opening_balance', 'archive_cut']",
+      "'plate_request', 'standing_change']",
+      "'plate_request', 'standing_change', 'opening_balance', 'archive_cut']",
     )}; ${patch(
       "archive_row_month(text, jsonb)",
       "WHEN 'month_close' THEN (r ->> 'for_month')::date",
@@ -1414,7 +1408,10 @@ const defects = [
 ];
 
 const filter = process.argv[2];
-const picks = defects.filter(([n]) => !filter || n.includes(filter));
+const [piece, pieces] = (process.env.DRIFT_SHARD ?? "1/1").split("/").map(Number);
+const picks = defects
+  .filter(([n]) => !filter || n.includes(filter))
+  .filter((_, i) => i % pieces === piece - 1);
 const out = [];
 let bad = 0;
 for (const [name, as, sql, expect] of picks) {
