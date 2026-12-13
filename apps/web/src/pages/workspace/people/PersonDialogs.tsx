@@ -44,8 +44,8 @@ function InviteDialog({
   // Fixed when the dialog opens: making the link must not rename the dialog under the person.
   const [earlier] = useState(() => inviteOf(member, invites));
   // The row nobody has signed in as yet.
-  const row = member.rows.find((r) => !r.linked) ?? member.main;
-  const title = earlier ? `New link for ${member.main.name}` : `Invite ${member.main.name}`;
+  const row = member;
+  const title = earlier ? `New link for ${member.name}` : `Invite ${member.name}`;
 
   if (link)
     return (
@@ -54,8 +54,8 @@ function InviteDialog({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              Send this link to {member.main.name}. It works once, for 7 days, and only with the
-              email you typed.
+              Send this link to {member.name}. It works once, for 7 days, and only with the email
+              you typed.
             </DialogDescription>
           </DialogHeader>
           <Input
@@ -113,7 +113,7 @@ function InviteDialog({
           onMade();
         }}
       >
-        <FormField name="email" label={`${member.main.name}’s email`} required>
+        <FormField name="email" label={`${member.name}’s email`} required>
           {(f) => (
             <Input
               {...f}
@@ -152,9 +152,10 @@ export function usePersonDialogs(): {
   const close = useCallback(() => setOpen(null), []);
 
   const enable = (m: Member) => {
-    void Promise.all(m.rows.map((r) => api.patch(`${ws.api}/people/${r.id}`, { status: "ACTIVE" })))
+    void api
+      .patch(`${ws.api}/people/${m.id}`, { status: "ACTIVE" })
       .then(() => {
-        toast.success(`${m.main.name} is enabled.`);
+        toast.success(`${m.name} is enabled.`);
       })
       .catch((e: unknown) =>
         toast.error(e instanceof Error ? e.message : "That did not work. Try again."),
@@ -181,15 +182,13 @@ export function usePersonDialogs(): {
           level="confirm"
           open
           onOpenChange={(o) => !o && close()}
-          title={`Disable ${open.member.main.name}?`}
+          title={`Disable ${open.member.name}?`}
           description="Their history is kept and no new entries can be made for them. You can enable them again."
           confirmLabel="Disable"
           onConfirm={async () => {
             const m = open.member;
-            await Promise.all(
-              m.rows.map((r) => api.patch(`${ws.api}/people/${r.id}`, { status: "DISABLED" })),
-            );
-            toast.success(`${m.main.name} is disabled.`);
+            await api.patch(`${ws.api}/people/${m.id}`, { status: "DISABLED" });
+            toast.success(`${m.name} is disabled.`);
           }}
         />
       ) : null}

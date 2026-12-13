@@ -78,9 +78,7 @@ export function CommandMenu({
   // A person who is both admin and cook is one row here, found by name alone: the id in the search value let a
   // few letters match half the list.
   const people =
-    ws.role === "admin"
-      ? groupPeople(ws.boot.people.filter((p) => p.status === "ACTIVE")).map((m) => m.main)
-      : [];
+    ws.role === "admin" ? groupPeople(ws.boot.people.filter((p) => p.status === "ACTIVE")) : [];
 
   const actions = useMemo<Action[]>(() => {
     const has = (key: string) => s.nav.side.some((x) => x.key === key);

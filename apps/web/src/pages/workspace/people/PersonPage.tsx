@@ -93,7 +93,7 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
 function Overview({ member, invites }: { member: Member; invites: readonly Invite[] }) {
   const ws = useWorkspace();
   const eats = useEats();
-  const row = member.rows.find((r) => r.consumer);
+  const row = member.consumer ? member : undefined;
   const requestIds = new Set(ws.boot.services.filter(onRequest).map((s) => s.id));
   const all = row ? ws.boot.enrolments.filter((e) => e.personId === row.id) : [];
   const mine = all.filter((e) => !requestIds.has(e.serviceId));
@@ -106,7 +106,7 @@ function Overview({ member, invites }: { member: Member; invites: readonly Invit
     ? ws.boot.statements.find((s) => s.personId === row.id && s.month === ws.boot.currentMonth)
     : undefined;
   const bill = st && isMoney(st) ? st : undefined;
-  const p = member.main;
+  const p = member;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
@@ -125,7 +125,7 @@ function Overview({ member, invites }: { member: Member; invites: readonly Invit
                   label={accountLabel(member, invites)}
                 />,
               ],
-              ["Key", member.rows.find((r) => r.externalKey)?.externalKey ?? dash],
+              ["Key", member.externalKey ?? dash],
               ["Contact", p.contact ?? dash],
               ...(row
                 ? ([
@@ -428,7 +428,7 @@ export function PersonPage({ id }: { id: string }) {
   const dialogs = usePersonDialogs();
   const [tabRaw, setTab] = useUrlState("tab", "overview");
   const member = useMemo(
-    () => groupPeople(ws.boot.people).find((m) => m.rows.some((r) => r.id === id)),
+    () => groupPeople(ws.boot.people).find((m) => m.id === id),
     [ws.boot.people, id],
   );
   if (!member)
@@ -442,7 +442,7 @@ export function PersonPage({ id }: { id: string }) {
       </NotAvailable>
     );
 
-  const consumer = member.rows.find((r) => r.consumer);
+  const consumer = member.consumer ? member : undefined;
   const tabs: { value: string; label: string }[] = [
     { value: "overview", label: "Overview" },
     ...(consumer
@@ -464,11 +464,11 @@ export function PersonPage({ id }: { id: string }) {
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
       <PageHeader
-        title={member.main.name}
+        title={member.name}
         description={[
           roles.map((r) => ROLE_LABEL[r]).join(", "),
           off ? "Disabled" : "",
-          detailLine(member.main),
+          detailLine(member),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -516,7 +516,7 @@ export function PersonPage({ id }: { id: string }) {
         }
         tabs={
           tabs.length > 1 ? (
-            <TabsList variant="line" aria-label={`${member.main.name}, sections`}>
+            <TabsList variant="line" aria-label={`${member.name}, sections`}>
               {tabs.map((t) => (
                 <TabsTrigger key={t.value} value={t.value}>
                   {t.label}

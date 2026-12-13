@@ -33,7 +33,7 @@ export function regularWords(
 export function UsualPlate({ member }: { member: Member }) {
   const ws = useWorkspace();
   const today = ws.boot.today;
-  const row = member.rows.find((r) => r.consumer);
+  const row = member.consumer ? member : undefined;
   const src = useChoiceData(today, today, row !== undefined);
   const plates = useMemo(() => {
     if (!row || !src.data) return null;
@@ -46,7 +46,7 @@ export function UsualPlate({ member }: { member: Member }) {
       <CardHeader>
         <CardTitle>Usual plate</CardTitle>
         <CardDescription>
-          What {member.main.name} has on an ordinary day: the menu, with their regular changes.
+          What {member.name} has on an ordinary day: the menu, with their regular changes.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -128,12 +128,7 @@ function Row({ s, state }: { s: StandingChange; state: "current" | "upcoming" | 
 export function RegularChangesCard({ member }: { member: Member }) {
   const ws = useWorkspace();
   const piles = useMemo(
-    () =>
-      regularChanges(
-        ws.boot.standing,
-        member.rows.map((r) => r.id),
-        ws.boot.today,
-      ),
+    () => regularChanges(ws.boot.standing, [member.id], ws.boot.today),
     [ws.boot.standing, ws.boot.today, member],
   );
   const empty = piles.current.length + piles.upcoming.length + piles.ended.length === 0;

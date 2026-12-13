@@ -40,21 +40,14 @@ describe("what the filter chips show", () => {
   ]);
 
   it("hides the disabled unless they are asked for", () => {
-    expect(visibleMembers(members, "all").map((m) => m.main.name)).toEqual([
-      "Asha",
-      "Lakshmi",
-      "Owner",
-    ]);
-    expect(visibleMembers(members, "disabled").map((m) => m.main.name)).toEqual(["Kabir"]);
+    expect(visibleMembers(members, "all").map((m) => m.name)).toEqual(["Asha", "Lakshmi", "Owner"]);
+    expect(visibleMembers(members, "disabled").map((m) => m.name)).toEqual(["Kabir"]);
   });
 
   it("filters by a role anyone holds, so the owner is both an admin and a cook", () => {
-    expect(visibleMembers(members, "supplier").map((m) => m.main.name)).toEqual([
-      "Lakshmi",
-      "Owner",
-    ]);
-    expect(visibleMembers(members, "admin").map((m) => m.main.name)).toEqual(["Owner"]);
-    expect(visibleMembers(members, "consumer").map((m) => m.main.name)).toEqual(["Asha"]);
+    expect(visibleMembers(members, "supplier").map((m) => m.name)).toEqual(["Lakshmi", "Owner"]);
+    expect(visibleMembers(members, "admin").map((m) => m.name)).toEqual(["Owner"]);
+    expect(visibleMembers(members, "consumer").map((m) => m.name)).toEqual(["Asha"]);
   });
 
   it("counts each chip", () => {

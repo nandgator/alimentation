@@ -1,23 +1,13 @@
-import type { IsoDate, PersonDto, Role, StandingChange } from "@alimentation/core";
+import type { IsoDate, PersonDto, StandingChange } from "@alimentation/core";
 
-/**
- * One human being in the kitchen, with the roles they hold (an owner who is also the cook holds two). The server keeps
- * the person once and a grant for each role; the screen shows them once (DAT-09), with a badge for each role.
- */
-export interface Member {
-  /** The person's id, which their page is at. */
-  id: string;
-  main: PersonDto;
-  /** The one person's row, in a list: kept so that screens that act on every row of a member need not change. */
-  rows: PersonDto[];
-  /** The roles they hold now, highest first. */
-  roles: Role[];
-}
+/** One human being in the kitchen, with the roles they hold (an owner who is also the cook holds two). */
+export type Member = PersonDto;
 
+/** People in name order, which is how every list of them is read. */
 export function groupPeople(people: readonly PersonDto[]): Member[] {
-  return people
-    .map((p): Member => ({ id: p.id, main: p, rows: [p], roles: p.roles }))
-    .sort((a, b) => a.main.name.localeCompare(b.main.name, undefined, { sensitivity: "base" }));
+  return [...people].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+  );
 }
 
 /** What the filter chips offer. `all` is everyone who is not disabled. */
@@ -25,7 +15,7 @@ export type Show = "all" | "consumer" | "supplier" | "admin" | "disabled";
 export const SHOWS: readonly Show[] = ["all", "consumer", "supplier", "admin", "disabled"];
 export const isShow = (v: string): v is Show => (SHOWS as readonly string[]).includes(v);
 
-export const isDisabled = (m: Member) => m.main.status === "DISABLED";
+export const isDisabled = (m: Member) => m.status === "DISABLED";
 
 /** Disabled people are hidden unless asked for (DAT-09). */
 export function visibleMembers(members: readonly Member[], show: Show): Member[] {
@@ -48,8 +38,7 @@ export const detailLine = (p: PersonDto): string =>
   [p.externalKey, p.contact].filter((x): x is string => !!x).join(" · ");
 
 /** A person can be invited while they are active and nobody has signed in as them. */
-export const canInvite = (m: Member): boolean =>
-  m.rows.some((r) => !r.linked && r.status === "ACTIVE");
+export const canInvite = (m: Member): boolean => !m.linked && m.status === "ACTIVE";
 
 /** An invitation with a link out that nobody has used and that has not run out (`GET /people/invites`). */
 export interface Invite {
@@ -63,7 +52,7 @@ export type Account = "disabled" | "active" | "not-invited" | "link-made";
 
 /** The invitation to a member: the one that lasts longest, among the rows behind them. */
 export function inviteOf(m: Member, invites: readonly Invite[]): Invite | undefined {
-  const ids = new Set(m.rows.map((r) => r.id));
+  const ids = new Set([m.id]);
   return invites
     .filter((i) => ids.has(i.personId))
     .sort((a, b) => (a.expiresAt < b.expiresAt ? 1 : -1))[0];
@@ -75,7 +64,7 @@ export function inviteOf(m: Member, invites: readonly Invite[]): Invite | undefi
  */
 export function accountState(m: Member, invites: readonly Invite[]): Account {
   if (isDisabled(m)) return "disabled";
-  if (m.rows.some((r) => r.linked)) return "active";
+  if (m.linked) return "active";
   return inviteOf(m, invites) ? "link-made" : "not-invited";
 }
 
@@ -83,7 +72,7 @@ export function accountState(m: Member, invites: readonly Invite[]): Account {
 export function inviteEmail(m: Member, invites: readonly Invite[]): string {
   const known = inviteOf(m, invites)?.email;
   if (known) return known;
-  const contact = m.main.contact ?? "";
+  const contact = m.contact ?? "";
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) ? contact : "";
 }
 

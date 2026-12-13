@@ -147,7 +147,7 @@ function PersonDialogBody({
   const ws = useWorkspace();
   const today = ws.boot.today;
   // The row that carries the dates, the key and the services: the consumer's, else the main one.
-  const target = member ? member.main : null;
+  const target = member ? member : null;
   const keyFixed = !!target?.externalKey;
   const standing = new Set(ws.boot.services.filter((s) => !onRequest(s)).map((s) => s.id));
   const mine = ws.boot.enrolments.filter(
@@ -159,20 +159,18 @@ function PersonDialogBody({
   const askServices = !!target && target.consumer && choosable.length >= 2;
 
   const form = useAppForm(schema, {
-    name: member?.main.name ?? "",
+    name: member?.name ?? "",
     roles: (member ? member.roles : ["consumer"]) as Role[],
     from: target ? (target.activeFrom ?? "") : today,
     to: target?.activeTo ?? "",
-    contact: member?.main.contact ?? "",
+    contact: member?.contact ?? "",
     key: target?.externalKey ?? "",
     diet: target?.dietId ?? "none",
     slots: Object.fromEntries(
       choosable.map((sv) => [sv.id, slotOf(mine, sv.id, target?.activeFrom ?? today)]),
     ),
   });
-  const [more, setMore] = useState(
-    !!(member?.main.contact || target?.externalKey || target?.activeTo),
-  );
+  const [more, setMore] = useState(!!(member?.contact || target?.externalKey || target?.activeTo));
   const roles = form.watch("roles") as Role[];
   const slots = form.watch("slots") as Record<string, Slot>;
   const errors = form.formState.errors;
@@ -222,7 +220,7 @@ function PersonDialogBody({
     <FormDialog
       open
       onOpenChange={onOpenChange}
-      title={member ? `Edit ${member.main.name}` : "Add a person"}
+      title={member ? `Edit ${member.name}` : "Add a person"}
       formId={formId}
       submitLabel={member ? "Save" : "Add person"}
       busyLabel="Saving…"

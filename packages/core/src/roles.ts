@@ -38,12 +38,14 @@ export const ROLE_ACTIONS: readonly RoleAction[] = [
     what: "Set what the kitchen serves, the menu, the prices, the rules and the holidays",
     scope: only("all", "none", "none"),
     note: "The cook can add dishes and swap options when the kitchen's rules let them, but never prices.",
+    enforced: true,
   },
   {
     id: "people.manage",
     area: "People",
     what: "Add, edit, invite and disable people, and change the roles they hold",
     scope: only("all", "none", "none"),
+    enforced: true,
   },
   {
     id: "people.read",
@@ -111,5 +113,6 @@ export const ROLE_ACTIONS: readonly RoleAction[] = [
     area: "Books",
     what: "Read the audit trail",
     scope: only("all", "none", "none"),
+    enforced: true,
   },
 ];

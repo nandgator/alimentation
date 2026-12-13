@@ -201,7 +201,10 @@ INSERT INTO role_action (action, role, scope) VALUES
   ('claim.reverse', 'admin', 'all'),
   ('claim.reverse', 'supplier', 'own'),
   ('settlement.record', 'admin', 'all'),
-  ('month.close', 'admin', 'all');
+  ('month.close', 'admin', 'all'),
+  ('setup.write', 'admin', 'all'),
+  ('people.manage', 'admin', 'all'),
+  ('audit.read', 'admin', 'all');
 
 -- How far the role this session acts as reaches in an action: 'all', 'own' or 'none'.
 CREATE FUNCTION role_may(p_action text) RETURNS text
@@ -1822,37 +1825,37 @@ ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY workspace_read ON workspace FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY workspace_admin_update ON workspace FOR UPDATE
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('setup.write') = 'all') WITH CHECK (role_may('setup.write') = 'all');
 
 CREATE POLICY kitchen_locale_read ON kitchen_locale FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY kitchen_locale_admin_update ON kitchen_locale FOR UPDATE
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('setup.write') = 'all') WITH CHECK (role_may('setup.write') = 'all');
 
 CREATE POLICY person_read ON person FOR SELECT USING (
   app_role() = 'admin' OR id = app_person() OR (app_role() = 'supplier' AND has_role(id, 'consumer', false)));
-CREATE POLICY person_admin_insert ON person FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY person_admin_insert ON person FOR INSERT WITH CHECK (role_may('people.manage') = 'all');
 -- Who holds which role is the admin's to read and to change; a person reads their own, and the cook reads who the members are.
 CREATE POLICY person_role_read ON person_role FOR SELECT USING (
   app_role() = 'admin' OR person_id = app_person() OR (app_role() = 'supplier' AND role = 'consumer'));
-CREATE POLICY person_role_admin_insert ON person_role FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY person_role_admin_insert ON person_role FOR INSERT WITH CHECK (role_may('people.manage') = 'all');
 CREATE POLICY person_role_admin_update ON person_role FOR UPDATE
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('people.manage') = 'all') WITH CHECK (role_may('people.manage') = 'all');
 CREATE POLICY person_admin_update ON person FOR UPDATE
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('people.manage') = 'all') WITH CHECK (role_may('people.manage') = 'all');
 
 CREATE POLICY policy_read ON policy_version FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY policy_admin_insert ON policy_version FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY policy_admin_insert ON policy_version FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
 CREATE POLICY policy_admin_replace ON policy_version FOR UPDATE
-  USING (app_role() = 'admin' AND effective_from = workspace_today()) WITH CHECK (app_role() = 'admin');
+  USING (role_may('setup.write') = 'all' AND effective_from = workspace_today()) WITH CHECK (role_may('setup.write') = 'all');
 
 CREATE POLICY diet_tag_read ON diet_tag FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY diet_tag_admin_insert ON diet_tag FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY diet_tag_admin_insert ON diet_tag FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
 CREATE POLICY diet_tag_admin_update ON diet_tag FOR UPDATE
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('setup.write') = 'all') WITH CHECK (role_may('setup.write') = 'all');
 CREATE POLICY service_read ON service FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY service_admin_insert ON service FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY service_admin_insert ON service FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
 CREATE POLICY service_admin_update ON service FOR UPDATE
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('setup.write') = 'all') WITH CHECK (role_may('setup.write') = 'all');
 
 CREATE POLICY item_read ON catalogue_item FOR SELECT USING (app_role() IS NOT NULL);
 -- The cook adds a meal when making a special (the server allows no other use of it), and a dish when the kitchen
@@ -1861,13 +1864,13 @@ CREATE POLICY item_admin_insert ON catalogue_item FOR INSERT WITH CHECK (
   app_role() = 'admin'
   OR (app_role() = 'supplier' AND (kind = 'meal' OR (kind = 'dish' AND cook_edits_plates()))));
 CREATE POLICY item_admin_update ON catalogue_item FOR UPDATE
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('setup.write') = 'all') WITH CHECK (role_may('setup.write') = 'all');
 
 -- A member sees which services they take and no one else's.
 CREATE POLICY person_service_read ON person_service FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR person_id = app_person());
 CREATE POLICY person_service_admin_write ON person_service FOR ALL
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('people.manage') = 'all') WITH CHECK (role_may('people.manage') = 'all');
 -- A day on a service that is on request is added or taken away by the person, a cook or an admin.
 CREATE POLICY person_service_request_write ON person_service FOR ALL
   USING (
@@ -1878,23 +1881,23 @@ CREATE POLICY person_service_request_write ON person_service FOR ALL
     AND EXISTS (SELECT 1 FROM service sv WHERE sv.id = service_id AND sv.mode = 'request'));
 
 CREATE POLICY menu_read ON menu FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY menu_admin_insert ON menu FOR INSERT WITH CHECK (app_role() = 'admin');
-CREATE POLICY menu_admin_delete ON menu FOR DELETE USING (app_role() = 'admin');
+CREATE POLICY menu_admin_insert ON menu FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
+CREATE POLICY menu_admin_delete ON menu FOR DELETE USING (role_may('setup.write') = 'all');
 CREATE POLICY menu_offer_read ON menu_offer FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY menu_offer_admin_insert ON menu_offer FOR INSERT WITH CHECK (app_role() = 'admin');
-CREATE POLICY menu_offer_admin_delete ON menu_offer FOR DELETE USING (app_role() = 'admin');
+CREATE POLICY menu_offer_admin_insert ON menu_offer FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
+CREATE POLICY menu_offer_admin_delete ON menu_offer FOR DELETE USING (role_may('setup.write') = 'all');
 CREATE POLICY menu_day_read ON menu_day FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY menu_day_admin_insert ON menu_day FOR INSERT WITH CHECK (app_role() = 'admin');
-CREATE POLICY menu_day_admin_delete ON menu_day FOR DELETE USING (app_role() = 'admin');
+CREATE POLICY menu_day_admin_insert ON menu_day FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
+CREATE POLICY menu_day_admin_delete ON menu_day FOR DELETE USING (role_may('setup.write') = 'all');
 
 CREATE POLICY rate_card_read ON rate_card FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY rate_card_admin_insert ON rate_card FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY rate_card_admin_insert ON rate_card FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
 CREATE POLICY rate_price_read ON rate_price FOR SELECT USING (app_role() IS NOT NULL);
-CREATE POLICY rate_price_admin_insert ON rate_price FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY rate_price_admin_insert ON rate_price FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
 
 CREATE POLICY holiday_read ON holiday FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY holiday_admin_write ON holiday FOR ALL
-  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
+  USING (role_may('setup.write') = 'all') WITH CHECK (role_may('setup.write') = 'all');
 
 -- A consumer sees their own entries and the days the kitchen was off, because
 -- those change their own bill.
@@ -1999,7 +2002,7 @@ CREATE POLICY close_read ON month_close FOR SELECT USING (
 CREATE POLICY close_admin_insert ON month_close FOR INSERT WITH CHECK (role_may('month.close') = 'all');
 CREATE POLICY close_admin_delete ON month_close FOR DELETE USING (role_may('month.close') = 'all');
 
-CREATE POLICY audit_admin_read ON audit_log FOR SELECT USING (app_role() = 'admin');
+CREATE POLICY audit_admin_read ON audit_log FOR SELECT USING (role_may('audit.read') = 'all');
 
 -- ---------------------------------------------------------------------------
 -- Privileges for the application role. Everything not listed is refused, which

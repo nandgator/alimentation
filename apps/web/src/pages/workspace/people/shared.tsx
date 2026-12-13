@@ -40,7 +40,7 @@ export function accountLabel(m: Member, invites: readonly Invite[] = []): string
 export function useEats() {
   const ws = useWorkspace();
   return (m: Member): string => {
-    const row = m.rows.find((r) => r.consumer);
+    const row = m.consumer ? m : undefined;
     if (!row) return "";
     const ids = takenOn(
       ws.boot.enrolments.filter(

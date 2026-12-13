@@ -70,8 +70,8 @@ function PeopleList() {
       {
         id: "name",
         header: "Name",
-        sort: (m) => m.main.name,
-        search: (m) => `${m.main.name} ${detailLine(m.main)}`,
+        sort: (m) => m.name,
+        search: (m) => `${m.name} ${detailLine(m)}`,
         cell: (m) => (
           <div className="flex min-w-0 flex-col">
             <Link
@@ -79,10 +79,10 @@ function PeopleList() {
               onClick={(e) => e.stopPropagation()}
               className="w-fit rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              {m.main.name}
+              {m.name}
             </Link>
-            {detailLine(m.main) ? (
-              <span className="text-xs text-muted-foreground">{detailLine(m.main)}</span>
+            {detailLine(m) ? (
+              <span className="text-xs text-muted-foreground">{detailLine(m)}</span>
             ) : null}
           </div>
         ),
@@ -118,13 +118,9 @@ function PeopleList() {
         id: "from",
         header: "From",
         align: "end",
-        sort: (m) => m.main.activeFrom ?? "",
+        sort: (m) => m.activeFrom ?? "",
         cell: (m) =>
-          m.main.activeFrom ? (
-            date(m.main.activeFrom)
-          ) : (
-            <span className="text-muted-foreground">-</span>
-          ),
+          m.activeFrom ? date(m.activeFrom) : <span className="text-muted-foreground">-</span>,
       },
     ],
     [ws.base, several, eats, dialogs.invites],
@@ -205,7 +201,7 @@ function PeopleList() {
         searchLabel="Search people"
         initialSort={{ id: "name" }}
         onRowClick={(m) => go(`${ws.base}/people/${m.id}`)}
-        rowLabel={(m) => m.main.name}
+        rowLabel={(m) => m.name}
         empty={
           <EmptyState
             title={SHOW_EMPTY[show]}
@@ -217,7 +213,7 @@ function PeopleList() {
           />
         }
         mobile={{
-          title: (m) => m.main.name,
+          title: (m) => m.name,
           description: (m) =>
             [m.roles.map((r) => ROLE_LABEL[r]).join(", "), several ? eats(m) : ""]
               .filter(Boolean)
