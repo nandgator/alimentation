@@ -99,7 +99,7 @@ describe("two kitchens on one platform", () => {
     }
     expect((await janvi.post("/api/invites/accept", { token: ids["janvi-token"] })).json).toEqual({
       slug: "maple",
-      role: "consumer",
+      roles: ["consumer"],
     });
     expect((await sana.post("/api/invites/accept", { token: ids["sana-token"] })).status).toBe(200);
   });
@@ -248,7 +248,7 @@ describe("invitations", () => {
     expect((await lateGuest.post("/api/invites/accept", { token: lateToken })).status).toBe(410);
   });
 
-  it("previews an invitation with the kitchen and role only, and a bad token with nothing", async () => {
+  it("previews an invitation with the kitchen and roles only, and a bad token with nothing", async () => {
     p.clock.now = new Date("2026-10-24T06:00:00Z");
     const owner = await p.signIn("owner-pv@example.org", "Owner");
     await owner.post("/api/workspaces", { slug: "inv-prev", name: "Preview Kitchen" });
@@ -266,7 +266,7 @@ describe("invitations", () => {
     const anon = p.anonymous();
     const seen = await anon.get(`/api/invites/preview?token=${encodeURIComponent(token)}`);
     expect(seen.status).toBe(200);
-    expect(seen.json).toEqual({ kitchen: "Preview Kitchen", role: "consumer" });
+    expect(seen.json).toEqual({ kitchen: "Preview Kitchen", roles: ["consumer"] });
     for (const bad of ["", "x".repeat(40)]) {
       const r = await anon.get(`/api/invites/preview?token=${bad}`);
       expect(r.status).toBe(404);

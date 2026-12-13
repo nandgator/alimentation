@@ -793,10 +793,10 @@ CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log
 
 -- Who did it, and when, is the server's word and never the caller's. The owner
 -- (importing a moved workspace) keeps what the file says.
-CREATE FUNCTION person_billing(p_person uuid) RETURNS TABLE (role text, active_from date, active_to date)
+CREATE FUNCTION person_billing(p_person uuid) RETURNS TABLE (is_member boolean, active_from date, active_to date)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
-  -- 'consumer' for anyone who holds or held the consumer role (their past billing stays true), else 'other'.
-  AS $$ SELECT CASE WHEN has_role(p.id, 'consumer', false) THEN 'consumer' ELSE 'other' END, p.active_from, p.active_to
+  -- Whether the person holds or held the consumer role: their past billing stays true.
+  AS $$ SELECT has_role(p.id, 'consumer', false), p.active_from, p.active_to
           FROM person p WHERE p.id = p_person $$;
 
 -- Whether a person takes a service on a date. Definer, because a consumer may read only their own rows.
@@ -888,7 +888,7 @@ BEGIN
     END IF;
     IF NEW.person_id IS NOT NULL THEN
       SELECT * INTO who FROM person_billing(NEW.person_id);
-      IF who.role IS DISTINCT FROM 'consumer' THEN
+      IF NOT who.is_member THEN
         RAISE EXCEPTION 'ALIMENTATION_RULE: only consumers are billed' USING ERRCODE = 'P0001';
       END IF;
       IF who.active_from IS NULL OR NEW.on_date < who.active_from
@@ -1071,7 +1071,7 @@ BEGIN
   END IF;
   IF TG_OP <> 'DELETE' THEN
     SELECT * INTO who FROM person_billing(NEW.person_id);
-    IF who.role IS DISTINCT FROM 'consumer' THEN
+    IF NOT who.is_member THEN
       RAISE EXCEPTION 'ALIMENTATION_RULE: only consumers take a service' USING ERRCODE = 'P0001';
     END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('person_service' || NEW.person_id::text, 0));
@@ -1379,7 +1379,7 @@ BEGIN
     END IF;
   ELSE
     SELECT * INTO who FROM person_billing(NEW.person_id);
-    IF who.role IS DISTINCT FROM 'consumer' THEN
+    IF NOT who.is_member THEN
       RAISE EXCEPTION 'ALIMENTATION_RULE: only consumers have a regular change' USING ERRCODE = 'P0001';
     END IF;
     IF TG_OP = 'INSERT' THEN

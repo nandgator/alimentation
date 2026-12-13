@@ -56,7 +56,7 @@ CREATE TABLE workspace (
 );
 
 -- Which person an account is, in which workspace, in which role. One human can be
--- both admin and supplier of their own kitchen; each is its own person there.
+-- both admin and supplier of their own kitchen: one person there, with a row here for each role they hold.
 CREATE TABLE membership (
   account_id   uuid NOT NULL REFERENCES account (id) ON DELETE CASCADE,
   workspace_id uuid NOT NULL REFERENCES workspace (id) ON DELETE CASCADE,
@@ -67,13 +67,12 @@ CREATE TABLE membership (
 );
 CREATE INDEX membership_workspace ON membership (workspace_id);
 
--- An invitation names an email, a role and the person row waiting for it. Only a
+-- An invitation names an email and the person waiting for it (who holds the roles). Only a
 -- hash of the token is kept.
 CREATE TABLE invite (
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   workspace_id uuid NOT NULL REFERENCES workspace (id) ON DELETE CASCADE,
   person_id    uuid NOT NULL,
-  role         text NOT NULL CHECK (role IN ('admin', 'supplier', 'consumer')),
   email        text NOT NULL CHECK (email = lower(email)),
   token_hash   bytea NOT NULL UNIQUE,
   -- Made when a workspace arrives from elsewhere: bound to the person who signs in

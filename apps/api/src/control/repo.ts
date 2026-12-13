@@ -953,18 +953,16 @@ export class ControlRepo {
   async createInvite(i: {
     workspaceId: string;
     personId: string;
-    role: Role;
     email: string;
     tokenHash: Uint8Array;
     expiresAt: Date;
     createdBy: string;
   }): Promise<void> {
     await this.many(
-      `INSERT INTO invite (workspace_id, person_id, role, email, token_hash, expires_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      `INSERT INTO invite (workspace_id, person_id, email, token_hash, expires_at, created_by) VALUES ($1,$2,$3,$4,$5,$6)`,
       [
         i.workspaceId,
         i.personId,
-        i.role,
         i.email.toLowerCase(),
         Buffer.from(i.tokenHash),
         i.expiresAt.toISOString(),
@@ -977,7 +975,6 @@ export class ControlRepo {
     | (R & {
         workspaceId: string;
         personId: string;
-        role: Role;
         email: string;
         expiresAt: string;
         acceptedAt: string | null;
@@ -990,7 +987,6 @@ export class ControlRepo {
         ...r,
         workspaceId: r.workspace_id,
         personId: r.person_id,
-        role: r.role,
         email: r.email,
         expiresAt: r.expires_at,
         acceptedAt: r.accepted_at ?? null,
@@ -1004,14 +1000,13 @@ export class ControlRepo {
 
   async pendingInvites(
     workspaceId: string,
-  ): Promise<{ personId: string; role: Role; email: string; expiresAt: string }[]> {
+  ): Promise<{ personId: string; email: string; expiresAt: string }[]> {
     const rows = await this.many<R>(
-      `SELECT person_id, role, email, expires_at FROM invite WHERE workspace_id = $1 AND accepted_at IS NULL AND expires_at > $2`,
+      `SELECT person_id, email, expires_at FROM invite WHERE workspace_id = $1 AND accepted_at IS NULL AND expires_at > $2`,
       [workspaceId, this.stamp()],
     );
     return rows.map((r) => ({
       personId: r.person_id,
-      role: r.role,
       email: r.email,
       expiresAt: r.expires_at,
     }));
@@ -1318,17 +1313,15 @@ export class ControlRepo {
   async createAutoInvite(i: {
     workspaceId: string;
     personId: string;
-    role: Role;
     email: string;
     expiresAt: Date;
   }): Promise<void> {
     const hash = crypto.getRandomValues(new Uint8Array(32)); // never shown to anyone: the verified email is the key
     await this.many(
-      `INSERT INTO invite (workspace_id, person_id, role, email, token_hash, auto, expires_at) VALUES ($1,$2,$3,$4,$5,true,$6)`,
+      `INSERT INTO invite (workspace_id, person_id, email, token_hash, auto, expires_at) VALUES ($1,$2,$3,$4,true,$5)`,
       [
         i.workspaceId,
         i.personId,
-        i.role,
         i.email.toLowerCase(),
         Buffer.from(hash),
         i.expiresAt.toISOString(),
@@ -1339,16 +1332,15 @@ export class ControlRepo {
   async pendingAutoInvites(
     email: string,
     now: Date,
-  ): Promise<{ id: string; workspaceId: string; personId: string; role: Role }[]> {
+  ): Promise<{ id: string; workspaceId: string; personId: string }[]> {
     const rows = await this.many<R>(
-      `SELECT id, workspace_id, person_id, role FROM invite WHERE auto AND email = $1 AND accepted_at IS NULL AND expires_at > $2`,
+      `SELECT id, workspace_id, person_id FROM invite WHERE auto AND email = $1 AND accepted_at IS NULL AND expires_at > $2`,
       [email.toLowerCase(), now.toISOString()],
     );
     return rows.map((r) => ({
       id: r.id,
       workspaceId: r.workspace_id,
       personId: r.person_id,
-      role: r.role as Role,
     }));
   }
 

@@ -171,11 +171,12 @@ export async function receiveWorkspace(
     }
 
     const expiresAt = new Date(p.now().getTime() + INVITE_DAYS * 86_400_000);
-    for (const m of bundle.members) {
+    // One for each person and address: the roles come from the person's own grants when it is used.
+    const asked = new Map(bundle.members.map((m) => [`${m.personId}|${m.email.toLowerCase()}`, m]));
+    for (const m of asked.values()) {
       await p.control.createAutoInvite({
         workspaceId: id,
         personId: m.personId,
-        role: m.role,
         email: m.email,
         expiresAt,
       });

@@ -23,18 +23,16 @@ export async function createInvite(
   inviter: AccountRow,
   personId: string,
   email: string,
-): Promise<{ link: string; expiresAt: string; role: Role; roles: Role[] }> {
+): Promise<{ link: string; expiresAt: string; roles: Role[] }> {
   const address = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw invalid("Enter a valid email address.");
   const roles = await handle.service.rolesOf(actor, personId);
-  const role = roles[0];
-  if (!role) throw invalid("That person holds no role to invite them to.");
+  if (roles.length === 0) throw invalid("That person holds no role to invite them to.");
   const token = toBase64Url(randomBytes(24));
   const expiresAt = new Date(p.now().getTime() + DAYS * 86_400_000);
   await p.control.createInvite({
     workspaceId: handle.row.id,
     personId,
-    role,
     email: address,
     tokenHash: await hash(token),
     expiresAt,
@@ -43,26 +41,25 @@ export async function createInvite(
   return {
     link: `${p.config.appOrigin}/join#${token}`,
     expiresAt: expiresAt.toISOString(),
-    role,
     roles,
   };
 }
 
 /**
- * What a person holding an invitation link may learn before signing in: the kitchen's name and the role offered, and
+ * What a person holding an invitation link may learn before signing in: the kitchen's name and the roles offered, and
  * nothing else (not the email, the person, the inviter or the address of the kitchen). A token that is unknown, used,
  * expired or for a kitchen that is not running gives the same plain 404, so the answer says nothing about which.
  */
 export async function previewInvite(
   p: PlatformDeps,
   token: string,
-): Promise<{ kitchen: string; role: Role }> {
+): Promise<{ kitchen: string; roles: Role[] }> {
   const inv = token ? await p.control.inviteByHash(await hash(token)) : undefined;
   const live = inv && !inv.acceptedAt && new Date(inv.expiresAt).getTime() >= p.now().getTime();
   const handle = live ? await p.directory.byId(inv.workspaceId) : undefined;
   if (!inv || !handle || handle.info.state !== "ACTIVE")
     throw new ApiError(404, "not_found", "There is no such invitation.");
-  return { kitchen: handle.info.name, role: inv.role };
+  return { kitchen: handle.info.name, roles: await liveRoles(handle, inv.personId) };
 }
 
 /** Every role the person holds now: the invitation is to the person, so the account is given all of them. */
@@ -77,7 +74,7 @@ export async function acceptInvite(
   p: PlatformDeps,
   account: AccountRow,
   token: string,
-): Promise<{ slug: string; role: Role }> {
+): Promise<{ slug: string; roles: Role[] }> {
   const inv = await p.control.inviteByHash(await hash(token));
   if (!inv || inv.acceptedAt || new Date(inv.expiresAt).getTime() < p.now().getTime()) {
     throw new ApiError(
@@ -101,10 +98,11 @@ export async function acceptInvite(
   await handle.appDb.tx(
     async (tx) => void (await tx.query("SELECT bind_account($1, $2)", [inv.personId, account.id])),
   );
-  for (const role of await liveRoles(handle, inv.personId))
+  const roles = await liveRoles(handle, inv.personId);
+  for (const role of roles)
     await p.control.addMembership(account.id, handle.row.id, inv.personId, role);
   await p.control.markInviteAccepted(inv.id);
-  return { slug: handle.row.slug, role: inv.role };
+  return { slug: handle.row.slug, roles };
 }
 
 /**

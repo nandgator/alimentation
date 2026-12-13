@@ -812,12 +812,15 @@ export const OPERATIONS: Operation[] = [
     who: "Anyone who has the invitation link",
     open: true,
     description:
-      "Gives the kitchen’s name and the role the invitation offers, and nothing else, so the page the link opens can say what the person is joining before they sign in. Nothing is changed. A token that is unknown, used or expired, or for a kitchen that is not running, gets the same 404 with no detail.",
+      "Gives the kitchen’s name and the roles the invitation offers, and nothing else, so the page the link opens can say what the person is joining before they sign in. Nothing is changed. A token that is unknown, used or expired, or for a kitchen that is not running, gets the same 404 with no detail.",
     query: z.object({ token: z.string() }),
     ok: {
       status: 200,
       description: "What the invitation is for.",
-      schema: object({ kitchen: string(), role: { enum: ["admin", "supplier", "consumer"] } }),
+      schema: object({
+        kitchen: string(),
+        roles: { type: "array", items: { enum: ["admin", "supplier", "consumer"] } },
+      }),
     },
     errors: [404],
   },
@@ -833,7 +836,10 @@ export const OPERATIONS: Operation[] = [
     ok: {
       status: 200,
       description: "Joined.",
-      schema: object({ slug: string(), role: { enum: ["admin", "supplier", "consumer"] } }),
+      schema: object({
+        slug: string(),
+        roles: { type: "array", items: { enum: ["admin", "supplier", "consumer"] } },
+      }),
     },
     errors: [401, 403, 409, 410, 422],
   },
@@ -1496,7 +1502,6 @@ export const OPERATIONS: Operation[] = [
       schema: object({
         link: string(),
         expiresAt: string(undefined, { format: "date-time" }),
-        role: string(),
         roles: { type: "array", items: { enum: ["admin", "supplier", "consumer"] } },
       }),
     },
