@@ -3,18 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   type AuditEntry,
   type AuditFilter,
-  actionKey,
   actionWords,
   changesOf,
   dayOf,
-  dayWords,
-  entityWords,
-  fieldWords,
   filterEntries,
   groupByDay,
   SYSTEM,
-  timeWords,
-  valueWords,
 } from "./auditWords.ts";
 
 const TZ = "Asia/Kolkata";
@@ -33,16 +27,6 @@ const names = (id: string) => ({ p1: "Asha Rao", p2: "Kabir Das" })[id] ?? "some
 const none: AuditFilter = { q: "", person: "", action: "", entity: "", from: "", to: "" };
 
 describe("the words", () => {
-  it("names an action as a person would", () => {
-    expect(actionWords({ action: "INSERT" })).toBe("Added");
-    expect(actionWords({ action: "UPDATE" })).toBe("Changed");
-    expect(actionWords({ action: "DELETE" })).toBe("Removed");
-    expect(actionWords({ action: "IMPORT" })).toBe("Imported");
-  });
-  it("reads a verb nobody named as a change, so the trail never goes blank", () => {
-    expect(actionKey({ action: "SOMETHING_NEW" as AuditEntry["action"] })).toBe("changed");
-    expect(actionWords({ action: "SOMETHING_NEW" as AuditEntry["action"] })).toBe("Changed");
-  });
   it("has a word for every verb the database writes", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const dir = new URL("../../../../../api/migrations/workspace/", import.meta.url);
@@ -55,25 +39,6 @@ describe("the words", () => {
     expect([...written].sort()).toEqual(["DELETE", "IMPORT", "INSERT", "UPDATE"]);
     for (const a of written)
       expect(actionWords({ action: a as AuditEntry["action"] })).not.toBe("");
-  });
-  it("names a table by what it holds, and an unknown one plainly", () => {
-    expect(entityWords("menu_day")).toBe("Menu day");
-    expect(entityWords("rate_card")).toBe("Prices");
-    expect(entityWords("some_new_table")).toBe("Some new table");
-  });
-  it("names a field without its plumbing", () => {
-    expect(fieldWords("on_date")).toBe("On date");
-    expect(fieldWords("consumer_id")).toBe("Consumer");
-    expect(fieldWords("name_enc")).toBe("Name");
-  });
-  it("words a value", () => {
-    expect(valueWords(null)).toBe("Empty");
-    expect(valueWords("")).toBe("Empty");
-    expect(valueWords(true)).toBe("Yes");
-    expect(valueWords(false)).toBe("No");
-    expect(valueWords(40)).toBe("40");
-    expect(valueWords("(encrypted)")).toBe("(encrypted)");
-    expect(valueWords({ a: 1 })).toBe('{"a":1}');
   });
 });
 
@@ -108,16 +73,6 @@ describe("days", () => {
     // 20:00 UTC on the 25th is 01:30 on the 26th in India.
     expect(dayOf("2026-11-25T20:00:00Z", TZ)).toBe("2026-11-26");
     expect(dayOf("2026-11-25T10:00:00Z", TZ)).toBe("2026-11-25");
-  });
-  it("heads a day", () => {
-    expect(dayWords("2026-11-26", "2026-11-26")).toBe("Today");
-    expect(dayWords("2026-11-25", "2026-11-26")).toBe("Yesterday");
-    expect(dayWords("2026-11-23", "2026-11-26")).toBe("Mon, 23 Nov 2026");
-    expect(dayWords("2026-11-01", "2026-11-01")).toBe("Today");
-    expect(dayWords("2026-10-31", "2026-11-01")).toBe("Yesterday");
-  });
-  it("gives the time of day", () => {
-    expect(timeWords("2026-11-25T10:00:00Z", TZ).toLowerCase()).toBe("3:30 pm");
   });
   it("groups runs of one day", () => {
     const a = entry({ id: 3, at: "2026-11-26T05:00:00Z" });

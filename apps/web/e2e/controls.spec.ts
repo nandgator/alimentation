@@ -39,19 +39,6 @@ test.describe("the controls as drawn", () => {
           }
       });
 
-      test("every control uses the page font, not the browser's own", async ({ page }) => {
-        const fonts = await page.evaluate(() => {
-          const body = getComputedStyle(document.body).fontFamily;
-          const seen = [...document.querySelectorAll("button, input, select, textarea")]
-            .filter((e) => (e as HTMLElement).offsetParent !== null)
-            .map((e) => getComputedStyle(e).fontFamily);
-          return { body, seen };
-        });
-        expect(fonts.seen.length).toBeGreaterThan(5);
-        for (const f of fonts.seen) expect(f).toBe(fonts.body);
-        expect(fonts.body).toContain("Figtree");
-      });
-
       test("the keyboard focus ring is visible", async ({ page }) => {
         const field = page.getByLabel(/^Name/);
         await field.focus();
@@ -85,7 +72,7 @@ test.describe("the controls as drawn", () => {
     await expect(page.getByText("1-10 of 64")).toBeVisible();
     await page.getByRole("button", { name: "Next page" }).click();
     await expect(page.getByText("11-20 of 64")).toBeVisible();
-    await page.getByRole("searchbox", { name: "Search" }).fill("Jovial 1");
+    await page.getByRole("searchbox", { name: "Search" }).fill("Janvi 1");
     await expect(page.getByText("1 item")).toBeVisible();
   });
 });

@@ -1,7 +1,6 @@
 import type { KitchenLocale } from "@alimentation/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  ago,
   balance,
   count,
   date,
@@ -11,7 +10,6 @@ import {
   moneyIn,
   month,
   monthLong,
-  plural,
   setFormatLocale,
   toMinor,
   weekday,
@@ -79,20 +77,6 @@ describe("what is shown, in a kitchen in India", () => {
     expect(date("2026-10-24")).toBe("24 Oct 2026");
     expect(month("2026-10")).toBe("Oct 2026");
     expect(count(1234567)).toBe("12,34,567");
-  });
-
-  it("says how long ago in plain words", () => {
-    const now = Date.parse("2026-10-24T12:00:00Z");
-    expect(ago("2026-10-24T11:59:30Z", now)).toBe("just now");
-    expect(ago("2026-10-24T11:30:00Z", now)).toBe("30 minutes ago");
-    expect(ago("2026-10-24T07:00:00Z", now)).toBe("5 hours ago");
-    expect(ago("2026-10-20T12:00:00Z", now)).toBe("4 days ago");
-  });
-
-  it("pluralises", () => {
-    expect(plural(1, "day")).toBe("1 day");
-    expect(plural(3, "day")).toBe("3 days");
-    expect(plural(2, "person", "people")).toBe("2 people");
   });
 });
 

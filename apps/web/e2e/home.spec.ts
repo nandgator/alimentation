@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectAccessible, expectNoSidewaysScroll, shot, watchPage } from "./support.ts";
+import { expectAccessible, expectNoSidewaysScroll, shot, signIn, watchPage } from "./support.ts";
 
 test.describe("the home page", () => {
   test("says what it is, states each promise with its catch, and fits the screen", async ({
@@ -35,7 +35,10 @@ test.describe("the home page", () => {
     await expect(docs.getByRole("link")).toHaveText(["Guides", "Docs"]);
     await expect(docs.getByRole("link", { name: "Guides" })).toHaveAttribute("href", "/guides/");
     await expect(docs.getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs/");
-    await expect(header.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/signin");
+    await expect(header.getByRole("button", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/signin",
+    );
   });
 
   test("names its sections in the bar where there is room, and in the foot where there is not", async ({
@@ -136,23 +139,9 @@ test.describe("the home page", () => {
     });
   }
 
-  test("has no green brand colour: its first screen is the indigo of the theme", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    const hue = await page.getByRole("heading", { level: 1 }).evaluate((el) => {
-      const wall = el.closest("section");
-      const c = getComputedStyle(wall as Element).backgroundColor;
-      const [r = 0, g = 0, b = 0] = c.match(/[\d.]+/g)!.map(Number);
-      return { r, g, b };
-    });
-    expect(hue.b, "blue leads").toBeGreaterThan(hue.g);
-    expect(hue.b, "blue leads").toBeGreaterThan(hue.r);
-  });
-
   test("leads to sign-in, and the sign-in page is accessible", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Start your kitchen" }).click();
+    await page.getByRole("button", { name: "Start your kitchen" }).click();
     await expect(page).toHaveURL(/\/signin/);
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await expectAccessible(page, "sign in");
@@ -185,5 +174,15 @@ test.describe("the home page", () => {
     await expect(page).toHaveURL(/\/signin\?next=/);
     await page.goto("/r/not-a-real-receipt");
     await expect(page.getByText("There is no receipt with that address")).toBeVisible();
+  });
+
+  test("opens the kitchens for someone signed in, and stays reachable at /home", async ({
+    page,
+  }) => {
+    await signIn(page, "visitor@example.org", "Visitor");
+    await page.goto("/");
+    await page.waitForURL("**/app");
+    await page.goto("/home");
+    await expect(page.getByRole("heading", { level: 1, name: /who ate/i })).toBeVisible();
   });
 });

@@ -128,8 +128,9 @@ test.describe("the documentation sites", () => {
         "/w/demo-mess",
       );
     }
-    await page.goto("/");
-    await expect(header.getByRole("link", { name: "Open your kitchen" })).toBeVisible();
+    // Signed in, `/` opens the kitchens; the home page is at /home.
+    await page.goto("/home");
+    await expect(header.getByRole("button", { name: "Open your kitchen" })).toBeVisible();
   });
 
   test("has a door each way between the people’s guides and the technical docs", async ({
