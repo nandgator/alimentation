@@ -185,4 +185,22 @@ test.describe("the home page", () => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { level: 1, name: /who ate/i })).toBeVisible();
   });
+
+  test("says the service is not answering when the server is down, and does not send anyone to sign in", async ({
+    browser,
+  }) => {
+    // The service worker would answer for the page; without it the request fails as it does with the server down.
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    await page.route("**/api/me", (route) => route.abort());
+    await page.goto("/app");
+    await expect(page.getByRole("heading", { name: "The service is not answering" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page).toHaveURL(/\/app$/);
+    await page.unroute("**/api/me");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page).toHaveURL(/\/signin\?next=%2Fapp/);
+    await context.close();
+  });
 });

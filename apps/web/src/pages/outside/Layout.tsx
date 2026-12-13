@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { useSession } from "../../session.tsx";
 import { initials, THEME_NAME } from "../../shell/account.tsx";
 import { SkipLink } from "../../shell/SkipLink.tsx";
+import { Unavailable } from "../../shell/Unavailable.tsx";
 import { THEMES, type Theme, useTheme } from "../../theme.ts";
 
 /** Who is signed in, as a round button that opens their menu: theme, help, the operator's page, sign out. */
@@ -142,9 +143,10 @@ export function SignedIn({
   children: ReactNode;
   skeleton?: "list" | "form" | "table" | "stats";
 }) {
-  const { me } = useSession();
+  const { me, refresh } = useSession();
   const [location, go] = useLocation();
-  const signedOut = me !== undefined && !me?.account;
+  // `null` is a server that did not answer, which says nothing about whether the person is signed in.
+  const signedOut = me !== undefined && me !== null && !me.account;
   useEffect(() => {
     if (signedOut)
       go(`/signin?next=${encodeURIComponent(location + window.location.search)}`, {
@@ -156,6 +158,17 @@ export function SignedIn({
       <PageSkeleton loading variant={skeleton}>
         {null}
       </PageSkeleton>
+    );
+  if (me === null)
+    return (
+      <OutsideLayout width="max-w-xl">
+        <Unavailable
+          title="The service is not answering"
+          reason="Nothing came back from the server. Check your connection, then try again."
+          showKitchens={false}
+          onRetry={() => void refresh()}
+        />
+      </OutsideLayout>
     );
   if (signedOut) return null;
   return <>{children}</>;
