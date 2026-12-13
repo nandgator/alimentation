@@ -17,5 +17,6 @@ export * from "./plate.ts";
 export * from "./policy.ts";
 export * from "./quantity.ts";
 export * from "./retention.ts";
+export * from "./roles.ts";
 export * from "./types.ts";
 export * from "./validate.ts";

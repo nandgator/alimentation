@@ -161,6 +161,11 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
       // A role a person holds and the role a change was made in: one of three fixed words, by a CHECK-less list the
       // admin cannot extend, and nothing a person can write into.
       "person_role.role",
+      // What each role may do: fixed words of the program's own (an action name, a role, "all" or "own"), written by
+      // the migration and unreadable and unwritable by the application role.
+      "role_action.action",
+      "role_action.role",
+      "role_action.scope",
       "audit_log.acted_as",
       // The kitchen's own code for a person (a room or staff number). Plain, because it must be unique, and held to
       // letters, digits and a few marks by a CHECK so that a name, an email or a number to call cannot be one.
@@ -795,6 +800,7 @@ describe("[P1] nothing in the schema is open to everyone by accident", () => {
         "policy_on",
         "record_person_import",
         "resolve_actor",
+        "role_may",
         "roles_of",
         "schema_version",
         "system_close_month",

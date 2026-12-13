@@ -185,6 +185,29 @@ CREATE TRIGGER person_role_keep_an_admin BEFORE UPDATE ON person_role
 CREATE TRIGGER person_keep_an_admin BEFORE UPDATE ON person
   FOR EACH ROW EXECUTE FUNCTION keep_an_admin();
 
+-- What each role may do, as data: the start of a single statement of who may do what (`ROLE_ACTIONS` in
+-- packages/core/src/roles.ts, shown to the admin as "Roles in this kitchen"). The policies of the few actions
+-- listed here read it through role_may(); the rest are still written in the policies, and move here one at a
+-- time. A row says how far a role reaches: all, or own. No row is none. The application role cannot read or
+-- change the table, only ask role_may(), so the rules cannot be rewritten from a request.
+CREATE TABLE role_action (
+  action text NOT NULL,
+  role   text NOT NULL CHECK (role IN ('admin', 'supplier', 'consumer')),
+  scope  text NOT NULL CHECK (scope IN ('all', 'own')),
+  PRIMARY KEY (action, role)
+);
+INSERT INTO role_action (action, role, scope) VALUES
+  ('claim.decide', 'supplier', 'all'),
+  ('claim.reverse', 'admin', 'all'),
+  ('claim.reverse', 'supplier', 'own'),
+  ('settlement.record', 'admin', 'all'),
+  ('month.close', 'admin', 'all');
+
+-- How far the role this session acts as reaches in an action: 'all', 'own' or 'none'.
+CREATE FUNCTION role_may(p_action text) RETURNS text
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+  AS $$ SELECT coalesce((SELECT scope FROM role_action WHERE action = p_action AND role = app_role()), 'none') $$;
+
 -- The roles a person holds now. A definer, for the words that name who did something ("the cook").
 CREATE FUNCTION roles_of(p_person uuid) RETURNS text[]
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
@@ -1953,15 +1976,15 @@ CREATE POLICY claim_delete ON claim FOR DELETE USING (
 CREATE POLICY decision_read ON claim_decision FOR SELECT USING (
   app_role() IN ('admin', 'supplier')
   OR EXISTS (SELECT 1 FROM claim c WHERE c.id = claim_id AND c.consumer_id = app_person()));
-CREATE POLICY decision_supplier_insert ON claim_decision FOR INSERT WITH CHECK (app_role() = 'supplier');
+CREATE POLICY decision_supplier_insert ON claim_decision FOR INSERT WITH CHECK (role_may('claim.decide') <> 'none');
 
 CREATE POLICY reversal_read ON claim_reversal FOR SELECT USING (
   app_role() IN ('admin', 'supplier')
   OR EXISTS (SELECT 1 FROM claim c WHERE c.id = claim_id AND c.consumer_id = app_person()));
 -- The admin reverses any decision. The cook takes back their own, on the day they made it.
 CREATE POLICY reversal_insert ON claim_reversal FOR INSERT WITH CHECK (
-  app_role() = 'admin'
-  OR (app_role() = 'supplier' AND EXISTS (
+  role_may('claim.reverse') = 'all'
+  OR (role_may('claim.reverse') = 'own' AND EXISTS (
     SELECT 1 FROM claim_decision d
     WHERE d.claim_id = claim_reversal.claim_id
       AND d.decided_by = app_person()
@@ -1969,12 +1992,12 @@ CREATE POLICY reversal_insert ON claim_reversal FOR INSERT WITH CHECK (
 
 CREATE POLICY settlement_read ON settlement FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR consumer_id = app_person());
-CREATE POLICY settlement_admin_insert ON settlement FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY settlement_admin_insert ON settlement FOR INSERT WITH CHECK (role_may('settlement.record') = 'all');
 
 CREATE POLICY close_read ON month_close FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR consumer_id = app_person());
-CREATE POLICY close_admin_insert ON month_close FOR INSERT WITH CHECK (app_role() = 'admin');
-CREATE POLICY close_admin_delete ON month_close FOR DELETE USING (app_role() = 'admin');
+CREATE POLICY close_admin_insert ON month_close FOR INSERT WITH CHECK (role_may('month.close') = 'all');
+CREATE POLICY close_admin_delete ON month_close FOR DELETE USING (role_may('month.close') = 'all');
 
 CREATE POLICY audit_admin_read ON audit_log FOR SELECT USING (app_role() = 'admin');
 
@@ -2006,7 +2029,7 @@ DECLARE
 BEGIN
   EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', app);
   EXECUTE format('GRANT EXECUTE ON FUNCTION app_role(), app_person(), is_app_session(), workspace_today(), '
-                 'policy_on(date), policy_billing_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), has_role(uuid, text, boolean), roles_of(uuid), '
+                 'policy_on(date), policy_billing_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), has_role(uuid, text, boolean), roles_of(uuid), role_may(text), '
                  'enrolled_on(uuid, uuid, date), enrolment_locked(uuid, date, date), '
                  'plate_rule(date), cook_edits_plates(), meal_served(uuid, date), plate_in_force(uuid, date), plate_orphans(uuid), '
                  'resolve_actor(uuid), bind_account(uuid, uuid), system_close_month(date, uuid, integer, bigint), schema_version() TO %I', app);

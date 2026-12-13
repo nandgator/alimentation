@@ -25,6 +25,7 @@ import {
 import { downloadCsv, ImportPeopleDialog } from "./PeopleImport.tsx";
 import { usePersonDialogs } from "./PersonDialogs.tsx";
 import { PersonPage } from "./PersonPage.tsx";
+import { RoleMatrix } from "./RoleMatrix.tsx";
 import { accountLabel, accountStatus, RoleBadges, useEats } from "./shared.tsx";
 
 const SHOW_LABEL: Record<Show, string> = {
@@ -262,6 +263,12 @@ function PeopleList() {
           : ""}
         Disabling someone keeps their history and stops new entries.
       </p>
+
+      {ws.role === "admin" ? (
+        <div className="mt-8">
+          <RoleMatrix />
+        </div>
+      ) : null}
 
       {dialogs.node}
       <ImportPeopleDialog open={importing} onOpenChange={setImporting} />

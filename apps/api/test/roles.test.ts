@@ -1,3 +1,4 @@
+import { ROLE_ACTIONS } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApiError } from "../src/workspace/errors.ts";
 import { type Fixture, makeFixture } from "./support/fixture.ts";
@@ -99,5 +100,46 @@ describe("the roles a person holds", () => {
   it("refuse a person none: every person holds at least one", async () => {
     const asha = await fx.addConsumer("Nia");
     expect(await thrown(fx.svc.setRoles(fx.admin, asha.personId, []))).toBeInstanceOf(ApiError);
+  });
+});
+
+/**
+ * The page the admin reads and the table the database reads are one statement: an action marked as enforced in the
+ * shared list must be in `role_action` exactly as it says, and nothing else may be.
+ */
+describe("what each role may do", () => {
+  let fx: Fixture;
+  beforeAll(async () => {
+    fx = await makeFixture({ moneyEnabled: false });
+  }, 120_000);
+  afterAll(async () => fx.close());
+
+  it("is the same in the shared list and in the table the database reads", async () => {
+    const stated = ROLE_ACTIONS.filter((a) => a.enforced)
+      .flatMap((a) =>
+        (["admin", "supplier", "consumer"] as const)
+          .filter((r) => a.scope[r] !== "none")
+          .map((r) => `${a.id}|${r}|${a.scope[r]}`),
+      )
+      .sort();
+    const held = (await fx.ws.owner.query("SELECT action, role, scope FROM role_action")).rows
+      .map((r) => `${r.action}|${r.role}|${r.scope}`)
+      .sort();
+    expect(held).toEqual(stated);
+  });
+
+  it("refuses the request of a role the table leaves out, and lets the one it names", async () => {
+    // Only the cook decides a payment: the admin, even though the admin may do everything else, may not.
+    const asRole = async (role: string, action: string) =>
+      (
+        await fx.ws.app.query(`SELECT set_config('app.role', $1, false), role_may($2) AS scope`, [
+          role,
+          action,
+        ])
+      ).rows[0]?.scope;
+    expect(await asRole("supplier", "claim.decide")).toBe("all");
+    expect(await asRole("admin", "claim.decide")).toBe("none");
+    expect(await asRole("supplier", "claim.reverse")).toBe("own");
+    expect(await asRole("consumer", "month.close")).toBe("none");
   });
 });

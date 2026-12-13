@@ -150,6 +150,10 @@ Changed from the plan: the role acted as is recorded once, in `audit_log.acted_a
 and not as a `*_as` column on each stamped table. One column on the trail is enough to tell the hats apart, and
 it covers every audited table, including ones added later.
 
-Not built: the single role-to-action matrix (`role_may`) and the **Roles in this kitchen** page generated from
-it. The 74 policies still carry the rules themselves. That is the next step if the admin should be able to see,
-in the app, what each role can do.
+The role matrix is built as a shape, with a few rules moved into it. `ROLE_ACTIONS` in `packages/core/src/roles.ts`
+is the one statement of who may do what; the admin reads it under People as **What each role can do**. The
+database holds the rules it enforces in a `role_action` table, read through `role_may()`, for four actions so far
+(deciding a payment, reversing a decision, recording a settlement, closing a month), and a test fails if the list
+and the table differ. The rest of the roughly 77 row-level-security policies still carry their rules in their own
+text; they move into the table one at a time, each with its guard test, and the `enforced` mark in the list says
+which have moved.
