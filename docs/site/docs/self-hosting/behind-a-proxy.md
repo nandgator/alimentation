@@ -102,4 +102,8 @@ Whatever the proxy, three things hold. `APP_ORIGIN` is the address people type, 
 it, because the app refuses a write that comes from any other address. The proxy may add its own
 headers, but must keep the `Origin` the browser sent. And the reference is served by its own small
 server (`serve.mjs`) with its own security policy, which allows no script but its own: leave its
-headers alone.
+headers alone. Do not add a long cache to the app's pages in the proxy: the app sends
+`cache-control: immutable` only for files under `/assets/` (their names carry their content) and
+`no-cache` for the page and the service worker, so that a new version is found at once. A proxy that
+caches `/` or `/sw.js` leaves people on old files after an update, and one that answers a missing
+`/assets/` file with the page makes the update fail in a way that looks like a blank screen.

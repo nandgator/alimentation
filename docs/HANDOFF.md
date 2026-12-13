@@ -112,6 +112,16 @@ These need accounts, keys or real traffic that the build did not have. Each has 
 - **A strict content-security policy** (nothing from anywhere but the site itself) is sent
   everywhere; `apps/web/public/_headers` repeats it for Cloudflare's static files and a test keeps
   the two equal.
+- **Caching has rules, each from a bug** (`docs/DESIGN.md` section 4, after the Cloudflare cap): the
+  copy on the device never keeps "signed out", a new version of the app waits for _Reload_, files
+  under `/assets/` are immutable and everything else is `no-cache`, and a deleted kitchen is cleared
+  from the device. `apps/api/src/node.ts` and `_headers` must keep saying the same thing. Changing
+  `location.reload` anywhere needs a `// design:` reason; the design check refuses it otherwise.
+- **A test run leaves nothing in Postgres.** Both the unit run and the e2e run list the databases
+  and roles before they start and drop what is new at the end
+  (`apps/api/test/support/global-sweep.ts`, `apps/web/e2e/sweep.ts`). Before this, test roles and
+  databases piled up in a developer's shared Postgres, 17 GB of them. A new kind of thing a test
+  creates must be added there.
 - **The Worker's database traffic is one WebSocket connection per transaction.** It is the first
   thing to measure.
 - **The home page is a kitchen, drawn in code.** Tiled green walls, steel, turmeric and a chalkboard
@@ -179,10 +189,11 @@ These need accounts, keys or real traffic that the build did not have. Each has 
 1. Decide the questions only the owner can: a licence (none is chosen), whether to publish, the
    domain name.
 2. Do `docs/RUNBOOK.md` section A, ending with `smoke:live`, and read the timings.
-3. Create the first two kitchens from `/app`, each from a starter or blank. Each has its own
-   catalogue, services, menu, prices (if it tracks money), rules and people; nothing is shared
-   between kitchens unless someone copies it. Invite everyone. The seed figures and reference cases
-   from `docs/SPEC.md` section 10 and 11 are in `packages/core/test`.
+3. Create the first two kitchens from `/app`, each from a starter (the first, and the default, is
+   "I'll set it up later": nothing yet). Each has its own catalogue, services, menu, prices (if it
+   tracks money), rules and people; nothing is shared between kitchens unless someone copies it.
+   Invite everyone. The seed figures and reference cases from `docs/SPEC.md` section 10 and 11 are
+   in `packages/core/test`.
 4. Run the month-close rules past each kitchen: they are per-kitchen settings under **Rates and
    rules** (or **Rules**, in a kitchen without money).
 5. Put the browser tests on a Safari and a Firefox profile if members use them.
@@ -194,7 +205,7 @@ packages/core/src      engine.ts (rows and statements), choices.ts (what may be 
 apps/api/migrations    workspace/ and control/ SQL; src/db/migrations.generated.ts is built from them (bun run build:server does it)
 apps/api/src           app.ts (routes), workspace/ (service), lifecycle/ (move, receive, wipe, rewrap, housekeeping),
                        placement/ (pg-database, neon, external), limits/ (gate), crypto/, worker.ts, node.ts, cli.ts
-apps/web/src           pages/Home.tsx, pages/workspace/* (sections.ts lists the screens; Catalogue, Menu, Prices), starters.ts, sw.ts (offline), theme.css (the tokens)
+apps/web/src           pages/Home.tsx (served at `/home`; `/` opens `/app` for someone signed in), pages/workspace/* (sections.ts lists the screens; Catalogue, Menu, Prices), starters.ts, sw.ts (offline), theme.css (the tokens)
 apps/web/scripts       build-docs.mjs and docs/ (the generator, stylesheet and scripts of the two documentation sites)
 docs/site              guides/ (for people) and docs/ (for technicians), each with a nav.json
 dev                    local.sh (run on a machine), front.mjs, idp/ (sign-in providers)

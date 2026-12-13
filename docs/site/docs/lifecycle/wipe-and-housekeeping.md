@@ -40,8 +40,11 @@ unreadable and answering `410`, and housekeeping finishes the job. A half-delete
 readable.
 
 The admin starts a wipe with `POST /api/w/:slug/wipe` and the kitchen's address in `confirm`. An
-operator can start one with `POST /api/platform/workspaces/:slug/wipe`. The answer is `200` with the
-receipt when it is done and `202` when the rest will finish within the hour.
+operator can start one with `POST /api/platform/workspaces/:slug/wipe`, or with **Delete kitchen**
+in the kitchen's row on `/operator` (the address typed in to confirm), which also works for a
+kitchen that will not open. The devices that had opened the kitchen forget what they kept of it. The
+answer is `200` with the receipt when it is done and `202` when the rest will finish within the
+hour.
 
 ## The receipt
 

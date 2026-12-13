@@ -52,7 +52,8 @@ Setting up is the small part. Plan for these.
   well, or sign-in breaks until you do.
 - **Your own sign-in provider is a thing you run.** Self-hosting one means you now have a second
   service to update, back up and keep reachable, and if it is down nobody signs in. The app's own
-  pages still load, and a signed-in session lasts until it expires.
+  pages still load, and a signed-in session lasts 12 hours, and a page left open past that shows the
+  sign-in again.
 - **Someone must be the operator.** Whichever provider you use, the first person to make kitchens
   signs in with an address listed in `OPERATOR_EMAILS`. That is a setting, not a cost, but it is the
   step people forget.

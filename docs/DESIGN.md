@@ -125,6 +125,27 @@ Only API calls count against the Cloudflare cap. The app shell, scripts and font
 and are free. One call (`/bootstrap`) returns the user, the rules, and the current statement, and
 the service worker caches it, so a normal session costs two or three API requests.
 
+The copy kept on the device exists so that a bad network shows the last statement, not an error.
+That purpose sets its limits, and each limit was a bug first:
+
+- **The network is asked first**, and the copy is used only when it fails or takes over six seconds,
+  and then it is marked, so the page can say it is old.
+- **"Signed out" is never kept.** `/api/me` is kept only when it names an account. A saved
+  signed-out answer, served later while the server was restarting, showed a signed-in person the
+  sign-in page, and a sign-in made there could be as the wrong person. A fresh signed-out answer
+  also deletes any older copy.
+- **What a person must not see again is cleared when it stops being theirs**: on sign-out, on a
+  different account, and for a kitchen that was deleted or wiped (a slow network must not bring it
+  back).
+- **A new version waits for a click.** A page already open keeps the files it was built from, so a
+  hashed file that has since been replaced is not asked for and answered with the page. The new
+  worker takes over only when the person presses _Reload_ in the toast.
+- **Files under `/assets/` are cached for good** (their names carry their content), while the page
+  and the worker itself are asked about each time, and a missing file under `/assets/` is a `404`,
+  never the page. `apps/web/public/_headers` says the same for Cloudflare's static files.
+- **A session ends** after 12 hours. A request the server refuses as signed out makes the open page
+  ask who the person is again, so it shows the sign-in instead of failing on every click.
+
 ## 5. Architecture
 
 ```text

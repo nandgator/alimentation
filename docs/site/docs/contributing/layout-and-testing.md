@@ -70,6 +70,10 @@ $ bun run test:e2e         # the app in a real browser, desktop and phone
 $ bun run drift:db         # breaks each database guard on purpose
 ```
 
+A run leaves nothing behind: the unit run and the e2e run drop the databases and roles they created
+(`global-sweep.ts`, `e2e/sweep.ts`), so a shared Postgres does not fill up. The service-mode e2e
+spec skips on a weekend, when the kitchen does not cook.
+
 `ALIMENTATION_TEST_PG_LOG=/path/to/postgres.log` makes the Postgres-log check run. CI sets
 `ALIMENTATION_REQUIRE_PG_LOG=1`, so there it cannot be skipped. The browser tests need Chromium:
 `bunx playwright install chromium`, or `PLAYWRIGHT_CHROMIUM_PATH` for one you already have.

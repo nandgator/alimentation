@@ -58,6 +58,12 @@ The check that no personal data reaches the Postgres log needs that log to be re
 `ALIMENTATION_TEST_PG_LOG=/path/to/postgres.log` (the compose file does this for you, and CI
 requires it).
 
+A test run drops what it made: the unit run and the e2e run both note the databases and roles that
+exist before they start and drop the new ones at the end, even when a test fails. If you kill a run,
+that cleanup does not happen; remove the leftover `ws_*`, `control_*` and `ext_*` databases and
+their `_own` and `_app` roles by hand. The e2e spec for service mode skips on a day the kitchen does
+not cook (Saturday and Sunday), because it needs a working day.
+
 ### The application, without containers
 
 The server and the web app run straight on this machine with Node; only Postgres is in a container,
@@ -236,7 +242,11 @@ on a Node server. `/operator` has a button to run it now.
 never heard, the kitchen stays read-only (shown as _Moving_ on `/operator`) and housekeeping lists
 it under `needAttention` instead of freeing it: two live copies is worse than one frozen one. Look
 at the other instance. If the kitchen is there, wipe this copy
-(`POST /api/platform/workspaces/<slug>/wipe`). If it is not, press **Release** on `/operator`.
+(`POST /api/platform/workspaces/<slug>/wipe`, or **Delete kitchen** in its row on `/operator`, which
+asks for the kitchen's address typed in). If it is not, press **Release** on `/operator`. **Delete
+kitchen** is also the way to remove a kitchen that will not open (an in-place edit of a migration
+breaks an old development kitchen, for one), because it needs nothing from the kitchen's own
+database.
 
 **After a restore of the control database.** A restore brings back wrapped keys that wipes had
 destroyed. Run housekeeping once: it wipes again any kitchen that already has a receipt. (Neon's
@@ -307,8 +317,9 @@ move needs your help for it. To see which a kitchen is, ask for its `/bootstrap`
 about food is in the program or the database. The caps are 6 services and 60 items (`MAX_SERVICES`,
 `MAX_ITEMS` in `packages/core/src/limits.ts`). Nothing is deleted: a service or item is retired and
 its name stays taken, so a past bill can always name it. A kitchen made through the API alone starts
-with no service; the web app's starters (home lunch, mess, blank) fill one in through ordinary
-calls. `bun run smoke:live` makes a service, three items, a menu and prices the same way.
+with no service; the web app's starters (nothing yet, which is the default, then home lunch, mess,
+full) fill one in through ordinary calls. `bun run smoke:live` makes a service, three items, a menu
+and prices the same way.
 
 **A tenant over the limit.** The meter on **Your data** warns at 70 and 90 percent and gives 14 days
 at 100. Reading and exporting never stop. The tenant moves with one action; there is nothing for you
