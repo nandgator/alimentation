@@ -552,6 +552,37 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
 }
 
 /** `/app/operator`: for whoever runs the service: its kitchens and their limits, who has asked for a place, and its capacity. */
+/** What a housekeeping run did, in words: the counts that are not zero, and anything that needs a person. */
+function housekeepingWords(r: Record<string, unknown>): { done: string; problems: string[] } {
+  const n = (k: string) => (typeof r[k] === "number" ? (r[k] as number) : 0);
+  const things: [string, string, string][] = [
+    ["wipesFinished", "wipe finished", "wipes finished"],
+    ["wipedAgain", "kitchen wiped again after a restore", "kitchens wiped again after a restore"],
+    ["movedCopiesWiped", "moved copy wiped", "moved copies wiped"],
+    ["oldCopiesRemoved", "old copy removed", "old copies removed"],
+    ["stalledMovesReleased", "stalled move released", "stalled moves released"],
+    ["archivesReconciled", "hand-over settled", "hand-overs settled"],
+    ["offersExpired", "offer expired", "offers expired"],
+    ["usageRowsPruned", "old usage count dropped", "old usage counts dropped"],
+    ["invitesPruned", "old invitation dropped", "old invitations dropped"],
+  ];
+  const did = things
+    .filter(([k]) => n(k) > 0)
+    .map(([k, one, many]) => `${n(k)} ${n(k) === 1 ? one : many}`);
+  const problems: string[] = [];
+  const attention = Array.isArray(r.needAttention) ? (r.needAttention as string[]) : [];
+  if (attention.length > 0) problems.push(`Needs a look: ${attention.join(", ")}.`);
+  const errors = Array.isArray(r.errors) ? (r.errors as string[]) : [];
+  if (errors.length > 0) problems.push(`Went wrong: ${errors.join("; ")}.`);
+  return {
+    done:
+      did.length > 0
+        ? `Housekeeping done: ${did.join(", ")}.`
+        : "Housekeeping done: nothing needed doing.",
+    problems,
+  };
+}
+
 export function Operator() {
   const { me } = useSession();
   const list = useLoad<Listing>(me?.operator ? "/api/platform/workspaces" : null);
@@ -583,7 +614,12 @@ export function Operator() {
                       const r = await postJson<Record<string, unknown>>(
                         "/api/platform/housekeeping",
                       );
-                      toast.success(`Housekeeping done: ${JSON.stringify(r).slice(0, 120)}`);
+                      const said = housekeepingWords(r);
+                      if (said.problems.length > 0)
+                        toast.error(`${said.done} ${said.problems.join(" ")}`, {
+                          duration: 10_000,
+                        });
+                      else toast.success(said.done);
                       list.reload();
                     })
                   }
