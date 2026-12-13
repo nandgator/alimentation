@@ -37,7 +37,7 @@ function DevSignIn({ step, setStep }: { step: Step; setStep: (s: Step) => void }
           await refresh();
         }}
       >
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-balance text-muted-foreground">
           There is no account for {step.email} yet, so this makes one. What should people call you?
         </p>
         <FormField name="name" label="Your name" required>
@@ -49,7 +49,7 @@ function DevSignIn({ step, setStep }: { step: Step; setStep: (s: Step) => void }
         <Button
           type="button"
           variant="link"
-          className="self-center"
+          className="-mb-2 self-center"
           onClick={() => setStep({ at: "email" })}
         >
           Use a different email
