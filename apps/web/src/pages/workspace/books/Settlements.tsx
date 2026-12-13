@@ -59,7 +59,7 @@ function RecordSettlement({
   onDone: () => void;
 }) {
   const ws = useWorkspace();
-  const consumers = ws.boot.people.filter((p) => p.role === "consumer");
+  const consumers = ws.boot.people.filter((p) => p.consumer);
   const form = useAppForm(schema, {
     consumerId: consumers[0]?.id ?? "",
     forMonth: ws.boot.currentMonth as string,
@@ -149,7 +149,7 @@ export function Settlements() {
   const ws = useWorkspace();
   const list = useLoad(() => getJson<SettlementDto[]>(`${ws.api}/settlements`), [ws.api]);
   const [open, setOpen] = useState(false);
-  const hasConsumers = ws.boot.people.some((p) => p.role === "consumer");
+  const hasConsumers = ws.boot.people.some((p) => p.consumer);
   const record = (
     <Button
       type="button"

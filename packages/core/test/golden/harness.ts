@@ -170,7 +170,12 @@ function dataOf(s: GoldenScenario): EngineData {
       location: null,
       confirmed: h.confirmed,
     })),
-    people: s.people.map((p) => ({ name: p.id, ...p })),
+    people: s.people.map(({ role, ...p }) => ({
+      name: p.id,
+      ...p,
+      roles: [role],
+      consumer: role === "consumer",
+    })),
     log: s.log.map((l) => ({
       id: l.id,
       date: l.date,

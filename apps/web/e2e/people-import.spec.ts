@@ -153,7 +153,9 @@ test("a person is added, found, invited, disabled and enabled again", async ({ p
   await expect(add.getByText("Enter a name.")).toBeVisible();
   await expect(add.getByLabel(/^Name/)).toHaveAttribute("aria-invalid", "true");
   await add.getByLabel(/^Name/).fill("Example Cook");
-  await add.getByRole("radio", { name: /^Cook/ }).check();
+  // A person may hold several roles; this one is only the cook.
+  await add.getByRole("checkbox", { name: /^Consumer/ }).uncheck();
+  await add.getByRole("checkbox", { name: /^Cook/ }).check();
   await expect(add.getByRole("button", { name: "Add person" })).toBeInViewport();
   await add.getByRole("button", { name: "Add person" }).click();
   await expect(add).toBeHidden();

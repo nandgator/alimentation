@@ -12,7 +12,8 @@ time, and the people it affects can see it.
 ## People
 
 **People** lists everyone in the kitchen. The name in each row opens the person. There you change
-their name, contact and dates, and **disable** them or **enable** them again.
+their name, contact, dates and roles, and **disable** them or **enable** them again. A person can
+hold several roles at once; see [Roles](/guides/start/roles/).
 
 - **Invite** on a member's row makes a one-use link for seven days, tied to the email you type.
 - **Disabling** someone keeps their history and stops new entries. It is not deleting.

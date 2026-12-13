@@ -39,7 +39,7 @@ export async function seedMeals(
   const from = new Date(d.getFullYear(), d.getMonth() - 1, 1).toLocaleDateString("en-CA");
   const seeded = await seedHome(api, slug, { from });
   const made = await api.post(`${w}/people`, {
-    data: { name: "Janvi", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Janvi", roles: ["consumer"], activeFrom: firstOfMonth() },
   });
   const id = (await made.json()).id as string;
   const email = `member-${slug}@example.org`;

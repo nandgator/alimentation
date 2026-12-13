@@ -37,7 +37,8 @@ import {
 export const SAMPLE_PERSON: Person = {
   id: "meera",
   name: "Meera",
-  role: "consumer",
+  roles: ["consumer"],
+  consumer: true,
   activeFrom: null,
   activeTo: null,
 };

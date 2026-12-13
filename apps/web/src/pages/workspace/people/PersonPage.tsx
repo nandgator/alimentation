@@ -93,7 +93,7 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
 function Overview({ member, invites }: { member: Member; invites: readonly Invite[] }) {
   const ws = useWorkspace();
   const eats = useEats();
-  const row = member.rows.find((r) => r.role === "consumer");
+  const row = member.rows.find((r) => r.consumer);
   const requestIds = new Set(ws.boot.services.filter(onRequest).map((s) => s.id));
   const all = row ? ws.boot.enrolments.filter((e) => e.personId === row.id) : [];
   const mine = all.filter((e) => !requestIds.has(e.serviceId));
@@ -442,7 +442,7 @@ export function PersonPage({ id }: { id: string }) {
       </NotAvailable>
     );
 
-  const consumer = member.rows.find((r) => r.role === "consumer");
+  const consumer = member.rows.find((r) => r.consumer);
   const tabs: { value: string; label: string }[] = [
     { value: "overview", label: "Overview" },
     ...(consumer

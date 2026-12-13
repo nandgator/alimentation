@@ -57,8 +57,10 @@ describe("[P7] one person's rows are invisible to everyone else", () => {
   });
 
   it("shows the supplier every consumer and every claim, but not the admin", async () => {
-    const people = await rows(s.supplier, "SELECT role FROM person ORDER BY role");
-    expect(people.map((r) => r.role)).toEqual(["consumer", "consumer", "supplier"]);
+    const people = await rows(s.supplier, "SELECT id FROM person");
+    expect(people.map((r) => r.id).sort()).toEqual(
+      [s.janvi.personId, s.sana.personId, s.supplier.personId].sort(),
+    );
     expect((await rows(s.supplier, "SELECT id FROM claim")).length).toBe(2);
     expect((await rows(s.supplier, "SELECT id FROM log_entry")).length).toBe(3);
   });
@@ -131,7 +133,10 @@ describe("[P7] one person's rows are invisible to everyone else", () => {
     const attempts: [string, unknown[]][] = [
       [`INSERT INTO rate_card (effective_from, monthly_fee) VALUES ('2030-01-01', 1)`, []],
       [`INSERT INTO policy_version (effective_from, doc) VALUES ('2030-01-01', '{}')`, []],
-      [`INSERT INTO person (role, name_enc) VALUES ('admin', $1)`, [fakeEnc("x")]],
+      [
+        `WITH p AS (INSERT INTO person (name_enc) VALUES ($1) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'admin' FROM p`,
+        [fakeEnc("x")],
+      ],
       [`INSERT INTO holiday (name, on_date) VALUES ('x', '2026-10-30')`, []],
       [
         `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES ('2026-11-01', $1, '2026-10-01', 'Payment', 1, $1)`,

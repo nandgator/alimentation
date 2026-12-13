@@ -52,12 +52,10 @@ async function kitchen(money: boolean): Promise<Kitchen> {
     [willow, "consumer", "Willow", before],
     [maple, "consumer", "Maple", before],
   ] as const)
-    await q(`INSERT INTO person (id, role, name_enc, active_from) VALUES ($1, $2, $3, $4)`, [
-      id,
-      role,
-      fakeEnc(name),
-      from,
-    ]);
+    await q(
+      `WITH p AS (INSERT INTO person (id, name_enc, active_from) VALUES ($1, $3, $4) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, $2 FROM p`,
+      [id, role, fakeEnc(name), from],
+    );
   for (const [who, month] of [
     [willow, before],
     [maple, cut],

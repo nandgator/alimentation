@@ -85,7 +85,7 @@ export async function seedKitchen(
   ] as const) {
     const made = await owner.post(`${w}/people`, {
       name,
-      role: "consumer",
+      roles: ["consumer"],
       contact: `${key}@home`,
       activeFrom: "2026-09-01",
     });
@@ -98,8 +98,11 @@ export async function seedKitchen(
 
   // Meals are logged the way the owner of the database would on import: straight in.
   await enrolEveryone(db, catalogue.lunch);
-  const supplier = (await db.query<{ id: string }>(`SELECT id FROM person WHERE role = 'supplier'`))
-    .rows[0]!.id;
+  const supplier = (
+    await db.query<{ id: string }>(
+      `SELECT person_id AS id FROM person_role WHERE role = 'supplier'`,
+    )
+  ).rows[0]!.id;
   await seedEntries(db, catalogue, ids, supplier);
   await db.end();
 
@@ -187,7 +190,7 @@ export async function seedMealsKitchen(
   ] as const) {
     const person = await owner.post(`${w}/people`, {
       name,
-      role: "consumer",
+      roles: ["consumer"],
       contact: `${key}@home`,
       activeFrom: "2026-09-01",
     });
@@ -198,8 +201,11 @@ export async function seedMealsKitchen(
     await clients[key]!.post("/api/invites/accept", { token: inv.json.link.split("#")[1] });
   }
   await enrolEveryone(db, catalogue.lunch);
-  const supplier = (await db.query<{ id: string }>(`SELECT id FROM person WHERE role = 'supplier'`))
-    .rows[0]!.id;
+  const supplier = (
+    await db.query<{ id: string }>(
+      `SELECT person_id AS id FROM person_role WHERE role = 'supplier'`,
+    )
+  ).rows[0]!.id;
   await seedEntries(db, catalogue, ids, supplier);
   await db.end();
   const closed = await owner.post(`${w}/closes`, { month: "2026-09" });

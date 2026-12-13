@@ -85,7 +85,7 @@ describe("two kitchens on one platform", () => {
     ] as const) {
       const r = await maple.post("/api/w/maple/people", {
         name,
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: "2026-10-01",
       });
       expect(r.status).toBe(201);
@@ -108,7 +108,7 @@ describe("two kitchens on one platform", () => {
     await setUpHomeKitchen(willow, "willow-mess", { veg: rupees(60), nonVeg: rupees(80) });
     const person = await willow.post("/api/w/willow-mess/people", {
       name: "Janvi",
-      role: "consumer",
+      roles: ["consumer"],
       activeFrom: "2026-10-01",
     });
     const inv = await willow.post(`/api/w/willow-mess/people/${person.json.id}/invite`, {
@@ -146,7 +146,7 @@ describe("two kitchens on one platform", () => {
     ).toBe(404);
     expect((await janvi.get("/api/w/maple/audit")).status).toBe(403);
     expect(
-      (await janvi.post("/api/w/maple/people", { name: "Intruder", role: "admin" })).status,
+      (await janvi.post("/api/w/maple/people", { name: "Intruder", roles: ["admin"] })).status,
     ).toBe(403);
     const boss = await maple.get("/api/w/maple/bootstrap");
     expect(boss.json.statements.map((s: { name: string }) => s.name).sort()).toEqual([
@@ -222,7 +222,7 @@ describe("invitations", () => {
     const person = (
       await owner.post("/api/w/inv-test/people", {
         name: "Guest",
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: "2026-10-01",
       })
     ).json.id;
@@ -237,7 +237,7 @@ describe("invitations", () => {
     expect((await guest.post("/api/invites/accept", { token })).status).toBe(410); // used
     expect((await guest.post("/api/invites/accept", { token: "x".repeat(40) })).status).toBe(410); // unknown
 
-    const late = (await owner.post("/api/w/inv-test/people", { name: "Late", role: "consumer" }))
+    const late = (await owner.post("/api/w/inv-test/people", { name: "Late", roles: ["consumer"] }))
       .json.id;
     const lateToken = (
       (await owner.post(`/api/w/inv-test/people/${late}/invite`, { email: "late@example.org" }))
@@ -255,7 +255,7 @@ describe("invitations", () => {
     const person = (
       await owner.post("/api/w/inv-prev/people", {
         name: "Previewed",
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: "2026-10-01",
       })
     ).json.id;
@@ -288,7 +288,7 @@ describe("invitations", () => {
     const person = (
       await owner.post("/api/w/inv-list/people", {
         name: "Pending Guest",
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: "2026-10-01",
       })
     ).json.id;
@@ -308,7 +308,7 @@ describe("invitations", () => {
     const owner = await p.signIn("owner2@example.org");
     await owner.post("/api/workspaces", { slug: "inv-test-2", name: "Invites two" });
     const person = (
-      await owner.post("/api/w/inv-test-2/people", { name: "Guest", role: "consumer" })
+      await owner.post("/api/w/inv-test-2/people", { name: "Guest", roles: ["consumer"] })
     ).json.id;
     expect(
       (await owner.post(`/api/w/inv-test-2/people/${person}/invite`, { email: "not-an-email" }))
@@ -526,7 +526,7 @@ describe("[P5] no plaintext personal data reaches a log, application or database
         await setUpHomeKitchen(owner, "logcheck");
         const person = await owner.post("/api/w/logcheck/people", {
           name: "ZZSENTINELNAME",
-          role: "consumer",
+          roles: ["consumer"],
           contact: "ZZSENTINELCONTACT +91 98200 00000",
           activeFrom: "2026-10-01",
         });

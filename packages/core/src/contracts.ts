@@ -28,7 +28,10 @@ import type { Issue } from "./validate.ts";
 export interface PersonDto {
   id: string;
   name: string;
-  role: Role;
+  /** Every role the person holds now, highest first (admin, cook, consumer). */
+  roles: Role[];
+  /** Whether they hold, or ever held, the consumer role: a member who left still has meals and bills. */
+  consumer: boolean;
   status: "ACTIVE" | "DISABLED";
   activeFrom: IsoDate | null;
   activeTo: IsoDate | null;

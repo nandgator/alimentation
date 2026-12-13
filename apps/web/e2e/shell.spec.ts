@@ -11,7 +11,7 @@ async function seed(owner: Page, member: Page, tag: string) {
   const w = `/api/w/${slug}`;
   await seedHome(api, slug);
   const made = await api.post(`${w}/people`, {
-    data: { name: "Janvi", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Janvi", roles: ["consumer"], activeFrom: firstOfMonth() },
   });
   const id = (await made.json()).id as string;
   const email = `member-${slug}@example.org`;

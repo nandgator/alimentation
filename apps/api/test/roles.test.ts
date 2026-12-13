@@ -1,0 +1,103 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ApiError } from "../src/workspace/errors.ts";
+import { type Fixture, makeFixture } from "./support/fixture.ts";
+import { at } from "./support/spec.ts";
+
+const thrown = async (p: Promise<unknown>): Promise<unknown> => {
+  try {
+    await p;
+  } catch (e) {
+    return e;
+  }
+  throw new Error("expected a refusal");
+};
+
+/**
+ * A person holds the roles they have been given, and the rules about who may give them, who must stay, and what a
+ * role that ends leaves behind are the kitchen's own safety: they are what these tests keep.
+ */
+describe("the roles a person holds", () => {
+  let fx: Fixture;
+  beforeAll(async () => {
+    fx = await makeFixture({ moneyEnabled: false });
+    fx.clock.now = at("2026-10-01T05:00:00Z");
+  }, 120_000);
+  afterAll(async () => fx.close());
+
+  it("are given and ended by the admin alone, and a person may hold several at once", async () => {
+    const asha = await fx.addConsumer("Asha");
+    expect(await fx.svc.rolesOf(fx.admin, asha.personId)).toEqual(["consumer"]);
+
+    await fx.svc.setRoles(fx.admin, asha.personId, ["supplier", "consumer"]);
+    expect(await fx.svc.rolesOf(fx.admin, asha.personId)).toEqual(["supplier", "consumer"]);
+
+    // Neither the cook nor the member may change anyone's roles, their own included.
+    for (const who of [fx.supplier, { personId: asha.personId, role: "consumer" as const }])
+      expect(
+        await thrown(fx.svc.setRoles(who, asha.personId, ["admin", "consumer"])),
+      ).toMatchObject({
+        status: 403,
+      });
+    expect(await fx.svc.rolesOf(fx.admin, asha.personId)).toEqual(["supplier", "consumer"]);
+  });
+
+  it("leave the kitchen an admin: the last one cannot be ended or switched off", async () => {
+    expect(
+      String(await thrown(fx.svc.setRoles(fx.admin, fx.admin.personId, ["consumer"]))),
+    ).toMatch(/needs an admin/);
+    expect(
+      String(
+        await thrown(fx.svc.updatePerson(fx.admin, fx.admin.personId, { status: "DISABLED" })),
+      ),
+    ).toMatch(/needs an admin/);
+    // With a second admin, the first may step down.
+    const second = await fx.addConsumer("Second Admin");
+    await fx.svc.setRoles(fx.admin, second.personId, ["admin", "consumer"]);
+    await fx.svc.setRoles(fx.admin, fx.admin.personId, ["supplier"]);
+    expect(
+      await fx.svc.rolesOf({ personId: second.personId, role: "admin" }, fx.admin.personId),
+    ).toEqual(["supplier"]);
+    await fx.svc.setRoles({ personId: second.personId, role: "admin" }, fx.admin.personId, [
+      "admin",
+    ]);
+  });
+
+  it("keep a member on the record when the member role ends: they stop being billed today and are still a member of the months before", async () => {
+    const lee = await fx.addConsumer("Lee", "2026-10-01");
+    fx.clock.now = at("2026-10-15T05:00:00Z");
+    await fx.svc.setRoles(fx.admin, lee.personId, ["supplier"]);
+    const boot = await fx.svc.bootstrap(fx.admin, ["admin"]);
+    const person = boot.people.find((p) => p.id === lee.personId);
+    expect(person).toMatchObject({ roles: ["supplier"], consumer: true, activeTo: "2026-10-15" });
+  });
+
+  it("are recorded with the role a change was made in, so a person who is admin and cook is told apart", async () => {
+    const owner = fx.admin.personId;
+    await fx.svc.setRoles(fx.admin, owner, ["admin", "supplier"]);
+    const cookHat = { personId: owner, role: "supplier" as const };
+    await fx.svc.addLog(cookHat, {
+      date: "2099-12-29",
+      personId: null,
+      allConsumers: true,
+      action: "Supplier Off",
+      serviceId: null,
+      itemId: null,
+      qty: null,
+    });
+    await fx.svc.addDiet(fx.admin, { name: "Jain" });
+    const trail = (await fx.svc.audit(fx.admin, { limit: 50 })) as {
+      table: string;
+      actor: string | null;
+      actedAs: string | null;
+    }[];
+    const by = (table: string) =>
+      trail.find((r) => r.table === table && r.actor === owner)?.actedAs;
+    expect(by("log_entry")).toBe("supplier");
+    expect(by("diet_tag")).toBe("admin");
+  });
+
+  it("refuse a person none: every person holds at least one", async () => {
+    const asha = await fx.addConsumer("Nia");
+    expect(await thrown(fx.svc.setRoles(fx.admin, asha.personId, []))).toBeInstanceOf(ApiError);
+  });
+});

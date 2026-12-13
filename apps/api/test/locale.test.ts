@@ -39,7 +39,7 @@ describe("the region of a kitchen, through the routes", () => {
     const id = (
       await owner.post(`${w}/people`, {
         name: "Janvi",
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: "2026-10-01",
       })
     ).json.id;

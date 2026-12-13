@@ -77,7 +77,7 @@ export function LogPage() {
   const asks = useAsks(reload);
   const waiting = boot.requests.filter((r) => r.status === "pending").length;
   const showAsks = view === "asks" && boot.requests.length > 0;
-  const consumers = boot.people.filter((p) => p.role === "consumer");
+  const consumers = boot.people.filter((p) => p.consumer);
 
   const shown = (list.data ?? []).filter((e) => !who || e.allConsumers || e.personId === who);
   const days = byDay(shown, ws.nameOf);

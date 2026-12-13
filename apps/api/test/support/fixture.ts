@@ -63,7 +63,7 @@ export async function makeFixture(
     name: "Test kitchen",
     locale,
     adminName: "Owner",
-    alsoSupplier: true,
+    alsoSupplier: false,
     caps: { people: opts.limits?.people ?? null, rows: opts.limits?.rows ?? null },
     moneyEnabled: opts.moneyEnabled ?? true,
   });
@@ -113,8 +113,17 @@ export async function makeFixture(
       info.overSince = d;
     },
   });
-  const admin: Actor = { personId: ids.adminId, role: "admin" as Role };
-  const supplier: Actor = { personId: ids.supplierId!, role: "supplier" as Role };
+  const admin: Actor = { personId: ids.personId, role: "admin" as Role };
+  // The cook is a person of their own, so the tests of who may do what have two people to tell apart.
+  const cookId = crypto.randomUUID();
+  await ws.owner.query("INSERT INTO person (id, name_enc) VALUES ($1, $2)", [
+    cookId,
+    await cipher.enc("person", "name_enc", cookId, "Owner"),
+  ]);
+  await ws.owner.query("INSERT INTO person_role (person_id, role) VALUES ($1, 'supplier')", [
+    cookId,
+  ]);
+  const supplier: Actor = { personId: cookId, role: "supplier" as Role };
   return {
     ws,
     svc,
@@ -126,7 +135,7 @@ export async function makeFixture(
     requests,
     overSince,
     async addConsumer(name, from = "2026-10-01") {
-      const { id } = await svc.createPerson(admin, { name, role: "consumer", activeFrom: from });
+      const { id } = await svc.createPerson(admin, { name, roles: ["consumer"], activeFrom: from });
       return { personId: id, role: "consumer" };
     },
     async close() {

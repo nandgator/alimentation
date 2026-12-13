@@ -41,7 +41,7 @@ export function ChangePlateDialog({
   const today = boot.today as IsoDate;
   const mayPick = ws.role !== "consumer";
   const consumers = useMemo(
-    () => boot.people.filter((p) => p.role === "consumer" && p.status === "ACTIVE"),
+    () => boot.people.filter((p) => p.consumer && p.status === "ACTIVE"),
     [boot.people],
   );
   const first = nextWorkingDay(

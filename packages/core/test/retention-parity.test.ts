@@ -225,15 +225,36 @@ type Spec = typeof specArb extends fc.Arbitrary<infer T> ? T : never;
 function build(spec: Spec): EngineData {
   const money = spec.money;
   const people: Person[] = [
-    { id: "admin", name: "Admin", role: "admin", activeFrom: null, activeTo: null },
-    { id: "supplier", name: "Supplier", role: "supplier", activeFrom: null, activeTo: null },
+    {
+      id: "admin",
+      name: "Admin",
+      roles: ["admin" as const],
+      consumer: false,
+      activeFrom: null,
+      activeTo: null,
+    },
+    {
+      id: "supplier",
+      name: "Supplier",
+      roles: ["supplier" as const],
+      consumer: false,
+      activeFrom: null,
+      activeTo: null,
+    },
   ];
   const enrolments: Enrolment[] = [];
   spec.consumers.forEach((c, i) => {
     const id = `c${i}`;
     const from = date(c.start, c.startDay);
     const to = c.leftAt === null ? null : monthEnd(mon(Math.max(c.leftAt, c.start)));
-    people.push({ id, name: `Person ${i}`, role: "consumer", activeFrom: from, activeTo: to });
+    people.push({
+      id,
+      name: `Person ${i}`,
+      roles: ["consumer" as const],
+      consumer: true,
+      activeFrom: from,
+      activeTo: to,
+    });
     const idx = c.services === "L" ? [0] : c.services === "D" ? [1] : [0, 1];
     if (c.moveAt === null || c.moveAt <= c.start) {
       for (const s of idx)

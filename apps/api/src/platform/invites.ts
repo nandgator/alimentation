@@ -23,10 +23,12 @@ export async function createInvite(
   inviter: AccountRow,
   personId: string,
   email: string,
-): Promise<{ link: string; expiresAt: string; role: Role }> {
+): Promise<{ link: string; expiresAt: string; role: Role; roles: Role[] }> {
   const address = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw invalid("Enter a valid email address.");
-  const role = await handle.service.roleOf(actor, personId);
+  const roles = await handle.service.rolesOf(actor, personId);
+  const role = roles[0];
+  if (!role) throw invalid("That person holds no role to invite them to.");
   const token = toBase64Url(randomBytes(24));
   const expiresAt = new Date(p.now().getTime() + DAYS * 86_400_000);
   await p.control.createInvite({
@@ -38,7 +40,12 @@ export async function createInvite(
     expiresAt,
     createdBy: inviter.id,
   });
-  return { link: `${p.config.appOrigin}/join#${token}`, expiresAt: expiresAt.toISOString(), role };
+  return {
+    link: `${p.config.appOrigin}/join#${token}`,
+    expiresAt: expiresAt.toISOString(),
+    role,
+    roles,
+  };
 }
 
 /**
@@ -56,6 +63,14 @@ export async function previewInvite(
   if (!inv || !handle || handle.info.state !== "ACTIVE")
     throw new ApiError(404, "not_found", "There is no such invitation.");
   return { kitchen: handle.info.name, role: inv.role };
+}
+
+/** Every role the person holds now: the invitation is to the person, so the account is given all of them. */
+async function liveRoles(handle: WorkspaceHandle, personId: string): Promise<Role[]> {
+  return handle.appDb.tx(async (tx) => {
+    const [row] = await tx.query<{ roles: Role[] }>("SELECT roles_of($1) AS roles", [personId]);
+    return row?.roles ?? [];
+  });
 }
 
 export async function acceptInvite(
@@ -86,7 +101,8 @@ export async function acceptInvite(
   await handle.appDb.tx(
     async (tx) => void (await tx.query("SELECT bind_account($1, $2)", [inv.personId, account.id])),
   );
-  await p.control.addMembership(account.id, handle.row.id, inv.personId, inv.role);
+  for (const role of await liveRoles(handle, inv.personId))
+    await p.control.addMembership(account.id, handle.row.id, inv.personId, role);
   await p.control.markInviteAccepted(inv.id);
   return { slug: handle.row.slug, role: inv.role };
 }
@@ -107,7 +123,8 @@ export async function claimAutoInvites(p: PlatformDeps, account: AccountRow): Pr
         async (tx) =>
           void (await tx.query("SELECT bind_account($1, $2)", [inv.personId, account.id])),
       );
-      await p.control.addMembership(account.id, handle.row.id, inv.personId, inv.role);
+      for (const role of await liveRoles(handle, inv.personId))
+        await p.control.addMembership(account.id, handle.row.id, inv.personId, role);
       await p.control.markInviteAccepted(inv.id);
       claimed++;
     } catch {

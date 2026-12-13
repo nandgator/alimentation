@@ -21,7 +21,10 @@ export type SettlementType = (typeof SETTLEMENT_TYPES)[number];
 export interface Person {
   id: string;
   name: string;
-  role: Role;
+  /** The roles the person holds now. One person may hold several (the owner who is admin and cook). */
+  roles: Role[];
+  /** Whether they hold, or ever held, the consumer role: the meals and bills of a member who left stay theirs. */
+  consumer: boolean;
   /** Consumers are billed from this date. A consumer without one is not billed. */
   activeFrom: IsoDate | null;
   /** Last billed date, inclusive. Null means still active. */
@@ -360,3 +363,6 @@ export class EngineError extends Error {
     this.itemId = itemId;
   }
 }
+
+/** Whether a person is billed as a member. Accepts no person, for a lookup that found none. */
+export const isConsumer = (p: { consumer: boolean } | null | undefined): boolean => !!p?.consumer;

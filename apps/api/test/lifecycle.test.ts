@@ -250,7 +250,7 @@ describe("[P3] a workspace can be exported and imported without losing a paisa",
       recordOverSince: async () => undefined,
     });
     const admin = {
-      personId: bundle.people.find((p) => p.role === "admin")!.id,
+      personId: bundle.people.find((p) => p.grants.some((g) => g.role === "admin"))!.id,
       role: "admin" as const,
     };
     const all = await moneyStatements(svc, admin, ["2026-10"]);
@@ -393,7 +393,7 @@ describe("[P3] a large workspace moves in reasonable time", () => {
          SELECT d::date, p.id, 'Extra', $1, i.id, 'addon', 120 * (1 + (extract(day FROM d)::int % 3)), p.id
            FROM generate_series('2026-06-01'::date, '2026-10-30'::date, '1 day') d,
                 person p, catalogue_item i
-          WHERE p.name_enc IS NOT NULL AND p.role = 'consumer' AND p.active_from = '2026-06-01'
+          WHERE p.name_enc IS NOT NULL AND has_role(p.id, 'consumer', false) AND p.active_from = '2026-06-01'
             AND i.kind = 'addon' AND is_working_day(d::date)`,
         [ids.lunch],
       );

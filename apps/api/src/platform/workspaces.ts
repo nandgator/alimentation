@@ -311,22 +311,15 @@ export async function createWorkspace(
 
     const app = p.openDb(provisioned.appUrl, { ephemeral: true });
     try {
-      for (const personId of [ids.adminId, ids.supplierId]) {
-        if (personId)
-          await app.tx(
-            async (tx) =>
-              void (await tx.query("SELECT bind_account($1, $2)", [personId, account.id])),
-          );
-      }
+      await app.tx(
+        async (tx) =>
+          void (await tx.query("SELECT bind_account($1, $2)", [ids.personId, account.id])),
+      );
     } finally {
       await app.close();
     }
-    const roles: Role[] = ["admin"];
-    await p.control.addMembership(account.id, id, ids.adminId, "admin");
-    if (ids.supplierId) {
-      roles.push("supplier");
-      await p.control.addMembership(account.id, id, ids.supplierId, "supplier");
-    }
+    const roles: Role[] = ids.roles;
+    for (const role of roles) await p.control.addMembership(account.id, id, ids.personId, role);
     await p.control.event("workspace.created", id, { placement: provisioned.ref.kind });
     return { id, slug: input.slug, name, roles, moneyEnabled };
   } catch (e) {

@@ -56,7 +56,7 @@ CREATE TABLE workspace (
 );
 
 -- Which person an account is, in which workspace, in which role. One human can be
--- both admin and supplier of their own kitchen; each is its own person there.
+-- both admin and supplier of their own kitchen: one person there, with a row here for each role they hold.
 CREATE TABLE membership (
   account_id   uuid NOT NULL REFERENCES account (id) ON DELETE CASCADE,
   workspace_id uuid NOT NULL REFERENCES workspace (id) ON DELETE CASCADE,

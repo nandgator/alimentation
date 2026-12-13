@@ -33,7 +33,7 @@ export function regularWords(
 export function UsualPlate({ member }: { member: Member }) {
   const ws = useWorkspace();
   const today = ws.boot.today;
-  const row = member.rows.find((r) => r.role === "consumer");
+  const row = member.rows.find((r) => r.consumer);
   const src = useChoiceData(today, today, row !== undefined);
   const plates = useMemo(() => {
     if (!row || !src.data) return null;

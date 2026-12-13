@@ -20,7 +20,8 @@ const person = (
 ): PersonDto => ({
   id,
   name,
-  role,
+  roles: [role],
+  consumer: role === "consumer",
   status: "ACTIVE",
   activeFrom: null,
   activeTo: null,
@@ -30,68 +31,12 @@ const person = (
   ...over,
 });
 
-describe("one row for each person", () => {
-  it("joins an owner who is also the cook, and gives them both badges", () => {
-    const m = groupPeople([
-      person("s", "Owner", "supplier", { linked: true }),
-      person("a", "Owner", "admin", { linked: true }),
-    ]);
-    expect(m).toHaveLength(1);
-    expect(m[0]?.id).toBe("a");
-    expect(m[0]?.roles).toEqual(["admin", "supplier"]);
-    expect(m[0]?.rows.map((r) => r.id)).toEqual(["a", "s"]);
-  });
-
-  it("keeps two people with one name apart unless both are signed in with different roles", () => {
-    expect(
-      groupPeople([person("1", "Asha Rao", "consumer"), person("2", "Asha Rao", "consumer")]),
-    ).toHaveLength(2);
-    expect(
-      groupPeople([
-        person("1", "Asha Rao", "consumer", { linked: true }),
-        person("2", "Asha Rao", "consumer", { linked: true }),
-      ]),
-    ).toHaveLength(2);
-    expect(
-      groupPeople([
-        person("1", "Asha Rao", "consumer", { linked: true }),
-        person("2", "Asha Rao", "supplier", { linked: false }),
-      ]),
-    ).toHaveLength(2);
-  });
-
-  it("never joins people who have a key, or who are in different states", () => {
-    expect(
-      groupPeople([
-        person("1", "Kabir", "admin", { linked: true, externalKey: "K-1" }),
-        person("2", "Kabir", "supplier", { linked: true }),
-      ]),
-    ).toHaveLength(2);
-    expect(
-      groupPeople([
-        person("1", "Kabir", "admin", { linked: true }),
-        person("2", "Kabir", "supplier", { linked: true, status: "DISABLED" }),
-      ]),
-    ).toHaveLength(2);
-  });
-
-  it("lists people by name, without regard to case", () => {
-    const names = groupPeople([
-      person("1", "zara", "consumer"),
-      person("2", "Asha", "consumer"),
-      person("3", "Meera", "consumer"),
-    ]).map((m) => m.main.name);
-    expect(names).toEqual(["Asha", "Meera", "zara"]);
-  });
-});
-
 describe("what the filter chips show", () => {
   const members = groupPeople([
     person("1", "Asha", "consumer"),
     person("2", "Kabir", "consumer", { status: "DISABLED" }),
     person("3", "Lakshmi", "supplier"),
-    person("4", "Owner", "admin", { linked: true }),
-    person("5", "Owner", "supplier", { linked: true }),
+    person("4", "Owner", "admin", { linked: true, roles: ["admin", "supplier"] }),
   ]);
 
   it("hides the disabled unless they are asked for", () => {

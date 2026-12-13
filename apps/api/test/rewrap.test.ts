@@ -58,7 +58,7 @@ describe("[P4] retiring a master key", () => {
       await db.connect();
       const person = (
         await db.query(
-          `SELECT id, name_enc FROM person WHERE role = 'consumer' ORDER BY id LIMIT 1`,
+          `SELECT id, name_enc FROM person WHERE has_role(id, 'consumer', false) ORDER BY id LIMIT 1`,
         )
       ).rows[0];
       await db.end();

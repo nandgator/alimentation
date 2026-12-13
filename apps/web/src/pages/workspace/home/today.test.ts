@@ -9,7 +9,8 @@ const SAT = "2026-11-28";
 const person = (id: string, over: Record<string, unknown> = {}) => ({
   id,
   name: id,
-  role: "consumer" as const,
+  roles: ["consumer" as const],
+  consumer: true,
   status: "ACTIVE" as const,
   activeFrom: "2026-01-01",
   activeTo: null,

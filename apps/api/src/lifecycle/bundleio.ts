@@ -84,6 +84,7 @@ export async function readBundleBody(
     prices,
     holidays,
     people,
+    grants,
     log,
     claims,
     decisions,
@@ -127,7 +128,10 @@ export async function readBundleBody(
       : none,
     tx.query<R>("SELECT id, name, on_date, location, confirmed, created_by FROM holiday"),
     tx.query<R>(
-      "SELECT id, role, name_enc, contact_enc, external_key, diet_id, status, active_from, active_to, created_at FROM person",
+      "SELECT id, name_enc, contact_enc, external_key, diet_id, status, active_from, active_to, created_at FROM person",
+    ),
+    tx.query<R>(
+      "SELECT person_id, role, granted_at, ended_at FROM person_role ORDER BY person_id, role",
     ),
     tx.query<R>(
       "SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, swap_to, qty, special_id, request_id, note_enc, logged_by, logged_at, changed_at FROM log_entry",
@@ -185,7 +189,13 @@ export async function readBundleBody(
   const peopleOut = await Promise.all(
     people.map(async (p) => ({
       id: p.id as string,
-      role: p.role,
+      grants: grants
+        .filter((g) => g.person_id === p.id)
+        .map((g) => ({
+          role: g.role,
+          grantedAt: g.granted_at as string,
+          endedAt: (g.ended_at as string | null) ?? null,
+        })),
       name: must(await dec("person", "name_enc", p.id, p.name_enc)),
       contact: await dec("person", "contact_enc", p.id, p.contact_enc),
       externalKey: (p.external_key as string | null) ?? null,

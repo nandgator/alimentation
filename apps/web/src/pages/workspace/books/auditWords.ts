@@ -14,6 +14,8 @@ export interface AuditEntry {
   /** The verbs the server writes; the list may grow, so an unknown one is read as a change (see `actionKey`). */
   action: "INSERT" | "UPDATE" | "DELETE" | "IMPORT";
   actor: string | null;
+  /** The role they had on for the change: a person who is admin and cook is both, and this says which. */
+  actedAs?: "admin" | "supplier" | "consumer" | null;
   at: string;
   /** Set when an AI agent made the change on a person's behalf. */
   via?: unknown;

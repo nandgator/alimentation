@@ -44,11 +44,21 @@ Two rules sit under the table and do not bend:
 - **Only the cook decides a payment, and only the admin reverses one.** The admin cannot confirm a
   payment for the cook.
 
-## One person, two roles
+## One person, several roles
 
-In a kitchen where the owner cooks, one sign-in holds both the _Admin_ and _Cook_ roles. A switch at
-the top of the side menu, **Acting as**, chooses which one you are using. It remembers your choice
-on that device.
+A person can hold any of the three roles at once, and the admin can change them at any time under
+**People**: tick the roles in **Add a person**, or in **Edit** to give one or take one away. In a
+kitchen where the owner cooks, one person holds both _Admin_ and _Cook_. A switch at the top of the
+side menu, **Acting as**, chooses which one you are using. It remembers your choice on that device.
+
+- **An invitation is to the person**, so whoever accepts it holds every role the person has. A role
+  you add later takes effect for them at once, without a new link.
+- **Taking a role away ends it, it does not erase it.** What the person did in that role stays on
+  the record. If it was the _Consumer_ role, they stop being billed from that day and their earlier
+  months stay as they were.
+- **The kitchen always keeps one admin.** The last admin cannot be switched off or lose the role.
+- **The audit trail says which role was on.** For someone who holds several, an entry reads, for
+  example, "Priya (as Cook)".
 
 > [!WARNING] When one person is both admin and cook, nobody else checks them. The members'
 > protection in that case is that everything the owner does is written down and visible to the

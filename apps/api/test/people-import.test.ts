@@ -1,4 +1,4 @@
-import { type PersonDto, peopleToCsv } from "@alimentation/core";
+import { type PersonDto, peopleToCsv, type Role } from "@alimentation/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApiError } from "../src/workspace/errors.ts";
 import { type Fixture, makeFixture } from "./support/fixture.ts";
@@ -21,7 +21,7 @@ describe("people brought in by a file, matched on the kitchen's own code", () =>
     (await fx.svc.bootstrap(fx.admin, ["admin"])).people
       .map((p) => ({
         name: p.name,
-        role: p.role,
+        role: p.roles[0],
         key: p.externalKey,
         contact: p.contact,
         from: p.activeFrom,
@@ -41,6 +41,9 @@ describe("people brought in by a file, matched on the kitchen's own code", () =>
     Number((await fx.ws.owner.query("SELECT count(*) AS n FROM audit_log")).rows[0]!.n);
   const row = (o: Record<string, unknown>) => ({ role: "consumer", ...o }) as never;
   const reset = async () => {
+    await fx.ws.owner.query(
+      "DELETE FROM person_role WHERE person_id IN (SELECT id FROM person WHERE external_key IS NOT NULL)",
+    );
     await fx.ws.owner.query("DELETE FROM person WHERE external_key IS NOT NULL");
   };
 
@@ -228,6 +231,9 @@ describe("people brought in by a file, matched on the kitchen's own code", () =>
     for (const p of before) expect(after).toContainEqual(p);
     expect(after.every((p) => p.status === "ACTIVE")).toBe(true);
     await fx.ws.owner.query(
+      "DELETE FROM person_role WHERE person_id IN (SELECT id FROM person ORDER BY created_at DESC, id DESC LIMIT 2)",
+    );
+    await fx.ws.owner.query(
       "DELETE FROM person WHERE id IN (SELECT id FROM person ORDER BY created_at DESC, id DESC LIMIT 2)",
     );
   });
@@ -313,6 +319,9 @@ describe("people brought in by a file, matched on the kitchen's own code", () =>
       expect(await count()).toBe(have + 2);
     } finally {
       await fx.ws.owner.query("UPDATE workspace SET people_cap = NULL");
+      await fx.ws.owner.query(
+        "DELETE FROM person_role WHERE person_id IN (SELECT id FROM person WHERE external_key IN ('C-1', 'C-2'))",
+      );
       await fx.ws.owner.query("DELETE FROM person WHERE external_key IN ('C-1', 'C-2')");
     }
   });
@@ -369,22 +378,26 @@ describe("people brought in by a file, matched on the kitchen's own code", () =>
   it("sets a person's key once, by hand, and refuses to change or clear it, or to give it to two people", async () => {
     const a = await fx.svc.createPerson(fx.admin, {
       name: "By Hand",
-      role: "consumer",
+      roles: ["consumer"],
       externalKey: " H-1 ",
     });
-    const b = await fx.svc.createPerson(fx.admin, { name: "Later Keyed", role: "consumer" });
+    const b = await fx.svc.createPerson(fx.admin, { name: "Later Keyed", roles: ["consumer"] });
     expect((await people()).find((p) => p.name === "By Hand")?.key).toBe("H-1");
     expect(
       (
         await thrown(
-          fx.svc.createPerson(fx.admin, { name: "Twin", role: "consumer", externalKey: "H-1" }),
+          fx.svc.createPerson(fx.admin, { name: "Twin", roles: ["consumer"], externalKey: "H-1" }),
         )
       ).code,
     ).toBe("conflict");
     expect(
       (
         await thrown(
-          fx.svc.createPerson(fx.admin, { name: "Bad", role: "consumer", externalKey: "a@b.org" }),
+          fx.svc.createPerson(fx.admin, {
+            name: "Bad",
+            roles: ["consumer"],
+            externalKey: "a@b.org",
+          }),
         )
       ).code,
     ).toBe("invalid");
@@ -506,7 +519,7 @@ describe("importing people over HTTP", () => {
     ).toBe(201);
     const made = await owner.post(`${W}/people`, {
       name: "Member",
-      role: "consumer",
+      roles: ["consumer"],
       activeFrom: "2026-10-01",
     });
     const invite = await owner.post(`${W}/people/${made.json.id}/invite`, {
@@ -570,7 +583,7 @@ describe("importing people over HTTP", () => {
 
   it("reads back the file the app exports, and changes nobody", async () => {
     const shown = (await owner.get(`${W}/bootstrap`)).json.people as PersonDto[];
-    const file = peopleToCsv(shown);
+    const file = peopleToCsv(shown.map((p) => ({ ...p, role: p.roles[0] as Role })));
     expect(file).toContain("'=SUM(1)");
     const before = await peopleOf();
     const r = await owner.req("POST", `${W}/people/import?mode=overwrite`, file, csv);
@@ -653,7 +666,7 @@ describe("importing people over HTTP", () => {
     const id = (
       await owner.post(`${W}/people`, {
         name: "Keyed Example",
-        role: "consumer",
+        roles: ["consumer"],
         externalKey: "API-1",
       })
     ).json.id;
@@ -665,7 +678,7 @@ describe("importing people over HTTP", () => {
     ).toBe(204);
     const twin = await owner.post(`${W}/people`, {
       name: "Twin Example",
-      role: "consumer",
+      roles: ["consumer"],
       externalKey: "API-1",
     });
     expect([twin.status, twin.json.error.code]).toEqual([409, "conflict"]);

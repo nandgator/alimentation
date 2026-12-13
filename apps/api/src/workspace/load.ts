@@ -18,7 +18,6 @@ import {
   type PolicyVersion,
   prepare,
   type RateCard,
-  type Role,
   type Service,
   type Settlement,
   type Special,
@@ -26,6 +25,7 @@ import {
 } from "@alimentation/core";
 import type { FieldCipher } from "../crypto/fields.ts";
 import type { Tx } from "../db/driver.ts";
+import { ROLE_ORDER } from "../schemas.ts";
 
 /**
  * Reads everything the engine needs, under the caller's row-level security, so
@@ -329,6 +329,7 @@ export async function loadEngineData(
   const none = Promise.resolve<R[]>([]);
   const [
     people,
+    grants,
     policies,
     catalogue,
     services,
@@ -347,7 +348,8 @@ export async function loadEngineData(
     openings,
     cuts,
   ] = await Promise.all([
-    tx.query<R>("SELECT id, role, name_enc, diet_id, active_from, active_to FROM person"),
+    tx.query<R>("SELECT id, name_enc, diet_id, active_from, active_to FROM person"),
+    tx.query<R>("SELECT person_id, role, ended_at FROM person_role"),
     tx.query<R>("SELECT effective_from, billing_from, doc FROM policy_version"),
     loadCatalogue(tx),
     loadServices(tx),
@@ -429,7 +431,10 @@ export async function loadEngineData(
         (p, i): Person => ({
           id: p.id,
           name: names[i] ?? "",
-          role: p.role as Role,
+          roles: ROLE_ORDER.filter((r) =>
+            grants.some((g) => g.person_id === p.id && g.role === r && g.ended_at === null),
+          ),
+          consumer: grants.some((g) => g.person_id === p.id && g.role === "consumer"),
           activeFrom: p.active_from ?? null,
           activeTo: p.active_to ?? null,
           dietId: p.diet_id ?? null,

@@ -48,10 +48,7 @@ export function PayDialog({
   const ws = useWorkspace();
   const { today, currentMonth } = ws.boot;
   const forSelf = ws.role === "consumer";
-  const consumers = useMemo(
-    () => ws.boot.people.filter((p) => p.role === "consumer"),
-    [ws.boot.people],
-  );
+  const consumers = useMemo(() => ws.boot.people.filter((p) => p.consumer), [ws.boot.people]);
   const months = useMemo(() => [...ws.boot.months].reverse(), [ws.boot.months]);
 
   const schema = useMemo(

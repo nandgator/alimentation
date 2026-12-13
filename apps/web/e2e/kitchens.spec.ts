@@ -50,7 +50,7 @@ test("a person in several kitchens sees each one with its figures, and the figur
     (
       await send(page, `/api/w/${north}/people`, {
         name: "Asha",
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: firstOfMonth(),
       })
     ).status,
@@ -204,7 +204,7 @@ test("a head office sees its kitchens added up, and a kitchen can join, and stop
     (
       await send(page, `/api/w/${north}/people`, {
         name: "Secret Eater",
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: firstOfMonth(),
       })
     ).status,

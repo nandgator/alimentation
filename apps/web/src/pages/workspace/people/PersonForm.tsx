@@ -18,7 +18,6 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { inOrder, liveOn, onRequest } from "../../../catalogue.ts";
 import { rowsAfter, type Slot, sameRows, slotOf } from "../../../enrolment.ts";
 import { useWorkspace } from "../context.tsx";
@@ -30,7 +29,7 @@ const slotSchema = z.object({ on: z.boolean(), from: z.string(), to: z.string() 
 const schema = z
   .object({
     name: z.string().trim().min(1, "Enter a name.").max(120, "Use 120 characters or fewer."),
-    role: z.enum(["consumer", "supplier", "admin"]),
+    roles: z.array(z.enum(["consumer", "supplier", "admin"])).min(1, "Choose at least one role."),
     from: z.string(),
     to: z.string(),
     contact: z.string().max(200, "Use 200 characters or fewer."),
@@ -45,7 +44,7 @@ const schema = z
     slots: z.record(z.string(), slotSchema),
   })
   .superRefine((v, ctx) => {
-    if (v.role !== "consumer") return;
+    if (!v.roles.includes("consumer")) return;
     if (v.from && v.to && v.to < v.from)
       ctx.addIssue({
         code: "custom",
@@ -92,8 +91,20 @@ function OptionalDate({ label, ...props }: ComponentProps<typeof DateField> & { 
 
 const ROLES: readonly Role[] = ["consumer", "supplier", "admin"];
 
-/** One choice among a few, drawn as a card with a title and a line under it. */
-function RoleCard({ value, title, hint }: { value: Role; title: string; hint: string }) {
+/** One role among several that a person may hold, drawn as a card with a title and a line under it. */
+function RoleCard({
+  value,
+  title,
+  hint,
+  checked,
+  onChange,
+}: {
+  value: Role;
+  title: string;
+  hint: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
   const id = `role-${value}`;
   return (
     <FieldLabel htmlFor={id}>
@@ -102,7 +113,7 @@ function RoleCard({ value, title, hint }: { value: Role; title: string; hint: st
           <FieldTitle>{title}</FieldTitle>
           <FieldDescription>{hint}</FieldDescription>
         </FieldContent>
-        <RadioGroupItem value={value} id={id} />
+        <Checkbox id={id} checked={checked} onCheckedChange={(c) => onChange(c === true)} />
       </Field>
     </FieldLabel>
   );
@@ -136,7 +147,7 @@ function PersonDialogBody({
   const ws = useWorkspace();
   const today = ws.boot.today;
   // The row that carries the dates, the key and the services: the consumer's, else the main one.
-  const target = member ? (member.rows.find((r) => r.role === "consumer") ?? member.main) : null;
+  const target = member ? member.main : null;
   const keyFixed = !!target?.externalKey;
   const standing = new Set(ws.boot.services.filter((s) => !onRequest(s)).map((s) => s.id));
   const mine = ws.boot.enrolments.filter(
@@ -145,11 +156,11 @@ function PersonDialogBody({
   const choosable = inOrder(liveOn(ws.boot.services, today)).filter((s) => !onRequest(s));
   const diets = ws.boot.diets.filter((d) => d.archivedOn === null || d.id === target?.dietId);
   const askDiet = diets.length > 0;
-  const askServices = !!target && target.role === "consumer" && choosable.length >= 2;
+  const askServices = !!target && target.consumer && choosable.length >= 2;
 
   const form = useAppForm(schema, {
     name: member?.main.name ?? "",
-    role: (target?.role ?? "consumer") as Role,
+    roles: (member ? member.roles : ["consumer"]) as Role[],
     from: target ? (target.activeFrom ?? "") : today,
     to: target?.activeTo ?? "",
     contact: member?.main.contact ?? "",
@@ -162,33 +173,31 @@ function PersonDialogBody({
   const [more, setMore] = useState(
     !!(member?.main.contact || target?.externalKey || target?.activeTo),
   );
-  const role = form.watch("role");
+  const roles = form.watch("roles") as Role[];
   const slots = form.watch("slots") as Record<string, Slot>;
   const errors = form.formState.errors;
   // A problem in a field that is folded away would be invisible, so it opens the fold.
   const hidden = !!(errors.contact || errors.key || errors.to);
-  const consumer = role === "consumer";
+  const consumer = roles.includes("consumer");
   const formId = "person-form";
 
   const submit = async (v: z.output<typeof schema>) => {
+    const consumer = v.roles.includes("consumer");
     if (member && target) {
-      const dates = consumer
-        ? { activeFrom: v.from || null, activeTo: v.to || null }
-        : { activeFrom: target.activeFrom, activeTo: target.activeTo };
-      for (const r of member.rows) {
-        const own = r.id === target.id;
-        const body = {
-          name: v.name,
-          contact: v.contact || null,
-          ...(own ? dates : {}),
-          ...(own && consumer && askDiet ? { dietId: v.diet === "none" ? null : v.diet } : {}),
-        };
-        await api.patch(
-          `${ws.api}/people/${r.id}`,
-          own && v.key && !keyFixed ? { ...body, externalKey: v.key } : body,
-        );
-      }
-      if (askServices) {
+      await api.patch(`${ws.api}/people/${target.id}`, {
+        name: v.name,
+        contact: v.contact || null,
+        // The dates belong to the member role; a person without it has none to change.
+        ...(target.consumer || consumer
+          ? { activeFrom: v.from || null, activeTo: v.to || null }
+          : {}),
+        ...(consumer && askDiet ? { dietId: v.diet === "none" ? null : v.diet } : {}),
+        ...(v.key && !keyFixed ? { externalKey: v.key } : {}),
+      });
+      // A role taken away ends; what the person did in it stays on the record.
+      if (v.roles.slice().sort().join() !== member.roles.slice().sort().join())
+        await api.put(`${ws.api}/people/${target.id}/roles`, { roles: v.roles });
+      if (askServices && consumer) {
         const next = rowsAfter(mine, v.slots as Record<string, Slot>);
         if (!sameRows(next, mine))
           await api.put(`${ws.api}/people/${target.id}/services`, { services: next });
@@ -197,12 +206,12 @@ function PersonDialogBody({
     } else {
       await postJson(`${ws.api}/people`, {
         name: v.name,
-        role: v.role,
+        roles: v.roles,
         contact: v.contact || null,
-        activeFrom: v.role === "consumer" ? v.from || null : null,
-        activeTo: v.role === "consumer" ? v.to || null : null,
+        activeFrom: consumer ? v.from || null : null,
+        activeTo: consumer ? v.to || null : null,
         externalKey: v.key || null,
-        ...(v.role === "consumer" && v.diet !== "none" ? { dietId: v.diet } : {}),
+        ...(consumer && v.diet !== "none" ? { dietId: v.diet } : {}),
       });
       toast.success(`${v.name} added.`);
     }
@@ -225,38 +234,46 @@ function PersonDialogBody({
           {(f) => <Input {...f} maxLength={120} autoComplete="off" />}
         </FormField>
 
-        {member ? (
-          <p className="text-sm text-muted-foreground">
-            {member.roles.map((r) => ROLE_LABEL[r]).join(" and ")}. A role is set when someone is
-            added and does not change.
-          </p>
-        ) : (
-          <FieldSet>
-            <FieldLegend variant="label">Role</FieldLegend>
-            <RadioGroup
-              aria-label="Role"
-              value={role}
-              onValueChange={(v) => form.setValue("role", v as Role, { shouldDirty: true })}
-            >
-              {ROLES.map((r) => (
-                <RoleCard
-                  key={r}
-                  value={r}
-                  title={ROLE_LABEL[r]}
-                  hint={
-                    r === "consumer"
-                      ? ws.money
-                        ? "Eats here, logs their own meals and gets a bill."
-                        : "Eats here and logs their own meals."
-                      : r === "supplier"
-                        ? "Cooks and serves, and logs what was made."
-                        : "Runs the kitchen: people, setup and the books."
-                  }
-                />
-              ))}
-            </RadioGroup>
-          </FieldSet>
-        )}
+        <FieldSet>
+          <FieldLegend variant="label">
+            {member ? "Roles" : "Roles (choose one or more)"}
+          </FieldLegend>
+          {member ? (
+            <FieldDescription>
+              Taking a role away switches it off for them; what they did in it stays on the record.
+              A role you add needs an invitation before they can use it.
+            </FieldDescription>
+          ) : null}
+          {ROLES.map((r) => (
+            <RoleCard
+              key={r}
+              value={r}
+              title={ROLE_LABEL[r]}
+              checked={roles.includes(r)}
+              onChange={(on) =>
+                form.setValue(
+                  "roles",
+                  ROLES.filter((x) => (x === r ? on : roles.includes(x))),
+                  { shouldDirty: true, shouldValidate: true },
+                )
+              }
+              hint={
+                r === "consumer"
+                  ? ws.money
+                    ? "Eats here, logs their own meals and gets a bill."
+                    : "Eats here and logs their own meals."
+                  : r === "supplier"
+                    ? "Cooks and serves, and logs what was made."
+                    : "Runs the kitchen: people, setup and the books."
+              }
+            />
+          ))}
+          {errors.roles ? (
+            <p role="alert" className="text-sm text-destructive">
+              {String(errors.roles.message)}
+            </p>
+          ) : null}
+        </FieldSet>
 
         {consumer && askDiet ? (
           <FormField

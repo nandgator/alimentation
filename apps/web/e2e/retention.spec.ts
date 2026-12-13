@@ -44,7 +44,7 @@ test("[P8] older months are handed over: prepare, download, upload, type the mon
     const seeded = await seedHome(page.request, slug, { from: `${m0}-01` });
     for (const name of ["Willow", "Maple"]) {
       const person = await page.request.post(`${w}/people`, {
-        data: { name, role: "consumer", activeFrom: `${m0}-01` },
+        data: { name, roles: ["consumer"], activeFrom: `${m0}-01` },
       });
       expect(person.status(), await person.text()).toBe(201);
       ids[name] = ((await person.json()) as { id: string }).id;

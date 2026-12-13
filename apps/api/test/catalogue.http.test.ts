@@ -23,7 +23,7 @@ describe("the routes for what a kitchen serves", () => {
     janviId = (
       await owner.post(`${w}/people`, {
         name: "Janvi",
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: "2026-10-01",
       })
     ).json.id;
@@ -135,7 +135,7 @@ describe("the routes for what a kitchen serves", () => {
       { personId: janviId, serviceId: ids.lunch, activeFrom: "2026-10-01", activeTo: null },
     ]);
     const supplier = (await owner.get(`${w}/bootstrap`)).json.people.find(
-      (x: { role: string }) => x.role === "supplier",
+      (x: { roles: string[] }) => x.roles.includes("supplier"),
     );
     const notMember = await put(owner, supplier.id, {
       services: [{ serviceId: ids.lunch, activeFrom: "2026-10-01" }],

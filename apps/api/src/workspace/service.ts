@@ -56,6 +56,7 @@ import {
   headline,
   holidayKey,
   type Issue,
+  isConsumer,
   isLateSpecial,
   isUnlimited,
   isValidDate,
@@ -126,6 +127,7 @@ import {
 } from "@alimentation/core";
 import type { FieldCipher } from "../crypto/fields.ts";
 import type { Db, Tx } from "../db/driver.ts";
+import { ROLE_ORDER } from "../schemas.ts";
 import { type Actor, asActor } from "./context.ts";
 import { ApiError, forbidden, invalid, mapDbError, notFound } from "./errors.ts";
 import { setupHints } from "./hints.ts";
@@ -179,7 +181,7 @@ export interface LogInput {
 export async function measureUsage(tx: Tx, requests: number): Promise<Usage> {
   const [row] = await tx.query<R>(
     `SELECT -- A person who is both admin and cook is two rows and one person: count the sign-ins, and a person without one by their row.
-            (SELECT count(DISTINCT coalesce(account_id::text, id::text)) FROM person)::int AS people,
+            (SELECT count(*) FROM person)::int AS people,
             ((SELECT count(*) FROM log_entry) + (SELECT count(*) FROM claim) + (SELECT count(*) FROM settlement) + (SELECT count(*) FROM claim_decision)
               + (SELECT count(*) FROM special) + (SELECT count(*) FROM standing_change) + (SELECT count(*) FROM plate_request))::int AS rows,
             -- Our own tables and their indexes: an empty Postgres database is already several
@@ -552,7 +554,8 @@ export class WorkspaceService {
       out.push({
         id: person.id,
         name: person.name,
-        role: person.role,
+        roles: person.roles,
+        consumer: person.consumer,
         status: r.status,
         activeFrom: person.activeFrom,
         activeTo: person.activeTo,
@@ -595,7 +598,7 @@ export class WorkspaceService {
     if (!isValidMonth(month)) throw invalid(`"${month}" is not a month`);
     return this.run(actor, async (tx, load) => {
       const data = await load();
-      const person = data.people.find((x) => x.id === personId && x.role === "consumer");
+      const person = data.people.find((x) => x.id === personId && isConsumer(x));
       if (!person) throw notFound("Person");
       try {
         const rows = ledgerMonth(prepare(data), person, month);
@@ -617,7 +620,8 @@ export class WorkspaceService {
     actor: Actor,
     input: {
       name: string;
-      role: Role;
+      /** Every role the person holds: at least one. */
+      roles: Role[];
       contact?: string | null;
       activeFrom?: string | null;
       activeTo?: string | null;
@@ -628,7 +632,14 @@ export class WorkspaceService {
     this.assertWritable();
     this.mustBeAdmin(actor);
     const name = input.name.trim();
-    const bad = checkPersonFields({ ...input, name });
+    if (input.roles.length === 0) throw invalid("Give the person at least one role.");
+    const roles = [...new Set(input.roles)];
+    const consumer = roles.includes("consumer");
+    const bad = checkPersonFields({
+      ...input,
+      name,
+      role: consumer ? "consumer" : (roles[0] as Role),
+    });
     if (bad) throw invalid(bad);
     const key = input.externalKey?.trim() || null;
     const badKey = key ? checkExternalKey(key) : null;
@@ -641,10 +652,9 @@ export class WorkspaceService {
         if (!d) throw invalid("That diet is not in this kitchen.");
       }
       await tx.query(
-        `INSERT INTO person (id, role, name_enc, contact_enc, external_key, active_from, active_to, diet_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        `INSERT INTO person (id, name_enc, contact_enc, external_key, active_from, active_to, diet_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           id,
-          input.role,
           await this.d.cipher.enc("person", "name_enc", id, name),
           await this.d.cipher.enc("person", "contact_enc", id, input.contact?.trim() || null),
           key,
@@ -653,8 +663,13 @@ export class WorkspaceService {
           input.dietId ?? null,
         ],
       );
+      for (const role of roles)
+        await tx.query(
+          "INSERT INTO person_role (person_id, role, granted_by) VALUES ($1, $2, $3)",
+          [id, role, actor.personId],
+        );
       // A new member takes every service the kitchen has, from the day they are first billed.
-      if (input.role === "consumer" && input.activeFrom) await this.enrol(tx, id, input.activeFrom);
+      if (consumer && input.activeFrom) await this.enrol(tx, id, input.activeFrom);
       return { id };
     });
   }
@@ -754,7 +769,10 @@ export class WorkspaceService {
     this.mustBeAdmin(actor);
     const today = this.local().date;
     await this.run(actor, async (tx, load) => {
-      const [row] = await tx.query<R>("SELECT role, external_key FROM person WHERE id = $1", [id]);
+      const [row] = await tx.query<R>(
+        "SELECT has_role(id, 'consumer', false) AS consumer, external_key FROM person WHERE id = $1",
+        [id],
+      );
       if (!row) throw notFound("Person");
       const sets: string[] = [];
       const values: unknown[] = [id];
@@ -813,7 +831,7 @@ export class WorkspaceService {
       await tx.query(`UPDATE person SET ${sets.join(", ")} WHERE id = $1`, values);
       // Someone who stops being served stops having regular changes: they end the day they do, or go if they had
       // not begun. Taking the person back does not revive them.
-      if (row.role === "consumer") {
+      if (row.consumer) {
         const stopsOn =
           input.status === "DISABLED"
             ? (input.activeTo ?? today)
@@ -823,12 +841,12 @@ export class WorkspaceService {
         if (stopsOn !== null) await this.endStandingFor(tx, await load(), id, stopsOn);
       }
       // A member who is first given a day to be billed from starts by taking every service.
-      if (row.role === "consumer" && input.activeFrom && before[0]?.active_from == null) {
+      if (row.consumer && input.activeFrom && before[0]?.active_from == null) {
         const [has] = await tx.query<R>("SELECT 1 AS x FROM person_service WHERE person_id = $1", [
           id,
         ]);
         if (!has) await this.enrol(tx, id, input.activeFrom);
-      } else if (row.role === "consumer" && input.activeFrom && before[0]?.active_from) {
+      } else if (row.consumer && input.activeFrom && before[0]?.active_from) {
         await this.reachBack(tx, id, before[0].active_from as string, input.activeFrom);
       }
     });
@@ -898,14 +916,14 @@ export class WorkspaceService {
       );
       if (keys.length > 0)
         for (const r of await tx.query<R>(
-          "SELECT id, external_key, role, name_enc, contact_enc, active_from, active_to FROM person WHERE external_key = ANY($1::text[])",
+          "SELECT id, external_key, roles_of(id) AS roles, name_enc, contact_enc, active_from, active_to FROM person WHERE external_key = ANY($1::text[])",
           [keys],
         ))
           existing.set(r.external_key, {
             services: takes.get(r.id) ?? [],
             id: r.id,
             externalKey: r.external_key,
-            role: r.role,
+            roles: r.roles as Role[],
             name: must(await this.d.cipher.dec("person", "name_enc", r.id, r.name_enc)),
             contact: await this.d.cipher.dec("person", "contact_enc", r.id, r.contact_enc),
             activeFrom: r.active_from ?? null,
@@ -924,7 +942,7 @@ export class WorkspaceService {
       // The cap is counted before anything is written, so the answer is this sentence and not the database's refusal.
       if (plan.creates.length > 0) {
         const [c] = await tx.query<R>(
-          "SELECT (SELECT people_cap FROM workspace) AS cap, (SELECT count(DISTINCT coalesce(account_id::text, id::text)) FROM person)::int AS n",
+          "SELECT (SELECT people_cap FROM workspace) AS cap, (SELECT count(*) FROM person)::int AS n",
         );
         const cap = must(c).cap as number | null;
         const room = cap === null ? Number.POSITIVE_INFINITY : Math.max(0, cap - must(c).n);
@@ -943,16 +961,19 @@ export class WorkspaceService {
         for (const n of plan.creates) {
           const id = crypto.randomUUID();
           await tx.query(
-            `INSERT INTO person (id, role, name_enc, contact_enc, external_key, active_from, active_to) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            `INSERT INTO person (id, name_enc, contact_enc, external_key, active_from, active_to) VALUES ($1, $2, $3, $4, $5, $6)`,
             [
               id,
-              n.role,
               await this.d.cipher.enc("person", "name_enc", id, n.name),
               await this.d.cipher.enc("person", "contact_enc", id, n.contact),
               n.externalKey,
               n.activeFrom,
               n.activeTo,
             ],
+          );
+          await tx.query(
+            "INSERT INTO person_role (person_id, role, granted_by) VALUES ($1, $2, $3)",
+            [id, n.role, actor.personId],
           );
           n.result.id = id;
           if (n.role === "consumer" && n.activeFrom)
@@ -974,12 +995,13 @@ export class WorkspaceService {
             );
           if (u.sets.activeFrom !== undefined) set("active_from", u.sets.activeFrom);
           if (u.sets.activeTo !== undefined) set("active_to", u.sets.activeTo);
-          const [was] = await tx.query<R>("SELECT role, active_from FROM person WHERE id = $1", [
-            u.id,
-          ]);
+          const [was] = await tx.query<R>(
+            "SELECT has_role(id, 'consumer', false) AS consumer, active_from FROM person WHERE id = $1",
+            [u.id],
+          );
           if (sets.length > 0)
             await tx.query(`UPDATE person SET ${sets.join(", ")} WHERE id = $1`, values);
-          if (was?.role === "consumer" && was.active_from && typeof u.sets.activeFrom === "string")
+          if (was?.consumer && was.active_from && typeof u.sets.activeFrom === "string")
             await this.reachBack(tx, u.id, was.active_from as string, u.sets.activeFrom);
           if (u.services) {
             const [p] = await tx.query<R>("SELECT active_from FROM person WHERE id = $1", [u.id]);
@@ -1024,13 +1046,62 @@ export class WorkspaceService {
     };
   }
 
-  /** The role of a person, for the admin deciding what to invite them as. */
-  async roleOf(actor: Actor, personId: string): Promise<Role> {
+  /** The roles a person holds now, highest first, for the admin deciding what to invite them as. */
+  async rolesOf(actor: Actor, personId: string): Promise<Role[]> {
     this.mustBeAdmin(actor);
     return this.run(actor, async (tx) => {
-      const [row] = await tx.query<R>("SELECT role FROM person WHERE id = $1", [personId]);
+      const [row] = await tx.query<R>("SELECT 1 AS x FROM person WHERE id = $1", [personId]);
       if (!row) throw notFound("Person");
-      return row.role as Role;
+      const held = await tx.query<R>(
+        "SELECT role FROM person_role WHERE person_id = $1 AND ended_at IS NULL",
+        [personId],
+      );
+      return ROLE_ORDER.filter((r) => held.some((h) => h.role === r));
+    });
+  }
+
+  /**
+   * Sets the roles a person holds. A role added is granted (again, if it had ended), a role left out ends, and
+   * what the person did in it stays on the record. Ending the consumer role ends their billing the day it is
+   * ended, as disabling them does. Only the admin may, and the kitchen keeps at least one admin (the database
+   * says so too).
+   */
+  async setRoles(actor: Actor, personId: string, roles: Role[]): Promise<void> {
+    this.assertWritable();
+    this.mustBeAdmin(actor);
+    const want = ROLE_ORDER.filter((r) => roles.includes(r));
+    if (want.length === 0) throw invalid("A person needs at least one role.");
+    const today = this.local().date;
+    await this.run(actor, async (tx, load) => {
+      const [person] = await tx.query<R>(
+        "SELECT active_from, active_to FROM person WHERE id = $1",
+        [personId],
+      );
+      if (!person) throw notFound("Person");
+      const held = (
+        await tx.query<R>(
+          "SELECT role FROM person_role WHERE person_id = $1 AND ended_at IS NULL",
+          [personId],
+        )
+      ).map((r) => r.role as Role);
+      for (const role of want.filter((r) => !held.includes(r)))
+        await tx.query(
+          `INSERT INTO person_role (person_id, role, granted_by) VALUES ($1, $2, $3)
+           ON CONFLICT (person_id, role) DO UPDATE
+              SET granted_at = now(), granted_by = $3, ended_at = NULL, ended_by = NULL`,
+          [personId, role, actor.personId],
+        );
+      for (const role of held.filter((r) => !want.includes(r)))
+        await tx.query(
+          "UPDATE person_role SET ended_at = now(), ended_by = $3 WHERE person_id = $1 AND role = $2",
+          [personId, role, actor.personId],
+        );
+      if (held.includes("consumer") && !want.includes("consumer")) {
+        // They stop being billed today, and stop having regular changes.
+        if (!person.active_to || (person.active_to as string) > today)
+          await tx.query("UPDATE person SET active_to = $2 WHERE id = $1", [personId, today]);
+        await this.endStandingFor(tx, await load(), personId, today);
+      }
     });
   }
 
@@ -1295,7 +1366,7 @@ export class WorkspaceService {
       if (input.mode === "request") return { id };
       const first = monthStart(monthOf(data.today));
       for (const p of data.people) {
-        if (p.role !== "consumer" || p.activeFrom === null) continue;
+        if (!isConsumer(p) || p.activeFrom === null) continue;
         const from = p.activeFrom > first ? p.activeFrom : first;
         if (p.activeTo !== null && p.activeTo < from) continue;
         await this.enrol(tx, p.id, from, [id]);
@@ -2037,8 +2108,9 @@ export class WorkspaceService {
     for (const id of new Set(ids)) {
       if (id === null) continue;
       // The role of a person is no secret from the people they act on; their name can be.
-      const [r] = await tx.query<R>("SELECT role FROM person_billing($1)", [id]);
-      if (r) roles.set(id, r.role as Role);
+      const [held] = await tx.query<R>("SELECT roles_of($1) AS roles", [id]);
+      const top = ROLE_ORDER.find((r) => (held?.roles as string[] | undefined)?.includes(r));
+      if (top) roles.set(id, top);
     }
     return {
       viewerId: actor.personId,
@@ -2075,7 +2147,7 @@ export class WorkspaceService {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
     return this.run(actor, async (tx, load) => {
       const rows = await tx.query<R>(
-        `SELECT id, table_name, row_id, action, actor, at, via, before, after FROM audit_log
+        `SELECT id, table_name, row_id, action, actor, acted_as, at, via, before, after FROM audit_log
           WHERE ($1::bigint IS NULL OR id < $1) ORDER BY id DESC LIMIT $2`,
         [opts.before ?? null, limit],
       );
@@ -2105,6 +2177,7 @@ export class WorkspaceService {
           rowId: r.row_id,
           action: r.action,
           actor: r.actor,
+          actedAs: r.acted_as ?? null,
           at: r.at,
           via: r.via ?? null,
           before: r.before,
@@ -2395,7 +2468,7 @@ export class WorkspaceService {
     if (input.type !== "Payment" && input.amount) throw invalid("Only a payment has an amount.");
     return this.run(actor, async (tx, load) => {
       const data = await load();
-      if (!data.people.some((x) => x.id === input.consumerId && x.role === "consumer"))
+      if (!data.people.some((x) => x.id === input.consumerId && isConsumer(x)))
         throw notFound("Consumer");
       const id = crypto.randomUUID();
       await tx.query(
@@ -3141,7 +3214,7 @@ export class WorkspaceService {
       throw forbidden("A member sees only their own plate.");
     return this.run(actor, async (_tx, load) => {
       const data = await load();
-      const person = data.people.find((x) => x.id === personId && x.role === "consumer");
+      const person = data.people.find((x) => x.id === personId && isConsumer(x));
       if (!person) throw notFound("Person");
       const live = data.services.filter((x) => x.archivedOn === null || x.archivedOn > q.date);
       let service: Service | undefined;
@@ -3207,7 +3280,7 @@ export class WorkspaceService {
     const limit = Math.min(Math.max(opts.limit ?? 100, 1), 500);
     return this.run(actor, async (tx) => {
       const rows = await tx.query<R>(
-        `SELECT id, table_name, row_id, action, actor, at, via, before, after FROM audit_log WHERE ($1::bigint IS NULL OR id < $1) ORDER BY id DESC LIMIT $2`,
+        `SELECT id, table_name, row_id, action, actor, acted_as, at, via, before, after FROM audit_log WHERE ($1::bigint IS NULL OR id < $1) ORDER BY id DESC LIMIT $2`,
         [opts.before ?? null, limit],
       );
       const hide = (j: R | null) =>
@@ -3225,6 +3298,7 @@ export class WorkspaceService {
         rowId: r.row_id,
         action: r.action,
         actor: r.actor,
+        actedAs: r.acted_as ?? null,
         at: r.at,
         via: r.via ?? null,
         before: hide(r.before),

@@ -109,7 +109,8 @@ export const CARD: RateCard = {
 export const asha = {
   id: "asha",
   name: "Asha",
-  role: "consumer" as const,
+  roles: ["consumer" as const],
+  consumer: true,
   activeFrom: "2026-12-01",
   activeTo: null,
 };

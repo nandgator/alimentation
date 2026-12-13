@@ -1,4 +1,4 @@
-import { FREE_LIMITS, peopleToCsv } from "@alimentation/core";
+import { FREE_LIMITS, peopleToCsv, type Role } from "@alimentation/core";
 import { DownloadIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
@@ -134,7 +134,12 @@ function PeopleList() {
       type="button"
       variant="ghost"
       size="sm"
-      onClick={() => downloadCsv("people.csv", peopleToCsv(ws.boot.people))}
+      onClick={() =>
+        downloadCsv(
+          "people.csv",
+          peopleToCsv(ws.boot.people.map((p) => ({ ...p, role: p.roles[0] as Role }))),
+        )
+      }
       icon={<DownloadIcon />}
     >
       Export CSV

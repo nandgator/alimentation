@@ -319,7 +319,8 @@ describe("a bundle altered and sealed again is refused with reasons", () => {
           base: liveBody,
           change: (b) => {
             b.archive.openingIn.push({
-              personId: b.people.find((p: any) => p.role === "consumer").id,
+              personId: b.people.find((p: any) => p.grants.some((g: any) => g.role === "consumer"))
+                .id,
               asOfMonth: "2026-11",
               balance: 5,
               billedTotal: 5,

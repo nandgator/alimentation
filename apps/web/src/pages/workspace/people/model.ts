@@ -1,59 +1,22 @@
 import type { IsoDate, PersonDto, Role, StandingChange } from "@alimentation/core";
 
-/** The order a person's roles are shown in, and the order their rows are tried as the main one. */
-const ROLE_ORDER: readonly Role[] = ["admin", "supplier", "consumer"];
-
 /**
- * One human being in the kitchen. The server keeps a row for each role a person holds, so an owner who is also the cook
- * is two rows with the same name. The screen shows them once (DAT-09), with a badge for each role.
+ * One human being in the kitchen, with the roles they hold (an owner who is also the cook holds two). The server keeps
+ * the person once and a grant for each role; the screen shows them once (DAT-09), with a badge for each role.
  */
 export interface Member {
-  /** The id of the main row, which the person's page is at. */
+  /** The person's id, which their page is at. */
   id: string;
   main: PersonDto;
-  /** Every row behind this person, the main one first. An edit to the name or the contact goes to all of them. */
+  /** The one person's row, in a list: kept so that screens that act on every row of a member need not change. */
   rows: PersonDto[];
+  /** The roles they hold now, highest first. */
   roles: Role[];
 }
 
-const rank = (r: Role) => ROLE_ORDER.indexOf(r);
-
-/**
- * Joins the rows that are one person. Two rows are one person only when both are signed in, are not told apart by a
- * key, are in the same state and have the same name (the owner who also cooks); anyone else stays as they are, so two
- * people who share a name are never merged by mistake.
- */
 export function groupPeople(people: readonly PersonDto[]): Member[] {
-  const byName = new Map<string, PersonDto[]>();
-  const alone: PersonDto[] = [];
-  for (const p of people) {
-    if (!p.linked || p.externalKey) {
-      alone.push(p);
-      continue;
-    }
-    const k = `${p.status}|${p.name.trim().toLowerCase()}`;
-    byName.set(k, [...(byName.get(k) ?? []), p]);
-  }
-  const groups: PersonDto[][] = [...alone.map((p) => [p])];
-  for (const same of byName.values()) {
-    // Only rows with different roles are one person; a second row with the same role is someone else.
-    const taken = new Set<Role>();
-    const merged: PersonDto[] = [];
-    for (const p of [...same].sort((a, b) => rank(a.role) - rank(b.role))) {
-      if (taken.has(p.role)) groups.push([p]);
-      else {
-        taken.add(p.role);
-        merged.push(p);
-      }
-    }
-    if (merged.length > 0) groups.push(merged);
-  }
-  return groups
-    .map((rows) => {
-      const sorted = [...rows].sort((a, b) => rank(a.role) - rank(b.role));
-      const main = sorted[0] as PersonDto;
-      return { id: main.id, main, rows: sorted, roles: sorted.map((r) => r.role) };
-    })
+  return people
+    .map((p): Member => ({ id: p.id, main: p, rows: [p], roles: p.roles }))
     .sort((a, b) => a.main.name.localeCompare(b.main.name, undefined, { sensitivity: "base" }));
 }
 

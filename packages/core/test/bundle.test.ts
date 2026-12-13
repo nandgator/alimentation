@@ -180,7 +180,11 @@ function october() {
     })),
     people: data.people.map((p) => ({
       id: p.id,
-      role: p.role,
+      grants: p.roles.map((role) => ({
+        role,
+        grantedAt: "2026-09-01T00:00:00.000Z",
+        endedAt: null,
+      })),
       name: p.name,
       contact: null,
       status: "ACTIVE" as const,
@@ -625,9 +629,7 @@ describe("[P3] the expected totals are the engine's own answers", () => {
   it("is empty where nothing can be billed yet", () => {
     const { data } = october();
     expect(expectedTotals({ ...data, menus: [] })).toEqual([]);
-    expect(
-      expectedTotals({ ...data, people: data.people.filter((p) => p.role !== "consumer") }),
-    ).toEqual([]);
+    expect(expectedTotals({ ...data, people: data.people.filter((p) => !p.consumer) })).toEqual([]);
   });
 
   it("finds every kind of difference, and nothing when there is none", () => {

@@ -24,7 +24,7 @@ async function kitchen(page: Page, tag: string, more: string[]) {
   const from = `${new Date(d.getFullYear(), d.getMonth() - 1, 1).toLocaleDateString("en-CA")}`;
   const seeded = await seedHome(page.request, slug, { more, from });
   const person = await page.request.post(`/api/w/${slug}/people`, {
-    data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Asha", roles: ["consumer"], activeFrom: firstOfMonth() },
   });
   expect(person.status()).toBe(201);
   return { slug, seeded };

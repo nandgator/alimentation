@@ -153,7 +153,7 @@ function BillsPage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      {!billable || boot.people.every((p) => p.role !== "consumer") ? (
+      {!billable || boot.people.every((p) => !p.consumer) ? (
         <EmptyState
           title="Nothing to bill yet"
           description="Bills appear once the kitchen has people, a menu and prices."

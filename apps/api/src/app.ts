@@ -134,6 +134,7 @@ import {
   SetEnrolments,
   SetLimits,
   SetLocale,
+  SetRoles,
   SpecialsQuery,
   StandingQuery,
   StatementsQuery,
@@ -1081,9 +1082,19 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       found.map((i) => ({ personId: i.personId, email: i.email, expiresAt: i.expiresAt })),
     );
   });
-  w.get("/people/:id/role", async (c) =>
-    c.json({ role: await svc(c).roleOf(who(c), c.req.param("id")) }),
+  w.get("/people/:id/roles", async (c) =>
+    c.json({ roles: await svc(c).rolesOf(who(c), c.req.param("id")) }),
   );
+  w.put("/people/:id/roles", async (c) => {
+    const b = await parse(c, SetRoles);
+    await svc(c).setRoles(who(c), c.req.param("id"), b.roles);
+    const workspaceId = c.get("handle").row.id;
+    await deps.control.syncMemberships(workspaceId, c.req.param("id"), b.roles);
+    // What the kitchen holds for people is remembered for a minute; a change of roles must show at once.
+    for (const key of actorCache.keys())
+      if (key.startsWith(`${workspaceId}|`)) actorCache.delete(key);
+    return saved(c, undefined, 204);
+  });
   w.post("/people", async (c) => {
     const b = await parse(c, CreatePerson);
     return saved(c, await svc(c).createPerson(who(c), b), 201);

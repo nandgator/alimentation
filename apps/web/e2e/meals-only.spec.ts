@@ -84,7 +84,7 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
     seeded = await seedHome(page.request, slug, { prices: false });
     expect(seeded.services).toHaveLength(1);
     const made = await page.request.post(`${w}/people`, {
-      data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
+      data: { name: "Asha", roles: ["consumer"], activeFrom: firstOfMonth() },
     });
     expect(made.status()).toBe(201);
     const id = ((await made.json()) as { id: string }).id;
@@ -158,7 +158,7 @@ test("a kitchen that tracks money has Payments and Bills from the start, asks fo
   // It starts with what it serves and a menu, and people to feed; prices come last.
   await seedHome(page.request, slug, { prices: false });
   const made = await page.request.post(`${w}/people`, {
-    data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Asha", roles: ["consumer"], activeFrom: firstOfMonth() },
   });
   expect(made.status()).toBe(201);
 
@@ -258,7 +258,7 @@ test("a kitchen with money moves to another instance as one without: what is lef
   expect(made.status()).toBe(201);
   const seeded = await seedHome(page.request, slug);
   const person = await page.request.post(`${w}/people`, {
-    data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Asha", roles: ["consumer"], activeFrom: firstOfMonth() },
   });
   const asha = ((await person.json()) as { id: string }).id;
   const day = aWorkingDayThisMonth();

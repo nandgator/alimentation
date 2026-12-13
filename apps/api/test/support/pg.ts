@@ -113,12 +113,10 @@ export async function seed(owner: pg.Pool): Promise<Seeded> {
     [janviId, "consumer", "Janvi", "2026-10-01"],
     [sanaId, "consumer", "Sana", "2026-10-01"],
   ] as const) {
-    await q(`INSERT INTO person (id, role, name_enc, active_from) VALUES ($1, $2, $3, $4)`, [
-      id,
-      role,
-      fakeEnc(name),
-      from,
-    ]);
+    await q(
+      `WITH p AS (INSERT INTO person (id, name_enc, active_from) VALUES ($1, $3, $4) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, $2 FROM p`,
+      [id, role, fakeEnc(name), from],
+    );
   }
   await q(`INSERT INTO service (id, name) VALUES ($1, 'Lunch')`, [ids.lunch]);
   for (const [id, kind, name, unit] of [

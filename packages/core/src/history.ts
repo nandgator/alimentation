@@ -23,6 +23,8 @@ export interface AuditRow {
   rowId: string;
   action: string;
   actor: string | null;
+  /** The role they had on for the change: a person who is admin and cook is both, and this says which. */
+  actedAs?: Role | null;
   at: string;
   /** Set when the change was made through an agent the person gave a key to. */
   via?: AgentVia | null;
@@ -76,10 +78,10 @@ const num = (v: unknown): number => (typeof v === "number" ? v : Number(v) || 0)
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** Who did it, as this reader may know them. */
-export function whoLabel(actor: string | null, c: HistoryContext): string {
+export function whoLabel(actor: string | null, c: HistoryContext, actedAs?: Role | null): string {
   if (actor === null) return "The kitchen’s rules";
   if (actor === c.viewerId) return "You";
-  const role = c.roleOf(actor);
+  const role = actedAs ?? c.roleOf(actor);
   if (role === "admin") return "The admin";
   if (role === "supplier") return "The cook";
   return c.nameOf(actor) ?? "Someone";
@@ -133,7 +135,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
   const now = row.after ?? {};
   const was = row.before ?? {};
   const rec = row.action === "DELETE" ? was : now;
-  const by = whoLabel(row.actor, c) + throughAgent(row.via);
+  const by = whoLabel(row.actor, c, row.actedAs) + throughAgent(row.via);
 
   switch (row.table) {
     case "log_entry": {
@@ -188,7 +190,7 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
         action === "Extra" &&
         row.actor !== null &&
         row.actor !== target &&
-        c.roleOf(row.actor) === "supplier";
+        (row.actedAs ?? c.roleOf(row.actor)) === "supplier";
       return (
         `${by} logged ${what} on ${date}${forThem}.` +
         (late > 0 ? ` It was added ${plural(late, "day")} after the day itself.` : "") +

@@ -64,8 +64,8 @@ more than one, a checklist on the person lets you narrow it.
 - **Eating from** and **Until** are the dates a member is billed between. Leave **Until** empty
   while they are still eating.
 
-If you ticked **I am also the cook**, you already appear twice in the list, once as _Admin_ and once
-as _Cook_. That is one sign-in holding two roles.
+If you ticked **I am also the cook**, you appear once in the list with two badges, _Admin_ and
+_Cook_. That is one person holding two roles.
 
 ## 4. Invite them
 

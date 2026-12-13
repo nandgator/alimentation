@@ -1308,15 +1308,18 @@ describe("a menu and a rate card are written whole and never added to", () => {
     try {
       const admin = randomUUID();
       await frozen.owner.query(`INSERT INTO workspace (name) VALUES ('Moving')`);
-      await frozen.owner.query(`INSERT INTO person (id, role, name_enc) VALUES ($1, 'admin', $2)`, [
-        admin,
-        Buffer.concat([
-          Buffer.from([1]),
-          Buffer.alloc(12, 7),
-          Buffer.from("A"),
-          Buffer.alloc(16, 9),
-        ]),
-      ]);
+      await frozen.owner.query(
+        `WITH p AS (INSERT INTO person (id, name_enc) VALUES ($1, $2) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'admin' FROM p`,
+        [
+          admin,
+          Buffer.concat([
+            Buffer.from([1]),
+            Buffer.alloc(12, 7),
+            Buffer.from("A"),
+            Buffer.alloc(16, 9),
+          ]),
+        ],
+      );
       await frozen.owner.query(`UPDATE workspace SET read_only = true`);
       const as = { role: "admin", personId: admin } as const;
       for (const sql of [

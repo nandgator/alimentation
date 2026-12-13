@@ -137,5 +137,19 @@ Checks at the end: `bun run check`, the full API suite on Postgres, `drift:db` w
 the e2e suite on desktop and phone, and a manual pass through invite, accept, switch hat, remove a role and
 disable a person.
 
-The interim multi-row form (checkbox roles, one link carrying several secrets) is superseded by phases 4 and
-6, so it is not committed.
+The interim multi-row form (checkbox roles, one link carrying several secrets) was superseded by phases 4 and
+6 and is not part of the build.
+
+## Status
+
+Built: phases 1 to 5, and the people part of 6. A person is one record with `person_role` grants; the policies
+and `app.role` are unchanged; the last admin is protected by a trigger; invitations are to the person; the
+bundle stores each person once with their grants; and People shows one entry with role checkboxes.
+
+Changed from the plan: the role acted as is recorded once, in `audit_log.acted_as`, set by the audit trigger,
+and not as a `*_as` column on each stamped table. One column on the trail is enough to tell the hats apart, and
+it covers every audited table, including ones added later.
+
+Not built: the single role-to-action matrix (`role_may`) and the **Roles in this kitchen** page generated from
+it. The 74 policies still carry the rules themselves. That is the next step if the admin should be able to see,
+in the app, what each role can do.

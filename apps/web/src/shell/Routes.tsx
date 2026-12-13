@@ -18,7 +18,7 @@ import { DETAIL, TAB_VIEW, VIEW } from "./views.tsx";
 export function NothingHere() {
   const ws = useWorkspace();
   const [location] = useLocation();
-  const admin = ws.boot.people.find((p) => p.role === "admin")?.name;
+  const admin = ws.boot.people.find((p) => p.roles.includes("admin"))?.name;
   const d = denial(ws.base, location, ws.role, admin);
   const { denied, ...words } = d;
   return (

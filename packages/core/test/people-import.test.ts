@@ -21,7 +21,7 @@ const there = (...people: Partial<ExistingPerson>[]): Map<string, ExistingPerson
       p.externalKey as string,
       {
         id: `id-${p.externalKey}`,
-        role: "consumer",
+        roles: ["consumer"],
         name: "Existing Member",
         contact: null,
         activeFrom: null,
@@ -348,7 +348,10 @@ describe("a file of people that can be put back", () => {
     const existing = new Map(
       people
         .filter((p) => p.externalKey)
-        .map((p) => [p.externalKey as string, { id: p.name, ...p } as unknown as ExistingPerson]),
+        .map((p) => [
+          p.externalKey as string,
+          { id: p.name, ...p, roles: [p.role] } as unknown as ExistingPerson,
+        ]),
     );
     const plan = planPeopleImport(parsePeopleCsv(peopleToCsv(people)).items, "overwrite", existing);
     expect(plan.rows.map((r) => r.action)).toEqual(["unchanged", "create", "error"]);
@@ -381,7 +384,7 @@ describe("a file of people that can be put back", () => {
 describe("a person in a copy of the kitchen", () => {
   const person = {
     id: "0191a2b4-7c3d-7e5f-8a9b-0c1d2e3f4a5b",
-    role: "consumer",
+    grants: [{ role: "consumer", grantedAt: "2026-10-01T00:00:00Z", endedAt: null }],
     name: "Example Member",
     contact: null,
     status: "ACTIVE",

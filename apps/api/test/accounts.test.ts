@@ -13,11 +13,16 @@ describe("one person, several kitchens", () => {
   afterAll(async () => p.destroy());
 
   /** Makes a person in the owner's kitchen and invites an email to be them; returns the token to accept. */
-  async function invite(owner: Client, slug: string, role: "consumer" | "supplier", email: string) {
+  async function invite(
+    owner: Client,
+    slug: string,
+    roles: ("consumer" | "supplier")[],
+    email: string,
+  ) {
     const made = await owner.post(`/api/w/${slug}/people`, {
-      name: `${email} as ${role}`,
-      role,
-      ...(role === "consumer" ? { activeFrom: "2026-10-01" } : {}),
+      name: `${email} as ${roles.join(" and ")}`,
+      roles,
+      ...(roles.includes("consumer") ? { activeFrom: "2026-10-01" } : {}),
     });
     expect(made.status, JSON.stringify(made.json)).toBe(201);
     const sent = await owner.post(`/api/w/${slug}/people/${made.json.id}/invite`, { email });
@@ -42,15 +47,15 @@ describe("one person, several kitchens", () => {
 
     // Jay eats at Alpha, and both eats at Bravo and supplies it.
     const jay = await p.signIn("jay@example.org", "Jay");
-    for (const [owner, slug, role] of [
-      [alpha, "alpha-kitchen", "consumer"],
-      [bravo, "bravo-kitchen", "consumer"],
-      [bravo, "bravo-kitchen", "supplier"],
+    for (const [owner, slug, roles] of [
+      [alpha, "alpha-kitchen", ["consumer"]],
+      [bravo, "bravo-kitchen", ["consumer", "supplier"]],
     ] as const) {
-      const token = await invite(owner, slug, role, "jay@example.org");
-      expect((await jay.post("/api/invites/accept", { token })).status, `${slug} ${role}`).toBe(
-        200,
-      );
+      const token = await invite(owner, slug, [...roles], "jay@example.org");
+      expect(
+        (await jay.post("/api/invites/accept", { token })).status,
+        `${slug} ${roles.join()}`,
+      ).toBe(200);
     }
 
     const me = (await jay.get("/api/me")).json;
@@ -102,7 +107,7 @@ describe("one person, several kitchens", () => {
       expect(
         (
           await kim.post("/api/invites/accept", {
-            token: await invite(o, slug, "consumer", "kim@example.org"),
+            token: await invite(o, slug, ["consumer"], "kim@example.org"),
           })
         ).status,
       ).toBe(200);
@@ -248,7 +253,7 @@ describe("an organisation running several kitchens on an instance of its own", (
     for (const site of sites) {
       const made = await head.post(`/api/w/chain-${site}/people`, {
         name: `${site} manager`,
-        role: "admin",
+        roles: ["admin"],
       });
       expect(made.status, JSON.stringify(made.json)).toBe(201);
       const sent = await head.post(`/api/w/chain-${site}/people/${made.json.id}/invite`, {

@@ -30,7 +30,8 @@ const people = (asha: string | null, ravi: string | null) => [
   {
     id: "asha",
     name: "Asha",
-    role: "consumer" as const,
+    roles: ["consumer" as const],
+    consumer: true,
     activeFrom: "2026-12-01",
     activeTo: null,
     dietId: asha,
@@ -38,7 +39,8 @@ const people = (asha: string | null, ravi: string | null) => [
   {
     id: "ravi",
     name: "Ravi",
-    role: "consumer" as const,
+    roles: ["consumer" as const],
+    consumer: true,
     activeFrom: "2026-12-01",
     activeTo: null,
     dietId: ravi,

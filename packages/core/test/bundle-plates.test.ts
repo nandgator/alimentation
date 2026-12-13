@@ -118,8 +118,22 @@ function meals(over: Partial<EngineData> = {}) {
     people: [
       asha,
       ravi,
-      { id: "admin", name: "Owner", role: "admin", activeFrom: null, activeTo: null },
-      { id: "cook", name: "Cook", role: "supplier", activeFrom: null, activeTo: null },
+      {
+        id: "admin",
+        name: "Owner",
+        roles: ["admin" as const],
+        consumer: false,
+        activeFrom: null,
+        activeTo: null,
+      },
+      {
+        id: "cook",
+        name: "Cook",
+        roles: ["supplier" as const],
+        consumer: false,
+        activeFrom: null,
+        activeTo: null,
+      },
     ],
     ...over,
   });
@@ -244,7 +258,11 @@ function meals(over: Partial<EngineData> = {}) {
     holidays: [],
     people: data.people.map((p) => ({
       id: u(p.id),
-      role: p.role,
+      grants: p.roles.map((role) => ({
+        role,
+        grantedAt: "2026-09-01T00:00:00.000Z",
+        endedAt: null,
+      })),
       name: p.name,
       contact: null,
       status: "ACTIVE" as const,

@@ -124,7 +124,7 @@ describe("service mode", () => {
   it("fixes the mode when the service is made, and gives a new member only the services for everyone", async () => {
     const { id } = await fx.svc.createPerson(fx.admin, {
       name: "Asha",
-      role: "consumer",
+      roles: ["consumer"],
       activeFrom: "2026-11-02",
     });
     const boot = await fx.svc.bootstrap(fx.admin, ["admin"]);

@@ -309,10 +309,10 @@ cannot be tied back to the workspace.
 
 OpenID Connect authorisation-code flow with PKCE against any compliant provider (Google by default,
 no password storage on our side). Sessions are signed cookies. The `account` is global, the
-membership in a workspace is a person row bound to the account by verified email at first sign-in
-(invites carry the email and the role). Janvi can be a consumer in both workspaces with one login. A
-development login exists only when `AUTH_DEV=1` and the process refuses to start with it in
-production mode.
+membership in a workspace is a person bound to the account by verified email at first sign-in (an
+invitation is to the person, so the account is given every role the person holds). Janvi can be a
+consumer in both workspaces with one login. A development login exists only when `AUTH_DEV=1` and
+the process refuses to start with it in production mode.
 
 **Addendum, 2026-11-01.** An account is one email: the same verified email from another provider
 (the instance was pointed at a new one) is the same account and keeps its kitchens, and one whose
@@ -1214,8 +1214,12 @@ affects can read it, and that a catch-up is possible until the month is closed.
   policy to prove the tests notice.
 - **Payments are never frozen by a close,** and a pending claim never counts as paid or against the
   member.
-- **Not tried:** one person holding two roles, two people who agree to cheat, and whoever runs the
-  database.
+- **One person holding several roles** is one `person` with a `person_role` grant for each (see
+  `docs/research/authorization-models.md`). Policies keep checking the role _acted as_ (`app.role`),
+  and every audited change records it (`audit_log.acted_as`), so an owner who is admin and cook is
+  told apart by hat, not by two rows. The last admin cannot be ended or switched off (a trigger),
+  and ending a grant keeps what the person did in it. **Not tried:** two people who agree to cheat,
+  and whoever runs the database.
 
 The plain-language version is `docs/site/guides/fair/honest-by-design.md`, with a table of who can
 see what. The technical one is `docs/site/docs/concepts/trust-model.md`.

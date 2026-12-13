@@ -13,7 +13,7 @@ import {
 } from "./engine.ts";
 import type { Paise } from "./money.ts";
 import { must } from "./must.ts";
-import { EngineError, type OpeningBalance } from "./types.ts";
+import { EngineError, isConsumer, type OpeningBalance } from "./types.ts";
 
 /**
  * Handing older months over. A kitchen keeps a rolling window of live history; whole closed months, oldest
@@ -64,7 +64,7 @@ export function latestCut(today: string, opts: RetentionOptions = {}): Month {
 export function firstMonthWithData(data: EngineData): Month | null {
   const months: Month[] = [
     ...data.people
-      .filter((x) => x.role === "consumer" && x.activeFrom !== null)
+      .filter((x) => isConsumer(x) && x.activeFrom !== null)
       .map((x) => monthOf(x.activeFrom as string)),
     ...data.claims.map((c) => c.forMonth),
     ...data.settlements.map((s) => s.forMonth),
@@ -88,7 +88,7 @@ function scan(p: Prepared, months: readonly Month[]): ArchiveBlocker[] {
   const set = new Set(months);
   const out: ArchiveBlocker[] = [];
   const data = p.data;
-  const consumersAll = data.people.filter((x) => x.role === "consumer");
+  const consumersAll = data.people.filter(isConsumer);
 
   // Rule 3: every consumer active in the month has a close for it.
   for (const month of months)
@@ -198,8 +198,7 @@ export function openingsAt(p: Prepared, through: Month): OpeningBalance[] {
   const out: OpeningBalance[] = [];
   const ids = new Set<string>(p.data.openings.map((o) => o.personId));
   for (const x of p.data.people)
-    if (x.role === "consumer" && x.activeFrom !== null && monthOf(x.activeFrom) <= through)
-      ids.add(x.id);
+    if (isConsumer(x) && x.activeFrom !== null && monthOf(x.activeFrom) <= through) ids.add(x.id);
   for (const personId of [...ids].sort()) {
     const person = must(p.data.people.find((x) => x.id === personId));
     const prior = p.openingByPerson.get(personId);

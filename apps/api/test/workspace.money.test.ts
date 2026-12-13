@@ -37,7 +37,7 @@ beforeAll(async () => {
     [ids.consumer, "consumer", "Member", "2026-10-01"],
   ] as const)
     await meals.owner.query(
-      `INSERT INTO person (id, role, name_enc, active_from) VALUES ($1, $2, $3, $4)`,
+      `WITH p AS (INSERT INTO person (id, name_enc, active_from) VALUES ($1, $3, $4) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, $2 FROM p`,
       [id, role, fakeEnc(name), from],
     );
   admin = { role: "admin", personId: ids.admin };
@@ -289,10 +289,10 @@ describe("the menu is dated, never edited, and replaced only while its month is 
     try {
       await ws.owner.query(`INSERT INTO workspace (name) VALUES ('Moving')`);
       const admin = randomUUID();
-      await ws.owner.query(`INSERT INTO person (id, role, name_enc) VALUES ($1, 'admin', $2)`, [
-        admin,
-        fakeEnc("A"),
-      ]);
+      await ws.owner.query(
+        `WITH p AS (INSERT INTO person (id, name_enc) VALUES ($1, $2) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'admin' FROM p`,
+        [admin, fakeEnc("A")],
+      );
       await ws.owner.query(`UPDATE workspace SET read_only = true`);
       const err = await dbError(
         asApp(

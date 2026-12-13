@@ -193,7 +193,7 @@ describe("keys for AI agents", () => {
     expect((await all.get(`${W}/bootstrap`)).json.me.role).toBe("admin");
     const nobody = "00000000-0000-4000-8000-000000000000";
     const refused: [string, string, unknown?][] = [
-      ["POST", `${W}/people`, { name: "Intruder", role: "consumer" }],
+      ["POST", `${W}/people`, { name: "Intruder", roles: ["consumer"] }],
       ["POST", `${W}/rate-cards`, {}],
       ["POST", `${W}/policies`, {}],
       ["POST", `${W}/holidays`, {}],
@@ -201,7 +201,7 @@ describe("keys for AI agents", () => {
       [
         "POST",
         `${W}/people/import`,
-        { mode: "merge", dryRun: false, rows: [{ name: "Intruder", role: "consumer" }] },
+        { mode: "merge", dryRun: false, rows: [{ name: "Intruder", roles: ["consumer"] }] },
       ],
       ["POST", `${W}/settlements`, {}],
       ["POST", `${W}/closes`, { month: "2026-10" }],
@@ -446,7 +446,7 @@ describe("the MCP server", () => {
     expect(listed.filter((t) => /import|bulk/.test(t.name))).toEqual([]);
     // The only tool about people reads a role.
     expect(listed.map((t) => t.name).filter((n) => /people/.test(n))).toEqual([
-      "get_people_id_role",
+      "get_people_id_roles",
     ]);
     const called = await call(all, "tools/call", {
       name: "post_people_import",
@@ -1207,7 +1207,7 @@ describe("the end of a key", () => {
     const who = await p.signIn("lapsing@example.org", "Lapsing");
     const added = await owner.post(`${w}/people`, {
       name: "Lapsing",
-      role: "consumer",
+      roles: ["consumer"],
       activeFrom: "2026-10-01",
     });
     expect(added.status, JSON.stringify(added.json)).toBe(201);

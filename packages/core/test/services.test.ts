@@ -141,7 +141,8 @@ const CARD: RateCard = {
 const person = (id: string, activeFrom: string, activeTo: string | null): Person => ({
   id,
   name: id,
-  role: "consumer",
+  roles: ["consumer" as const],
+  consumer: true,
   activeFrom,
   activeTo,
 });

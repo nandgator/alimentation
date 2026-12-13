@@ -10,6 +10,7 @@ import type {
   Person,
   PriceLine,
   RateCard,
+  Role,
   Service,
 } from "../src/types.ts";
 
@@ -102,10 +103,11 @@ export function homeKitchenSeed(): HomeKitchenSeed {
       price(ids.bhakri, rupees(30)),
     ],
   };
-  const person = (id: string, name: string, role: Person["role"], from: string | null): Person => ({
+  const person = (id: string, name: string, role: Role, from: string | null): Person => ({
     id,
     name,
-    role,
+    roles: [role],
+    consumer: role === "consumer",
     activeFrom: from,
     activeTo: null,
   });

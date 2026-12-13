@@ -92,7 +92,7 @@ export async function oldKitchen(
   ] as const) {
     const person = await owner.post(`${w}/people`, {
       name,
-      role: "consumer",
+      roles: ["consumer"],
       contact: `${key}@home`,
       activeFrom: from,
     });
@@ -104,8 +104,12 @@ export async function oldKitchen(
     await clients[key]!.post("/api/invites/accept", { token: inv.json.link.split("#")[1] });
   }
   await enrolEveryone(pool, catalogue.lunch);
-  const [admin] = await sql<{ id: string }>(`SELECT id FROM person WHERE role = 'admin'`);
-  const [supplier] = await sql<{ id: string }>(`SELECT id FROM person WHERE role = 'supplier'`);
+  const [admin] = await sql<{ id: string }>(
+    `SELECT person_id AS id FROM person_role WHERE role = 'admin'`,
+  );
+  const [supplier] = await sql<{ id: string }>(
+    `SELECT person_id AS id FROM person_role WHERE role = 'supplier'`,
+  );
   const adminId = admin!.id;
   const supplierId = supplier!.id;
 

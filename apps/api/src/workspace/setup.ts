@@ -1,4 +1,4 @@
-import { type KitchenLocale, NO_CURRENCY } from "@alimentation/core";
+import { type KitchenLocale, NO_CURRENCY, type Role } from "@alimentation/core";
 import type { FieldCipher } from "../crypto/fields.ts";
 import type { Db, Tx } from "../db/driver.ts";
 
@@ -13,7 +13,7 @@ export interface NewWorkspace {
   /** The kitchen's region, as the person confirmed it at first run: money, language, time zone, week, dates. */
   locale: KitchenLocale;
   adminName: string;
-  /** A kitchen owner who is also the supplier gets both roles, as two people. */
+  /** A kitchen owner who is also the supplier holds both roles, as one person. */
   alsoSupplier: boolean;
   caps: Caps;
   /** Whether the kitchen puts a price on its meals. Chosen here, once: the database refuses any later change. */
@@ -28,9 +28,9 @@ export async function initializeWorkspace(
   ownerDb: Db,
   cipher: FieldCipher,
   input: NewWorkspace,
-): Promise<{ adminId: string; supplierId: string | null }> {
-  const adminId = crypto.randomUUID();
-  const supplierId = input.alsoSupplier ? crypto.randomUUID() : null;
+): Promise<{ personId: string; roles: Role[] }> {
+  const personId = crypto.randomUUID();
+  const roles: Role[] = input.alsoSupplier ? ["admin", "supplier"] : ["admin"];
   await ownerDb.tx(async (tx) => {
     await tx.query(
       "INSERT INTO workspace (name, time_zone, people_cap, row_cap, money_enabled) VALUES ($1, $2, $3, $4, $5)",
@@ -41,19 +41,14 @@ export async function initializeWorkspace(
       ...input.locale,
       currency: input.moneyEnabled ? input.locale.currency : NO_CURRENCY,
     });
-    for (const [id, role] of [
-      [adminId, "admin"],
-      [supplierId, "supplier"],
-    ] as const) {
-      if (!id) continue;
-      await tx.query(`INSERT INTO person (id, role, name_enc) VALUES ($1, $2, $3)`, [
-        id,
-        role,
-        await cipher.enc("person", "name_enc", id, input.adminName),
-      ]);
-    }
+    await tx.query(`INSERT INTO person (id, name_enc) VALUES ($1, $2)`, [
+      personId,
+      await cipher.enc("person", "name_enc", personId, input.adminName),
+    ]);
+    for (const role of roles)
+      await tx.query(`INSERT INTO person_role (person_id, role) VALUES ($1, $2)`, [personId, role]);
   });
-  return { adminId, supplierId };
+  return { personId, roles };
 }
 
 /** Writes the region's own columns (not the time zone, which sits on the workspace row). */

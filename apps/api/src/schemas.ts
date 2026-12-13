@@ -85,7 +85,8 @@ export const MigrateReceive = z.object({
 
 export const CreatePerson = z.object({
   name: z.string().min(1).max(120),
-  role: z.enum(ROLE_ORDER as [Role, ...Role[]]),
+  /** Every role the person holds: at least one, and any of the three at once. */
+  roles: z.array(z.enum(ROLE_ORDER as [Role, ...Role[]])).min(1),
   contact: z.string().max(200).nullish(),
   activeFrom: IsoDate.nullish(),
   activeTo: IsoDate.nullish(),
@@ -93,6 +94,11 @@ export const CreatePerson = z.object({
   externalKey: z.string().max(64).nullish(),
   /** What a plate with options serves this person without being asked; null for none. */
   dietId: z.uuid().nullish(),
+});
+
+/** The roles a person holds from now on: those left out end, those added are granted. */
+export const SetRoles = z.object({
+  roles: z.array(z.enum(ROLE_ORDER as [Role, ...Role[]])).min(1),
 });
 
 export const UpdatePerson = z.object({

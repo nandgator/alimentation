@@ -117,7 +117,8 @@ export interface PersonImportResult {
 export interface ExistingPerson {
   id: string;
   externalKey: string;
-  role: Role;
+  /** Every role they hold now. */
+  roles: readonly Role[];
   name: string;
   contact: string | null;
   activeFrom: string | null;
@@ -299,8 +300,10 @@ export function planPeopleImport(
     }
 
     result.id = found.id;
-    if (found.role !== role) {
-      refuse(`This key belongs to a ${ROLE_NAME[found.role]}, and a role cannot be changed here.`);
+    if (!found.roles.includes(role)) {
+      refuse(
+        `This key belongs to ${found.roles.map((r) => `a ${ROLE_NAME[r]}`).join(" and ")}, and a role cannot be changed here.`,
+      );
       continue;
     }
     // `merge` sets what the row gives and leaves blank cells alone; `overwrite` sets everything the row gives.

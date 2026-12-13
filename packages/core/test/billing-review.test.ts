@@ -122,7 +122,8 @@ const CARDS: RateCard[] = [
 const person = (id: string, activeFrom: string): Person => ({
   id,
   name: id,
-  role: "consumer",
+  roles: ["consumer" as const],
+  consumer: true,
   activeFrom,
   activeTo: "2026-11-06",
 });

@@ -1,4 +1,4 @@
-import { type EngineData, MSG, unpricedItems } from "@alimentation/core";
+import { type EngineData, isConsumer, MSG, unpricedItems } from "@alimentation/core";
 
 /**
  * What is not set up yet, in the kitchen's own terms, as the app shows it and a head office counts it. It names
@@ -18,7 +18,7 @@ export function setupHints(data: EngineData, money: boolean): { code: string; me
         ? "Add the menu to start counting meals."
         : "Add what you serve, then the menu, to start counting meals.",
     });
-  if (!data.people.some((x) => x.role === "consumer"))
+  if (!data.people.some(isConsumer))
     out.push({ code: "consumers", message: "Add the people you feed." });
   if (money) {
     const unpriced = unpricedItems(data);

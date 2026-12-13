@@ -28,7 +28,7 @@ export function RequestBar({
   const addable = ws.boot.people
     .filter(
       (p) =>
-        p.role === "consumer" &&
+        p.consumer &&
         p.status === "ACTIVE" &&
         (p.activeFrom === null || p.activeFrom <= date) &&
         (p.activeTo === null || p.activeTo >= date) &&

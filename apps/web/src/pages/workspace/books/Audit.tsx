@@ -34,6 +34,7 @@ import { useIsNarrow } from "@/hooks/use-media-query";
 import { useUrlState } from "@/hooks/use-url-state";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "../context.tsx";
+import { ROLE_LABEL } from "../sections.ts";
 import {
   ACTIONS,
   type ActionKey,
@@ -176,7 +177,14 @@ export function Audit() {
   }, [ws.api, before]);
   const more = lastBatch === FETCH;
 
-  const who = (e: AuditEntry) => (e.actor ? ws.nameOf(e.actor) : "System");
+  // A person who holds several roles is named with the one they had on: "Priya (as Cook)".
+  const who = (e: AuditEntry) => {
+    if (!e.actor) return "System";
+    const roles = ws.boot.people.find((p) => p.id === e.actor)?.roles ?? [];
+    return e.actedAs && roles.length > 1
+      ? `${ws.nameOf(e.actor)} (as ${ROLE_LABEL[e.actedAs]})`
+      : ws.nameOf(e.actor);
+  };
   const filter = useMemo(
     () => ({ q, person, action: (action || "") as ActionKey | "", entity, from, to }),
     [q, person, action, entity, from, to],

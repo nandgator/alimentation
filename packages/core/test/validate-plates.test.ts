@@ -743,7 +743,14 @@ describe("a regular change", () => {
           k({
             people: [
               ...kitchen().people,
-              { id: "maple", name: "Maple", role: "supplier", activeFrom: null, activeTo: null },
+              {
+                id: "maple",
+                name: "Maple",
+                roles: ["supplier" as const],
+                consumer: false,
+                activeFrom: null,
+                activeTo: null,
+              },
             ],
           }),
         ),

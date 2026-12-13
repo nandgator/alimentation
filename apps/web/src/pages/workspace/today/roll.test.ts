@@ -16,7 +16,8 @@ const DAY = "2026-11-25";
 const person = (id: string, name: string, extra: object = {}) => ({
   id,
   name,
-  role: "consumer" as const,
+  roles: ["consumer" as const],
+  consumer: true,
   status: "ACTIVE" as const,
   activeFrom: "2026-11-01",
   activeTo: null,
@@ -37,8 +38,8 @@ const kitchen: RollKitchen = {
     person("a", "Asha"),
     person("b", "Bela"),
     person("c", "Chitra"),
-    person("z", "Zed", { role: "admin" }),
-    person("k", "Kavi", { role: "supplier" }),
+    person("z", "Zed", { roles: ["admin"], consumer: false }),
+    person("k", "Kavi", { roles: ["supplier"], consumer: false }),
   ],
   services: [
     { id: "lunch", name: "Lunch", position: 1, archivedOn: null },

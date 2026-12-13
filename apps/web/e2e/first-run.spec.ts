@@ -127,7 +127,7 @@ test("a new kitchen has one next step, then a menu from the first of the month, 
   await test.step("with a person and prices the month shows, with no refusal on any screen", async () => {
     const w = `/api/w/${slug}`;
     const person = await page.request.post(`${w}/people`, {
-      data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
+      data: { name: "Asha", roles: ["consumer"], activeFrom: firstOfMonth() },
     });
     expect(person.status()).toBe(201);
     const items = (await (await page.request.get(`${w}/catalogue`)).json()) as {
@@ -193,7 +193,7 @@ test("the log fits a phone: each entry is a card that shows who it is for and th
   const w = `/api/w/${slug}`;
   const person = (await (
     await page.request.post(`${w}/people`, {
-      data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
+      data: { name: "Asha", roles: ["consumer"], activeFrom: firstOfMonth() },
     })
   ).json()) as { id: string };
   const day = aWorkingDayThisMonth();

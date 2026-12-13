@@ -67,7 +67,7 @@ describe("[P3] leaving for a database of your own", () => {
     expect(r.status).toBe(200);
     expect(r.json.ok).toBe(true);
     expect(r.json.problems).toEqual([]);
-    expect(r.json.counts.people).toBeGreaterThanOrEqual(4);
+    expect(r.json.counts.people).toBeGreaterThanOrEqual(3);
     expect(r.json.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(r.json.steps.length).toBeGreaterThanOrEqual(4);
     expect(await ownTables(db.pool)).toEqual([]); // not even the schema was made
@@ -186,7 +186,7 @@ describe("[P3] leaving for a database of your own", () => {
     it("answers with the proof: the checksum and counts it carried, and when the old copy goes", () => {
       expect(result.target).toBe("database");
       expect(result.digest).toMatch(/^[0-9a-f]{64}$/);
-      expect(result.counts.people).toBeGreaterThanOrEqual(4);
+      expect(result.counts.people).toBeGreaterThanOrEqual(3);
       expect(new Date(result.oldCopyRemovedBy).getTime()).toBe(
         p.clock.now.getTime() + 7 * 86_400_000,
       );

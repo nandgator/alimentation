@@ -736,10 +736,10 @@ describe("a kitchen without money", () => {
       const f = (sql: string, v: unknown[] = []) => free.owner.query(sql, v);
       await f(`INSERT INTO workspace (name, money_enabled) VALUES ('Mess', false)`);
       const [admin, svc, meal] = [randomUUID(), randomUUID(), randomUUID()];
-      await f(`INSERT INTO person (id, role, name_enc) VALUES ($1, 'admin', $2)`, [
-        admin,
-        fakeEnc("Owner"),
-      ]);
+      await f(
+        `WITH p AS (INSERT INTO person (id, name_enc) VALUES ($1, $2) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'admin' FROM p`,
+        [admin, fakeEnc("Owner")],
+      );
       await f(`INSERT INTO service (id, name) VALUES ($1, 'Lunch')`, [svc]);
       await f(
         `INSERT INTO catalogue_item (id, kind, name, unit) VALUES ($1, 'meal', 'Thali', 'plate')`,

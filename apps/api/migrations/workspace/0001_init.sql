@@ -131,7 +131,6 @@ CREATE TABLE person (
   id          uuid PRIMARY KEY DEFAULT uuidv7(),
   -- The sign-in account (held by the platform) this person logs in as.
   account_id  uuid,
-  role        text NOT NULL CHECK (role IN ('admin', 'supplier', 'consumer')),
   name_enc    enc_blob NOT NULL,
   contact_enc enc_blob,
   status      text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISABLED')),
@@ -140,13 +139,62 @@ CREATE TABLE person (
   active_from date,
   active_to   date,
   created_at  timestamptz NOT NULL DEFAULT now(),
-  CHECK (role = 'consumer' OR (active_from IS NULL AND active_to IS NULL)),
   CHECK (active_to IS NULL OR (active_from IS NOT NULL AND active_to >= active_from))
 );
 
--- One login can hold one role of each kind, so the owner of a kitchen who is also
--- its supplier is two people here, both reached from one sign-in.
-CREATE UNIQUE INDEX person_account_role ON person (account_id, role) WHERE account_id IS NOT NULL;
+-- One sign-in is one person here, whatever roles they hold (the owner who also cooks is one person with two roles).
+CREATE UNIQUE INDEX person_account ON person (account_id) WHERE account_id IS NOT NULL;
+
+-- What a person may do in the kitchen: a grant for each role they hold. Admin runs the kitchen, supplier (the cook)
+-- serves it and decides payments, consumer eats and is billed. A person holds any of them at once, and a grant
+-- that ends is kept with who ended it and when: what the person did in it stays on the record, and the audit
+-- trail says which hat was on for every change (audit_log.acted_as).
+CREATE TABLE person_role (
+  person_id  uuid NOT NULL REFERENCES person (id),
+  role       text NOT NULL CHECK (role IN ('admin', 'supplier', 'consumer')),
+  granted_at timestamptz NOT NULL DEFAULT now(),
+  granted_by uuid,
+  ended_at   timestamptz,
+  ended_by   uuid,
+  PRIMARY KEY (person_id, role)
+);
+
+-- A kitchen always has someone who can run it: the last admin cannot be ended or switched off. (A move or an
+-- import, which the platform runs, may leave a kitchen between two states and is not held to this.)
+CREATE FUNCTION keep_an_admin() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  gone uuid;
+BEGIN
+  IF NOT is_app_session() THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'person_role' THEN
+    IF NOT (NEW.role = 'admin' AND NEW.ended_at IS NOT NULL AND OLD.ended_at IS NULL) THEN RETURN NEW; END IF;
+    gone := NEW.person_id;
+  ELSE
+    IF NOT (NEW.status = 'DISABLED' AND OLD.status = 'ACTIVE') THEN RETURN NEW; END IF;
+    gone := NEW.id;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM person_role r JOIN person p ON p.id = r.person_id
+                  WHERE r.role = 'admin' AND r.ended_at IS NULL AND p.status = 'ACTIVE' AND p.id <> gone) THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: the kitchen needs an admin' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER person_role_keep_an_admin BEFORE UPDATE ON person_role
+  FOR EACH ROW EXECUTE FUNCTION keep_an_admin();
+CREATE TRIGGER person_keep_an_admin BEFORE UPDATE ON person
+  FOR EACH ROW EXECUTE FUNCTION keep_an_admin();
+
+-- The roles a person holds now. A definer, for the words that name who did something ("the cook").
+CREATE FUNCTION roles_of(p_person uuid) RETURNS text[]
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+  AS $$ SELECT coalesce(array_agg(role ORDER BY role), '{}') FROM person_role WHERE person_id = p_person AND ended_at IS NULL $$;
+
+-- Whether a person holds, or ever held, a role. A definer, because a member may read only their own rows.
+CREATE FUNCTION has_role(p_person uuid, p_role text, p_live boolean DEFAULT true) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+  AS $$ SELECT EXISTS (SELECT 1 FROM person_role r
+                        WHERE r.person_id = p_person AND r.role = p_role AND (NOT p_live OR r.ended_at IS NULL)) $$;
 
 -- Rules and prices are appended and never edited, so past months cannot change. The one exception is the
 -- version saved today, which may be replaced today (see policy_version_guard).
@@ -541,6 +589,8 @@ CREATE TABLE audit_log (
   row_id     text NOT NULL,
   action     text NOT NULL,
   actor      uuid,
+  -- The role the actor had on for this change: a person who is admin and cook is both, and the trail says which.
+  acted_as   text,
   at         timestamptz NOT NULL DEFAULT now(),
   -- Rows as they were and are. Personal columns are ciphertext, so this is too.
   before     jsonb,
@@ -719,7 +769,9 @@ CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log
 -- (importing a moved workspace) keeps what the file says.
 CREATE FUNCTION person_billing(p_person uuid) RETURNS TABLE (role text, active_from date, active_to date)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
-  AS $$ SELECT role, active_from, active_to FROM person WHERE id = p_person $$;
+  -- 'consumer' for anyone who holds or held the consumer role (their past billing stays true), else 'other'.
+  AS $$ SELECT CASE WHEN has_role(p.id, 'consumer', false) THEN 'consumer' ELSE 'other' END, p.active_from, p.active_to
+          FROM person p WHERE p.id = p_person $$;
 
 -- Whether a person takes a service on a date. Definer, because a consumer may read only their own rows.
 CREATE FUNCTION enrolled_on(p_person uuid, p_service uuid, d date) RETURNS boolean
@@ -1499,6 +1551,8 @@ CREATE TRIGGER kitchen_locale_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRU
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER person_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON person
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
+CREATE TRIGGER person_role_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON person_role
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER policy_version_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON policy_version
   FOR EACH STATEMENT EXECUTE FUNCTION guard_read_only();
 CREATE TRIGGER rate_card_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON rate_card
@@ -1559,7 +1613,7 @@ BEGIN
   -- sign-in, so a second row for a sign-in already here takes no room.
   IF cap IS NOT NULL
      AND NOT (NEW.account_id IS NOT NULL AND EXISTS (SELECT 1 FROM person WHERE account_id = NEW.account_id))
-     AND (SELECT count(DISTINCT coalesce(account_id::text, id::text)) FROM person) >= cap THEN
+     AND (SELECT count(*) FROM person) >= cap THEN
     RAISE EXCEPTION 'ALIMENTATION_QUOTA: this workspace is at its limit of % people', cap USING ERRCODE = 'P0001';
   END IF;
   RETURN NEW;
@@ -1603,8 +1657,8 @@ DECLARE
 BEGIN
   SELECT string_agg(src ->> k, '|' ORDER BY ord) INTO rid
     FROM unnest(string_to_array(TG_ARGV[0], ',')) WITH ORDINALITY AS t(k, ord);
-  INSERT INTO audit_log (table_name, row_id, action, actor, before, after)
-  VALUES (TG_TABLE_NAME, rid, TG_OP, app_person(),
+  INSERT INTO audit_log (table_name, row_id, action, actor, acted_as, before, after)
+  VALUES (TG_TABLE_NAME, rid, TG_OP, app_person(), app_role(),
           CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE to_jsonb(OLD) END,
           CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE to_jsonb(NEW) END);
   RETURN NULL;
@@ -1616,6 +1670,8 @@ CREATE TRIGGER kitchen_locale_audit AFTER INSERT OR UPDATE OR DELETE ON kitchen_
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
 CREATE TRIGGER person_audit AFTER INSERT OR UPDATE OR DELETE ON person
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
+CREATE TRIGGER person_role_audit AFTER INSERT OR UPDATE OR DELETE ON person_role
+  FOR EACH ROW EXECUTE FUNCTION audit_row('person_id,role');
 CREATE TRIGGER policy_version_audit AFTER INSERT OR UPDATE OR DELETE ON policy_version
   FOR EACH ROW EXECUTE FUNCTION audit_row('effective_from');
 CREATE TRIGGER rate_card_audit AFTER INSERT OR UPDATE OR DELETE ON rate_card
@@ -1665,13 +1721,17 @@ CREATE TRIGGER month_close_audit AFTER INSERT OR UPDATE OR DELETE ON month_close
 
 CREATE FUNCTION resolve_actor(p_account uuid) RETURNS TABLE (person_id uuid, role text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
-  AS $$ SELECT id, role FROM person WHERE account_id = p_account AND status = 'ACTIVE' $$;
+  AS $$ SELECT p.id, r.role FROM person p JOIN person_role r ON r.person_id = p.id
+         WHERE p.account_id = p_account AND p.status = 'ACTIVE' AND r.ended_at IS NULL $$;
 
 -- Binds a sign-in account to a person once, when an invitation is accepted. The
 -- platform has already checked the invitation.
 CREATE FUNCTION bind_account(p_person uuid, p_account uuid) RETURNS void
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
+  IF EXISTS (SELECT 1 FROM person WHERE account_id = p_account AND id <> p_person) THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: that sign-in is already a person in this kitchen; give them more roles instead' USING ERRCODE = 'P0001';
+  END IF;
   UPDATE person SET account_id = p_account
    WHERE id = p_person AND status = 'ACTIVE' AND (account_id IS NULL OR account_id = p_account);
   IF NOT FOUND THEN
@@ -1711,6 +1771,7 @@ END $$;
 ALTER TABLE workspace ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kitchen_locale ENABLE ROW LEVEL SECURITY;
 ALTER TABLE person ENABLE ROW LEVEL SECURITY;
+ALTER TABLE person_role ENABLE ROW LEVEL SECURITY;
 ALTER TABLE policy_version ENABLE ROW LEVEL SECURITY;
 ALTER TABLE service ENABLE ROW LEVEL SECURITY;
 ALTER TABLE diet_tag ENABLE ROW LEVEL SECURITY;
@@ -1745,8 +1806,14 @@ CREATE POLICY kitchen_locale_admin_update ON kitchen_locale FOR UPDATE
   USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
 
 CREATE POLICY person_read ON person FOR SELECT USING (
-  app_role() = 'admin' OR id = app_person() OR (app_role() = 'supplier' AND role = 'consumer'));
+  app_role() = 'admin' OR id = app_person() OR (app_role() = 'supplier' AND has_role(id, 'consumer', false)));
 CREATE POLICY person_admin_insert ON person FOR INSERT WITH CHECK (app_role() = 'admin');
+-- Who holds which role is the admin's to read and to change; a person reads their own, and the cook reads who the members are.
+CREATE POLICY person_role_read ON person_role FOR SELECT USING (
+  app_role() = 'admin' OR person_id = app_person() OR (app_role() = 'supplier' AND role = 'consumer'));
+CREATE POLICY person_role_admin_insert ON person_role FOR INSERT WITH CHECK (app_role() = 'admin');
+CREATE POLICY person_role_admin_update ON person_role FOR UPDATE
+  USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
 CREATE POLICY person_admin_update ON person FOR UPDATE
   USING (app_role() = 'admin') WITH CHECK (app_role() = 'admin');
 
@@ -1939,7 +2006,7 @@ DECLARE
 BEGIN
   EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', app);
   EXECUTE format('GRANT EXECUTE ON FUNCTION app_role(), app_person(), is_app_session(), workspace_today(), '
-                 'policy_on(date), policy_billing_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), '
+                 'policy_on(date), policy_billing_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), has_role(uuid, text, boolean), roles_of(uuid), '
                  'enrolled_on(uuid, uuid, date), enrolment_locked(uuid, date, date), '
                  'plate_rule(date), cook_edits_plates(), meal_served(uuid, date), plate_in_force(uuid, date), plate_orphans(uuid), '
                  'resolve_actor(uuid), bind_account(uuid, uuid), system_close_month(date, uuid, integer, bigint), schema_version() TO %I', app);
@@ -1949,6 +2016,7 @@ SELECT grant_to_app('SELECT', 'meta');
 SELECT grant_to_app('SELECT, UPDATE', 'workspace');
 SELECT grant_to_app('SELECT, UPDATE', 'kitchen_locale');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'person');
+SELECT grant_to_app('SELECT, INSERT, UPDATE', 'person_role');
 SELECT grant_to_app('SELECT, INSERT', 'policy_version');
 SELECT grant_to_app('UPDATE (doc, billing_from)', 'policy_version');
 SELECT grant_to_app('SELECT, INSERT, UPDATE', 'service');
@@ -2260,7 +2328,7 @@ BEGIN
              (extract(year FROM p_through)::int * 12 + extract(month FROM p_through)::int)
              - (extract(year FROM greatest(date_trunc('month', p.active_from)::date, span_from))::int * 12
                 + extract(month FROM greatest(date_trunc('month', p.active_from)::date, span_from))::int)) AS g(i)
-     WHERE p.role = 'consumer' AND p.active_from IS NOT NULL
+     WHERE has_role(p.id, 'consumer', false) AND p.active_from IS NOT NULL
        AND (greatest(date_trunc('month', p.active_from)::date, span_from) + make_interval(months => g.i))::date
              <= coalesce(date_trunc('month', p.active_to)::date, p_through)
        AND NOT EXISTS (

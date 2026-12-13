@@ -24,7 +24,10 @@ describe("[P1] a free workspace has caps that cannot be dodged", () => {
     await ws.owner.query("UPDATE workspace SET people_cap = 5");
     const add = () =>
       asActor(ws.app, s.admin, (c) =>
-        c.query(`INSERT INTO person (role, name_enc) VALUES ('consumer', $1)`, [fakeEnc("Extra")]),
+        c.query(
+          `WITH p AS (INSERT INTO person (name_enc) VALUES ($1) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'consumer' FROM p`,
+          [fakeEnc("Extra")],
+        ),
       );
     await add();
     const refused = await dbError(add());
@@ -32,30 +35,22 @@ describe("[P1] a free workspace has caps that cannot be dodged", () => {
     expect(refused.message).toContain("5 people");
   });
 
-  it("counts a person who is both admin and cook once against the people cap", async () => {
-    const acct = crypto.randomUUID();
+  it("counts a person once against the people cap however many roles they hold", async () => {
     await ws.owner.query("UPDATE workspace SET people_cap = NULL");
-    await ws.owner.query(
-      `INSERT INTO person (role, name_enc, account_id) VALUES ('consumer', $1, $2)`,
-      [fakeEnc("Both"), acct],
-    );
-    const [{ n }] = (
-      await ws.owner.query(
-        "SELECT count(DISTINCT coalesce(account_id::text, id::text))::int AS n FROM person",
-      )
+    const [{ id }] = (
+      await ws.owner.query(`INSERT INTO person (name_enc) VALUES ($1) RETURNING id`, [
+        fakeEnc("Both"),
+      ])
     ).rows;
+    await ws.owner.query(`INSERT INTO person_role (person_id, role) VALUES ($1, 'consumer')`, [id]);
+    const [{ n }] = (await ws.owner.query("SELECT count(*)::int AS n FROM person")).rows;
     await ws.owner.query("UPDATE workspace SET people_cap = $1", [n]);
-    // At the cap: a stranger is refused, but a second role for a sign-in already here is not.
+    // At the cap: a stranger is refused, but a second role for someone already here is not.
     const stranger = await dbError(
-      ws.owner.query(`INSERT INTO person (role, name_enc) VALUES ('consumer', $1)`, [
-        fakeEnc("Stranger"),
-      ]),
+      ws.owner.query(`INSERT INTO person (name_enc) VALUES ($1)`, [fakeEnc("Stranger")]),
     );
     expect(stranger.message).toContain("ALIMENTATION_QUOTA");
-    await ws.owner.query(
-      `INSERT INTO person (role, name_enc, account_id) VALUES ('supplier', $1, $2)`,
-      [fakeEnc("Both"), acct],
-    );
+    await ws.owner.query(`INSERT INTO person_role (person_id, role) VALUES ($1, 'supplier')`, [id]);
     await ws.owner.query("UPDATE workspace SET people_cap = NULL");
   });
 
@@ -125,9 +120,10 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
   it("refuses plain text in a personal column, short or long", async () => {
     for (const plain of ["Janvi", "Janvi Fernandes, flat 4B, Mumbai 400001, +91 98200 00000"]) {
       const e = await dbError(
-        ws.owner.query(`INSERT INTO person (role, name_enc) VALUES ('consumer', $1)`, [
-          Buffer.from(plain, "utf8"),
-        ]),
+        ws.owner.query(
+          `WITH p AS (INSERT INTO person (name_enc) VALUES ($1) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'consumer' FROM p`,
+          [Buffer.from(plain, "utf8")],
+        ),
       );
       expect(e.code, plain).toBe("23514");
     }
@@ -161,8 +157,11 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
       "kitchen_locale.currency_symbol",
       "kitchen_locale.language",
       "kitchen_locale.date_format",
-      "person.role",
       "person.status",
+      // A role a person holds and the role a change was made in: one of three fixed words, by a CHECK-less list the
+      // admin cannot extend, and nothing a person can write into.
+      "person_role.role",
+      "audit_log.acted_as",
       // The kitchen's own code for a person (a room or staff number). Plain, because it must be unique, and held to
       // letters, digits and a few marks by a CHECK so that a name, an email or a number to call cannot be one.
       "person.external_key",
@@ -237,10 +236,10 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
   it("copies personal columns into the audit trail as stored, which is ciphertext", async () => {
     const id = randomUUID();
     await asActor(ws.app, s.admin, (c) =>
-      c.query(`INSERT INTO person (id, role, name_enc) VALUES ($1, 'consumer', $2)`, [
-        id,
-        fakeEnc("Priya"),
-      ]),
+      c.query(
+        `WITH p AS (INSERT INTO person (id, name_enc) VALUES ($1, $2) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'consumer' FROM p`,
+        [id, fakeEnc("Priya")],
+      ),
     );
     const rows = await asActor(
       ws.app,
@@ -450,8 +449,8 @@ describe("who is asking, and automatic closing", () => {
             c.query("SELECT bind_account($1, $2)", [s.sana.personId, account]),
           ),
         )
-      ).code,
-    ).toBe("23505");
+      ).message,
+    ).toContain("already a person in this kitchen");
   });
 
   it("does not resolve a disabled person", async () => {
@@ -589,7 +588,7 @@ describe("the kitchen's own code for a person", () => {
   const addAs = (a: Seeded["admin"], key: string | null, name = "Member") =>
     asActor(ws.app, a, (c) =>
       c.query(
-        `INSERT INTO person (id, role, name_enc, external_key) VALUES ($1, 'consumer', $2, $3) RETURNING id`,
+        `WITH p AS (INSERT INTO person (id, name_enc, external_key) VALUES ($1, $2, $3) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'consumer' FROM p`,
         [randomUUID(), fakeEnc(name), key],
       ),
     );
@@ -608,7 +607,7 @@ describe("the kitchen's own code for a person", () => {
     // The key is unique in the kitchen whoever writes it.
     const owner = await dbError(
       ws.owner.query(
-        `INSERT INTO person (role, name_enc, external_key) VALUES ('consumer', $1, 'K-1')`,
+        `WITH p AS (INSERT INTO person (name_enc, external_key) VALUES ($1, 'K-1') RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'consumer' FROM p`,
         [fakeEnc("Other")],
       ),
     );
@@ -626,10 +625,10 @@ describe("the kitchen's own code for a person", () => {
 
   it("keeps a key once it is set: it can be set on a person who has none, and then never changes", async () => {
     const id = randomUUID();
-    await ws.owner.query(`INSERT INTO person (id, role, name_enc) VALUES ($1, 'consumer', $2)`, [
-      id,
-      fakeEnc("Keyed later"),
-    ]);
+    await ws.owner.query(
+      `WITH p AS (INSERT INTO person (id, name_enc) VALUES ($1, $2) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'consumer' FROM p`,
+      [id, fakeEnc("Keyed later")],
+    );
     const set = (as: "app" | "owner", value: string | null) =>
       as === "owner"
         ? ws.owner.query(`UPDATE person SET external_key = $2 WHERE id = $1`, [id, value])
@@ -658,7 +657,7 @@ describe("the kitchen's own code for a person", () => {
     const id = randomUUID();
     await asActor(ws.app, s.admin, (c) =>
       c.query(
-        `INSERT INTO person (id, role, name_enc, external_key) VALUES ($1, 'supplier', $2, 'AUD-1')`,
+        `WITH p AS (INSERT INTO person (id, name_enc, external_key) VALUES ($1, $2, 'AUD-1') RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'supplier' FROM p`,
         [id, fakeEnc("Audited")],
       ),
     );
@@ -683,10 +682,10 @@ describe("the kitchen's own code for a person", () => {
 
   it("is not set, nor an import recorded, while the workspace is moved, by the database itself", async () => {
     const id = randomUUID();
-    await ws.owner.query(`INSERT INTO person (id, role, name_enc) VALUES ($1, 'consumer', $2)`, [
-      id,
-      fakeEnc("Frozen"),
-    ]);
+    await ws.owner.query(
+      `WITH p AS (INSERT INTO person (id, name_enc) VALUES ($1, $2) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'consumer' FROM p`,
+      [id, fakeEnc("Frozen")],
+    );
     await ws.owner.query("UPDATE workspace SET read_only = true");
     try {
       const set = await dbError(
@@ -782,6 +781,7 @@ describe("[P1] nothing in the schema is open to everyone by accident", () => {
         "currency_in_use",
         "enrolled_on",
         "enrolment_locked",
+        "has_role",
         "is_app_session",
         "is_working_day",
         "meal_served",
@@ -795,6 +795,7 @@ describe("[P1] nothing in the schema is open to everyone by accident", () => {
         "policy_on",
         "record_person_import",
         "resolve_actor",
+        "roles_of",
         "schema_version",
         "system_close_month",
         "workspace_today",

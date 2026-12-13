@@ -19,7 +19,7 @@ test("a kitchen without money counts a part of an item: half a chapati is said a
   const seeded = await seedHome(page.request, slug, { prices: false });
   const person = (await (
     await page.request.post(`${w}/people`, {
-      data: { name: "Asha", role: "consumer", activeFrom: firstOfMonth() },
+      data: { name: "Asha", roles: ["consumer"], activeFrom: firstOfMonth() },
     })
   ).json()) as { id: string };
   const today = workingToday
@@ -51,7 +51,7 @@ test("a kitchen without money counts a part of an item: half a chapati is said a
   await test.step("half and three eighths are taken and counted exactly", async () => {
     expect((await page.request.post(`${w}/log`, { data: entry(60) })).status()).toBe(201);
     const other = await page.request.post(`${w}/people`, {
-      data: { name: "Ravi", role: "consumer", activeFrom: firstOfMonth() },
+      data: { name: "Ravi", roles: ["consumer"], activeFrom: firstOfMonth() },
     });
     const ravi = ((await other.json()) as { id: string }).id;
     const second = await page.request.post(`${w}/log`, {

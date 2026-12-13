@@ -111,7 +111,7 @@ export function PlateDialog({
 
   const sv = here?.serviceId ?? "";
   const consumers = useMemo(
-    () => boot.people.filter((p) => p.role === "consumer" && p.status === "ACTIVE"),
+    () => boot.people.filter((p) => p.consumer && p.status === "ACTIVE"),
     [boot.people],
   );
   const sf = useSpecialForm({

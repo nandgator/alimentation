@@ -38,6 +38,7 @@ import {
   EngineError,
   type Enrolment,
   type Holiday,
+  isConsumer,
   type LogEntry,
   type MenuVersion,
   type MonthClose,
@@ -925,7 +926,7 @@ export function ledgerMonth(p: Prepared, person: Person, month: Month): LedgerRo
 }
 
 export function consumers(p: Prepared): Person[] {
-  return p.data.people.filter((x) => x.role === "consumer");
+  return p.data.people.filter(isConsumer);
 }
 
 /** Months to offer in a picker: from the earliest consumer start to the current month. */

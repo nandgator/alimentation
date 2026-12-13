@@ -424,7 +424,7 @@ describe("holidays over HTTP", () => {
     const person = (
       await owner.post("/api/w/hol-a/people", {
         name: "Guest",
-        role: "consumer",
+        roles: ["consumer"],
         activeFrom: "2026-10-01",
       })
     ).json.id;

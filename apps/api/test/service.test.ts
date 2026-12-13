@@ -99,9 +99,9 @@ describe("the spec, end to end: database, row-level security, encryption and eng
     expect(boot.people[0]!.contact).toBeNull();
     expect(await fx.svc.listSettlements(janvi)).toEqual([]);
     expect((await thrown(fx.svc.audit(janvi))).status).toBe(403);
-    expect((await thrown(fx.svc.createPerson(janvi, { name: "X", role: "consumer" }))).status).toBe(
-      403,
-    );
+    expect(
+      (await thrown(fx.svc.createPerson(janvi, { name: "X", roles: ["consumer"] }))).status,
+    ).toBe(403);
   });
 
   it("shows the owner of an entry its note, and others not", async () => {

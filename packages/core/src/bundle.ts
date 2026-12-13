@@ -40,6 +40,10 @@ export const IMPORT_ORDER = [
 
 export const BUNDLE_FORMAT = "alimentation.workspace.v1" as const;
 
+/** Whether a person in a bundle holds, or ever held, the consumer role. */
+const isMember = (p: { grants: { role: string }[] } | undefined): boolean =>
+  !!p?.grants.some((g) => g.role === "consumer");
+
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const month = z.string().regex(/^\d{4}-\d{2}$/);
 const uuid = z.uuid();
@@ -324,7 +328,18 @@ export const BundleSchema = z
       z
         .object({
           id: uuid,
-          role: z.enum(["admin", "supplier", "consumer"]),
+          /** Every grant of a role the person has had, with when it began and, if it has, when it ended. */
+          grants: z
+            .array(
+              z
+                .object({
+                  role: z.enum(["admin", "supplier", "consumer"]),
+                  grantedAt: z.string(),
+                  endedAt: nullable(z.string()),
+                })
+                .strict(),
+            )
+            .min(1),
           name: z.string(),
           contact: nullable(z.string()),
           /** The kitchen's own code for the person. Bundles made before it existed do not have it. */
@@ -684,7 +699,7 @@ export function referenceProblems(b: BundleBody): string[] {
 
   for (const e of b.enrolments) {
     service("enrolments", e.serviceId);
-    if (people.get(e.personId)?.role !== "consumer")
+    if (!isMember(people.get(e.personId)))
       out.push("enrolments: names someone who is not a consumer in the bundle");
     if (e.activeTo !== null && e.activeTo < e.activeFrom)
       out.push("enrolments: ends before it starts");
@@ -766,7 +781,7 @@ export function referenceProblems(b: BundleBody): string[] {
   }
   const standingSpans = new Map<string, { from: string; to: string; service: string | null }[]>();
   for (const st of b.standing) {
-    if (people.get(st.personId)?.role !== "consumer")
+    if (!isMember(people.get(st.personId)))
       out.push("standing: names someone who is not a consumer in the bundle");
     if (st.serviceId !== null) service("standing", st.serviceId);
     const dish = item("standing", st.dishId);
@@ -794,7 +809,7 @@ export function referenceProblems(b: BundleBody): string[] {
     standingSpans.set(key, mine);
   }
   for (const r of b.requests) {
-    if (people.get(r.personId)?.role !== "consumer")
+    if (!isMember(people.get(r.personId)))
       out.push("requests: names someone who is not a consumer in the bundle");
     if (r.serviceId !== null) service("requests", r.serviceId);
     for (const id of [r.dishId, r.swapTo])
@@ -959,7 +974,7 @@ export function archiveProblems(b: BundleBody): string[] {
 
   if (!b.workspace.moneyEnabled && (a.openingIn.length > 0 || a.closing.length > 0))
     out.push("archive: a kitchen without money carries no balances");
-  const consumersIn = new Set(b.people.filter((x) => x.role === "consumer").map((x) => x.id));
+  const consumersIn = new Set(b.people.filter(isMember).map((x) => x.id));
   const balances = (
     name: string,
     xs: Bundle["archive"]["openingIn"],
@@ -985,7 +1000,7 @@ export function archiveProblems(b: BundleBody): string[] {
     const have = new Set(a.openingIn.filter((o) => o.asOfMonth === floor).map((o) => o.personId));
     for (const x of b.people)
       if (
-        x.role === "consumer" &&
+        isMember(x) &&
         x.activeFrom !== null &&
         monthOf(x.activeFrom) <= last.throughMonth &&
         !have.has(x.id)
@@ -1035,7 +1050,7 @@ export function archiveProblems(b: BundleBody): string[] {
     const closed = new Set(a.closing.map((o) => o.personId));
     for (const x of b.people)
       if (
-        x.role === "consumer" &&
+        isMember(x) &&
         x.activeFrom !== null &&
         monthOf(x.activeFrom) <= through &&
         !closed.has(x.id)

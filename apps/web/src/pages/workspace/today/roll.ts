@@ -97,8 +97,10 @@ export function buildRoll(
   if (holiday) return { day: { open: false, why: "holiday", name: holiday.name }, services: [] };
   if (!menu) return { day: { open: false, why: "no-menu" }, services: [] };
 
-  const consumers = kitchen.people.filter((p) => p.role === "consumer" && activeOn(p, date));
-  const cooks = new Set(kitchen.people.filter((p) => p.role === "supplier").map((p) => p.id));
+  const consumers = kitchen.people.filter((p) => p.consumer && activeOn(p, date));
+  const cooks = new Set(
+    kitchen.people.filter((p) => p.roles.includes("supplier")).map((p) => p.id),
+  );
   const services = [...kitchen.services]
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
     .filter((s) => !(s.archivedOn !== null && s.archivedOn <= date))

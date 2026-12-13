@@ -45,6 +45,7 @@ export const AUDITED = [
   "workspace",
   "kitchen_locale",
   "person",
+  "person_role",
   "policy_version",
   "diet_tag",
   "service",
@@ -266,7 +267,6 @@ export async function importBundle(
         "person",
         [
           "id",
-          "role",
           "name_enc",
           "contact_enc",
           "external_key",
@@ -279,7 +279,6 @@ export async function importBundle(
         await Promise.all(
           bundle.people.map(async (p) => [
             p.id,
-            p.role,
             await enc("person", "name_enc", p.id, p.name),
             await enc("person", "contact_enc", p.id, p.contact),
             p.externalKey ?? null,
@@ -290,6 +289,12 @@ export async function importBundle(
             p.createdAt,
           ]),
         ),
+      );
+      await insertMany(
+        tx,
+        "person_role",
+        ["person_id", "role", "granted_at", "ended_at"],
+        bundle.people.flatMap((p) => p.grants.map((g) => [p.id, g.role, g.grantedAt, g.endedAt])),
       );
       await insertMany(
         tx,

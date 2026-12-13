@@ -121,7 +121,7 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   const formId = useId();
   const mayPick = ws.role !== "consumer" && intent !== "off";
   const consumers = useMemo(
-    () => boot.people.filter((p) => p.role === "consumer" && p.status === "ACTIVE"),
+    () => boot.people.filter((p) => p.consumer && p.status === "ACTIVE"),
     [boot.people],
   );
   const today = boot.today as IsoDate;

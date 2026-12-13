@@ -45,6 +45,7 @@ import { isQty, isWhole, maxOf, QTY_MAX, QTY_SCALE, QTY_WHOLE_MAX, qtyFits } fro
 import {
   type CatalogueItem,
   type Enrolment,
+  isConsumer,
   LOG_ACTIONS,
   type LogEntry,
   type MenuVersion,
@@ -208,7 +209,7 @@ export function isMonthClosed(p: Prepared, consumerId: string, month: Month): bo
 
 /** Whether any consumer's `month` is closed. A Supplier Off day touches all of them. */
 export function anyClosed(p: Prepared, month: Month): boolean {
-  return p.data.people.some((x) => x.role === "consumer" && isMonthClosed(p, x.id, month));
+  return p.data.people.some((x) => isConsumer(x) && isMonthClosed(p, x.id, month));
 }
 
 /** A Supplier Off day touches every consumer; anything else touches one. */
@@ -471,7 +472,7 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
   if (e.personId !== null) {
     person = p.data.people.find((x) => x.id === e.personId) ?? null;
     if (!person) out.push(err("UNKNOWN_PERSON", MSG.unknownPerson));
-    else if (person.role !== "consumer") out.push(err("NOT_A_CONSUMER", MSG.notAConsumer));
+    else if (!isConsumer(person)) out.push(err("NOT_A_CONSUMER", MSG.notAConsumer));
     else if (!isActiveOn(person, e.date)) out.push(err("INACTIVE_ON_DATE", MSG.inactiveOnDate));
     else if (service && !enrolledOn(p, person.id, service.id, e.date))
       out.push(err("NOT_ENROLLED", MSG.notEnrolled));
@@ -680,7 +681,7 @@ export function checkClaim(p: Prepared, actor: Actor, c: NewClaim): Issue[] {
 
   const person = p.data.people.find((x) => x.id === c.consumerId);
   if (!person) out.push(err("UNKNOWN_PERSON", MSG.unknownPerson));
-  else if (person.role !== "consumer") out.push(err("NOT_A_CONSUMER", MSG.notAConsumer2));
+  else if (!isConsumer(person)) out.push(err("NOT_A_CONSUMER", MSG.notAConsumer2));
 
   if (!isPaise(c.amount) || c.amount <= 0) out.push(err("AMOUNT", MSG.amount));
   if (!(PAY_METHODS as readonly string[]).includes(c.method as PayMethod))
@@ -1164,7 +1165,7 @@ export function checkEnrolment(
   if (actor.role !== "admin") return [err("ROLE_CANNOT", MSG.roleCannot6)];
   const person = p.data.people.find((x) => x.id === personId);
   if (!person) return [err("UNKNOWN_PERSON", MSG.unknownPerson)];
-  if (person.role !== "consumer") return [err("NOT_A_CONSUMER", MSG.notAConsumer)];
+  if (!isConsumer(person)) return [err("NOT_A_CONSUMER", MSG.notAConsumer)];
 
   const out: Issue[] = [];
   const next: Enrolment[] = rows.map((r) => ({ ...r, personId }));
@@ -1248,7 +1249,7 @@ export function checkRequestDay(
   if ((service.mode ?? "everyone") !== "request") return [err("SHAPE", MSG.notOnRequest)];
   const person = p.data.people.find((x) => x.id === r.personId);
   if (!person) return [err("UNKNOWN_PERSON", MSG.unknownPerson)];
-  if (person.role !== "consumer") return [err("NOT_A_CONSUMER", MSG.notAConsumer)];
+  if (!isConsumer(person)) return [err("NOT_A_CONSUMER", MSG.notAConsumer)];
   if (actor.role === "consumer" && actor.personId !== r.personId)
     return [err("FOR_SELF_ONLY", MSG.forSelfOnly)];
 
@@ -1699,7 +1700,7 @@ export function checkStanding(p: Prepared, actor: Actor, s: NewStanding, now: Lo
   }
   const person = p.data.people.find((x) => x.id === s.personId);
   if (!person) out.push(err("UNKNOWN_PERSON", MSG.unknownPerson));
-  else if (person.role !== "consumer") out.push(err("NOT_A_CONSUMER", MSG.notAConsumer));
+  else if (!isConsumer(person)) out.push(err("NOT_A_CONSUMER", MSG.notAConsumer));
   else if (person.activeFrom === null) out.push(err("INACTIVE_ON_DATE", MSG.inactiveOnDate));
   out.push(...standingShapeIssues(p, s));
   if (hasErrors(out)) return out;
@@ -1788,7 +1789,7 @@ export function checkRequest(p: Prepared, actor: Actor, r: NewRequest, now: Loca
   else if (rule === "direct") out.push(err("ASK_NOT_NEEDED", MSG.askNotNeeded));
   const person = p.data.people.find((x) => x.id === r.personId);
   if (!person) return [...out, err("UNKNOWN_PERSON", MSG.unknownPerson)];
-  if (person.role !== "consumer") out.push(err("NOT_A_CONSUMER", MSG.notAConsumer));
+  if (!isConsumer(person)) out.push(err("NOT_A_CONSUMER", MSG.notAConsumer));
 
   if (r.kind === "end") {
     const s = r.endsId === null ? undefined : p.data.standing.find((x) => x.id === r.endsId);

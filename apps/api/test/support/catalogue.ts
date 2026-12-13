@@ -93,7 +93,7 @@ export async function enrolEveryone(q: Querier, serviceId: string): Promise<void
   await q.query(
     `INSERT INTO person_service (person_id, service_id, active_from)
      SELECT p.id, $1, p.active_from FROM person p
-      WHERE p.role = 'consumer' AND p.active_from IS NOT NULL
+      WHERE has_role(p.id, 'consumer', false) AND p.active_from IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM person_service x WHERE x.person_id = p.id AND x.service_id = $1)`,
     [serviceId],
   );

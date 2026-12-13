@@ -31,8 +31,8 @@ BEGIN
   END IF;
   SELECT string_agg(src ->> k, '|' ORDER BY ord) INTO rid
     FROM unnest(string_to_array(TG_ARGV[0], ',')) WITH ORDINALITY AS t(k, ord);
-  INSERT INTO audit_log (table_name, row_id, action, actor, via, before, after)
-  VALUES (TG_TABLE_NAME, rid, TG_OP, app_person(), app_via(),
+  INSERT INTO audit_log (table_name, row_id, action, actor, acted_as, via, before, after)
+  VALUES (TG_TABLE_NAME, rid, TG_OP, app_person(), app_role(), app_via(),
           CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE to_jsonb(OLD) END,
           CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE to_jsonb(NEW) END);
   RETURN NULL;

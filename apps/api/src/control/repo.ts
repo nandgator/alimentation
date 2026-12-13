@@ -919,6 +919,29 @@ export class ControlRepo {
     );
   }
 
+  /**
+   * Makes what an account is shown as holding in a kitchen match the roles its person holds now: the control
+   * database lists a person's kitchens and roles, and the kitchen's own grants are the truth. Nothing happens for a
+   * person nobody has signed in as.
+   */
+  async syncMemberships(
+    workspaceId: string,
+    personId: string,
+    roles: readonly Role[],
+  ): Promise<void> {
+    const linked = await this.many<R>(
+      "SELECT DISTINCT account_id FROM membership WHERE workspace_id = $1 AND person_id = $2",
+      [workspaceId, personId],
+    );
+    for (const l of linked) {
+      await this.many(
+        "DELETE FROM membership WHERE account_id = $1 AND workspace_id = $2 AND person_id = $3 AND role <> ALL($4::text[])",
+        [l.account_id, workspaceId, personId, roles],
+      );
+      for (const role of roles) await this.addMembership(l.account_id, workspaceId, personId, role);
+    }
+  }
+
   async rolesOf(accountId: string, workspaceId: string): Promise<Role[]> {
     const rows = await this.many<R>(
       "SELECT role FROM membership WHERE account_id = $1 AND workspace_id = $2",
