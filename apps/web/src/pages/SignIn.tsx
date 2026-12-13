@@ -94,7 +94,7 @@ function DevSignIn({ step, setStep }: { step: Step; setStep: (s: Step) => void }
 }
 
 export function SignIn() {
-  const { me } = useSession();
+  const { me, refresh } = useSession();
   const [, go] = useLocation();
   const next = safeNext(new URLSearchParams(useSearch()).get("next"));
   const signedIn = !!me?.account;
@@ -131,6 +131,19 @@ export function SignIn() {
               </Button>
             ) : null}
             {me?.authDev ? <DevSignIn step={step} setStep={setStep} /> : null}
+            {me === null ? (
+              <>
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    The server did not answer, so there is nothing to sign in to yet. Check your
+                    connection, then try again.
+                  </AlertDescription>
+                </Alert>
+                <Button type="button" variant="outline" onClick={() => void refresh()}>
+                  Try again
+                </Button>
+              </>
+            ) : null}
             {me && !me.signInWithProvider && !me.authDev ? (
               <Alert variant="destructive">
                 <AlertDescription>Sign-in is not set up on this server yet.</AlertDescription>
