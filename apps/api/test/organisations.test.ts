@@ -284,6 +284,50 @@ describe("a head office over several kitchens", () => {
     const after = (await owner.get(`/api/organisations/${id}`)).json as OrganisationDto;
     expect(after.kitchens).toEqual([]);
   });
+
+  it("ends with its head office alone, and leaves every kitchen as it was", async () => {
+    // Its own organisation, with the north kitchen sharing, so that ending it can be seen to leave the kitchen alone.
+    const mine = (await head.post("/api/organisations", { name: "Ending Office" })).json
+      .id as string;
+    const link = (await head.post(`/api/organisations/${mine}/join-links`)).json.token as string;
+    expect(
+      (await north.owner.post("/api/w/org-north/organisation", { token: link, confirm: true }))
+        .status,
+    ).toBe(200);
+    expect((await north.janvi.get("/api/w/org-north/bootstrap")).json.organisation).toEqual({
+      name: "Ending Office",
+    });
+
+    const stranger = await p.signIn("stranger-end@example.org");
+    for (const who of [stranger, north.owner])
+      expect((await who.req("DELETE", `/api/organisations/${mine}`)).status).toBe(404);
+    expect((await head.req("DELETE", `/api/organisations/${mine}`)).status).toBe(204);
+    expect((await head.get(`/api/organisations/${mine}`)).status).toBe(404);
+    // The kitchen keeps working, and says it shares with nobody now.
+    expect((await north.janvi.get("/api/w/org-north/bootstrap")).status).toBe(200);
+    expect((await north.janvi.get("/api/w/org-north/bootstrap")).json.organisation).toBeNull();
+  });
+
+  it("is listed for the operator as counts and no names, and ended by the operator, never by anyone else", async () => {
+    const op = await p.signIn("operator@example.org");
+    const made = await head.post("/api/organisations", { name: "Second Office" });
+    const listed = (await op.get("/api/platform/organisations")).json.organisations;
+    expect(listed).toContainEqual(
+      expect.objectContaining({ id: made.json.id, name: "Second Office", members: 1, kitchens: 0 }),
+    );
+    expect(JSON.stringify(listed)).not.toMatch(/@/);
+    expect((await head.get("/api/platform/organisations")).status).toBe(403);
+    expect((await head.req("DELETE", `/api/platform/organisations/${made.json.id}`)).status).toBe(
+      403,
+    );
+    expect((await op.req("DELETE", `/api/platform/organisations/${made.json.id}`)).status).toBe(
+      204,
+    );
+    expect((await head.get(`/api/organisations/${made.json.id}`)).status).toBe(404);
+    expect((await op.req("DELETE", `/api/platform/organisations/${made.json.id}`)).status).toBe(
+      404,
+    );
+  });
 });
 
 describe("what a head office reads, and what that leaves behind", () => {

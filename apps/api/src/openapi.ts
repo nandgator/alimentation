@@ -1012,6 +1012,18 @@ export const OPERATIONS: Operation[] = [
   },
   {
     method: "delete",
+    path: "/api/organisations/:id",
+    tag: "Organisations",
+    summary: "End an organisation",
+    who: "The organisation’s head office",
+    description:
+      "Removes the organisation and its head office. Its kitchens are not touched: they stop sharing their totals and carry on as they were.",
+    params: { id: "The organisation’s id (a UUID)." },
+    ok: { status: 204, description: "Ended." },
+    errors: [401, 404],
+  },
+  {
+    method: "delete",
     path: "/api/organisations/:id/members/:accountId",
     tag: "Organisations",
     summary: "Take someone out of the head office, or leave it",
@@ -1023,6 +1035,44 @@ export const OPERATIONS: Operation[] = [
   },
 
   // --- the operator ------------------------------------------------------------------------------
+  {
+    method: "get",
+    path: "/api/platform/organisations",
+    tag: "Operator",
+    summary: "Every organisation",
+    who: "Operator",
+    description:
+      "With how many people are in its head office and how many kitchens share with it: counts, and no names.",
+    ok: {
+      status: 200,
+      description: "The organisations.",
+      schema: object({
+        organisations: {
+          type: "array",
+          items: object({
+            id: uuid(),
+            name: string(),
+            createdAt: string(undefined, { format: "date-time" }),
+            members: { type: "integer" },
+            kitchens: { type: "integer" },
+          }),
+        },
+      }),
+    },
+    errors: [401, 403],
+  },
+  {
+    method: "delete",
+    path: "/api/platform/organisations/:id",
+    tag: "Operator",
+    summary: "End an organisation",
+    who: "Operator",
+    description:
+      "Removes the organisation and its head office. No kitchen is touched: each stops sharing its totals and carries on.",
+    params: { id: "The organisation’s id (a UUID)." },
+    ok: { status: 204, description: "Ended." },
+    errors: [401, 403, 404],
+  },
   {
     method: "get",
     path: "/api/platform/workspaces",

@@ -1,8 +1,8 @@
 import type { OrganisationDto, OrganisationKitchenDto } from "@alimentation/core";
 import { must } from "@alimentation/core";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "wouter";
+import { Link, useLocation, useParams } from "wouter";
 import { z } from "zod";
 import { ApiFailure, api, postJson } from "@/api";
 import {
@@ -322,9 +322,19 @@ function AddKitchen({ data, onChange }: { data: OrganisationDto; onChange: () =>
             onChange={onChange}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            There is no other kitchen of yours to add.
-          </p>
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-muted-foreground">
+              There is no other kitchen of yours to add. Make one, then come back and add it here.
+            </p>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/app/new" />}
+              icon={<PlusIcon />}
+            >
+              New kitchen
+            </Button>
+          </div>
         )}
         <div className="flex flex-col gap-3 border-t pt-4">
           <p className="text-sm">
@@ -449,6 +459,46 @@ function People({ data, onChange }: { data: OrganisationDto; onChange: () => voi
 }
 
 /** `/app/org/:id`: a head office over its kitchens, added up, with the people who see it. */
+/** Ending the organisation: typed, because it ends the head office for everyone in it. No kitchen is touched. */
+function EndOrganisation({ data }: { data: OrganisationDto }) {
+  const [open, setOpen] = useState(false);
+  const [, go] = useLocation();
+  const { refresh } = useSession();
+  return (
+    <div className="flex flex-col items-start gap-2 border-t pt-4">
+      <h2 className="text-lg font-semibold">End this organisation</h2>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        The head office and its view of the kitchens' totals go. No kitchen is touched: each keeps
+        its own people, meals and books, and simply stops sharing its totals.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        className="text-destructive"
+        onClick={() => setOpen(true)}
+      >
+        End {data.organisation.name}
+      </Button>
+      <ConfirmAction
+        level="typed"
+        open={open}
+        onOpenChange={setOpen}
+        title={`End ${data.organisation.name}?`}
+        description="Everyone in the head office loses this page, and the kitchens stop sharing their totals. The kitchens themselves are not touched."
+        phrase={data.organisation.name}
+        confirmLabel="End the organisation"
+        cancelLabel="Keep it"
+        onConfirm={async () => {
+          await api.del(`/api/organisations/${data.organisation.id}`);
+          toast.success(`${data.organisation.name} has ended.`);
+          await refresh();
+          go("/app", { replace: true });
+        }}
+      />
+    </div>
+  );
+}
+
 export function Organisation() {
   const { id = "" } = useParams();
   const org = useLoad<OrganisationDto>(`/api/organisations/${id}`);
@@ -515,6 +565,7 @@ export function Organisation() {
                     </TabsContent>
                   </Tabs>
                 ) : null}
+                {org.data ? <EndOrganisation data={org.data} /> : null}
               </PageSkeleton>
             </div>
           </>

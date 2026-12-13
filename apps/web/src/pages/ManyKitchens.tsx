@@ -87,24 +87,34 @@ export function ManyKitchens({
   const [starting, setStarting] = useState(false);
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" />}>
-          Manage
-          <ChevronDownIcon aria-hidden="true" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          {kitchens.length >= 2 ? (
+      {kitchens.length >= 2 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="outline" />}>
+            Manage
+            <ChevronDownIcon aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem onClick={() => setCopying(true)}>
               <CopyIcon />
               Copy a setup
             </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuItem onClick={() => setStarting(true)}>
-            <LandmarkIcon />
-            {organisations === 0 ? "Start an organisation" : "Start another organisation"}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            <DropdownMenuItem onClick={() => setStarting(true)}>
+              <LandmarkIcon />
+              {organisations === 0 ? "Start an organisation" : "Start another organisation"}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        // One thing to do is a button that says it, not a menu of one.
+        <Button
+          type="button"
+          variant="outline"
+          icon={<LandmarkIcon />}
+          onClick={() => setStarting(true)}
+        >
+          {organisations === 0 ? "Start an organisation" : "Start another organisation"}
+        </Button>
+      )}
       {kitchens.length >= 2 ? (
         <CopySetupDialog kitchens={kitchens} open={copying} onOpenChange={setCopying} />
       ) : null}

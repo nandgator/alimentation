@@ -743,6 +743,30 @@ export class ControlRepo {
     );
   }
 
+  /** Every organisation, with how many people are in its head office and how many kitchens share with it. */
+  async allOrganisations(): Promise<
+    { id: string; name: string; createdAt: string; members: number; kitchens: number }[]
+  > {
+    const rows = await this.many<R>(
+      `SELECT o.id, o.name, o.created_at,
+              (SELECT count(*)::int FROM organisation_member m WHERE m.organisation_id = o.id) AS members,
+              (SELECT count(*)::int FROM organisation_kitchen k WHERE k.organisation_id = o.id) AS kitchens
+         FROM organisation o ORDER BY o.created_at`,
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      createdAt: r.created_at,
+      members: r.members,
+      kitchens: r.kitchens,
+    }));
+  }
+
+  /** Ends an organisation: its head office and its sharing go with it, and no kitchen is touched. */
+  async deleteOrganisation(organisationId: string): Promise<void> {
+    await this.many("DELETE FROM organisation WHERE id = $1", [organisationId]);
+  }
+
   /** False, and nothing removed, when this is the last member: an organisation is never left with no head office. */
   async removeOrganisationMember(organisationId: string, accountId: string): Promise<boolean> {
     return this.db.tx(async (tx) => {

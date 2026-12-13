@@ -42,6 +42,8 @@ was on leave, or any note, and it does not become a member of your kitchen.
   the head office, you can add the kitchen from the head office's page.
 - **Everyone in your kitchen is told.** The dashboard says who receives the totals.
 - **You can stop whenever you like**, from **Your data**. The head office can stop receiving them
-  too.
+  too, kitchen by kitchen, or **end the organisation** at the foot of its page (you type its name to
+  confirm). Ending it touches no kitchen: each keeps its own people, meals and books and simply
+  stops sharing its totals.
 
 See [Your data](/guides/fair/your-data/) for what else is yours to take, move or delete.

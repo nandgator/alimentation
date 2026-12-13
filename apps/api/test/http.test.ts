@@ -392,6 +392,23 @@ describe("who may do what, over HTTP", () => {
     expect(bad.json.error.id).toBeTruthy();
   });
 
+  it("asks about a new address without making an account or signing anyone in, until the name comes", async () => {
+    const c = p.anonymous();
+    const asked = await c.post("/auth/dev-login", { email: "fresh-address@example.org" });
+    expect(asked.json.account).toMatchObject({ id: null, name: null });
+    // A refresh now, between the two steps, finds nobody signed in and nothing made.
+    expect((await c.get("/api/me")).json.account).toBeNull();
+    expect(
+      await p.runtime.deps.control.accountByEmail("fresh-address@example.org"),
+    ).toBeUndefined();
+    const named = await c.post("/auth/dev-login", {
+      email: "fresh-address@example.org",
+      name: "Fresh",
+    });
+    expect(named.json.account).toMatchObject({ name: "Fresh" });
+    expect((await c.get("/api/me")).json.account).toMatchObject({ name: "Fresh" });
+  });
+
   it("refuses development sign-in where it is not enabled", async () => {
     const q = await makePlatform({}, { devAuth: false });
     try {

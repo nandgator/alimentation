@@ -551,6 +551,101 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
   );
 }
 
+interface OrganisationRow {
+  id: string;
+  name: string;
+  createdAt: string;
+  members: number;
+  kitchens: number;
+}
+
+/** Every organisation on the service, as counts and no names of people, with a way to end one. */
+function OrganisationsTab() {
+  const list = useLoad<{ organisations: OrganisationRow[] }>("/api/platform/organisations");
+  const [ending, setEnding] = useState<OrganisationRow | null>(null);
+  return (
+    <>
+      <LoadProblem error={list.error} onRetry={list.reload} />
+      <PageSkeleton loading={list.loading} variant="table">
+        {list.data ? (
+          <DataTable
+            data={list.data.organisations}
+            getRowId={(o) => o.id}
+            caption="Organisations"
+            searchLabel="Search organisations"
+            noun={{ one: "organisation", other: "organisations" }}
+            initialSort={{ id: "name" }}
+            empty={
+              <EmptyState
+                title="No organisations"
+                description="An organisation is a head office over several kitchens. Someone starts one from their kitchens page."
+              />
+            }
+            columns={[
+              {
+                id: "name",
+                header: "Name",
+                sort: (o) => o.name,
+                search: (o) => o.name,
+                cell: (o) => o.name,
+              },
+              {
+                id: "kitchens",
+                header: "Kitchens sharing",
+                align: "end",
+                sort: (o) => o.kitchens,
+                cell: (o) => o.kitchens,
+              },
+              {
+                id: "members",
+                header: "In the head office",
+                align: "end",
+                sort: (o) => o.members,
+                cell: (o) => o.members,
+              },
+              {
+                id: "since",
+                header: "Started",
+                sort: (o) => o.createdAt,
+                cell: (o) => o.createdAt.slice(0, 10),
+              },
+            ]}
+            mobile={{
+              title: (o) => o.name,
+              description: (o) => `${o.kitchens} kitchens · ${o.members} in the head office`,
+            }}
+            rowLabel={(o) => o.name}
+            rowActions={(o) => (
+              <DropdownMenuItem variant="destructive" onClick={() => setEnding(o)}>
+                End organisation
+              </DropdownMenuItem>
+            )}
+          />
+        ) : null}
+      </PageSkeleton>
+      {ending ? (
+        <ConfirmAction
+          level="typed"
+          open
+          onOpenChange={(o) => {
+            if (!o) setEnding(null);
+          }}
+          title={`End ${ending.name}?`}
+          description="Its head office loses the page and the kitchens stop sharing their totals. No kitchen is touched."
+          phrase={ending.name}
+          confirmLabel="End the organisation"
+          cancelLabel="Keep it"
+          onConfirm={async () => {
+            await api.del(`/api/platform/organisations/${ending.id}`);
+            toast.success(`${ending.name} has ended.`);
+            list.reload();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** `/app/operator`: for whoever runs the service: its kitchens and their limits, who has asked for a place, and its capacity. */
 /** What a housekeeping run did, in words: the counts that are not zero, and anything that needs a person. */
 function housekeepingWords(r: Record<string, unknown>): { done: string; problems: string[] } {
@@ -645,6 +740,9 @@ export function Operator() {
                       <TabsTrigger value="people" className="flex-none px-4">
                         People
                       </TabsTrigger>
+                      <TabsTrigger value="organisations" className="flex-none px-4">
+                        Organisations
+                      </TabsTrigger>
                       <TabsTrigger value="settings" className="flex-none px-4">
                         Settings
                       </TabsTrigger>
@@ -654,6 +752,9 @@ export function Operator() {
                     </TabsContent>
                     <TabsContent value="people" className="pt-4">
                       <Signups mode={list.data.capacity.signup} onChange={list.reload} />
+                    </TabsContent>
+                    <TabsContent value="organisations" className="flex flex-col gap-4 pt-4">
+                      <OrganisationsTab />
                     </TabsContent>
                     <TabsContent value="settings" className="pt-4">
                       <CapacityFigures c={list.data.capacity} />

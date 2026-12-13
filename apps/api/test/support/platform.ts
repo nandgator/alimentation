@@ -157,7 +157,10 @@ export async function makePlatform(
     async signIn(email, name) {
       const jar = { cookie: "" };
       const c = clientFor(email, jar);
-      const r = await c.post("/auth/dev-login", { email, name });
+      let r = await c.post("/auth/dev-login", { email, name });
+      // A new address is first only asked about; the name comes with the second request, as the page sends it.
+      if (r.status === 200 && r.json.account?.id === null)
+        r = await c.post("/auth/dev-login", { email, name: name ?? email.split("@")[0] });
       if (r.status !== 200)
         throw new Error(`sign-in failed: ${r.status} ${JSON.stringify(r.json)}`);
       return c;

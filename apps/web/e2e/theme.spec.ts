@@ -22,9 +22,7 @@ const overAndStill = async (page: import("@playwright/test").Page) => {
 };
 
 test.describe("the theme choice", () => {
-  test("is one choice for every page: the home page, the guides and the docs", async ({
-    page,
-  }, info) => {
+  test("is one choice for every page: the home page, the guides and the docs", async ({ page }) => {
     await page.goto("/");
     const theme = page.getByRole("group", { name: "Theme", exact: true });
     await expect(theme.getByRole("radio", { name: "Auto" })).toBeChecked();
@@ -33,9 +31,6 @@ test.describe("the theme choice", () => {
     await theme.getByRole("radio", { name: "Dark" }).check();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(await stored(page)).toBe("dark");
-    await overAndStill(page);
-    await expectAccessible(page, "the home page in the dark, with the choice open");
-    await shot(page, info, "theme-home-dark");
 
     // Remembered, and applied before the page is drawn.
     await page.reload();

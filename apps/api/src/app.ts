@@ -424,6 +424,10 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   app.post("/auth/dev-login", async (c) => {
     if (!config.authDev) throw new ApiError(404, "not_found", "Not found.");
     const b = await parse(c, DevLogin);
+    // An address with no account and no name yet is only asked about: nobody is signed in, and nothing is made,
+    // until the name comes with the second request. Otherwise a refresh in between would show a half-made account.
+    if (b.name === undefined && !(await deps.control.accountByEmail(b.email.toLowerCase())))
+      return c.json({ account: { id: null, email: b.email, name: null } });
     const account = await deps.control.upsertAccount({
       issuer: "dev",
       sub: b.email.toLowerCase(),
@@ -567,6 +571,23 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     });
   });
 
+  // The organisations of the whole service, as counts and no names of people: whoever runs it can see that they
+  // exist, and end one, but not what its head office sees.
+  app.get("/api/platform/organisations", async (c) => {
+    if (!isOperator(needAccount(c))) throw forbidden();
+    return c.json({ organisations: await deps.control.allOrganisations() });
+  });
+
+  app.delete("/api/platform/organisations/:id", async (c) => {
+    if (!isOperator(needAccount(c))) throw forbidden();
+    const id = c.req.param("id") ?? "";
+    if (!UUID.test(id) || !(await deps.control.organisation(id)))
+      throw new ApiError(404, "not_found", "There is no such organisation.");
+    await endOrganisation(id);
+    await deps.control.event("organisation_deleted", null, { organisation: id, by: "operator" });
+    return c.body(null, 204);
+  });
+
   app.get("/api/platform/signups", async (c) => {
     const a = needAccount(c);
     if (!isOperator(a)) throw forbidden();
@@ -666,6 +687,13 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
         "There is no such organisation, or you are not in its head office.",
       );
     return { a, id };
+  };
+
+  /** Ends an organisation, and makes each kitchen that shared with it forget the name it had cached for it. */
+  const endOrganisation = async (id: string) => {
+    const kitchens = await deps.control.organisationKitchens(id);
+    await deps.control.deleteOrganisation(id);
+    for (const k of kitchens) deps.directory.invalidate(k.slug);
   };
 
   /** At most a few at once, so a long list of kitchens does not open a long list of connections. */
@@ -784,6 +812,15 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     await deps.control.addOrganisationMember(id, found.id);
     await deps.control.event("organisation_member_added", null, { organisation: id });
     return c.json({ accountId: found.id, email: found.email, name: found.displayName }, 201);
+  });
+
+  // Anyone in the head office may end the organisation. Its kitchens are not touched: they stop sharing their totals
+  // (the organisation was the only thing that received them) and carry on as they were.
+  app.delete("/api/organisations/:id", async (c) => {
+    const { id } = await headOffice(c);
+    await endOrganisation(id);
+    await deps.control.event("organisation_deleted", null, { organisation: id });
+    return c.body(null, 204);
   });
 
   app.delete("/api/organisations/:id/members/:accountId", async (c) => {
