@@ -41,9 +41,10 @@ Add the guard to the migration, write the test, then add a line to `defects` in
 undoes the guard, and a fragment of the test's name. Run `bun run drift:db <part of the name>` and
 see it caught.
 
-CI runs the whole check, in three pieces at once (`.github/workflows/drift.yml`), when a migration, the
-database placement code, an API test or the script changes. It is apart from the other jobs because it takes
-much longer. Run by hand only, it went stale: renamed indexes and tests left some defects applying to nothing.
+CI runs the whole check, in three pieces at once (`.github/workflows/drift.yml`), when a migration,
+the database placement code, an API test or the script changes. It is apart from the other jobs
+because it takes much longer. Run by hand only, it went stale: renamed indexes and tests left some
+defects applying to nothing.
 
 ### What this does not cover
 
