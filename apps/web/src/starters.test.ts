@@ -31,7 +31,7 @@ const starter = (id: string) => {
 
 describe("the starters for a new kitchen", () => {
   it("names a home lunch, a mess and a blank start", () => {
-    expect(STARTERS.map((s) => s.id)).toEqual(["home", "mess", "full", "blank"]);
+    expect(STARTERS.map((s) => s.id)).toEqual(["blank", "home", "mess", "full"]);
     expect(starter("mess").services.map((s) => s.name)).toEqual(["Breakfast", "Dinner"]);
     expect(starter("home").services).toHaveLength(1);
   });

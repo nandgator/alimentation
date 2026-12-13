@@ -115,9 +115,8 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(page.getByRole("heading", { name: "New kitchen", level: 1 })).toBeVisible();
       await page.getByRole("textbox", { name: "Name", exact: true }).fill("Test Kitchen");
       await page.getByLabel("Link").fill(slug);
-      // A kitchen can start from a home lunch, a mess or nothing; this one starts from nothing, and is built by hand.
-      await expect(page.getByRole("radio", { name: /^Only lunch/ })).toBeChecked();
-      await page.getByRole("radio", { name: /^I'll set it up later/ }).check();
+      // A kitchen can start from nothing, a home lunch or a mess; nothing is the default, and the kitchen is built by hand.
+      await expect(page.getByRole("radio", { name: /^I'll set it up later/ })).toBeChecked();
       await page.getByRole("radio", { name: /^Track money/ }).check();
       await page.getByRole("button", { name: "Create kitchen" }).click();
       await page.waitForURL(`**/w/${slug}`);

@@ -17,6 +17,12 @@ export interface Starter {
 
 export const STARTERS: readonly Starter[] = [
   {
+    id: "blank",
+    title: "I'll set it up later",
+    about: "Nothing yet. You name your meal times under Setup.",
+    services: [],
+  },
+  {
     id: "home",
     title: "Only lunch",
     about: "Like a home kitchen or a tiffin service.",
@@ -33,12 +39,6 @@ export const STARTERS: readonly Starter[] = [
     title: "Breakfast, lunch and dinner",
     about: "Like a mess or a canteen.",
     services: [{ name: "Breakfast" }, { name: "Lunch" }, { name: "Dinner" }],
-  },
-  {
-    id: "blank",
-    title: "I'll set it up later",
-    about: "Nothing yet. You name your meal times under Setup.",
-    services: [],
   },
 ];
 
