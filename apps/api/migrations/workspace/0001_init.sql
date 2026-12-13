@@ -214,7 +214,38 @@ INSERT INTO role_action (action, role, scope) VALUES
   ('item.add.meal', 'supplier', 'all'),
   ('item.add.dish', 'admin', 'all'),
   ('item.add.dish', 'supplier', 'rule'),
-  ('item.add.extra', 'admin', 'all');
+  ('item.add.extra', 'admin', 'all'),
+  ('meals.skip', 'admin', 'all'),
+  ('meals.skip', 'consumer', 'own'),
+  ('meals.plate', 'admin', 'all'),
+  ('meals.plate', 'supplier', 'all'),
+  ('meals.plate', 'consumer', 'own'),
+  ('meals.extra', 'admin', 'all'),
+  ('meals.extra', 'supplier', 'rule'),
+  ('meals.extra', 'consumer', 'own'),
+  ('meals.kitchen-off', 'admin', 'all'),
+  ('meals.kitchen-off', 'supplier', 'all'),
+  ('meals.correct', 'admin', 'all'),
+  ('meals.correct-plates', 'admin', 'all'),
+  ('meals.correct-plates', 'supplier', 'all'),
+  ('meals.days', 'admin', 'all'),
+  ('meals.days', 'supplier', 'all'),
+  ('meals.days', 'consumer', 'own'),
+  ('standing.set', 'admin', 'all'),
+  ('standing.set', 'supplier', 'all'),
+  ('standing.set', 'consumer', 'rule'),
+  ('standing.end', 'admin', 'all'),
+  ('standing.end', 'supplier', 'all'),
+  ('standing.end', 'consumer', 'own'),
+  ('request.make', 'consumer', 'own'),
+  ('request.decide', 'admin', 'all'),
+  ('request.decide', 'supplier', 'all'),
+  ('request.withdraw', 'admin', 'all'),
+  ('request.withdraw', 'consumer', 'own'),
+  ('request.void', 'admin', 'all'),
+  ('claim.make', 'admin', 'all'),
+  ('claim.make', 'consumer', 'own'),
+  ('month.write-closed', 'admin', 'all');
 
 -- How far the role this session acts as reaches in an action: 'all', 'own', 'rule' or 'none'.
 CREATE FUNCTION role_may(p_action text) RETURNS text
@@ -838,7 +869,7 @@ CREATE FUNCTION enrolment_locked(p_person uuid, lo date, hi date) RETURNS boolea
          AND c.for_month >= date_trunc('month', lo)::date
          AND (hi IS NULL OR c.for_month <= hi)
          AND (policy_on(workspace_today()) -> 'monthClose' ->> 'mode') IS DISTINCT FROM 'off'
-         AND (app_role() IS DISTINCT FROM 'admin' OR close_blocks_admin(c.for_month)))
+         AND (role_may('month.write-closed') <> 'all' OR close_blocks_admin(c.for_month)))
   $$;
 
 -- Who may change a plate in the kitchen on a day: 'staff' (only the cook or admin records it), 'request' (the
@@ -979,7 +1010,7 @@ BEGIN
       END IF;
       -- Who may change a plate is the kitchen's rule for the day. An ask that was accepted is recorded by the
       -- cook or the admin, so it is never the person's own change.
-      IF TG_OP = 'INSERT' AND is_app_session() AND app_role() = 'consumer' AND plate_rule(NEW.on_date) <> 'direct' THEN
+      IF TG_OP = 'INSERT' AND is_app_session() AND role_may('meals.plate') = 'own' AND plate_rule(NEW.on_date) <> 'direct' THEN
         RAISE EXCEPTION 'ALIMENTATION_RULE: in this kitchen the cook records changes to a plate' USING ERRCODE = 'P0001';
       END IF;
     END IF;
@@ -1013,7 +1044,7 @@ BEGIN
   IF is_app_session() THEN
     IF month_closed(CASE WHEN TG_OP = 'DELETE' THEN OLD.on_date ELSE NEW.on_date END,
                     CASE WHEN TG_OP = 'DELETE' THEN OLD.person_id ELSE NEW.person_id END)
-       AND (app_role() <> 'admin'
+       AND (role_may('month.write-closed') <> 'all'
             OR close_blocks_admin(CASE WHEN TG_OP = 'DELETE' THEN OLD.on_date ELSE NEW.on_date END)) THEN
       RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
     END IF;
@@ -1343,7 +1374,7 @@ BEGIN
       RAISE EXCEPTION 'ALIMENTATION_RULE: % is no longer served on %', it.name, d USING ERRCODE = 'P0001';
     END IF;
   END IF;
-  IF is_app_session() AND month_closed(d, NULL) AND (app_role() <> 'admin' OR close_blocks_admin(d)) THEN
+  IF is_app_session() AND month_closed(d, NULL) AND (role_may('month.write-closed') <> 'all' OR close_blocks_admin(d)) THEN
     RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
   END IF;
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
@@ -1440,7 +1471,7 @@ CREATE TRIGGER standing_change_stamp BEFORE INSERT OR UPDATE OR DELETE ON standi
 CREATE FUNCTION stamp_plate_request() RETURNS trigger
   LANGUAGE plpgsql AS $$
 DECLARE
-  staff boolean := app_role() IN ('admin', 'supplier');
+  staff boolean := role_may('request.decide') = 'all';
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF is_app_session() THEN
@@ -1476,7 +1507,7 @@ BEGIN
   END IF;
   IF NEW.status IS DISTINCT FROM OLD.status AND is_app_session() THEN
     IF OLD.status = 'pending' AND NEW.status = 'withdrawn' THEN
-      IF OLD.person_id <> app_person() AND app_role() <> 'admin' THEN
+      IF OLD.person_id <> app_person() AND role_may('request.withdraw') <> 'all' THEN
         RAISE EXCEPTION 'ALIMENTATION_RULE: only the person who asked can withdraw it' USING ERRCODE = 'P0001';
       END IF;
     ELSIF OLD.status = 'pending' AND NEW.status IN ('accepted', 'declined') THEN
@@ -1486,11 +1517,11 @@ BEGIN
       NEW.decided_by := app_person();
       NEW.decided_at := now();
       IF NEW.status = 'accepted' AND month_closed(OLD.on_date, OLD.person_id)
-         AND (app_role() <> 'admin' OR close_blocks_admin(OLD.on_date)) THEN
+         AND (role_may('month.write-closed') <> 'all' OR close_blocks_admin(OLD.on_date)) THEN
         RAISE EXCEPTION 'ALIMENTATION_RULE: that month is closed' USING ERRCODE = 'P0001';
       END IF;
     ELSIF OLD.status IN ('accepted', 'declined') AND NEW.status = 'pending' THEN
-      IF app_role() <> 'admin' THEN
+      IF role_may('request.void') <> 'all' THEN
         RAISE EXCEPTION 'ALIMENTATION_RULE: only the admin can void a decision' USING ERRCODE = 'P0001';
       END IF;
       IF month_closed(OLD.on_date, OLD.person_id) AND close_blocks_admin(OLD.on_date) THEN
@@ -1896,10 +1927,10 @@ CREATE POLICY person_service_admin_write ON person_service FOR ALL
 -- A day on a service that is on request is added or taken away by the person, a cook or an admin.
 CREATE POLICY person_service_request_write ON person_service FOR ALL
   USING (
-    (app_role() = 'supplier' OR person_id = app_person())
+    (role_may('meals.days') = 'all' OR (role_may('meals.days') = 'own' AND person_id = app_person()))
     AND EXISTS (SELECT 1 FROM service sv WHERE sv.id = service_id AND sv.mode = 'request'))
   WITH CHECK (
-    (app_role() = 'supplier' OR person_id = app_person())
+    (role_may('meals.days') = 'all' OR (role_may('meals.days') = 'own' AND person_id = app_person()))
     AND EXISTS (SELECT 1 FROM service sv WHERE sv.id = service_id AND sv.mode = 'request'));
 
 CREATE POLICY menu_read ON menu FOR SELECT USING (app_role() IS NOT NULL);
@@ -1926,23 +1957,30 @@ CREATE POLICY holiday_admin_write ON holiday FOR ALL
 CREATE POLICY log_read ON log_entry FOR SELECT USING (
   app_role() IN ('admin', 'supplier')
   OR (app_role() = 'consumer' AND (person_id = app_person() OR all_consumers)));
--- The admin records anything. The cook records a plate or a sign-up for anyone, and an extra for someone
--- when the kitchen's rule is that the cook records everything. A member records their own skips, extras and
--- sign-ups, and their own plate when the kitchen's rule lets them (the stamp trigger checks that).
+-- What each role may record is in role_action, one action for each kind of entry. 'own' is for oneself, and
+-- 'rule' is the cook's extra for someone, when the kitchen's rule is that the cook records everything (the stamp
+-- trigger checks a member's own plate change the same way). The case has to stay here, where the row is.
 CREATE POLICY log_insert ON log_entry FOR INSERT WITH CHECK (
-  app_role() = 'admin'
-  OR (app_role() = 'consumer' AND person_id = app_person() AND action IN ('Leave', 'Plate', 'Extra', 'Join'))
-  OR (app_role() = 'supplier' AND (
-        action IN ('Supplier Off', 'Plate', 'Join')
-        OR (action = 'Extra' AND plate_rule(on_date) = 'staff'))));
+  CASE role_may(CASE action
+                  WHEN 'Leave' THEN 'meals.skip'
+                  WHEN 'Extra' THEN 'meals.extra'
+                  WHEN 'Supplier Off' THEN 'meals.kitchen-off'
+                  ELSE 'meals.plate'
+                END)
+    WHEN 'all' THEN true
+    WHEN 'own' THEN person_id = app_person()
+    WHEN 'rule' THEN plate_rule(on_date) = 'staff'
+    ELSE false
+  END);
+-- Whoever recorded an entry may change or remove it. Someone else's takes a role that may correct it.
 CREATE POLICY log_update ON log_entry FOR UPDATE
-  USING (app_role() = 'admin' OR logged_by = app_person()
-         OR (app_role() = 'supplier' AND action IN ('Plate', 'Extra', 'Join')))
-  WITH CHECK (app_role() = 'admin' OR logged_by = app_person()
-         OR (app_role() = 'supplier' AND action IN ('Plate', 'Extra', 'Join')));
+  USING (logged_by = app_person() OR role_may('meals.correct') = 'all'
+         OR (action IN ('Plate', 'Extra', 'Join') AND role_may('meals.correct-plates') = 'all'))
+  WITH CHECK (logged_by = app_person() OR role_may('meals.correct') = 'all'
+         OR (action IN ('Plate', 'Extra', 'Join') AND role_may('meals.correct-plates') = 'all'));
 CREATE POLICY log_delete ON log_entry FOR DELETE
-  USING (app_role() = 'admin' OR logged_by = app_person()
-         OR (app_role() = 'supplier' AND action IN ('Plate', 'Extra', 'Join')));
+  USING (logged_by = app_person() OR role_may('meals.correct') = 'all'
+         OR (action IN ('Plate', 'Extra', 'Join') AND role_may('meals.correct-plates') = 'all'));
 
 -- What a meal is made of: everyone reads it; the admin writes it, and the cook when the kitchen lets them edit
 -- plates. A plate still ahead is replaced by deleting it and writing it again.
@@ -1972,30 +2010,30 @@ CREATE POLICY special_write ON special FOR ALL
 CREATE POLICY standing_read ON standing_change FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR person_id = app_person());
 CREATE POLICY standing_insert ON standing_change FOR INSERT WITH CHECK (
-  app_role() IN ('admin', 'supplier')
-  OR (app_role() = 'consumer' AND person_id = app_person() AND plate_rule(from_date) = 'direct'));
+  role_may('standing.set') = 'all'
+  OR (role_may('standing.set') = 'rule' AND person_id = app_person() AND plate_rule(from_date) = 'direct'));
 CREATE POLICY standing_update ON standing_change FOR UPDATE
-  USING (app_role() IN ('admin', 'supplier') OR person_id = app_person())
-  WITH CHECK (app_role() IN ('admin', 'supplier') OR person_id = app_person());
+  USING (role_may('standing.end') = 'all' OR (role_may('standing.end') = 'own' AND person_id = app_person()))
+  WITH CHECK (role_may('standing.end') = 'all' OR (role_may('standing.end') = 'own' AND person_id = app_person()));
 CREATE POLICY standing_delete ON standing_change FOR DELETE USING (
-  app_role() IN ('admin', 'supplier') OR person_id = app_person());
+  role_may('standing.end') = 'all' OR (role_may('standing.end') = 'own' AND person_id = app_person()));
 
 -- An ask is read by the person and by staff; made by the person; moved on by the trigger.
 CREATE POLICY request_read ON plate_request FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR person_id = app_person());
 CREATE POLICY request_insert ON plate_request FOR INSERT WITH CHECK (
-  app_role() = 'consumer' AND person_id = app_person());
+  role_may('request.make') = 'own' AND person_id = app_person());
 CREATE POLICY request_update ON plate_request FOR UPDATE
-  USING (app_role() IN ('admin', 'supplier') OR person_id = app_person())
-  WITH CHECK (app_role() IN ('admin', 'supplier') OR person_id = app_person());
+  USING (role_may('request.decide') = 'all' OR person_id = app_person())
+  WITH CHECK (role_may('request.decide') = 'all' OR person_id = app_person());
 
 CREATE POLICY claim_read ON claim FOR SELECT USING (
   app_role() IN ('admin', 'supplier') OR consumer_id = app_person());
 CREATE POLICY claim_insert ON claim FOR INSERT WITH CHECK (
-  app_role() = 'admin' OR (app_role() = 'consumer' AND consumer_id = app_person()));
+  role_may('claim.make') = 'all' OR (role_may('claim.make') = 'own' AND consumer_id = app_person()));
 -- Withdrawing a claim is allowed only while nobody has decided it.
 CREATE POLICY claim_delete ON claim FOR DELETE USING (
-  (app_role() = 'admin' OR consumer_id = app_person())
+  (role_may('claim.make') = 'all' OR consumer_id = app_person())
   AND NOT EXISTS (SELECT 1 FROM claim_decision d WHERE d.claim_id = claim.id));
 
 CREATE POLICY decision_read ON claim_decision FOR SELECT USING (

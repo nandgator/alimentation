@@ -30,7 +30,7 @@ the admin and the cook at once.
 | Add dishes and swap options to a plate                    |   No   | If the kitchen allows |           Yes            |
 | Claim a payment                                           |  Yes   |          No           |    Yes, for a member     |
 | Confirm or dispute a claim                                |   No   |          Yes          |            No            |
-| Reverse a decision, with a reason                         |   No   |          No           |           Yes            |
+| Reverse a decision, with a reason                         |   No   |  Their own, that day  |           Yes            |
 | Record a correction (a payment, a query)                  |   No   |          No           |           Yes            |
 | Change prices, rules, holidays and people                 |   No   |          No           |           Yes            |
 | Close or reopen a month                                   |   No   |          No           |           Yes            |

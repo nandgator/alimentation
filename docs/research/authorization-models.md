@@ -150,10 +150,12 @@ Changed from the plan: the role acted as is recorded once, in `audit_log.acted_a
 and not as a `*_as` column on each stamped table. One column on the trail is enough to tell the hats apart, and
 it covers every audited table, including ones added later.
 
-The role matrix is built as a shape, with a few rules moved into it. `ROLE_ACTIONS` in `packages/core/src/roles.ts`
-is the one statement of who may do what; the admin reads it under People as **What each role can do**. The
-database holds the rules it enforces in a `role_action` table, read through `role_may()`, for four actions so far
-(deciding a payment, reversing a decision, recording a settlement, closing a month), and a test fails if the list
-and the table differ. The rest of the roughly 77 row-level-security policies still carry their rules in their own
-text; they move into the table one at a time, each with its guard test, and the `enforced` mark in the list says
-which have moved.
+The role matrix is built. `ROLE_ACTIONS` in `packages/core/src/roles.ts` is the one statement of who may do
+what; the admin reads it under People as **What each role can do**. Every rule about who may _write_ is held in
+the `role_action` table and read through `role_may()` by the policies and guard triggers, and a test fails if
+the list and the table differ. What a rule also depends on (whose row it is, the kitchen's own rule, the state
+of the month) stays in the policy, where the row is. The rules about who may _read_ whose rows are not moved:
+they are about ownership more than role, so the three read actions in the list are stated there only.
+
+Moving the meal rules showed that the list had overstated the cook: a cook records plate changes and sign-ups
+for others, and extras only where the kitchen's rule says so, but never a skip. The list now says that.
