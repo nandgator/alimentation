@@ -188,12 +188,13 @@ CREATE TRIGGER person_keep_an_admin BEFORE UPDATE ON person
 -- What each role may do, as data: the start of a single statement of who may do what (`ROLE_ACTIONS` in
 -- packages/core/src/roles.ts, shown to the admin as "Roles in this kitchen"). The policies of the few actions
 -- listed here read it through role_may(); the rest are still written in the policies, and move here one at a
--- time. A row says how far a role reaches: all, or own. No row is none. The application role cannot read or
+-- time. A row says how far a role reaches: all, own, or rule (only when the kitchen's own rule allows it, which the
+-- policy then checks). No row is none. The application role cannot read or
 -- change the table, only ask role_may(), so the rules cannot be rewritten from a request.
 CREATE TABLE role_action (
   action text NOT NULL,
   role   text NOT NULL CHECK (role IN ('admin', 'supplier', 'consumer')),
-  scope  text NOT NULL CHECK (scope IN ('all', 'own')),
+  scope  text NOT NULL CHECK (scope IN ('all', 'own', 'rule')),
   PRIMARY KEY (action, role)
 );
 INSERT INTO role_action (action, role, scope) VALUES
@@ -204,9 +205,18 @@ INSERT INTO role_action (action, role, scope) VALUES
   ('month.close', 'admin', 'all'),
   ('setup.write', 'admin', 'all'),
   ('people.manage', 'admin', 'all'),
-  ('audit.read', 'admin', 'all');
+  ('audit.read', 'admin', 'all'),
+  ('plate.edit', 'admin', 'all'),
+  ('plate.edit', 'supplier', 'rule'),
+  ('special.write', 'admin', 'all'),
+  ('special.write', 'supplier', 'all'),
+  ('item.add.meal', 'admin', 'all'),
+  ('item.add.meal', 'supplier', 'all'),
+  ('item.add.dish', 'admin', 'all'),
+  ('item.add.dish', 'supplier', 'rule'),
+  ('item.add.extra', 'admin', 'all');
 
--- How far the role this session acts as reaches in an action: 'all', 'own' or 'none'.
+-- How far the role this session acts as reaches in an action: 'all', 'own', 'rule' or 'none'.
 CREATE FUNCTION role_may(p_action text) RETURNS text
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
   AS $$ SELECT coalesce((SELECT scope FROM role_action WHERE action = p_action AND role = app_role()), 'none') $$;
@@ -622,6 +632,14 @@ CREATE TABLE audit_log (
   before     jsonb,
   after      jsonb
 );
+
+-- The role an entry was logged in, from the trail's own record of the change. A definer, because a member may
+-- not read the trail but may be told "the cook logged this", which is no secret; null when the record is gone.
+CREATE FUNCTION entry_logged_as(p_entry uuid) RETURNS text
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+  AS $$ SELECT acted_as FROM audit_log
+         WHERE table_name = 'log_entry' AND row_id = p_entry::text AND action = 'INSERT'
+         ORDER BY id LIMIT 1 $$;
 
 -- ---------------------------------------------------------------------------
 -- Rules that hold whoever is writing.
@@ -1861,8 +1879,12 @@ CREATE POLICY item_read ON catalogue_item FOR SELECT USING (app_role() IS NOT NU
 -- The cook adds a meal when making a special (the server allows no other use of it), and a dish when the kitchen
 -- lets them edit plates. Never an extra, and never a price.
 CREATE POLICY item_admin_insert ON catalogue_item FOR INSERT WITH CHECK (
-  app_role() = 'admin'
-  OR (app_role() = 'supplier' AND (kind = 'meal' OR (kind = 'dish' AND cook_edits_plates()))));
+  CASE kind
+    WHEN 'meal' THEN role_may('item.add.meal') = 'all'
+    WHEN 'dish' THEN role_may('item.add.dish') = 'all'
+                  OR (role_may('item.add.dish') = 'rule' AND cook_edits_plates())
+    ELSE role_may('item.add.extra') = 'all'
+  END);
 CREATE POLICY item_admin_update ON catalogue_item FOR UPDATE
   USING (role_may('setup.write') = 'all') WITH CHECK (role_may('setup.write') = 'all');
 
@@ -1926,24 +1948,24 @@ CREATE POLICY log_delete ON log_entry FOR DELETE
 -- plates. A plate still ahead is replaced by deleting it and writing it again.
 CREATE POLICY plate_version_read ON plate_version FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY plate_version_insert ON plate_version FOR INSERT WITH CHECK (
-  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+  role_may('plate.edit') = 'all' OR (role_may('plate.edit') = 'rule' AND cook_edits_plates()));
 CREATE POLICY plate_version_delete ON plate_version FOR DELETE USING (
-  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+  role_may('plate.edit') = 'all' OR (role_may('plate.edit') = 'rule' AND cook_edits_plates()));
 CREATE POLICY plate_line_read ON plate_line FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY plate_line_insert ON plate_line FOR INSERT WITH CHECK (
-  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+  role_may('plate.edit') = 'all' OR (role_may('plate.edit') = 'rule' AND cook_edits_plates()));
 CREATE POLICY plate_line_delete ON plate_line FOR DELETE USING (
-  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+  role_may('plate.edit') = 'all' OR (role_may('plate.edit') = 'rule' AND cook_edits_plates()));
 CREATE POLICY plate_swap_read ON plate_swap FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY plate_swap_insert ON plate_swap FOR INSERT WITH CHECK (
-  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+  role_may('plate.edit') = 'all' OR (role_may('plate.edit') = 'rule' AND cook_edits_plates()));
 CREATE POLICY plate_swap_delete ON plate_swap FOR DELETE USING (
-  app_role() = 'admin' OR (app_role() = 'supplier' AND cook_edits_plates()));
+  role_may('plate.edit') = 'all' OR (role_may('plate.edit') = 'rule' AND cook_edits_plates()));
 
 -- Specials are the kitchen's, so everyone reads them (the server sends a price only to those it is for).
 CREATE POLICY special_read ON special FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY special_write ON special FOR ALL
-  USING (app_role() IN ('admin', 'supplier')) WITH CHECK (app_role() IN ('admin', 'supplier'));
+  USING (role_may('special.write') = 'all') WITH CHECK (role_may('special.write') = 'all');
 
 -- A regular change is read by the person it is for and by staff. Staff write any; a member writes their own only
 -- when the kitchen's rule lets them, and may end their own whatever the rule (ending only reduces what differs).
@@ -2032,7 +2054,7 @@ DECLARE
 BEGIN
   EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', app);
   EXECUTE format('GRANT EXECUTE ON FUNCTION app_role(), app_person(), is_app_session(), workspace_today(), '
-                 'policy_on(date), policy_billing_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), has_role(uuid, text, boolean), roles_of(uuid), role_may(text), '
+                 'policy_on(date), policy_billing_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), has_role(uuid, text, boolean), roles_of(uuid), role_may(text), entry_logged_as(uuid), '
                  'enrolled_on(uuid, uuid, date), enrolment_locked(uuid, date, date), '
                  'plate_rule(date), cook_edits_plates(), meal_served(uuid, date), plate_in_force(uuid, date), plate_orphans(uuid), '
                  'resolve_actor(uuid), bind_account(uuid, uuid), system_close_month(date, uuid, integer, bigint), schema_version() TO %I', app);

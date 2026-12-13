@@ -263,6 +263,7 @@ export const OUR_FUNCTIONS = [
   "has_role",
   "roles_of",
   "role_may",
+  "entry_logged_as",
   "keep_an_admin",
   "enrolled_on",
   "enrolment_locked",

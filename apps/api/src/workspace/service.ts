@@ -2054,7 +2054,7 @@ export class WorkspaceService {
       if (!isValidDate(d)) throw invalid(`"${d}" is not a date`);
     return this.run(actor, async (tx, load) => {
       const rows = await tx.query<R>(
-        `SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, swap_to, qty, special_id, request_id, note_enc, logged_by, logged_at, changed_at
+        `SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, swap_to, qty, special_id, request_id, note_enc, logged_by, logged_at, changed_at, entry_logged_as(id) AS logged_as
            FROM log_entry WHERE on_date BETWEEN $1 AND $2 ORDER BY on_date, logged_at LIMIT 2000`,
         [range.from, range.to],
       );
@@ -2082,7 +2082,7 @@ export class WorkspaceService {
             loggedBy: r.logged_by,
             loggedAt: r.logged_at,
             ...(r.changed_at ? { changedAt: r.changed_at as string } : {}),
-            by: whoLabel(r.logged_by, ctx),
+            by: whoLabel(r.logged_by, ctx, r.logged_as ?? null),
             lateByDays: lateByDays(r.on_date, r.logged_at, this.tz),
           }),
         ),

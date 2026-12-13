@@ -13,7 +13,12 @@ import { Section } from "../setup/parts.tsx";
 
 const ROLES: readonly Role[] = ["admin", "supplier", "consumer"];
 
-const SCOPE_WORDS: Record<Scope, string> = { all: "Yes", own: "Their own", none: "No" };
+const SCOPE_WORDS: Record<Scope, string> = {
+  all: "Yes",
+  own: "Their own",
+  rule: "If the kitchen allows",
+  none: "No",
+};
 
 /** One cell: a word a screen reader reads whole, and for "no" a dash a sighted reader takes in at a glance. */
 function Reach({ scope }: { scope: Scope }) {
@@ -27,7 +32,7 @@ function Reach({ scope }: { scope: Scope }) {
       </>
     );
   return (
-    <span className={scope === "own" ? "text-muted-foreground" : "font-medium"}>
+    <span className={scope === "own" || scope === "rule" ? "text-muted-foreground" : "font-medium"}>
       {SCOPE_WORDS[scope]}
     </span>
   );

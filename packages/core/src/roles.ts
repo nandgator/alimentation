@@ -1,7 +1,10 @@
 import type { Role } from "./types.ts";
 
-/** How far a role reaches in an action: over everyone's, over its own, or not at all. */
-export type Scope = "all" | "own" | "none";
+/**
+ * How far a role reaches in an action: over everyone's, over its own, only when the kitchen's own rule allows it
+ * (the policy then checks that rule), or not at all.
+ */
+export type Scope = "all" | "own" | "rule" | "none";
 
 /**
  * One thing a role may do in a kitchen, in the words the admin reads. This is the single statement of who may do
@@ -37,7 +40,45 @@ export const ROLE_ACTIONS: readonly RoleAction[] = [
     area: "Setup",
     what: "Set what the kitchen serves, the menu, the prices, the rules and the holidays",
     scope: only("all", "none", "none"),
-    note: "The cook can add dishes and swap options when the kitchen's rules let them, but never prices.",
+    note: "Never prices or rules for the cook; what a cook may add is listed below.",
+    enforced: true,
+  },
+  {
+    id: "item.add.meal",
+    area: "Setup",
+    what: "Add a meal",
+    scope: only("all", "all", "none"),
+    note: "The cook adds a meal when making a special.",
+    enforced: true,
+  },
+  {
+    id: "item.add.dish",
+    area: "Setup",
+    what: "Add a dish",
+    scope: only("all", "rule", "none"),
+    note: "The cook can when the kitchen lets them edit plates.",
+    enforced: true,
+  },
+  {
+    id: "item.add.extra",
+    area: "Setup",
+    what: "Add an extra (such as a roti)",
+    scope: only("all", "none", "none"),
+    enforced: true,
+  },
+  {
+    id: "plate.edit",
+    area: "Setup",
+    what: "Change what a meal's plate is made of, and its swaps",
+    scope: only("all", "rule", "none"),
+    note: "The cook can when the kitchen lets them edit plates.",
+    enforced: true,
+  },
+  {
+    id: "special.write",
+    area: "Setup",
+    what: "Make, change or end a special",
+    scope: only("all", "all", "none"),
     enforced: true,
   },
   {

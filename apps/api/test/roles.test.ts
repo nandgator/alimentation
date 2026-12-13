@@ -95,6 +95,13 @@ describe("the roles a person holds", () => {
       trail.find((r) => r.table === table && r.actor === owner)?.actedAs;
     expect(by("log_entry")).toBe("supplier");
     expect(by("diet_tag")).toBe("admin");
+    // And a member reading the entries is told "the cook", not "the admin", for what the owner did in the cook's role.
+    const reader = await fx.addConsumer("Reader");
+    const seen = await fx.svc.listLog(
+      { personId: reader.personId, role: "consumer" },
+      { from: "2099-12-01", to: "2099-12-31" },
+    );
+    expect(seen.find((e) => e.action === "Supplier Off")?.by).toBe("The cook");
   });
 
   it("refuse a person none: every person holds at least one", async () => {

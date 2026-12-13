@@ -786,6 +786,7 @@ describe("[P1] nothing in the schema is open to everyone by accident", () => {
         "currency_in_use",
         "enrolled_on",
         "enrolment_locked",
+        "entry_logged_as",
         "has_role",
         "is_app_session",
         "is_working_day",
