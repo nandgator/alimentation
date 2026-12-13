@@ -55,7 +55,20 @@ registerRoute(
           headers.set("x-from-device", "1");
           return new Response(cachedResponse.body, { status: cachedResponse.status, headers });
         },
-        cacheWillUpdate: async ({ response }) => (response.status === 200 ? response : null),
+        // "Signed out" is never kept: served later, while the server is slow or restarting, it would show someone
+        // who is signed in the sign-in page, and a sign-in made as the wrong person.
+        cacheWillUpdate: async ({ request, response }) => {
+          if (response.status !== 200) return null;
+          if (new URL(request.url).pathname !== "/api/me") return response;
+          const me = (await response
+            .clone()
+            .json()
+            .catch(() => null)) as { account?: unknown } | null;
+          if (me?.account) return response;
+          // A copy kept earlier (the person was signed in then) is of no use now either.
+          await (await caches.open(LAST_SEEN)).delete(request);
+          return null;
+        },
       },
     ],
   }),
