@@ -94,7 +94,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
-      - run: bun run --filter @alimentation/api build:server && bun run build:web
+      - run: bun run --filter @alimentation/api build:server && VITE_KIT=1 bun run build:web
       - run: bunx playwright test --shard=${{ matrix.shard }}
         working-directory: apps/web
       - if: failure()
