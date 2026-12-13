@@ -166,7 +166,7 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
 }
 
 /** What a kitchen in India most often names its diets; offered, never added for it. */
-const DIET_SUGGESTIONS = ["Veg", "Non veg", "Jain", "Egg"];
+const DIET_SUGGESTIONS = ["Veg", "Non Veg", "Jain", "Egg"];
 
 /** A new diet, such as Jain or Egg. */
 function AddDiet({
@@ -1014,7 +1014,7 @@ export function ItemsTab() {
           empty={
             <EmptyState
               title="No diet yet"
-              description="Add the diets you cook for, such as Veg and Non veg. Meals and dishes can carry one, and so can each person. Until then nothing asks for one."
+              description="Add the diets you cook for, such as Veg and Non Veg. Meals and dishes can carry one, and so can each person. Until then nothing asks for one."
             />
           }
         />

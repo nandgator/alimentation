@@ -39,7 +39,7 @@ const BUTTONS_UP_TO = 4;
  * change on People, a member's own change on Home, and the embedded body of the log dialog. It lists only the slots a
  * person can do something with (a fixed dish is named in one line, never a row), a swap control per slot (buttons, or a
  * select past four), a portion where one is allowed (0 reads "None"), and the source of each choice. Variant chips
- * ("Non veg") apply every swap that carries the label in one tap. The footer follows the kitchen's rule: Save, "Ask
+ * ("Non Veg") apply every swap that carries the label in one tap. The footer follows the kitchen's rule: Save, "Ask
  * the cook", or no button for a member whose cook records the change.
  *
  * It holds nothing: the caller keeps `edits` and `scope`, and `onSubmit` gets the changes to write (`changesFrom`).

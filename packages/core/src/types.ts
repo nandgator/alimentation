@@ -34,7 +34,7 @@ export interface Person {
 }
 
 /**
- * A diet the kitchen names (Veg, Non veg, Jain, Egg). Dishes and meals carry one; a person has one. Where a plate
+ * A diet the kitchen names (Veg, Non Veg, Jain, Egg). Dishes and meals carry one; a person has one. Where a plate
  * offers a swap with the person's diet, they are served that without a change being made.
  */
 export interface DietTag {

@@ -278,7 +278,7 @@ const PlateLineBody = z.object({
   qty: z.number().int().min(0).max(QTY_MAX),
   portion: z.boolean().default(false),
   swaps: z.array(IdOrRef).max(30).default([]),
-  /** A label on swaps ("Non veg"), keyed by the swap's id. */
+  /** A label on swaps ("Non Veg"), keyed by the swap's id. */
 });
 
 const PlateBody = z.object({

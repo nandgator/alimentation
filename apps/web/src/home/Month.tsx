@@ -129,7 +129,7 @@ export function Month({ now }: { now?: Date }) {
               const mark = marks[date] ?? "meal";
               const frozen = isFrozen(date, today);
               const isToday = date === today;
-              const meal = itemLabel(day.mealId) === "Veg" ? "Veg" : "Non veg";
+              const meal = itemLabel(day.mealId) === "Veg" ? "Veg" : "Non Veg";
               const what =
                 mark === "leave"
                   ? `Leave, no meal, ${rupee(0)}`

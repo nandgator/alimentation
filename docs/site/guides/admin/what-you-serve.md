@@ -61,7 +61,7 @@ a list of dish lines. For each line you say:
 - the **dish** and how many go on the plate by default (_Usually_);
 - whether a person **can change how much** (a smaller or a larger portion);
 - what it **can swap for**: other dishes a person may have instead. A swap may carry a **label**,
-  such as _Non veg_, so that one tap applies every swap with that label to a plate.
+  such as _Non Veg_, so that one tap applies every swap with that label to a plate.
 
 A plate applies **from a date**, like the menu, and is never edited: a new one replaces it from its
 date. A plate that starts in the future can still be changed until then.
@@ -98,7 +98,7 @@ way.
 ## Diets
 
 A kitchen starts with no diets, because only you know what you cook for. Under **Diets** on the same
-page, **Add a diet** suggests _Veg_, _Non veg_, _Jain_ and _Egg_ (one tap fills the name), and you
+page, **Add a diet** suggests _Veg_, _Non Veg_, _Jain_ and _Egg_ (one tap fills the name), and you
 can rename diets, retire them and bring them back. Until a kitchen has a diet, a meal is added
 without one and nothing asks for it.
 

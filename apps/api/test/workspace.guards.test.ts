@@ -184,7 +184,7 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
       "menu_offer.item_kind",
       "menu.note",
       // What a meal is made of: kinds and modes from fixed lists, a plate's note (like a menu's) and the label an admin
-      // gives a group of swaps ("Non veg"), a few words about food and never about a person.
+      // gives a group of swaps ("Non Veg"), a few words about food and never about a person.
       "plate_version.meal_kind",
       "plate_version.pricing",
       "plate_version.note",

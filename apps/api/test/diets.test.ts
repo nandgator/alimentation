@@ -11,7 +11,7 @@ describe("diets", () => {
   }, 120_000);
   afterAll(async () => fx.close());
 
-  it("starts with none, so a dish made then carries none, and the admin adds Veg, Non veg and Jain", async () => {
+  it("starts with none, so a dish made then carries none, and the admin adds Veg, Non Veg and Jain", async () => {
     expect(await fx.svc.listDiets(fx.admin)).toEqual([]);
     const early = await fx.svc.addItem(fx.admin, {
       kind: "dish",
@@ -23,11 +23,11 @@ describe("diets", () => {
       (await fx.svc.listCatalogue(fx.admin)).find((i) => i.id === early.id)?.dietId ?? null,
     ).toBeNull();
     await fx.svc.addDiet(fx.admin, { name: "Veg" });
-    await fx.svc.addDiet(fx.admin, { name: "Non veg" });
+    await fx.svc.addDiet(fx.admin, { name: "Non Veg" });
     const { id } = await fx.svc.addDiet(fx.admin, { name: "Jain" });
     expect((await fx.svc.listDiets(fx.admin)).map((d) => d.name)).toEqual([
       "Veg",
-      "Non veg",
+      "Non Veg",
       "Jain",
     ]);
     await expect(fx.svc.addDiet(fx.admin, { name: "jain" })).rejects.toMatchObject({

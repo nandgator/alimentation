@@ -1679,7 +1679,7 @@ export const OPERATIONS: Operation[] = [
     who: "Any role",
     kitchen: true,
     description:
-      "The diets the kitchen names (it starts with Veg and Non veg), retired ones included. A meal or dish carries one and a person has one; a plate that offers a swap in the person’s diet serves them that without a change being made.",
+      "The diets the kitchen names (none to begin with), retired ones included. A meal or dish carries one and a person has one; a plate that offers a swap in the person’s diet serves them that without a change being made.",
     ok: {
       status: 200,
       description: "The diets.",

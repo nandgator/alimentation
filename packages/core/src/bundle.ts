@@ -211,7 +211,7 @@ export const BundleSchema = z
                 qty: int.min(0).max(QTY_MAX),
                 portion: z.boolean(),
                 swaps: z.array(uuid),
-                /** A label on swaps ("Non veg"), keyed by the swap's dish id. */
+                /** A label on swaps ("Non Veg"), keyed by the swap's dish id. */
               })
               .strict(),
           ),

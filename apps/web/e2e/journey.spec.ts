@@ -169,7 +169,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await svc.getByRole("button", { name: "Add service" }).click();
       await expect(entry(page, "Lunch")).toBeVisible();
       // A kitchen starts with no diet; the dialog suggests the usual ones, and each is one click.
-      for (const diet of ["Veg", "Non veg"]) {
+      for (const diet of ["Veg", "Non Veg"]) {
         await page.getByRole("button", { name: "Add a diet" }).first().click();
         const dd = page.getByRole("dialog", { name: "Add a diet" });
         await dd.getByRole("button", { name: diet, exact: true }).click();
