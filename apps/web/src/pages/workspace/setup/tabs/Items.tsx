@@ -150,17 +150,18 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
           >
             <CheckKind
               value="everyone"
-              title="Everyone who takes it"
-              hint="Counted every day it is served, unless they skip. Lunch, usually."
+              title="All members"
+              hint="Every member is counted on each day it is served, unless they skip."
             />
             <CheckKind
               value="request"
               title="Only on request"
-              hint="Nobody is counted until they, the cook or you add them for a day. Cannot be changed later."
+              hint="Nobody is counted until they, the cook or you add them for a day."
             />
           </RadioGroup>
         )}
       </GroupField>
+      <p className="text-sm text-muted-foreground">This choice cannot be changed later.</p>
     </FormModal>
   );
 }
@@ -826,7 +827,7 @@ export function ItemsTab() {
     {
       id: "counts",
       header: "Counted",
-      cell: (s) => (s.mode === "request" ? "Only on request" : "Everyone who takes it"),
+      cell: (s) => (s.mode === "request" ? "Only on request" : "All members"),
     },
     { id: "status", header: "Status", cell: (s) => <Standing row={s} today={boot.today} /> },
   ];

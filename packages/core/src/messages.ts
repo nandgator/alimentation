@@ -43,7 +43,7 @@ export const MSG = {
   serviceNotServed: "That service is not served on that day.",
   notEnrolled: "That person does not take that service on that date.",
   onRequestDayByDay: "A service on request is added one day at a time, not as a stretch of days.",
-  notOnRequest: "That service counts everyone who takes it; nobody is added for a day.",
+  notOnRequest: "That service already counts its members every day; nobody is added for a day.",
   alreadyAdded: "That person is already added for that day.",
   notAdded: "That person is not added for that day.",
   addedHasChanges: "Take off that day's changes and extras first.",

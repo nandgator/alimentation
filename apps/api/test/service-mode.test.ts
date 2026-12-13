@@ -15,7 +15,7 @@ const thrown = async (p: Promise<unknown>): Promise<ApiError> => {
   throw new Error("expected an ApiError, but the call succeeded");
 };
 
-/** A service is either for everyone who takes it, or on request: nobody is counted until added for a day. */
+/** A service is either for all its members, or on request: nobody is counted until added for a day. */
 describe("service mode", () => {
   let fx: Fixture;
   let janvi: Actor;
@@ -84,7 +84,7 @@ describe("service mode", () => {
     expect(other.status).toBeGreaterThanOrEqual(400);
   });
 
-  it("refuses a service that counts everyone who takes it, and a day it is not served", async () => {
+  it("refuses a service that already counts its members, and a day it is not served", async () => {
     const everyone = await thrown(
       fx.svc.setRequestDay(
         fx.admin,
