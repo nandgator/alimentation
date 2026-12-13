@@ -12,6 +12,9 @@ export default defineConfig({
       "apps/reference/test/**/*.test.ts",
     ],
     globalSetup: ["apps/api/test/support/global-sweep.ts"],
+    // Most API tests make a real Postgres database and migrate it, so a few hundred milliseconds is ordinary and not
+    // worth a yellow line; slower than this is.
+    slowTestThreshold: 2000,
     testTimeout: 60_000,
     hookTimeout: 60_000,
   },
