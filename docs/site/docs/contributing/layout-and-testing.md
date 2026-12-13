@@ -123,6 +123,18 @@ Playwright's phone emulation can keep a stale viewport width after a rotation. T
 the size, wait for it to take, and reload up to four times before measuring; when a page does
 overflow, the failure names the offending element.
 
+## What deserves a test
+
+A test is worth its upkeep when it guards a business requirement: what a bill adds up to, who may do
+what, what a role can see, what a wipe removes, that a closed month stays closed. Those are the
+tests the rest of this page is about, and they are not optional. A test that restates a getter, a
+label, the shape of some markup or a type is not worth writing, and is deleted when found, unless it
+sets up something the next test needs.
+
+No coverage figure is a target. A measure that becomes the goal stops measuring anything: it is met
+by tests that touch lines without protecting a rule. Before writing a test, name the requirement it
+guards; if there is none, do not write it.
+
 ## CI
 
 | Job      | What it runs                                                                                       |

@@ -15,8 +15,8 @@ in **Start a kitchen**:
 
 | Field                  | What to put                                                                                                       |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Name**               | What your people call it, for example "Willow mess".                                                              |
-| **Link**               | Letters, numbers and dashes. It becomes the web address: `/w/willow-mess`. It is chosen once.                     |
+| **Name**               | What your people call it, for example "Rose Lane kitchen".                                                        |
+| **Link**               | Letters, numbers and dashes. It becomes the web address: `/w/rose-lane-kitchen`. It is chosen once.               |
 | **I am also the cook** | Leave this ticked if you cook, or if you are the one who confirms payments. You can switch between the two roles. |
 
 Starting a kitchen asks for your **meal times** (only lunch, breakfast and dinner, all three meals,

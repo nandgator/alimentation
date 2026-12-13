@@ -3,11 +3,10 @@
 Status: accepted for build, 2026-10-24. Owner: nandgator.
 
 Alimentation keeps the books for small kitchens that feed a few people every weekday: who ate, what
-each meal cost, who paid, what is still owed. The first two workspaces are the Willow mess and
-Maple's home kitchen. The functional rules come from the "Lunch Tracker: PWA Rebuild Spec" (referred
-to below as the spec). This document records the decisions that go beyond the spec: how many small
-workspaces share one free deployment without hurting each other, how one grows out of it, and how
-one leaves without a trace.
+each meal cost, who paid, what is still owed. The functional rules come from the "Lunch Tracker: PWA
+Rebuild Spec" (referred to below as the spec). This document records the decisions that go beyond
+the spec: how many small workspaces share one free deployment without hurting each other, how one
+grows out of it, and how one leaves without a trace.
 
 ## 1. Promises
 
@@ -27,11 +26,11 @@ limit. `docs/PROMISES.md` is the ledger; CI fails if a promise has no test that 
 
 ## 2. Requirements behind the promises
 
-From the owner, in their words: tenants of one SaaS (Willow and Maple first); small ones hosted free
-forever on popular free platforms; no tenant may choke others; a growing tenant is asked to move to
-its own dedicated instance with one click; when a tenant moves away everything is wiped, down to the
-granularity of database logs; the principle is shown on an elegant home page; rules vary by tenant
-(month-close semantics in particular).
+From the owner, in their words: tenants of one SaaS; small ones hosted free forever on popular free
+platforms; no tenant may choke others; a growing tenant is asked to move to its own dedicated
+instance with one click; when a tenant moves away everything is wiped, down to the granularity of
+database logs; the principle is shown on an elegant home page; rules vary by tenant (month-close
+semantics in particular).
 
 ## 3. What the platforms actually allow
 
@@ -311,8 +310,8 @@ cannot be tied back to the workspace.
 OpenID Connect authorisation-code flow with PKCE against any compliant provider (Google by default,
 no password storage on our side). Sessions are signed cookies. The `account` is global, the
 membership in a workspace is a person row bound to the account by verified email at first sign-in
-(invites carry the email and the role). Jovial can be a consumer in both workspaces with one login.
-A development login exists only when `AUTH_DEV=1` and the process refuses to start with it in
+(invites carry the email and the role). Janvi can be a consumer in both workspaces with one login. A
+development login exists only when `AUTH_DEV=1` and the process refuses to start with it in
 production mode.
 
 **Addendum, 2026-11-01.** An account is one email: the same verified email from another provider

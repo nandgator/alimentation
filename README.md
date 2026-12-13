@@ -5,8 +5,6 @@ meal cost, who paid, what is still owed. One workspace per kitchen, kept apart f
 Small workspaces live free on shared infrastructure; one that grows moves to its own with a single
 action; one that leaves is erased down to its keys.
 
-First workspaces: the Willow mess and Maple's home kitchen.
-
 ## Where to start
 
 | Read                                 | For                                                                              |
