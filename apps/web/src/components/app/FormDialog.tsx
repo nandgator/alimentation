@@ -28,6 +28,31 @@ import { useIsNarrow } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { SOLID_DESTRUCTIVE } from "./styles";
 
+/** How long a form takes to leave the screen; a parent that removes the form must wait this long to let it. */
+export const LEAVE_MS = 200;
+
+/**
+ * Runs `done` once a form has had time to leave, or at once if the person does anything meanwhile (a press or a
+ * key): the next thing they open must not meet the form that is still being removed. Returns a way to cancel.
+ */
+export function afterLeaving(done: () => void): () => void {
+  let over = false;
+  const finish = () => {
+    if (over) return;
+    over = true;
+    clearTimeout(timer);
+    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, finish, true);
+    done();
+  };
+  const timer = setTimeout(finish, LEAVE_MS);
+  for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, finish, true);
+  return () => {
+    over = true;
+    clearTimeout(timer);
+    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, finish, true);
+  };
+}
+
 export interface FormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -50,7 +75,11 @@ export interface FormDialogProps {
   /** Focus starts on the title on a wide screen too, for a form whose first control opens a picker. */
   focusTitle?: boolean;
   /** `wide` for a form that is a table, such as the menu grid: it has the room, instead of scrolling sideways in a narrow box. */
-  size?: "default" | "wide";
+  /**
+   * `sheet` for a long form (the rules, a new item): a panel from the right on a wide screen, the full height with
+   * the footer in view, not a dialog that scrolls inside itself. A phone has a sheet from the bottom for every form.
+   */
+  size?: "default" | "wide" | "sheet";
 }
 
 // A dialog that closes takes its own history entry back, and that Back is heard by every other dialog still open
@@ -99,24 +128,44 @@ export function FormDialog({
   const closeRef = useRef(onOpenChange);
   closeRef.current = onOpenChange;
 
+  // What is on screen follows `open` one beat behind it, so the form is drawn closed first and then opens (and a form
+  // that is mounted already open still comes in), and on the way out it is closed first and only then asked to go.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!open) return setShown(false);
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  const leaving = useRef<() => void>(undefined);
+  useEffect(() => () => leaving.current?.(), []);
+  const leave = useCallback(() => {
+    setShown(false);
+    leaving.current?.();
+    leaving.current = afterLeaving(() => onOpenChange(false));
+  }, [onOpenChange]);
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+
   const finish = useCallback(() => {
     setAsking(false);
-    onOpenChange(false);
-  }, [onOpenChange]);
+    leave();
+  }, [leave]);
 
   /** Every way of closing comes here: it closes, or asks first. */
   const request = useCallback(
     (next: boolean) => {
       if (next) return onOpenChange(true);
       if (dirtyRef.current && !submitting) setAsking(true);
-      else onOpenChange(false);
+      else leave();
     },
-    [onOpenChange, submitting],
+    [onOpenChange, submitting, leave],
   );
 
   // The history entry: Back closes the dialog (asking first if it is dirty and keeping it open meanwhile).
+  // It follows what is on screen (`shown`), not `open`, so the entry is taken back when the form starts to leave and not
+  // when it is removed a moment later: a Back pressed in between would otherwise go one page too far.
   useEffect(() => {
-    if (!open) return;
+    if (!shown) return;
     const t = setTimeout(() => {
       window.history.pushState({ formDialog: token }, "");
       pushed.current = true;
@@ -128,7 +177,7 @@ export function FormDialog({
         window.history.pushState({ formDialog: token }, "");
         pushed.current = true;
         setAsking(true);
-      } else closeRef.current(false);
+      } else leaveRef.current();
     };
     window.addEventListener("popstate", onPop);
     return () => {
@@ -143,7 +192,7 @@ export function FormDialog({
         }
       }
     };
-  }, [open, token]);
+  }, [shown, token]);
 
   const footer = (
     // design: the footer keeps clear of the home indicator, which only the browser can measure
@@ -191,11 +240,15 @@ export function FormDialog({
 
   return (
     <>
-      {narrow ? (
-        <Sheet open={open} onOpenChange={request}>
-          <SheetContent side="bottom" className="h-dvh max-h-dvh gap-0" initialFocus={titleRef}>
-            <SheetHeader className="border-b pr-14">
-              <SheetTitle ref={titleRef} tabIndex={-1} className="text-lg outline-none">
+      {narrow || size === "sheet" ? (
+        <Sheet open={shown} onOpenChange={request}>
+          <SheetContent
+            side={narrow ? "bottom" : "right"}
+            className={narrow ? "h-dvh max-h-dvh gap-0" : "gap-0 data-[side=right]:sm:max-w-xl"}
+            initialFocus={titleRef}
+          >
+            <SheetHeader className="border-b">
+              <SheetTitle ref={titleRef} tabIndex={-1} className="pr-10 text-lg outline-none">
                 {title}
               </SheetTitle>
               {description ? <SheetDescription>{description}</SheetDescription> : null}
@@ -205,7 +258,7 @@ export function FormDialog({
           </SheetContent>
         </Sheet>
       ) : (
-        <Dialog open={open} onOpenChange={request}>
+        <Dialog open={shown} onOpenChange={request}>
           <DialogContent
             className={cn(
               "flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0",
@@ -213,8 +266,8 @@ export function FormDialog({
             )}
             initialFocus={focusTitle ? titleRef : undefined}
           >
-            <DialogHeader className="p-4 pr-14">
-              <DialogTitle ref={titleRef} tabIndex={-1} className="text-lg outline-none">
+            <DialogHeader className="p-4">
+              <DialogTitle ref={titleRef} tabIndex={-1} className="pr-10 text-lg outline-none">
                 {title}
               </DialogTitle>
               {description ? <DialogDescription>{description}</DialogDescription> : null}

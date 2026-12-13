@@ -108,6 +108,7 @@ function RulesForm({
     <FormModal
       form={form}
       title="Change the rules"
+      size="sheet"
       description={`Most rules apply from today. The ones that change what a ${money ? "bill" : "month's count"} adds up to (meal days, holidays${money ? ", leave charge, monthly fee" : ""} and the exceptions time) apply from the first of a month, so a month is never ${money ? "billed" : "counted"} under two sets of rules. Earlier months keep the rules they were ${money ? "billed" : "counted"} under.`}
       submitLabel="Save rules"
       busyLabel="Saving…"

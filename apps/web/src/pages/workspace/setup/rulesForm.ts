@@ -344,11 +344,11 @@ export const LEAVE_BASIS: Record<
 export const PLATE_WHO: Record<RulesFields["plateWho"], { title: string; hint: string }> = {
   staff: {
     title: "Only the cook or an admin",
-    hint: "People tell the cook, who records it.",
+    hint: "People have no way to ask in the app. They tell the cook or an admin, who records it.",
   },
   request: {
     title: "People ask, the cook answers",
-    hint: "A change takes effect when the cook accepts it.",
+    hint: "People ask in the app, and the cook or an admin accepts or declines. A change takes effect once accepted.",
   },
   direct: {
     title: "People change it themselves",

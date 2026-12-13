@@ -154,7 +154,13 @@ of items**, each row a card with the name first and the figure large.
 dialog; below that it is a full-height sheet from the bottom. Either way it has a title and a close
 button, a body that scrolls, and a footer that stays in view with the secondary action first and the
 primary after it. A form that has been changed asks _Discard changes?_ before it closes, and the
-Back button closes it instead of leaving the page.
+Back button closes it instead of leaving the page. A form that is long (the kitchen's rules, with a
+dozen settings in four groups) asks for `size="sheet"` and is a panel from the right on a wide
+screen instead, so it has the whole height and does not scroll inside a box; a short one stays a
+dialog. A popover is for one or two small controls beside what they change, never a form. The form
+is drawn closed first and then opens, and on the way out it is closed first and removed after
+(`LEAVE_MS`), so the exit is seen; a parent that removes a form must wait that long, or use
+`FormModal`, which does.
 
 `ConfirmAction` is the ladder of seriousness for an action, from the lightest to the heaviest:
 

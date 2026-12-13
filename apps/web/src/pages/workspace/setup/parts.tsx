@@ -1,9 +1,10 @@
 import { dayName, type Weekday, weekOrder } from "@alimentation/core";
 import { CheckIcon, CircleAlertIcon } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { FieldPath, FieldValues, UseFormReturn } from "react-hook-form";
 import { ApiFailure } from "@/api";
 import { AppForm, FormDialog } from "@/components/app";
+import { afterLeaving } from "@/components/app/FormDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -277,16 +278,24 @@ export function FormModal<V extends FieldValues, O = V>({
   serverFields?: Record<string, FieldPath<V>>;
   changed?: boolean;
   focusTitle?: boolean;
-  size?: "default" | "wide";
+  size?: "default" | "wide" | "sheet";
   children: ReactNode;
 }) {
   const id = useId();
   const formId = `f${id.replace(/:/g, "")}`;
+  // Saved, the form leaves the screen first and is removed once it has.
+  const [open, setOpen] = useState(true);
+  const gone = useRef<() => void>(undefined);
+  useEffect(() => () => gone.current?.(), []);
+  const finish = () => {
+    setOpen(false);
+    gone.current = afterLeaving(onClose);
+  };
   return (
     <FormDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) onClose();
       }}
       title={title}
       description={description}
@@ -309,7 +318,7 @@ export function FormModal<V extends FieldValues, O = V>({
           } catch (e) {
             throw refusal(e);
           }
-          if (keep !== false) onClose();
+          if (keep !== false) finish();
         }}
       >
         {children}
