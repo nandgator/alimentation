@@ -44,12 +44,12 @@ import {
   decision,
   entry,
   extraOf,
-  JOVIAL,
+  JANVI,
   leaveOf,
   NON_VEG,
   policyWith,
   prep,
-  SMRUTI,
+  SANA,
   settlement,
   switchOf,
   VEG,
@@ -129,17 +129,17 @@ describe("dates and money, at the edges", () => {
 
 describe("who counts as billed, and when", () => {
   it("never bills a consumer who has no start date", () => {
-    const p = prep({ people: [{ ...JOVIAL, activeFrom: null }], log: [] });
+    const p = prep({ people: [{ ...JANVI, activeFrom: null }], log: [] });
     expect(
-      ledgerMonth(p, { ...JOVIAL, activeFrom: null }, "2026-10").every(
+      ledgerMonth(p, { ...JANVI, activeFrom: null }, "2026-10").every(
         (d) => d.status === "Inactive",
       ),
     ).toBe(true);
-    expect(buildStatements(p, ["jovial"], ["2026-10"])[0]!.liveTotal).toBe(0);
+    expect(buildStatements(p, ["janvi"], ["2026-10"])[0]!.liveTotal).toBe(0);
   });
 
   it("bills from the start date and through the end date, both inclusive", () => {
-    const person = { ...JOVIAL, activeFrom: "2026-10-07", activeTo: "2026-10-15" };
+    const person = { ...JANVI, activeFrom: "2026-10-07", activeTo: "2026-10-15" };
     const p = prep({ people: [person], log: [] });
     const day = (d: string) => ledgerMonth(p, person, "2026-10").find((x) => x.date === d)!.status;
     expect(day("2026-10-06")).toBe("Inactive");
@@ -150,13 +150,13 @@ describe("who counts as billed, and when", () => {
 
   it("labels each day Actual up to and including today, Projected after", () => {
     const p = prep({ today: "2026-10-14" });
-    expect(ledgerRows(p, JOVIAL, "2026-10-14")[0]!.basis).toBe("Actual");
-    expect(ledgerRows(p, JOVIAL, "2026-10-15")[0]!.basis).toBe("Projected");
-    expect(ledgerRows(p, JOVIAL, "2026-10-13")[0]!.basis).toBe("Actual");
+    expect(ledgerRows(p, JANVI, "2026-10-14")[0]!.basis).toBe("Actual");
+    expect(ledgerRows(p, JANVI, "2026-10-15")[0]!.basis).toBe("Projected");
+    expect(ledgerRows(p, JANVI, "2026-10-13")[0]!.basis).toBe("Actual");
   });
 
   it("treats a month as ended only after its last day", () => {
-    const s = (today: string) => buildStatements(prep({ today }), ["jovial"], ["2026-10"])[0]!;
+    const s = (today: string) => buildStatements(prep({ today }), ["janvi"], ["2026-10"])[0]!;
     expect(s("2026-10-31").basis).toBe("Projected");
     expect(s("2026-11-01").basis).toBe("Actual");
   });
@@ -164,55 +164,55 @@ describe("who counts as billed, and when", () => {
   it("ignores a malformed Supplier Off that is not for everyone", () => {
     const bad = entry({
       date: "2026-10-07",
-      personId: "jovial",
+      personId: "janvi",
       allConsumers: false,
       action: "Supplier Off",
     });
-    expect(ledgerRows(prep({ log: [bad] }), JOVIAL, "2026-10-07")[0]!.status).toBe("Meal");
+    expect(ledgerRows(prep({ log: [bad] }), JANVI, "2026-10-07")[0]!.status).toBe("Meal");
   });
 
   it("lists months from the earliest consumer, whatever the order, ignoring staff", () => {
-    const late = { ...SMRUTI, activeFrom: "2026-12-01" };
+    const late = { ...SANA, activeFrom: "2026-12-01" };
     const staff = { ...ADMIN, activeFrom: "2025-01-01" };
-    expect(monthRange(prep({ people: [late, staff, JOVIAL], today: "2027-01-10" }))).toEqual([
+    expect(monthRange(prep({ people: [late, staff, JANVI], today: "2027-01-10" }))).toEqual([
       "2026-10",
       "2026-11",
       "2026-12",
       "2027-01",
     ]);
-    expect(monthRange(prep({ people: [JOVIAL, late], today: "2026-12-10" }))[0]).toBe("2026-10");
+    expect(monthRange(prep({ people: [JANVI, late], today: "2026-12-10" }))[0]).toBe("2026-10");
   });
 });
 
 describe("leave days and their charge", () => {
   const half = [policyWith({ leave: { chargeBps: 5000 } })];
   const day = (log: ReturnType<typeof entry>[], date: string) =>
-    ledgerRows(prep({ ...CHOICE, policies: half, log }), JOVIAL, date)[0]!;
+    ledgerRows(prep({ ...CHOICE, policies: half, log }), JANVI, date)[0]!;
 
   it("charges the meal the menu serves, whatever the person had swapped it for", () => {
     // Wednesday 07-Oct is Non Veg (170); Tuesday 06-Oct is Veg (150).
-    expect(day([leaveOf("2026-10-07", "jovial")], "2026-10-07").leaveAmount).toBe(rupees(85));
-    const toVeg = [leaveOf("2026-10-07", "jovial"), switchOf("2026-10-07", "jovial", VEG)];
+    expect(day([leaveOf("2026-10-07", "janvi")], "2026-10-07").leaveAmount).toBe(rupees(85));
+    const toVeg = [leaveOf("2026-10-07", "janvi"), switchOf("2026-10-07", "janvi", VEG)];
     expect(day(toVeg, "2026-10-07").leaveAmount).toBe(rupees(85));
-    const toNonVeg = [leaveOf("2026-10-06", "jovial"), switchOf("2026-10-06", "jovial", NON_VEG)];
+    const toNonVeg = [leaveOf("2026-10-06", "janvi"), switchOf("2026-10-06", "janvi", NON_VEG)];
     expect(day(toNonVeg, "2026-10-06").leaveAmount).toBe(rupees(75));
   });
 
   it("needs no rate card when a leave costs nothing", () => {
-    const p = prep({ rateCards: [], log: [leaveOf("2026-10-14", "jovial")] });
-    expect(ledgerRows(p, JOVIAL, "2026-10-14")[0]!.status).toBe("Leave");
+    const p = prep({ rateCards: [], log: [leaveOf("2026-10-14", "janvi")] });
+    expect(ledgerRows(p, JANVI, "2026-10-14")[0]!.status).toBe("Leave");
   });
 });
 
 describe("statements, at the edges", () => {
   const stmt = (over: Parameters<typeof prep>[0]) =>
-    buildStatements(prep(over), ["jovial"], ["2026-10"])[0]!;
+    buildStatements(prep(over), ["janvi"], ["2026-10"])[0]!;
 
   it("counts every add-on, not only the first", () => {
     const log = [
-      extraOf("2026-10-05", "jovial", CHAPATI, 3),
-      extraOf("2026-10-06", "jovial", CHAPATI, 2),
-      extraOf("2026-10-06", "jovial", BHAKRI, 1),
+      extraOf("2026-10-05", "janvi", CHAPATI, 3),
+      extraOf("2026-10-06", "janvi", CHAPATI, 2),
+      extraOf("2026-10-06", "janvi", BHAKRI, 1),
     ];
     const s = stmt({ log });
     expect(s.counts.addOns).toEqual({ [CHAPATI]: whole(5), [BHAKRI]: whole(1) });
@@ -222,7 +222,7 @@ describe("statements, at the edges", () => {
   it("shows a closed month with no changes as an ordinary month, not as changed", () => {
     const s = stmt({
       closes: [close()],
-      log: [extraOf("2026-10-01", "jovial", BHAKRI, 2)],
+      log: [extraOf("2026-10-01", "janvi", BHAKRI, 2)],
     });
     expect(s.changedAfterClose).toBe(0);
     expect(STATUS_LABEL[s.status]).toBe("Due");
@@ -231,12 +231,12 @@ describe("statements, at the edges", () => {
   it("keeps one consumer's money and other months out of this consumer's month", () => {
     const s = stmt({
       today: "2026-11-15",
-      claims: [claim({ id: "a", consumerId: "smruti" }), claim({ id: "b", forMonth: "2026-09" })],
+      claims: [claim({ id: "a", consumerId: "sana" }), claim({ id: "b", forMonth: "2026-09" })],
       decisions: [decision({ claimId: "a" }), decision({ claimId: "b" })],
       settlements: [
-        settlement({ id: "s1", consumerId: "smruti" }),
+        settlement({ id: "s1", consumerId: "sana" }),
         settlement({ id: "s2", forMonth: "2026-09" }),
-        settlement({ id: "s3", consumerId: "smruti", type: "Query", amount: null }),
+        settlement({ id: "s3", consumerId: "sana", type: "Query", amount: null }),
         settlement({ id: "s4", forMonth: "2026-09", type: "Query", amount: null }),
       ],
     });
@@ -258,10 +258,10 @@ describe("statements, at the edges", () => {
 
   it("accepts months in any order, returns nothing for none, and refuses an unknown person", () => {
     const p = prep({ rateCards: [CARD_APR, CARD_NOV], log: [] });
-    const both = buildStatements(p, ["jovial"], ["2026-11", "2026-10"]);
+    const both = buildStatements(p, ["janvi"], ["2026-11", "2026-10"]);
     expect(both.map((x) => x.month)).toEqual(["2026-10", "2026-11"]);
     expect(both[1]!.earlierUnpaid).toBe(both[0]!.balance);
-    expect(buildStatements(p, ["jovial"], [])).toEqual([]);
+    expect(buildStatements(p, ["janvi"], [])).toEqual([]);
     expect(() => buildStatements(p, ["nobody"], ["2026-10"])).toThrowError(EngineError);
   });
 
@@ -273,7 +273,7 @@ describe("statements, at the edges", () => {
     };
     const forward = buildStatements(
       prep({ rateCards: [CARD_APR, CARD_NOV, mid], log: [] }),
-      ["jovial"],
+      ["janvi"],
       ["2026-10", "2026-11"],
     );
     for (const order of [
@@ -282,7 +282,7 @@ describe("statements, at the edges", () => {
       [CARD_APR, mid, CARD_NOV],
     ]) {
       expect(
-        buildStatements(prep({ rateCards: order, log: [] }), ["jovial"], ["2026-10", "2026-11"]),
+        buildStatements(prep({ rateCards: order, log: [] }), ["janvi"], ["2026-10", "2026-11"]),
       ).toEqual(forward);
     }
   });
@@ -290,12 +290,12 @@ describe("statements, at the edges", () => {
   it("is the same whichever order equally-timed entries arrive in", () => {
     const at = "2026-10-01T10:00:00Z";
     const sw = (id: string, itemId: string) =>
-      switchOf("2026-10-07", "jovial", itemId, { id, loggedAt: at });
+      switchOf("2026-10-07", "janvi", itemId, { id, loggedAt: at });
     const base = [sw("a", VEG), sw("b", NON_VEG), sw("c", VEG), sw("d", NON_VEG)];
-    const expected = ledgerRows(prep({ ...CHOICE, log: base }), JOVIAL, "2026-10-07");
+    const expected = ledgerRows(prep({ ...CHOICE, log: base }), JANVI, "2026-10-07");
     fc.assert(
       fc.property(fc.shuffledSubarray(base, { minLength: 4, maxLength: 4 }), (perm) => {
-        expect(ledgerRows(prep({ ...CHOICE, log: perm }), JOVIAL, "2026-10-07")).toEqual(expected);
+        expect(ledgerRows(prep({ ...CHOICE, log: perm }), JANVI, "2026-10-07")).toEqual(expected);
       }),
       { numRuns: 60 },
     );
@@ -308,7 +308,7 @@ describe("statements, at the edges", () => {
     ];
     expect(
       dueAutoCloses(
-        prep({ policies, people: [{ ...JOVIAL, activeFrom: null }], today: "2027-01-15" }),
+        prep({ policies, people: [{ ...JANVI, activeFrom: null }], today: "2027-01-15" }),
       ),
     ).toEqual([]);
   });

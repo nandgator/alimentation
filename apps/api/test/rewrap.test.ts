@@ -62,7 +62,7 @@ describe("[P4] retiring a master key", () => {
         )
       ).rows[0];
       await db.end();
-      expect(["Jovial", "Smruti"]).toContain(
+      expect(["Janvi", "Sana"]).toContain(
         await new FieldCipher(keys).dec("person", "name_enc", person.id, person.name_enc),
       );
     }

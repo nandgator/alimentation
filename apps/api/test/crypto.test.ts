@@ -38,28 +38,28 @@ describe("[P5] fields are sealed to their place", () => {
     const empty = await sealText(k, "", "a");
     expect(empty[0]).toBe(1);
     expect(empty.length).toBe(29);
-    const some = await sealText(k, "Jovial", "a");
-    expect(some.length).toBe(29 + 6);
+    const some = await sealText(k, "Janvi", "a");
+    expect(some.length).toBe(29 + "Janvi".length);
   });
 
   it("never shows the text in what it stores, and never repeats a ciphertext", async () => {
     const k = await key();
-    const a = await sealText(k, "Jovial Fernandes", "a");
-    const b = await sealText(k, "Jovial Fernandes", "a");
-    expect(Buffer.from(a).toString("latin1")).not.toContain("Jovial");
+    const a = await sealText(k, "Janvi Fernandes", "a");
+    const b = await sealText(k, "Janvi Fernandes", "a");
+    expect(Buffer.from(a).toString("latin1")).not.toContain("Janvi");
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(false);
   });
 
   it("refuses a ciphertext moved to another row or column", async () => {
     const k = await key();
-    const blob = await sealText(k, "Jovial", fieldAad("person", "name_enc", "row-1"));
+    const blob = await sealText(k, "Janvi", fieldAad("person", "name_enc", "row-1"));
     await expect(openText(k, blob, fieldAad("person", "name_enc", "row-2"))).rejects.toBeInstanceOf(
       OpenError,
     );
     await expect(
       openText(k, blob, fieldAad("person", "contact_enc", "row-1")),
     ).rejects.toBeInstanceOf(OpenError);
-    expect(await openText(k, blob, fieldAad("person", "name_enc", "row-1"))).toBe("Jovial");
+    expect(await openText(k, blob, fieldAad("person", "name_enc", "row-1"))).toBe("Janvi");
   });
 
   it("refuses a wrong key, an altered byte, a truncated blob and a wrong version", async () => {
@@ -87,8 +87,8 @@ describe("[P4] keys can be destroyed, and then nothing is readable", () => {
     const { keyring } = await Keyring.generate();
     const wrapped = await newWorkspaceKeys(keyring, "ws-1");
     const keys = await loadWorkspaceKeys(keyring, "ws-1", wrapped);
-    const blob = await sealText(keys.data, "Jovial", "x");
-    expect(await openText(keys.data, blob, "x")).toBe("Jovial");
+    const blob = await sealText(keys.data, "Janvi", "x");
+    expect(await openText(keys.data, blob, "x")).toBe("Janvi");
     await expect(loadWorkspaceKeys(keyring, "ws-2", wrapped)).rejects.toBeInstanceOf(OpenError);
   });
 
@@ -96,8 +96,8 @@ describe("[P4] keys can be destroyed, and then nothing is readable", () => {
     const { keyring } = await Keyring.generate();
     const wrapped = await newWorkspaceKeys(keyring, "ws-1");
     const cipher = new FieldCipher(await loadWorkspaceKeys(keyring, "ws-1", wrapped));
-    const stored = await cipher.enc("person", "name_enc", "p1", "Jovial");
-    expect(await cipher.dec("person", "name_enc", "p1", stored)).toBe("Jovial");
+    const stored = await cipher.enc("person", "name_enc", "p1", "Janvi");
+    expect(await cipher.dec("person", "name_enc", "p1", stored)).toBe("Janvi");
     await expect(
       loadWorkspaceKeys(keyring, "ws-1", { dataKeyWrapped: null, logKeyWrapped: null }),
     ).rejects.toBeInstanceOf(KeysDestroyedError);

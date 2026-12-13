@@ -7,8 +7,8 @@
 
 ## 1. Purpose
 
-Track home-cooked weekday lunches that a **supplier** (Maple) provides to **consumers** (Jovial,
-Smruti, and more later).
+Track home-cooked weekday lunches that a **supplier** (Maple) provides to **consumers** (Janvi,
+Sana, and more later).
 
 - Bill each consumer monthly, based on default meals minus exceptions.
 - Let consumers log exceptions and claim payments.
@@ -18,11 +18,11 @@ Smruti, and more later).
 
 ## 2. Roles
 
-| Role     | Who               | Can see                                                                          | Can do                                                                               |
-| -------- | ----------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Admin    | Owner             | Everything                                                                       | Catalogue, menu, prices, people, holidays, settlements, month close, resolve queries |
-| Cook     | Maple             | All consumers' bills, meals, payments, claims; total receivable                  | Log "Supplier Off" days; confirm/dispute payment claims                              |
-| Consumer | Jovial, Smruti, … | **Only their own** bill, daily meals, payments, claim status; current rates/menu | Log their own exceptions; submit payment claims                                      |
+| Role     | Who            | Can see                                                                          | Can do                                                                               |
+| -------- | -------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Admin    | Owner          | Everything                                                                       | Catalogue, menu, prices, people, holidays, settlements, month close, resolve queries |
+| Cook     | Maple          | All consumers' bills, meals, payments, claims; total receivable                  | Log "Supplier Off" days; confirm/dispute payment claims                              |
+| Consumer | Janvi, Sana, … | **Only their own** bill, daily meals, payments, claim status; current rates/menu | Log their own exceptions; submit payment claims                                      |
 
 Hard privacy rule: a consumer must never be able to read another consumer's rows, through the UI
 **or the API**. Enforce it in the database (Row Level Security), not just in the UI.
@@ -443,15 +443,15 @@ The home kitchen of §3.8a, as `homeKitchenSeed()`:
 - People:
   - Admin (owner).
   - Maple (supplier).
-  - Jovial (consumer, from 2026-10-01).
-  - Smruti (consumer, from 2026-10-01).
-- Service: Lunch. Enrolment: Jovial and Smruti in Lunch from 2026-10-01.
+  - Janvi (consumer, from 2026-10-01).
+  - Sana (consumer, from 2026-10-01).
+- Service: Lunch. Enrolment: Janvi and Sana in Lunch from 2026-10-01.
 - Items: Veg and Non Veg (meals, plate); Chapati and Bhakri (add-ons, piece, at most 20).
 - Menu and rate cards: as in §3.8a.
 - Holidays: as in §3.8a.
 - Log entries:
-  - 2026-10-01, Jovial, Extra, Lunch, Bhakri, qty 2.
-  - 2026-10-16, Smruti, Leave, whole day, note "WFH".
+  - 2026-10-01, Janvi, Extra, Lunch, Bhakri, qty 2.
+  - 2026-10-16, Sana, Leave, whole day, note "WFH".
 
 ## 11. Reference test cases (must pass)
 
@@ -462,8 +462,8 @@ Fri: 8 Non Veg meals; the other 12 are Veg.
 
 | Consumer | Calculation                                                           | Billed     |
 | -------- | --------------------------------------------------------------------- | ---------- |
-| Jovial   | 12×150 + 8×170 = 3,160; + Bhakri 2×30 = 60; + monthly fee 40          | **₹3,260** |
-| Smruti   | 3,160 − 170 (Fri 16-Oct leave, Non Veg day) = 2,990; + monthly fee 40 | **₹3,030** |
+| Janvi    | 12×150 + 8×170 = 3,160; + Bhakri 2×30 = 60; + monthly fee 40          | **₹3,260** |
+| Sana     | 3,160 − 170 (Fri 16-Oct leave, Non Veg day) = 2,990; + monthly fee 40 | **₹3,030** |
 | Total    |                                                                       | **₹6,290** |
 
 **Supplier's handwritten check for a full month:** 22 days, 8 Non Veg, 14 Veg. 14×150 = 2,100; 8×170
@@ -481,12 +481,12 @@ Other tests:
 - **Rename and retire change no bill:** renaming or retiring an item leaves every ledger and
   statement identical.
 - **Without money:** the same run gives the same counts, per item, with no price read.
-- **Claim flow:** Jovial claims ₹100 for Oct. While pending, status = Awaiting confirmation and
+- **Claim flow:** Janvi claims ₹100 for Oct. While pending, status = Awaiting confirmation and
   claimed = 100. After the supplier confirms: paid = 100, balance = 3,160, status = Part paid. A
   second decision attempt is rejected.
 - **Dispute:** the supplier disputes a claim with a reason. open_queries = 1 and status = Query
   open. After an admin "Query Resolved" entry, the query closes.
-- **Privacy:** logged in as Jovial, any query for Smruti's rows (log, enrolment or audit) returns
+- **Privacy:** logged in as Janvi, any query for Sana's rows (log, enrolment or audit) returns
   nothing.
 - **Month close:** after closing October, editing an October log entry leaves billed unchanged and
   shows "⚠ Changed after close" with the difference.

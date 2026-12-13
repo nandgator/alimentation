@@ -44,7 +44,7 @@ interface Row {
   owed: number;
   status: Status;
 }
-const NAMES = ["Jovial", "Meadow", "Tulsi", "Birch", "Saffron", "Quill", "Harbor", "Willow"];
+const NAMES = ["Janvi", "Meadow", "Tulsi", "Birch", "Saffron", "Quill", "Harbor", "Willow"];
 const ROWS: Row[] = Array.from({ length: 64 }, (_, i) => ({
   id: `r${i}`,
   name: `${NAMES[i % NAMES.length]} ${Math.floor(i / NAMES.length) + 1}`,

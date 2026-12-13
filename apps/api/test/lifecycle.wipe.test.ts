@@ -66,7 +66,7 @@ describe("[P4] leaving: wiping a workspace removes everything", () => {
       const k = await seedKitchen(p, "ask-first");
       const w = "/api/w/ask-first";
       expect((await p.anonymous().post(`${w}/wipe`, { confirm: "ask-first" })).status).toBe(401);
-      expect((await k.jovial.post(`${w}/wipe`, { confirm: "ask-first" })).status).toBe(403);
+      expect((await k.janvi.post(`${w}/wipe`, { confirm: "ask-first" })).status).toBe(403);
       expect((await k.owner.post(`${w}/wipe`, { confirm: "ask-fir" })).status).toBe(422);
       expect((await k.owner.post(`${w}/wipe`, {})).status).toBe(422);
       const row = await p.runtime.deps.control.workspaceBySlug("ask-first");
@@ -92,8 +92,8 @@ describe("[P4] leaving: wiping a workspace removes everything", () => {
       expect(
         (await k.owner.post("/api/workspaces", { slug: "second-try", name: "Again" })).status,
       ).toBe(201);
-      expect(await ctl.accountByEmail(k.jovial.email)).toBeUndefined();
-      expect(await ctl.accountByEmail(k.smruti.email)).toBeUndefined();
+      expect(await ctl.accountByEmail(k.janvi.email)).toBeUndefined();
+      expect(await ctl.accountByEmail(k.sana.email)).toBeUndefined();
     });
   });
 
@@ -103,12 +103,12 @@ describe("[P4] leaving: wiping a workspace removes everything", () => {
     let id: string;
     let before: { people: number };
     let out: { status: number; json: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-    let jovialEmail: string;
-    let smrutiEmail: string;
+    let janviEmail: string;
+    let sanaEmail: string;
     let ownerEmail: string;
     let stored: { id: string; name_enc: Buffer };
     let wrapped: { dataKeyWrapped: Bytes; logKeyWrapped: Bytes };
-    let sessionOfJovial: Awaited<ReturnType<TestPlatform["signIn"]>>;
+    let sessionOfJanvi: Awaited<ReturnType<TestPlatform["signIn"]>>;
     let stays: string;
 
     beforeAll(async () => {
@@ -122,9 +122,9 @@ describe("[P4] leaving: wiping a workspace removes everything", () => {
       id = row.id;
       names = row.placement.data as Names;
       ownerEmail = k.owner.email;
-      jovialEmail = k.jovial.email;
-      smrutiEmail = k.smruti.email;
-      sessionOfJovial = k.jovial;
+      janviEmail = k.janvi.email;
+      sanaEmail = k.sana.email;
+      sessionOfJanvi = k.janvi;
       wrapped = {
         dataKeyWrapped: row.dataKeyWrapped!.slice(),
         logKeyWrapped: row.logKeyWrapped!.slice(),
@@ -197,13 +197,13 @@ describe("[P4] leaving: wiping a workspace removes everything", () => {
     it("removes the people who belonged nowhere else, and keeps an account that has another workspace", async () => {
       const ctl = p.runtime.deps.control;
       expect(await ctl.accountByEmail(ownerEmail)).toBeDefined();
-      expect(await ctl.accountByEmail(jovialEmail)).toBeUndefined();
-      expect(await ctl.accountByEmail(smrutiEmail)).toBeUndefined();
+      expect(await ctl.accountByEmail(janviEmail)).toBeUndefined();
+      expect(await ctl.accountByEmail(sanaEmail)).toBeUndefined();
       // A browser still holding their session is simply signed out.
-      expect((await sessionOfJovial.get("/api/me")).json.account).toBeNull();
-      expect((await sessionOfJovial.get(`/api/w/${stays}/bootstrap`)).status).toBe(401);
+      expect((await sessionOfJanvi.get("/api/me")).json.account).toBeNull();
+      expect((await sessionOfJanvi.get(`/api/w/${stays}/bootstrap`)).status).toBe(401);
       expect(
-        (await sessionOfJovial.post("/api/workspaces", { slug: "back", name: "x" })).status,
+        (await sessionOfJanvi.post("/api/workspaces", { slug: "back", name: "x" })).status,
       ).toBe(401);
     });
 
@@ -227,10 +227,10 @@ describe("[P4] leaving: wiping a workspace removes everything", () => {
         slug,
         "Kitchen",
         ownerEmail,
-        jovialEmail,
-        smrutiEmail,
-        "Jovial",
-        "Smruti",
+        janviEmail,
+        sanaEmail,
+        "Janvi",
+        "Sana",
         "Owner",
         names.database,
       ])
@@ -580,7 +580,7 @@ describe("[P3] stopping writes before copying", () => {
         });
         expect(refused.status).toBe(422);
         expect(refused.json.error.message).toMatch(/read-only/);
-        expect((await k.jovial.get(`${w}/bootstrap`)).status).toBe(200);
+        expect((await k.janvi.get(`${w}/bootstrap`)).status).toBe(200);
 
         await unfreezeWorkspace(owner);
         expect(

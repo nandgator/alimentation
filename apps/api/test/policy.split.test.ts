@@ -45,10 +45,10 @@ const day = (fx: Fixture, date: string) => {
 
 describe("rules that apply from the day they are saved, and rules that apply from the first of a month", () => {
   let fx: Fixture;
-  let jovial: Actor;
+  let janvi: Actor;
   beforeAll(async () => {
     fx = await makeFixture();
-    ({ jovial } = await seedSpec(fx));
+    ({ janvi } = await seedSpec(fx));
   });
   afterAll(async () => {
     await fx.close();
@@ -114,7 +114,7 @@ describe("rules that apply from the day they are saved, and rules that apply fro
     // The 20 October version charges half a day for a leave from November; October's bill is as it was.
     const before = await fx.svc.addLog(fx.admin, {
       date: "2026-10-22",
-      personId: jovial.personId,
+      personId: janvi.personId,
       allConsumers: false,
       action: "Leave",
       serviceId: null,
@@ -122,7 +122,7 @@ describe("rules that apply from the day they are saved, and rules that apply fro
       qty: null,
     });
     expect(before).toBeDefined();
-    const s = (await fx.svc.statements(fx.admin, ["2026-10"], jovial.personId)) as {
+    const s = (await fx.svc.statements(fx.admin, ["2026-10"], janvi.personId)) as {
       leaveAmount: number;
     }[];
     expect(s[0]!.leaveAmount).toBe(0);
@@ -136,7 +136,7 @@ describe("rules that apply from the day they are saved, and rules that apply fro
     expect((await thrown(fx.svc.addPolicy(fx.admin, "2026-11-05", policy({})))).code).toBe(
       "invalid",
     );
-    expect((await thrown(fx.svc.addPolicy(jovial, undefined, policy({})))).status).toBe(403);
+    expect((await thrown(fx.svc.addPolicy(janvi, undefined, policy({})))).status).toBe(403);
     // A later first is allowed.
     await fx.svc.addPolicy(fx.admin, "2026-12-01", policy({ leave: { chargeBps: 100 } }));
     expect((await versions(fx)).at(-1)).toMatchObject({ eff: "2026-10-21", bill: "2026-12-01" });
@@ -154,7 +154,7 @@ describe("rules that apply from the day they are saved, and rules that apply fro
   it("starts the billing rules next month when this month is closed", async () => {
     const closed = await makeFixture();
     try {
-      const { jovial: j } = await seedSpec(closed);
+      const { janvi: j } = await seedSpec(closed);
       await closed.svc.closeMonth(closed.admin, "2026-10", j.personId);
       day(closed, "2026-10-26");
       await closed.svc.addPolicy(closed.admin, undefined, policy({ holidays: { count: "all" } }));

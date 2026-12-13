@@ -11,15 +11,15 @@ import {
 import { whole } from "../src/quantity.ts";
 
 const ROLES: Record<string, Role> = {
-  jovial: "consumer",
-  smruti: "consumer",
+  janvi: "consumer",
+  sana: "consumer",
   admin: "admin",
   maple: "supplier",
 };
-const NAMES: Record<string, string> = { jovial: "Jovial", smruti: "Smruti" };
+const NAMES: Record<string, string> = { janvi: "Janvi", sana: "Sana" };
 const ITEMS: Record<string, string> = { thali: "Thali", curd: "Curd", rice: "Rice" };
 const SERVICES: Record<string, string> = { lunch: "Lunch", dinner: "Dinner" };
-const CLAIMS = { c1: { consumerId: "jovial", amount: 100_000, forMonth: "2026-10-01" } };
+const CLAIMS = { c1: { consumerId: "janvi", amount: 100_000, forMonth: "2026-10-01" } };
 
 /** What the person reading may know. A member knows no one's name but their own. */
 const as = (
@@ -43,7 +43,7 @@ const row = (over: Partial<AuditRow>): AuditRow => ({
   table: "log_entry",
   rowId: "x",
   action: "INSERT",
-  actor: "jovial",
+  actor: "janvi",
   at: "2026-10-14T10:00:00Z",
   before: null,
   after: null,
@@ -52,7 +52,7 @@ const row = (over: Partial<AuditRow>): AuditRow => ({
 
 const entry = {
   on_date: "2026-10-14",
-  person_id: "jovial",
+  person_id: "janvi",
   all_consumers: false,
   action: "Leave",
   service_id: null,
@@ -75,18 +75,18 @@ describe("how late an entry is", () => {
 
 describe("who did it, as the reader may know them", () => {
   it('says "You" for the reader, a role for staff and a name only if the reader may know it', () => {
-    const member = as("jovial");
-    expect(whoLabel("jovial", member)).toBe("You");
+    const member = as("janvi");
+    expect(whoLabel("janvi", member)).toBe("You");
     expect(whoLabel("admin", member)).toBe("The admin");
     expect(whoLabel("maple", member)).toBe("The cook");
-    expect(whoLabel("smruti", member)).toBe("Someone");
-    expect(whoLabel("smruti", as("maple", ["jovial", "smruti"]))).toBe("Smruti");
+    expect(whoLabel("sana", member)).toBe("Someone");
+    expect(whoLabel("sana", as("maple", ["janvi", "sana"]))).toBe("Sana");
     expect(whoLabel(null, member)).toBe("The kitchen’s rules");
   });
 });
 
 describe("the trail in words", () => {
-  const me = as("jovial");
+  const me = as("janvi");
 
   it("tells a member what they did, in the first person", () => {
     expect(describeAudit(row({ after: entry }), me)).toBe("You logged Leave on 14-Oct-2026.");
@@ -139,20 +139,20 @@ describe("the trail in words", () => {
     expect(describeAudit(row({ actor: "admin", action: "DELETE", before: entry }), me)).toBe(
       "The admin removed your Leave entry for 14-Oct-2026.",
     );
-    expect(describeAudit(row({ actor: "jovial", action: "DELETE", before: entry }), me)).toBe(
+    expect(describeAudit(row({ actor: "janvi", action: "DELETE", before: entry }), me)).toBe(
       "You removed your Leave entry for 14-Oct-2026.",
     );
   });
 
   it("shows the supplier a member’s name, and a member only themselves", () => {
-    const supplier = as("maple", ["jovial", "smruti"]);
+    const supplier = as("maple", ["janvi", "sana"]);
     expect(describeAudit(row({ after: entry }), supplier)).toBe(
-      "Jovial logged Leave on 14-Oct-2026.",
+      "Janvi logged Leave on 14-Oct-2026.",
     );
     expect(describeAudit(row({ actor: "admin", after: entry }), supplier)).toBe(
-      "The admin logged Leave on 14-Oct-2026 for Jovial.",
+      "The admin logged Leave on 14-Oct-2026 for Janvi.",
     );
-    expect(describeAudit(row({ actor: "admin", after: entry }), as("smruti"))).toBe(
+    expect(describeAudit(row({ actor: "admin", after: entry }), as("sana"))).toBe(
       "The admin logged Leave on 14-Oct-2026 for a member.",
     );
   });
@@ -169,7 +169,7 @@ describe("the trail in words", () => {
 
   it("words a claim from filing to decision to reversal", () => {
     const claim = {
-      consumer_id: "jovial",
+      consumer_id: "janvi",
       amount: 100_000,
       for_month: "2026-10-01",
       method: "UPI",
@@ -209,7 +209,7 @@ describe("the trail in words", () => {
       row({
         table: "settlement",
         actor: "admin",
-        after: { consumer_id: "jovial", for_month: "2026-10-01", type, amount },
+        after: { consumer_id: "janvi", for_month: "2026-10-01", type, amount },
       });
     expect(describeAudit(settle("Payment", 50_000), me)).toBe(
       "The admin recorded a payment of ₹500 on your Oct-26 bill.",
@@ -220,7 +220,7 @@ describe("the trail in words", () => {
     expect(describeAudit(settle("Query Resolved", null), me)).toBe(
       "The admin resolved the query on your Oct-26 bill.",
     );
-    const close = { consumer_id: "jovial", for_month: "2026-10-01", billed: 326_000 };
+    const close = { consumer_id: "janvi", for_month: "2026-10-01", billed: 326_000 };
     expect(describeAudit(row({ table: "month_close", actor: "admin", after: close }), me)).toBe(
       "The admin closed your Oct-26 bill at ₹3,260.",
     );
@@ -265,7 +265,7 @@ describe("the trail in words", () => {
     const upd = (now: object) =>
       row({
         table: "person",
-        rowId: "jovial",
+        rowId: "janvi",
         actor: "admin",
         action: "UPDATE",
         before: was,
@@ -281,7 +281,7 @@ describe("the trail in words", () => {
     expect(describeAudit(upd({}), me)).toBeNull();
     expect(
       describeAudit(
-        row({ table: "person", rowId: "jovial", actor: "admin", after: { ...was } }),
+        row({ table: "person", rowId: "janvi", actor: "admin", after: { ...was } }),
         me,
       ),
     ).toBe("The admin added you to the kitchen, billed from 01-Oct-2026.");
@@ -292,7 +292,7 @@ describe("the trail in words", () => {
     );
     expect(
       describeAudit(
-        row({ table: "person", rowId: "jovial", actor: "admin", after: { ...was } }),
+        row({ table: "person", rowId: "janvi", actor: "admin", after: { ...was } }),
         plain,
       ),
     ).toBe("The admin added you to the kitchen, counted from 01-Oct-2026.");
@@ -340,8 +340,8 @@ describe("the trail in words", () => {
   });
 
   describe("with several services", () => {
-    const many = as("jovial", ["jovial"], true);
-    const one = as("jovial");
+    const many = as("janvi", ["janvi"], true);
+    const one = as("janvi");
     const at = (patch: Record<string, unknown>) => ({ ...entry, ...patch });
 
     it("names the service only where there are several", () => {
@@ -406,7 +406,7 @@ describe("the trail in words", () => {
     });
     it("words enrolment, but only where there is a choice", () => {
       const enrolled = {
-        person_id: "jovial",
+        person_id: "janvi",
         service_id: "dinner",
         active_from: "2026-10-01",
         active_to: null,
@@ -503,7 +503,7 @@ describe("the trail in words", () => {
 
   it("writes an amount in the kitchen's own currency, grouped the way its language groups", () => {
     const claim = {
-      consumer_id: "jovial",
+      consumer_id: "janvi",
       amount: 123456700,
       for_month: "2026-10-01",
       method: "Cash",
@@ -552,7 +552,7 @@ describe("the trail in words", () => {
           before: { time_zone: "Asia/Kolkata" },
           after: { time_zone: "Asia/Dubai" },
         }),
-        as("jovial"),
+        as("janvi"),
       ),
     ).toBe("The admin changed the kitchen’s time zone to Asia/Dubai.");
     expect(

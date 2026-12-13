@@ -58,12 +58,12 @@ describe("keys for AI agents", () => {
   };
   const leave = (date: string) => ({
     date,
-    personId: k.ids.jovial,
+    personId: k.ids.janvi,
     action: "Leave",
   });
 
   it("is made by a person for the role they are using, shown once, and kept only as a hash", async () => {
-    const made = await makeKey(k.jovial, { name: "Lunch bot", scopes: ["log"] });
+    const made = await makeKey(k.janvi, { name: "Lunch bot", scopes: ["log"] });
     expect(made.token).toMatch(/^alk_[A-Za-z0-9_-]{43}$/);
     expect(made.role).toBe("consumer");
     expect(made.scopes).toEqual(["read", "log"]);
@@ -72,15 +72,15 @@ describe("keys for AI agents", () => {
       -4,
     );
 
-    const mine = (await k.jovial.get(`${W}/agents`)).json.keys;
+    const mine = (await k.janvi.get(`${W}/agents`)).json.keys;
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ name: "Lunch bot", mine: true, revokedAt: null });
     expect(JSON.stringify(mine)).not.toContain(made.token);
     // Someone else sees none of it; the admin sees whose it is.
-    expect((await k.smruti.get(`${W}/agents`)).json.keys).toEqual([]);
+    expect((await k.sana.get(`${W}/agents`)).json.keys).toEqual([]);
     const seen = (await k.owner.get(`${W}/agents`)).json.keys;
     expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ mine: false, ownerEmail: `jovial-agent-kitchen@example.org` });
+    expect(seen[0]).toMatchObject({ mine: false, ownerEmail: `janvi-agent-kitchen@example.org` });
 
     const db = new pg.Pool({ connectionString: p.controlOwnerUrl, max: 1 });
     try {
@@ -100,22 +100,22 @@ describe("keys for AI agents", () => {
       { name: "x", days: 400 },
       { name: "x", scopes: ["money"] },
     ])
-      expect((await k.smruti.post(`${W}/agents`, bad)).status, JSON.stringify(bad)).toBe(422);
-    for (let i = 0; i < 5; i++) await makeKey(k.smruti, { name: `key ${i}`, days: 1 });
-    const sixth = await k.smruti.post(`${W}/agents`, { name: "one too many" });
+      expect((await k.sana.post(`${W}/agents`, bad)).status, JSON.stringify(bad)).toBe(422);
+    for (let i = 0; i < 5; i++) await makeKey(k.sana, { name: `key ${i}`, days: 1 });
+    const sixth = await k.sana.post(`${W}/agents`, { name: "one too many" });
     expect(sixth.status).toBe(422);
     expect(sixth.json.error.message).toMatch(/5 keys/);
     expect((await p.anonymous().post(`${W}/agents`, { name: "x" })).status).toBe(401);
   });
 
   it("acts as that person, in that role, in that kitchen, whatever else it asks for", async () => {
-    const { token } = await makeKey(k.jovial, { name: "Reader" });
+    const { token } = await makeKey(k.janvi, { name: "Reader" });
     const a = withKey(token);
     const boot = (await a.get(`${W}/bootstrap`)).json;
-    expect(boot.me).toMatchObject({ role: "consumer", name: "Jovial" });
+    expect(boot.me).toMatchObject({ role: "consumer", name: "Janvi" });
     expect(boot.roles).toEqual(["consumer"]);
     // The same books a person in that role sees: their own statement and no one else's.
-    expect(boot.statements.map((s: { personId: string }) => s.personId)).toEqual([k.ids.jovial]);
+    expect(boot.statements.map((s: { personId: string }) => s.personId)).toEqual([k.ids.janvi]);
     // The role is the key's. Asking to act as another is not heard.
     const asked = await p.anonymous().req("GET", `${W}/bootstrap`, undefined, {
       authorization: `Bearer ${token}`,
@@ -136,7 +136,7 @@ describe("keys for AI agents", () => {
   });
 
   it("refuses a key that is wrong, was ended, or is not a key", async () => {
-    const { token, id } = await makeKey(k.jovial, { name: "Soon over" });
+    const { token, id } = await makeKey(k.janvi, { name: "Soon over" });
     const ok = (await withKey(token).get(`${W}/bootstrap`)).status;
     expect(ok).toBe(200);
     const swapped = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
@@ -148,20 +148,18 @@ describe("keys for AI agents", () => {
       expect(r.json.error.code).toBe("bad_key");
     }
     // A bad key is not taken for a sign-in, nor ignored for one: a session alongside it does not rescue it.
-    const both = await k.jovial.get(`${W}/bootstrap`, { authorization: `Bearer ${swapped}` });
+    const both = await k.janvi.get(`${W}/bootstrap`, { authorization: `Bearer ${swapped}` });
     expect(both.status).toBe(401);
-    expect((await k.jovial.req("DELETE", `${W}/agents/${id}`)).status).toBe(204);
+    expect((await k.janvi.req("DELETE", `${W}/agents/${id}`)).status).toBe(204);
     const gone = await withKey(token).get(`${W}/bootstrap`);
     expect(gone.status).toBe(401);
     expect(gone.json.error.code).toBe("bad_key");
   });
 
   it("holds a key to its scopes, and leaves to a person what is a person’s", async () => {
-    const reader = withKey((await makeKey(k.jovial, { name: "Reads only" })).token);
-    const logger = withKey((await makeKey(k.jovial, { name: "Logs", scopes: ["log"] })).token);
-    const claimer = withKey(
-      (await makeKey(k.jovial, { name: "Claims", scopes: ["claims"] })).token,
-    );
+    const reader = withKey((await makeKey(k.janvi, { name: "Reads only" })).token);
+    const logger = withKey((await makeKey(k.janvi, { name: "Logs", scopes: ["log"] })).token);
+    const claimer = withKey((await makeKey(k.janvi, { name: "Claims", scopes: ["claims"] })).token);
 
     expect((await reader.post(`${W}/log/check`, leave("2026-10-28"))).status).toBe(200);
     const noLog = await reader.post(`${W}/log`, leave("2026-10-28"));
@@ -174,7 +172,7 @@ describe("keys for AI agents", () => {
     expect((await logger.del(`${W}/log/${added.json.id}`)).status).toBe(204);
 
     const claim = {
-      consumerId: k.ids.jovial,
+      consumerId: k.ids.janvi,
       paidAt: "2026-10-22",
       forMonth: "2026-10",
       amount: 5000,
@@ -257,7 +255,7 @@ describe("what an agent does is on the record", () => {
   beforeAll(async () => {
     p = await makePlatform();
     k = await seedKitchen(p, "marked-kitchen", "marked-owner@example.org");
-    const made = await k.jovial.post(`${w}/agents`, {
+    const made = await k.janvi.post(`${w}/agents`, {
       name: "Lunch bot",
       scopes: ["log", "claims"],
     });
@@ -278,26 +276,26 @@ describe("what an agent does is on the record", () => {
   it("says so in History, in words, to the person it was done for, and not when they did it themselves", async () => {
     const logged = await agent("POST", `${w}/log`, {
       date: "2026-10-28",
-      personId: k.ids.jovial,
+      personId: k.ids.janvi,
       action: "Leave",
     });
     expect(logged.status, JSON.stringify(logged.json)).toBe(201);
     const claimed = await agent("POST", `${w}/claims`, {
-      consumerId: k.ids.jovial,
+      consumerId: k.ids.janvi,
       paidAt: "2026-10-22",
       forMonth: "2026-10",
       amount: 7000,
       method: "UPI",
     });
     expect(claimed.status).toBe(201);
-    const own = await k.jovial.post(`${w}/log`, {
+    const own = await k.janvi.post(`${w}/log`, {
       date: "2026-10-29",
-      personId: k.ids.jovial,
+      personId: k.ids.janvi,
       action: "Leave",
     });
     expect(own.status).toBe(201);
 
-    const events = (await k.jovial.get(`${w}/history`)).json.events.map(
+    const events = (await k.janvi.get(`${w}/history`)).json.events.map(
       (e: { text: string }) => e.text,
     );
     const [mine, theirs, theClaim] = [
@@ -310,7 +308,7 @@ describe("what an agent does is on the record", () => {
     expect(mine).toMatch(/^You logged Leave on 29-Oct-2026/);
     expect(mine).not.toContain("agent");
     // Someone it was not about is not told.
-    const hers = (await k.smruti.get(`${w}/history`)).json.events.map(
+    const hers = (await k.sana.get(`${w}/history`)).json.events.map(
       (e: { text: string }) => e.text,
     );
     expect(hers.join(" ")).not.toContain("Lunch bot");
@@ -319,7 +317,7 @@ describe("what an agent does is on the record", () => {
       (e: { text: string }) => e.text,
     );
     expect(admin.find((t: string) => t.includes("28-Oct"))).toMatch(
-      /^Jovial, through the agent “Lunch bot”, logged Leave/,
+      /^Janvi, through the agent “Lunch bot”, logged Leave/,
     );
     const trail = (await k.owner.get(`${w}/audit`)).json as {
       table: string;
@@ -330,7 +328,7 @@ describe("what an agent does is on the record", () => {
     expect(marked.length).toBeGreaterThanOrEqual(2);
     for (const r of marked) {
       expect(r.via).toEqual({ agent: { id: keyId, name: "Lunch bot" } });
-      expect(r.actor).toBe(k.ids.jovial);
+      expect(r.actor).toBe(k.ids.janvi);
     }
     expect(trail.filter((r) => r.via === null).length).toBeGreaterThan(marked.length);
   });
@@ -382,7 +380,7 @@ describe("what an agent does is on the record", () => {
     expect(now[0].via).toEqual({ agent: { id: keyId, name: "Lunch bot" } });
     // And History still says it.
     p.clock.now = new Date(p.clock.now.getTime() + 120_000);
-    const after = (await k.jovial.get(`${w}/history`)).json.events.map(
+    const after = (await k.janvi.get(`${w}/history`)).json.events.map(
       (e: { text: string }) => e.text,
     );
     expect(after.join(" ")).toContain("through the agent “Lunch bot”");
@@ -399,8 +397,8 @@ describe("the MCP server", () => {
   beforeAll(async () => {
     p = await makePlatform();
     k = await seedKitchen(p, "mcp-kitchen", "mcp-owner@example.org");
-    readOnly = (await k.jovial.post(`${w}/agents`, { name: "Reader" })).json.token;
-    logs = (await k.jovial.post(`${w}/agents`, { name: "Logger", scopes: ["log"] })).json.token;
+    readOnly = (await k.janvi.post(`${w}/agents`, { name: "Reader" })).json.token;
+    logs = (await k.janvi.post(`${w}/agents`, { name: "Logger", scopes: ["log"] })).json.token;
   });
   afterAll(async () => p.destroy());
   beforeEach(() => {
@@ -557,7 +555,7 @@ describe("the MCP server", () => {
       arguments: { date: day, action: "Plate", dish: "Roti", portion: 5 },
     });
     expect(done.json.result.isError, done.json.result.content?.[0]?.text).toBe(false);
-    const row = (await k.jovial.get(`${w}/log?from=${day}&to=${day}`)).json[0];
+    const row = (await k.janvi.get(`${w}/log?from=${day}&to=${day}`)).json[0];
     expect(row).toMatchObject({
       action: "Plate",
       qty: whole(5),
@@ -660,13 +658,13 @@ describe("the MCP server", () => {
     const added = (
       await call(logs, "tools/call", {
         name: "post_log",
-        arguments: { date: "2026-10-28", personId: k.ids.jovial, action: "Leave" },
+        arguments: { date: "2026-10-28", personId: k.ids.janvi, action: "Leave" },
       })
     ).json.result;
     expect(added.isError).toBe(false);
     const id = JSON.parse(added.content[0].text).id as string;
     // It is marked as the agent's, the same as through the API.
-    const history = (await k.jovial.get(`${w}/history`)).json.events.map(
+    const history = (await k.janvi.get(`${w}/history`)).json.events.map(
       (e: { text: string }) => e.text,
     );
     expect(history.find((t: string) => t.includes("28-Oct"))).toMatch(/through the agent “Logger”/);
@@ -678,7 +676,7 @@ describe("the MCP server", () => {
   it("says a service and an item by name, in any case, and turns them into ids", async () => {
     const text = (r: { json: { result: { content: { text: string }[] } } }) =>
       JSON.parse(r.json.result.content[0]!.text);
-    const day = { date: "2026-10-28", personId: k.ids.jovial };
+    const day = { date: "2026-10-28", personId: k.ids.janvi };
     // The only service is taken when none is named; "bhakri" is the add-on whatever its case.
     const checked = await call(logs, "tools/call", {
       name: "post_log_check",
@@ -711,9 +709,9 @@ describe("the MCP server", () => {
       service_id: lunch,
       item_id: k.catalogue.chapati,
       qty: whole(2),
-      person_id: k.ids.jovial,
+      person_id: k.ids.janvi,
     });
-    const history = (await k.jovial.get(`${w}/history`)).json.events.map(
+    const history = (await k.janvi.get(`${w}/history`)).json.events.map(
       (e: { text: string }) => e.text,
     );
     expect(history.some((t: string) => /logged Extra Chapati ×2 on 27-Oct-2026/.test(t))).toBe(
@@ -754,7 +752,7 @@ describe("the MCP server", () => {
     const none = await say({ action: "Dance" });
     expect(none.isError).toBe(true);
     expect(none.text).toContain("The action must be one of");
-    const mine = (await k.jovial.get(`${w}/log?from=2026-10-28&to=2026-10-28`)).json;
+    const mine = (await k.janvi.get(`${w}/log?from=2026-10-28&to=2026-10-28`)).json;
     expect(mine.filter((e: { itemId: string | null }) => e.itemId !== null)).toEqual([]);
   });
 
@@ -771,7 +769,7 @@ describe("the MCP server", () => {
     const got = (await call(readOnly, "tools/call", { name: "get_catalogue", arguments: {} })).json
       .result;
     expect(got.isError).toBe(false);
-    expect(JSON.parse(got.content[0].text)).toEqual((await k.jovial.get(`${w}/catalogue`)).json);
+    expect(JSON.parse(got.content[0].text)).toEqual((await k.janvi.get(`${w}/catalogue`)).json);
     for (const route of [
       "POST /api/w/:slug/catalogue",
       "PATCH /api/w/:slug/catalogue/:id",
@@ -816,7 +814,7 @@ describe("the MCP server", () => {
     );
 
   it("lists only the prompts the key’s scopes can do all of", async () => {
-    const claims = (await k.jovial.post(`${w}/agents`, { name: "Payer", scopes: ["claims"] })).json
+    const claims = (await k.janvi.post(`${w}/agents`, { name: "Payer", scopes: ["claims"] })).json
       .token as string;
     const reads = ["whats-my-balance", "month-end-summary", "am-i-square-for-the-month"];
     expect(await promptNames(readOnly)).toEqual(reads);
@@ -885,8 +883,8 @@ describe("the MCP server", () => {
   });
 
   it("gives the payment prompt its amount, method and month", async () => {
-    const claims = (await k.jovial.post(`${w}/agents`, { name: "Payer 2", scopes: ["claims"] }))
-      .json.token as string;
+    const claims = (await k.janvi.post(`${w}/agents`, { name: "Payer 2", scopes: ["claims"] })).json
+      .token as string;
     const ok = (
       await call(claims, "prompts/get", {
         name: "mark-payment-made",
@@ -934,29 +932,29 @@ describe("the MCP server", () => {
       .json.result.contents[0];
     // The services come with the menus, so that the ids in a menu can be read.
     expect(JSON.parse(menu.text)).toEqual({
-      services: (await k.jovial.get(`${w}/services`)).json,
-      menus: (await k.jovial.get(`${w}/menus`)).json,
+      services: (await k.janvi.get(`${w}/services`)).json,
+      menus: (await k.janvi.get(`${w}/menus`)).json,
     });
     const served = (
       await call(readOnly, "resources/read", { uri: "alimentation://kitchen/catalogue" })
     ).json.result.contents[0];
     expect(JSON.parse(served.text)).toEqual({
-      services: (await k.jovial.get(`${w}/services`)).json,
-      items: (await k.jovial.get(`${w}/catalogue`)).json,
+      services: (await k.janvi.get(`${w}/services`)).json,
+      items: (await k.janvi.get(`${w}/catalogue`)).json,
     });
     const prices = (
       await call(readOnly, "resources/read", { uri: "alimentation://kitchen/prices" })
     ).json.result.contents[0];
-    expect(JSON.parse(prices.text)).toEqual((await k.jovial.get(`${w}/rate-cards`)).json);
+    expect(JSON.parse(prices.text)).toEqual((await k.janvi.get(`${w}/rate-cards`)).json);
     const hol = (await call(readOnly, "resources/read", { uri: "alimentation://kitchen/holidays" }))
       .json.result.contents[0];
-    expect(JSON.parse(hol.text)).toEqual((await k.jovial.get(`${w}/bootstrap`)).json.holidays);
+    expect(JSON.parse(hol.text)).toEqual((await k.janvi.get(`${w}/bootstrap`)).json.holidays);
 
     const ledger = (
       await call(readOnly, "resources/read", { uri: "alimentation://kitchen/ledger/2026-10" })
     ).json.result.contents[0];
     expect(JSON.parse(ledger.text)).toEqual(
-      (await k.jovial.get(`${w}/ledger?month=2026-10&person=${k.ids.jovial}`)).json,
+      (await k.janvi.get(`${w}/ledger?month=2026-10&person=${k.ids.janvi}`)).json,
     );
   });
 
@@ -997,24 +995,24 @@ describe("the MCP server", () => {
 
     // A key shows its own kitchen's books at the same address, and another kitchen's key shows that kitchen's.
     const other = await seedKitchen(p, "mcp-other", "mcp-other-owner@example.org");
-    const theirs = (await other.jovial.post("/api/w/mcp-other/agents", { name: "Theirs" })).json
+    const theirs = (await other.janvi.post("/api/w/mcp-other/agents", { name: "Theirs" })).json
       .token as string;
     const mine = (
       await call(readOnly, "resources/read", { uri: "alimentation://kitchen/holidays" })
     ).json.result.contents[0].text;
     const there = (await call(theirs, "resources/read", { uri: "alimentation://kitchen/holidays" }))
       .json.result.contents[0].text;
-    expect(JSON.parse(mine)).toEqual((await k.jovial.get(`${w}/bootstrap`)).json.holidays);
+    expect(JSON.parse(mine)).toEqual((await k.janvi.get(`${w}/bootstrap`)).json.holidays);
     expect(JSON.parse(there)).toEqual(
-      (await other.jovial.get("/api/w/mcp-other/bootstrap")).json.holidays,
+      (await other.janvi.get("/api/w/mcp-other/bootstrap")).json.holidays,
     );
 
     // Without a key, or with one that has ended, it is refused as any other call is.
     expect(
       (await call(null, "resources/read", { uri: "alimentation://kitchen/guide" })).status,
     ).toBe(401);
-    const ended = (await k.jovial.post(`${w}/agents`, { name: "Ended" })).json;
-    await k.jovial.req("DELETE", `${w}/agents/${ended.id}`);
+    const ended = (await k.janvi.post(`${w}/agents`, { name: "Ended" })).json;
+    await k.janvi.req("DELETE", `${w}/agents/${ended.id}`);
     expect(
       (await call(ended.token, "resources/read", { uri: "alimentation://kitchen/guide" })).status,
     ).toBe(401);
@@ -1024,7 +1022,7 @@ describe("the MCP server", () => {
     const member = (
       await call(readOnly, "resources/read", { uri: "alimentation://kitchen/ledger/2026-10" })
     ).json.result.contents[0].text;
-    expect(member).not.toContain(k.ids.smruti);
+    expect(member).not.toContain(k.ids.sana);
     const adminKey = (await k.owner.post(`${w}/agents`, { name: "Admin reader" })).json
       .token as string;
     const boot = JSON.parse(
@@ -1059,7 +1057,7 @@ describe("the MCP server", () => {
     expect(d.values.length).toBeGreaterThan(5);
     expect(d.values.length).toBeLessThanOrEqual(100);
     const { weekdayOf } = await import("@alimentation/core");
-    const boot = (await k.jovial.get(`${w}/bootstrap`)).json;
+    const boot = (await k.janvi.get(`${w}/bootstrap`)).json;
     for (const day of d.values as string[]) {
       expect(boot.policy.workingDays, day).toContain(weekdayOf(day));
       expect(day >= boot.today).toBe(true);
@@ -1103,8 +1101,8 @@ describe("the MCP server", () => {
       "Veg",
     ]);
 
-    const claims = (await k.jovial.post(`${w}/agents`, { name: "Payer 3", scopes: ["claims"] }))
-      .json.token as string;
+    const claims = (await k.janvi.post(`${w}/agents`, { name: "Payer 3", scopes: ["claims"] })).json
+      .token as string;
     const pm = (await complete(claims, promptRef("mark-payment-made"), "method", "u")).result
       .completion;
     expect(pm).toEqual({ values: ["UPI"], total: 1, hasMore: false });
@@ -1137,7 +1135,7 @@ describe("the MCP server", () => {
     const bad = (
       await call(logs, "tools/call", {
         name: "post_log",
-        arguments: { date: "2026-10-25", personId: k.ids.jovial, action: "Leave" },
+        arguments: { date: "2026-10-25", personId: k.ids.janvi, action: "Leave" },
       })
     ).json.result;
     expect(bad.isError).toBe(true);
@@ -1175,21 +1173,21 @@ describe("the end of a key", () => {
   const make = async (who: Client, body: object) => (await who.post(`${w}/agents`, body)).json;
 
   it("comes when the admin ends it, and not when someone else tries", async () => {
-    const { token, id } = await make(k.jovial, { name: "Jovial’s" });
+    const { token, id } = await make(k.janvi, { name: "Janvi’s" });
     expect((await use(token)).status).toBe(200);
     // Another member cannot, and cannot tell whether it exists.
-    expect((await k.smruti.req("DELETE", `${w}/agents/${id}`)).status).toBe(404);
+    expect((await k.sana.req("DELETE", `${w}/agents/${id}`)).status).toBe(404);
     expect((await use(token)).status).toBe(200);
     expect((await k.owner.req("DELETE", `${w}/agents/${id}`)).status).toBe(204);
     expect((await use(token)).status).toBe(401);
     expect((await k.owner.req("DELETE", `${w}/agents/${id}`)).status).toBe(404);
     // It stays in the list, ended, so there is a record that it was.
-    const listed = (await k.jovial.get(`${w}/agents`)).json.keys.find(
+    const listed = (await k.janvi.get(`${w}/agents`)).json.keys.find(
       (x: { id: string }) => x.id === id,
     );
     expect(listed.revokedAt).not.toBeNull();
     // A key cannot end itself, or another, or make one: those are a person's.
-    const { token: other } = await make(k.smruti, { name: "Smruti’s" });
+    const { token: other } = await make(k.sana, { name: "Sana’s" });
     const r = await p
       .anonymous()
       .req("DELETE", `${w}/agents/${id}`, undefined, { authorization: `Bearer ${other}` });
@@ -1197,7 +1195,7 @@ describe("the end of a key", () => {
   });
 
   it("comes by itself, at the end of the days it was given", async () => {
-    const { token } = await make(k.smruti, { name: "Short", days: 2 });
+    const { token } = await make(k.sana, { name: "Short", days: 2 });
     expect((await use(token)).status).toBe(200);
     p.clock.now = new Date(p.clock.now.getTime() + 3 * 86_400_000);
     expect((await use(token)).status).toBe(401);

@@ -128,18 +128,18 @@ describe("a kitchen that has not said what it serves", () => {
 describe("the home kitchen, set up through the service", () => {
   let fx: Fixture;
   let ids: Awaited<ReturnType<typeof setUpHomeService>>;
-  let jovial: Actor;
+  let janvi: Actor;
   beforeAll(async () => {
     fx = await makeFixture();
     fx.clock.now = at("2026-09-30T06:00:00Z");
     ids = await setUpHomeService(fx);
-    jovial = await fx.addConsumer("Jovial");
+    janvi = await fx.addConsumer("Janvi");
     fx.clock.now = at("2026-10-24T06:00:00Z");
   });
   afterAll(async () => fx.close());
 
   it("lists the catalogue with the prices in force, and none for a kitchen without money", async () => {
-    const items = await fx.svc.listCatalogue(jovial);
+    const items = await fx.svc.listCatalogue(janvi);
     const veg = items.find((i) => i.id === ids.veg);
     expect(veg).toMatchObject({
       kind: "meal",
@@ -165,11 +165,11 @@ describe("the home kitchen, set up through the service", () => {
     const before = (await fx.svc.statements(
       fx.admin,
       ["2026-10"],
-      jovial.personId,
+      janvi.personId,
     )) as StatementDto[];
     await fx.svc.addLog(
-      jovial,
-      entry(jovial, "2026-10-27", {
+      janvi,
+      entry(janvi, "2026-10-27", {
         action: "Extra",
         serviceId: ids.lunch,
         itemId: ids.bhakri,
@@ -177,13 +177,13 @@ describe("the home kitchen, set up through the service", () => {
       }),
     );
     await fx.svc.updateItem(fx.admin, ids.bhakri, { name: "Jowar roti" });
-    const history = (await fx.svc.history(jovial, { limit: 50 })).events.map((e) => e.text);
+    const history = (await fx.svc.history(janvi, { limit: 50 })).events.map((e) => e.text);
     expect(history.some((t) => t.includes("Jowar roti") && t.includes("27-Oct-2026"))).toBe(true);
     expect(history.some((t) => t.includes("Bhakri") && t.includes("27-Oct-2026"))).toBe(false);
     const after = (await fx.svc.statements(
       fx.admin,
       ["2026-10"],
-      jovial.personId,
+      janvi.personId,
     )) as StatementDto[];
     expect(after[0]?.liveTotal).toBe((before[0]?.liveTotal ?? 0) + rupees(30));
     expect(
@@ -235,8 +235,8 @@ describe("the home kitchen, set up through the service", () => {
     // An extra of it is refused from that day on, and still allowed before.
     const extra = (date: string) =>
       fx.svc.addLog(
-        jovial,
-        entry(jovial, date, {
+        janvi,
+        entry(janvi, date, {
           action: "Extra",
           serviceId: ids.lunch,
           itemId: ids.chapati,
@@ -246,11 +246,7 @@ describe("the home kitchen, set up through the service", () => {
     expect(issues(await thrown(extra("2026-11-03")))).toContain("ITEM_ARCHIVED");
     await extra("2026-10-28");
     // History keeps naming it, and the bill keeps pricing it.
-    const bill = (await fx.svc.statements(
-      fx.admin,
-      ["2026-10"],
-      jovial.personId,
-    )) as StatementDto[];
+    const bill = (await fx.svc.statements(fx.admin, ["2026-10"], janvi.personId)) as StatementDto[];
     expect(bill[0]?.counts.addOns[ids.chapati]).toBe(whole(1));
   });
 
@@ -341,8 +337,8 @@ describe("a kitchen with a lunch and a dinner", () => {
   let veg = "";
   let nonVeg = "";
   let curd = "";
-  let jovial: Actor;
-  let smruti: Actor;
+  let janvi: Actor;
+  let sana: Actor;
 
   beforeAll(async () => {
     fx = await makeFixture();
@@ -373,8 +369,8 @@ describe("a kitchen with a lunch and a dinner", () => {
     // Two holidays, so that October has twenty working days: twelve with Veg and eight with Non Veg.
     for (const date of ["2026-10-02", "2026-10-20"])
       await svc.addHoliday(admin, { name: "Holiday", date, location: null, confirmed: true });
-    jovial = await fx.addConsumer("Jovial");
-    smruti = await fx.addConsumer("Smruti");
+    janvi = await fx.addConsumer("Janvi");
+    sana = await fx.addConsumer("Sana");
     fx.clock.now = at("2026-11-15T06:00:00Z");
   });
   afterAll(async () => fx.close());
@@ -385,7 +381,7 @@ describe("a kitchen with a lunch and a dinner", () => {
     (await fx.svc.ledger(fx.admin, m, who.personId)).rows as LedgerRow[];
 
   it("bills a member for every service they take, and the monthly fee once", async () => {
-    const s = await month(smruti, "2026-10");
+    const s = await month(sana, "2026-10");
     // October: 12 Veg days and 8 Non Veg days, in two services.
     expect(s.counts.meals).toBe(40);
     expect(s.counts.items).toEqual({ [veg]: 24, [nonVeg]: 16 });
@@ -400,32 +396,30 @@ describe("a kitchen with a lunch and a dinner", () => {
   });
 
   it("lets the admin say which services a member takes, replacing the list", async () => {
-    await fx.svc.setEnrolments(fx.admin, jovial.personId, [
+    await fx.svc.setEnrolments(fx.admin, janvi.personId, [
       { serviceId: lunch, activeFrom: "2026-10-01", activeTo: null },
     ]);
-    const mine = (await fx.svc.bootstrap(jovial, ["consumer"])).enrolments;
+    const mine = (await fx.svc.bootstrap(janvi, ["consumer"])).enrolments;
     expect(mine.map((e) => [e.serviceId, e.activeFrom, e.activeTo])).toEqual([
       [lunch, "2026-10-01", null],
     ]);
-    const s = await month(jovial, "2026-10");
+    const s = await month(janvi, "2026-10");
     expect(s.counts.meals).toBe(20);
     expect(s.mealsAmount).toBe(12 * rupees(150) + 8 * rupees(170));
     expect(s.feeAmount).toBe(rupees(40));
     // A member who does not take a service cannot log in it.
-    const e = await thrown(
-      fx.svc.addLog(jovial, entry(jovial, "2026-11-17", { serviceId: dinner })),
-    );
+    const e = await thrown(fx.svc.addLog(janvi, entry(janvi, "2026-11-17", { serviceId: dinner })));
     expect(issues(e)).toEqual(["NOT_ENROLLED"]);
     // Two rows for one service on overlapping days are refused, and so is a reversed span.
     const overlap = await thrown(
-      fx.svc.setEnrolments(fx.admin, jovial.personId, [
+      fx.svc.setEnrolments(fx.admin, janvi.personId, [
         { serviceId: lunch, activeFrom: "2026-10-01", activeTo: "2026-10-31" },
         { serviceId: lunch, activeFrom: "2026-10-31", activeTo: null },
       ]),
     );
     expect(issues(overlap)).toEqual(["DUPLICATE"]);
     const reversed = await thrown(
-      fx.svc.setEnrolments(fx.admin, jovial.personId, [
+      fx.svc.setEnrolments(fx.admin, janvi.personId, [
         { serviceId: lunch, activeFrom: "2026-10-10", activeTo: "2026-10-09" },
       ]),
     );
@@ -433,7 +427,7 @@ describe("a kitchen with a lunch and a dinner", () => {
     expect(
       issues(
         await thrown(
-          fx.svc.setEnrolments(fx.admin, jovial.personId, [
+          fx.svc.setEnrolments(fx.admin, janvi.personId, [
             {
               serviceId: "00000000-0000-4000-8000-00000000dead",
               activeFrom: "2026-10-10",
@@ -454,30 +448,30 @@ describe("a kitchen with a lunch and a dinner", () => {
       ),
     ).toEqual(["NOT_A_CONSUMER"]);
     // Giving the same list again changes nothing, and a gap is the member leaving for a while.
-    await fx.svc.setEnrolments(fx.admin, jovial.personId, [
+    await fx.svc.setEnrolments(fx.admin, janvi.personId, [
       { serviceId: lunch, activeFrom: "2026-10-01", activeTo: null },
     ]);
-    expect((await month(jovial, "2026-10")).counts.meals).toBe(20);
+    expect((await month(janvi, "2026-10")).counts.meals).toBe(20);
   });
 
   it("keeps a whole-day leave and a leave of one service apart, in the bill as well as in the rules", async () => {
-    const whole = entry(smruti, "2026-11-18", {});
-    await fx.svc.addLog(smruti, whole);
-    expect(issues(await thrown(fx.svc.addLog(smruti, { ...whole, serviceId: dinner })))).toEqual([
+    const whole = entry(sana, "2026-11-18", {});
+    await fx.svc.addLog(sana, whole);
+    expect(issues(await thrown(fx.svc.addLog(sana, { ...whole, serviceId: dinner })))).toEqual([
       "OVERLAPPING_SCOPE",
     ]);
-    expect(issues(await thrown(fx.svc.addLog(smruti, whole)))).toEqual(["DUPLICATE"]);
-    await fx.svc.addLog(smruti, entry(smruti, "2026-11-19", { serviceId: dinner }));
+    expect(issues(await thrown(fx.svc.addLog(sana, whole)))).toEqual(["DUPLICATE"]);
+    await fx.svc.addLog(sana, entry(sana, "2026-11-19", { serviceId: dinner }));
     await fx.svc.addLog(
-      smruti,
-      entry(smruti, "2026-11-20", {
+      sana,
+      entry(sana, "2026-11-20", {
         action: "Extra",
         serviceId: lunch,
         itemId: curd,
         qty: qtyOf(1),
       }),
     );
-    const nov = await rows(smruti, "2026-11");
+    const nov = await rows(sana, "2026-11");
     const on = (date: string) =>
       nov.filter((r) => r.date === date).map((r) => [r.serviceId, r.status, r.mealId]);
     expect(on("2026-11-18")).toEqual(
@@ -515,7 +509,7 @@ describe("a kitchen with a lunch and a dinner", () => {
         { itemId: curd, serviceId: null, amount: rupees(10) },
       ],
     });
-    const nov = await rows(smruti, "2026-11");
+    const nov = await rows(sana, "2026-11");
     const price = (date: string, service: string) =>
       nov.find((r) => r.date === date && r.serviceId === service)?.mealPrice;
     expect(price("2026-11-17", lunch)).toBe(rupees(150));
@@ -541,21 +535,21 @@ describe("a kitchen with a lunch and a dinner", () => {
       cookEdits: { plates: false },
     });
     fx.clock.now = at("2026-11-15T06:00:00Z");
-    await fx.svc.closeMonth(fx.admin, "2026-10", jovial.personId);
+    await fx.svc.closeMonth(fx.admin, "2026-10", janvi.personId);
     // Ending lunch in the middle of October would change a closed bill.
     const ends = await thrown(
-      fx.svc.setEnrolments(fx.admin, jovial.personId, [
+      fx.svc.setEnrolments(fx.admin, janvi.personId, [
         { serviceId: lunch, activeFrom: "2026-10-01", activeTo: "2026-10-15" },
       ]),
     );
     expect(ends).toMatchObject({ status: 422 });
     expect(issues(ends)).toEqual(["MONTH_CLOSED"]);
     // Taking dinner from November, or ending lunch with the year, touches no closed day.
-    await fx.svc.setEnrolments(fx.admin, jovial.personId, [
+    await fx.svc.setEnrolments(fx.admin, janvi.personId, [
       { serviceId: lunch, activeFrom: "2026-10-01", activeTo: "2026-12-31" },
       { serviceId: dinner, activeFrom: "2026-11-02", activeTo: null },
     ]);
-    const mine = (await fx.svc.bootstrap(jovial, ["consumer"])).enrolments;
+    const mine = (await fx.svc.bootstrap(janvi, ["consumer"])).enrolments;
     expect(mine.map((e) => [e.serviceId, e.activeTo]).sort()).toEqual(
       [
         [lunch, "2026-12-31"],
@@ -563,8 +557,8 @@ describe("a kitchen with a lunch and a dinner", () => {
       ].sort(),
     );
     // The month stays as it was closed.
-    expect((await month(jovial, "2026-10")).closed).toBe(true);
-    expect((await month(jovial, "2026-10")).billed).toBe(
+    expect((await month(janvi, "2026-10")).closed).toBe(true);
+    expect((await month(janvi, "2026-10")).billed).toBe(
       12 * rupees(150) + 8 * rupees(170) + rupees(40),
     );
   });

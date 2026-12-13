@@ -87,7 +87,7 @@ function october() {
     requestId: un(e.requestId),
     loggedBy: u(e.loggedBy),
   }));
-  const [admin, supplier, jovial, smruti] = people.map((p) => p.id) as [
+  const [admin, supplier, janvi, sana] = people.map((p) => p.id) as [
     string,
     string,
     string,
@@ -111,7 +111,7 @@ function october() {
     claims: [
       {
         id: claim,
-        consumerId: jovial,
+        consumerId: janvi,
         paidAt: "2026-11-01T00:00:00.000Z",
         forMonth: "2026-10",
         amount: rupees(100),
@@ -226,8 +226,8 @@ function october() {
     ids: {
       admin,
       supplier,
-      jovial,
-      smruti,
+      janvi,
+      sana,
       lunch: u(ids.lunch),
       veg: u(ids.veg),
       nonVeg: u(ids.nonVeg),
@@ -608,7 +608,7 @@ describe("[P3] the expected totals are the engine's own answers", () => {
     const { data, ids } = october();
     const totals = expectedTotals(data);
     expect(
-      totals.find((t) => t.personId === ids.jovial && t.month === "2026-10")?.money,
+      totals.find((t) => t.personId === ids.janvi && t.month === "2026-10")?.money,
     ).toMatchObject({
       liveTotal: rupees(3260),
       billed: rupees(3260),
@@ -616,7 +616,7 @@ describe("[P3] the expected totals are the engine's own answers", () => {
       balance: rupees(3160),
     });
     expect(
-      totals.find((t) => t.personId === ids.smruti && t.month === "2026-10")?.money?.billed,
+      totals.find((t) => t.personId === ids.sana && t.month === "2026-10")?.money?.billed,
     ).toBe(rupees(3030));
     expect(totals.map((t) => t.month)).toEqual(expect.arrayContaining(["2026-10", "2026-11"]));
     expect(totals.every((t) => t.month <= "2026-11")).toBe(true);
@@ -839,15 +839,15 @@ describe("a bundle carries the catalogue, the services and who takes them, with 
   it("expects the servings by meal, so a mix-up of two meals fails even with no prices", () => {
     const { data, ids } = october();
     const e = expectedTotals(data);
-    const jovial = e.find((t) => t.personId === ids.jovial && t.month === "2026-10")!;
-    expect(jovial.meals).toBe(20);
-    expect(jovial.items).toEqual({ [ids.veg]: 12, [ids.nonVeg]: 8 });
+    const janvi = e.find((t) => t.personId === ids.janvi && t.month === "2026-10")!;
+    expect(janvi.meals).toBe(20);
+    expect(janvi.items).toEqual({ [ids.veg]: 12, [ids.nonVeg]: 8 });
     const swapped = e.map((t) =>
-      t === jovial ? { ...t, items: { [ids.veg]: 8, [ids.nonVeg]: 12 } } : t,
+      t === janvi ? { ...t, items: { [ids.veg]: 8, [ids.nonVeg]: 12 } } : t,
     );
     const diffs = compareTotals(e, swapped);
     expect(diffs.map((d) => d.field)).toEqual(["items"]);
-    expect(diffs[0]?.personId).toBe(ids.jovial);
+    expect(diffs[0]?.personId).toBe(ids.janvi);
     expect(compareTotals(e, e)).toEqual([]);
   });
 });
@@ -989,7 +989,7 @@ describe("the archive section refuses what a cut could not have produced", () =>
     b.settlements = [
       {
         id: randomUUID(),
-        personId: october().ids.jovial,
+        personId: october().ids.janvi,
         paidAt: "2026-09-01T00:00:00.000Z",
         forMonth: "2026-08",
         amount: rupees(1),
@@ -1015,7 +1015,7 @@ describe("the archive section refuses what a cut could not have produced", () =>
 
   it("refuses balances in a kitchen without money, and balances on a month that is not the floor", () => {
     const b = withCut();
-    const person = october().ids.jovial;
+    const person = october().ids.janvi;
     b.archive.openingIn = [
       { personId: person, asOfMonth: "2026-10", balance: 5, billedTotal: 5, paidTotal: 0 },
     ];

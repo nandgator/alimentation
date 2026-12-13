@@ -10,13 +10,13 @@ async function seed(owner: Page, member: Page, tag: string) {
   const w = `/api/w/${slug}`;
   await seedHome(api, slug);
   const made = await api.post(`${w}/people`, {
-    data: { name: "Jovial", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Janvi", role: "consumer", activeFrom: firstOfMonth() },
   });
   const id = (await made.json()).id as string;
   const email = `member-${slug}@example.org`;
   const inv = await api.post(`${w}/people/${id}/invite`, { data: { email } });
   const link = (await inv.json()).link as string;
-  await signIn(member, email, "Jovial");
+  await signIn(member, email, "Janvi");
   await member.request.post("/api/invites/accept", { data: { token: link.split("#")[1] } });
   return { slug };
 }
@@ -128,7 +128,7 @@ test.describe("moving between screens", () => {
 
     await page.goto(`/w/${slug}/payments?tab=all`);
     // The owner is the admin and the cook: Confirm is on the row in the admin view too.
-    await expect(page.getByRole("button", { name: /^Confirm Jovial/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Confirm Janvi/ })).toBeVisible();
     // Recording a payment starts with nobody chosen, so it cannot book the wrong person unattended.
     await page.getByRole("button", { name: "Record a payment" }).click();
     const record = page.getByRole("dialog", { name: "Record a payment" });
@@ -154,10 +154,10 @@ test.describe("moving between screens", () => {
     await expect(page).toHaveURL(/\/payments\?tab=all&as=supplier/);
     const nav = page.getByRole("navigation", { name: "Sections", exact: true });
     await expect(nav.getByRole("link", { name: /Payments/ })).toContainText("1");
-    await page.getByRole("button", { name: /^Confirm Jovial/ }).click();
-    await expect(page.getByText(/Confirmed ₹100 from Jovial/)).toBeVisible();
+    await page.getByRole("button", { name: /^Confirm Janvi/ }).click();
+    await expect(page.getByText(/Confirmed ₹100 from Janvi/)).toBeVisible();
     // A confirmed row has nothing for the cook to do, so it has no menu.
-    await expect(page.getByRole("button", { name: /^Actions for Jovial/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Actions for Janvi/ })).toHaveCount(0);
     await expect(page.getByText("Nothing to do here")).toHaveCount(0);
     await member.close();
   });

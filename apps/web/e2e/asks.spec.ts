@@ -38,7 +38,7 @@ test("a kitchen where people ask: the member asks to change a plate, the cook ac
       await page.goto(`/w/${k.slug}/today`);
       await page.getByRole("button", { name: "1 ask" }).click();
       const sheet = page.getByRole("dialog", { name: "Asks" });
-      await expect(sheet.getByText(/Jovial/)).toBeVisible();
+      await expect(sheet.getByText(/Janvi/)).toBeVisible();
       await expectAccessible(page, "the asks");
       await sheet.getByRole("button", { name: /Accept/ }).click();
       await expect(sheet.getByRole("button", { name: /Accept/ })).toHaveCount(0);

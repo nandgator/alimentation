@@ -18,16 +18,16 @@ import {
   rupees,
   type Settlement,
 } from "../src/index.ts";
-import { claim, close, decision, JOVIAL, policyWith, prep, SMRUTI } from "./fixtures.ts";
+import { claim, close, decision, JANVI, policyWith, prep, SANA } from "./fixtures.ts";
 
-// Jovial and Smruti are billed from 2026-10-01. Fifteen months later the first of them can be cut.
+// Janvi and Sana are billed from 2026-10-01. Fifteen months later the first of them can be cut.
 const TODAY = "2028-01-15";
 const kitchen = (over: Parameters<typeof prep>[0] = {}) => prep({ today: TODAY, ...over });
 /** A close that records exactly what the month comes to, as a real close does. */
 function honestCloses(months: string[], over: Parameters<typeof prep>[0] = {}): MonthClose[] {
   const p = kitchen(over);
   return months.flatMap((m) =>
-    [JOVIAL, SMRUTI].map((c) => {
+    [JANVI, SANA].map((c) => {
       const s = buildStatements(p, [c.id], [m])[0]!;
       return close({ forMonth: m, consumerId: c.id, billed: s.liveTotal, meals: s.counts.meals });
     }),
@@ -52,8 +52,8 @@ describe("archiveBlockers", () => {
     const p = kitchen({ closes: honestCloses(["2026-10"]) });
     expect(archiveBlockers(p, "2026-11", { keepMonths: 13 })).toEqual(
       [
-        { month: "2026-11", code: "not_closed", personId: JOVIAL.id },
-        { month: "2026-11", code: "not_closed", personId: SMRUTI.id },
+        { month: "2026-11", code: "not_closed", personId: JANVI.id },
+        { month: "2026-11", code: "not_closed", personId: SANA.id },
       ].sort((a, b) => (a.personId < b.personId ? -1 : 1)),
     );
   });
@@ -69,21 +69,21 @@ describe("archiveBlockers", () => {
   it("does not ask a person for a close in a month they had left, or not begun", () => {
     const p = kitchen({
       people: [
-        { ...JOVIAL, activeFrom: "2026-10-05", activeTo: "2026-10-20" },
-        { ...SMRUTI, activeFrom: "2026-11-02", activeTo: null },
+        { ...JANVI, activeFrom: "2026-10-05", activeTo: "2026-10-20" },
+        { ...SANA, activeFrom: "2026-11-02", activeTo: null },
       ],
       closes: [],
     });
     expect(
       archiveBlockers(p, "2026-11", { keepMonths: 13 }).map((b) => `${b.month}|${b.personId}`),
-    ).toEqual([`2026-10|${JOVIAL.id}`, `2026-11|${SMRUTI.id}`]);
+    ).toEqual([`2026-10|${JANVI.id}`, `2026-11|${SANA.id}`]);
   });
 
   it("refuses a claim that has no decision, and a dispute or query that stands open", () => {
     const closes = honestCloses(months);
     const pending = kitchen({ closes, claims: [claim({ forMonth: "2026-10" })] });
     expect(archiveBlockers(pending, "2026-11", { keepMonths: 13 })).toEqual([
-      { month: "2026-10", code: "pending_claim", personId: "jovial" },
+      { month: "2026-10", code: "pending_claim", personId: "janvi" },
     ]);
     const disputed = kitchen({
       closes,
@@ -96,7 +96,7 @@ describe("archiveBlockers", () => {
     const query: Settlement = {
       id: "q1",
       date: "2026-11-02",
-      consumerId: "jovial",
+      consumerId: "janvi",
       forMonth: "2026-11",
       type: "Query",
       amount: null,
@@ -106,7 +106,7 @@ describe("archiveBlockers", () => {
     };
     const queried = kitchen({ closes, settlements: [query] });
     expect(archiveBlockers(queried, "2026-11", { keepMonths: 13 })).toEqual([
-      { month: "2026-11", code: "open_query", personId: "jovial" },
+      { month: "2026-11", code: "open_query", personId: "janvi" },
     ]);
     const resolved = kitchen({
       closes,
@@ -123,13 +123,13 @@ describe("archiveBlockers", () => {
 
   it("refuses a month whose frozen amount differs from what it now comes to", () => {
     const closes = honestCloses(months).map((c) =>
-      c.consumerId === "jovial" && c.forMonth === "2026-10"
+      c.consumerId === "janvi" && c.forMonth === "2026-10"
         ? { ...c, billed: (c.billed ?? 0) + 1 }
         : c,
     );
     const p = kitchen({ closes });
     expect(archiveBlockers(p, "2026-11", { keepMonths: 13 })).toEqual([
-      { month: "2026-10", code: "changed_after_close", personId: "jovial" },
+      { month: "2026-10", code: "changed_after_close", personId: "janvi" },
     ]);
     expect(eligibleCuts(p, { keepMonths: 13 })).toEqual([]);
   });
@@ -169,7 +169,7 @@ describe("openings and the floor", () => {
   const pay = (id: string, forMonth: string, amount: number): Settlement => ({
     id,
     date: "2026-12-01",
-    consumerId: "jovial",
+    consumerId: "janvi",
     forMonth,
     type: "Payment",
     amount,
@@ -181,10 +181,10 @@ describe("openings and the floor", () => {
 
   it("carries billed minus paid per person, signed, with the totals", () => {
     const base = kitchen();
-    const octJ = buildStatements(base, ["jovial"], ["2026-10"])[0]!;
-    const novJ = buildStatements(base, ["jovial"], ["2026-11"])[0]!;
-    const octS = buildStatements(base, ["smruti"], ["2026-10"])[0]!;
-    const novS = buildStatements(base, ["smruti"], ["2026-11"])[0]!;
+    const octJ = buildStatements(base, ["janvi"], ["2026-10"])[0]!;
+    const novJ = buildStatements(base, ["janvi"], ["2026-11"])[0]!;
+    const octS = buildStatements(base, ["sana"], ["2026-10"])[0]!;
+    const novS = buildStatements(base, ["sana"], ["2026-11"])[0]!;
     const p = kitchen({
       settlements: [
         pay("p1", "2026-10", octJ.billed),
@@ -194,17 +194,17 @@ describe("openings and the floor", () => {
       decisions: [decision({ claimId: "c1" })],
     });
     const openings = openingsAt(p, "2026-11");
-    expect(openings.map((o) => o.personId)).toEqual(["jovial", "smruti"]);
+    expect(openings.map((o) => o.personId)).toEqual(["janvi", "sana"]);
     const [j, s] = openings;
     expect(j).toEqual({
-      personId: "jovial",
+      personId: "janvi",
       asOfMonth: "2026-12",
       balance: -rupees(500) - 700,
       billedTotal: octJ.billed + novJ.billed,
       paidTotal: octJ.billed + novJ.billed + rupees(500) + 700,
     });
     expect(s).toEqual({
-      personId: "smruti",
+      personId: "sana",
       asOfMonth: "2026-12",
       balance: octS.billed + novS.billed,
       billedTotal: octS.billed + novS.billed,
@@ -261,29 +261,29 @@ describe("openings and the floor", () => {
     expect(dueAutoCloses(cut).every((d) => d.month >= "2026-12")).toBe(true);
     expect(dueAutoCloses(cut).length).toBeGreaterThan(0);
     for (const m of ["2026-10", "2026-11"]) {
-      expect(() => buildStatements(cut, ["jovial"], [m])).toThrow(EngineError);
-      expect(() => buildMealStatements(cut, ["jovial"], [m])).toThrow(EngineError);
-      expect(() => ledgerMonth(cut, JOVIAL, m)).toThrow(EngineError);
+      expect(() => buildStatements(cut, ["janvi"], [m])).toThrow(EngineError);
+      expect(() => buildMealStatements(cut, ["janvi"], [m])).toThrow(EngineError);
+      expect(() => ledgerMonth(cut, JANVI, m)).toThrow(EngineError);
     }
-    expect(() => buildStatements(cut, ["jovial"], ["2026-12", "2026-11"])).toThrow(/handed over/);
+    expect(() => buildStatements(cut, ["janvi"], ["2026-12", "2026-11"])).toThrow(/handed over/);
     const e = (() => {
       try {
-        buildStatements(cut, ["jovial"], ["2026-11"]);
+        buildStatements(cut, ["janvi"], ["2026-11"]);
       } catch (x) {
         return x as EngineError;
       }
     })();
     expect(e?.code).toBe("ARCHIVED_MONTH");
     expect(e?.date).toBe("2026-11-01");
-    expect(buildStatements(cut, ["jovial"], ["2026-12"])).toHaveLength(1);
+    expect(buildStatements(cut, ["janvi"], ["2026-12"])).toHaveLength(1);
   });
 
   it("starts a person who joins after the cut at nothing", () => {
     const p = kitchen({
-      people: [JOVIAL, { ...SMRUTI, activeFrom: "2027-03-01" }],
+      people: [JANVI, { ...SANA, activeFrom: "2027-03-01" }],
     });
     const cut = prep(dropBefore(p.data, "2026-11"));
-    expect(cut.openingByPerson.has("smruti")).toBe(false);
-    expect(buildStatements(cut, ["smruti"], ["2027-03"])[0]!.earlierUnpaid).toBe(0);
+    expect(cut.openingByPerson.has("sana")).toBe(false);
+    expect(buildStatements(cut, ["sana"], ["2027-03"])[0]!.earlierUnpaid).toBe(0);
   });
 });

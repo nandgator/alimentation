@@ -24,8 +24,8 @@ const when = new Date("2026-11-15T06:00:00Z");
 /** A kitchen without money, with a menu, two members, meals and a locked month, made through the service. */
 async function mealsKitchen(): Promise<{
   fx: Fixture;
-  jovial: string;
-  smruti: string;
+  janvi: string;
+  sana: string;
   ids: HomeIds;
 }> {
   const fx = await makeFixture({ moneyEnabled: false });
@@ -38,20 +38,20 @@ async function mealsKitchen(): Promise<{
     location: "Mumbai",
     confirmed: true,
   });
-  const jovial = await fx.addConsumer("Jovial");
-  const smruti = await fx.addConsumer("Smruti");
-  await svc.addLog(jovial, {
+  const janvi = await fx.addConsumer("Janvi");
+  const sana = await fx.addConsumer("Sana");
+  await svc.addLog(janvi, {
     date: "2026-10-01",
-    personId: jovial.personId,
+    personId: janvi.personId,
     allConsumers: false,
     action: "Extra",
     serviceId: ids.lunch,
     itemId: ids.bhakri,
     qty: whole(2),
   });
-  await svc.addLog(smruti, {
+  await svc.addLog(sana, {
     date: "2026-10-16",
-    personId: smruti.personId,
+    personId: sana.personId,
     allConsumers: false,
     action: "Leave",
     serviceId: null,
@@ -60,8 +60,8 @@ async function mealsKitchen(): Promise<{
     note: "WFH",
   });
   fx.clock.now = at("2026-11-15T06:00:00Z");
-  await svc.closeMonth(admin, "2026-10", jovial.personId);
-  return { fx, jovial: jovial.personId, smruti: smruti.personId, ids };
+  await svc.closeMonth(admin, "2026-10", janvi.personId);
+  return { fx, janvi: janvi.personId, sana: sana.personId, ids };
 }
 
 async function freshTarget() {
@@ -86,19 +86,19 @@ const bundleOf = async (fx: Fixture): Promise<Bundle> => {
 
 describe("a kitchen without money, as the service keeps it", () => {
   let fx: Fixture;
-  let jovial: string;
+  let janvi: string;
   let ids: HomeIds;
 
   beforeAll(async () => {
     const r = await mealsKitchen();
     fx = r.fx;
-    jovial = r.jovial;
+    janvi = r.janvi;
     ids = r.ids;
   });
   afterAll(async () => fx.close());
 
   it("gives counts and no money: statements, ledger and the start of a screen", async () => {
-    const [s] = await fx.svc.statements(fx.admin, ["2026-10"], jovial);
+    const [s] = await fx.svc.statements(fx.admin, ["2026-10"], janvi);
     expect(s).toMatchObject({
       month: "2026-10",
       closed: true,
@@ -107,7 +107,7 @@ describe("a kitchen without money, as the service keeps it", () => {
     expect(Object.keys(s ?? {}).sort()).toEqual(
       ["basis", "closed", "counts", "month", "name", "personId"].sort(),
     );
-    const ledger = await fx.svc.ledger(fx.admin, "2026-10", jovial);
+    const ledger = await fx.svc.ledger(fx.admin, "2026-10", janvi);
     expect(ledger.rows.length).toBeGreaterThan(0);
     for (const d of ledger.rows) {
       expect(d).not.toHaveProperty("rowTotal");
@@ -126,7 +126,7 @@ describe("a kitchen without money, as the service keeps it", () => {
   });
 
   it("refuses every route about money with one code, to every role", async () => {
-    const consumer = { personId: jovial, role: "consumer" as const };
+    const consumer = { personId: janvi, role: "consumer" as const };
     for (const who of [fx.admin, fx.supplier, consumer]) {
       for (const f of [
         () => fx.svc.listRateCards(who),
@@ -134,7 +134,7 @@ describe("a kitchen without money, as the service keeps it", () => {
         () => fx.svc.listSettlements(who),
         () =>
           fx.svc.addClaim(who, {
-            consumerId: jovial,
+            consumerId: janvi,
             paidAt: "2026-11-01",
             forMonth: "2026-10",
             amount: 100,
@@ -154,13 +154,13 @@ describe("a kitchen without money, as the service keeps it", () => {
       }),
     ).rejects.toMatchObject({ code: "money_not_tracked" });
     await expect(
-      fx.svc.addSettlement(fx.admin, { consumerId: jovial, forMonth: "2026-10", type: "Query" }),
+      fx.svc.addSettlement(fx.admin, { consumerId: janvi, forMonth: "2026-10", type: "Query" }),
     ).rejects.toMatchObject({ code: "money_not_tracked" });
   });
 
   it("closes a month as a lock with no amount, and reopens it", async () => {
     const out = await fx.svc.closeMonth(fx.admin, "2026-10");
-    expect(out.closed.length).toBeGreaterThan(0); // Jovial's October was locked already
+    expect(out.closed.length).toBeGreaterThan(0); // Janvi's October was locked already
     for (const c of out.closed) expect(c).not.toHaveProperty("billed");
     const rows = await fx.ws.owner.query(`SELECT billed FROM month_close`);
     expect(rows.rows.length).toBeGreaterThan(1);
@@ -452,10 +452,7 @@ describe("a kitchen without money, over HTTP", () => {
       "Veg",
     ]);
     expect(boot.services.map((x: { name: string }) => x.name)).toEqual(["Lunch"]);
-    expect(boot.statements.map((s: { name: string }) => s.name).sort()).toEqual([
-      "Jovial",
-      "Smruti",
-    ]);
+    expect(boot.statements.map((s: { name: string }) => s.name).sort()).toEqual(["Janvi", "Sana"]);
     for (const s of boot.statements) expect(Object.keys(s)).not.toContain("billed");
     const text = JSON.stringify(boot);
     for (const money of ["billed", "balance", "liveTotal", "chargeBps", "payments", "rateCard"])
@@ -471,7 +468,7 @@ describe("a kitchen without money, over HTTP", () => {
     for (const [who, headers] of [
       [kitchen.owner, undefined],
       [kitchen.owner, asSupplier],
-      [kitchen.jovial, undefined],
+      [kitchen.janvi, undefined],
     ] as const) {
       for (const [method, path, body] of [
         ["GET", "/rate-cards", undefined],
@@ -493,7 +490,7 @@ describe("a kitchen without money, over HTTP", () => {
   });
 
   it("gives statements as counts only, and a ledger with no prices", async () => {
-    const s = await kitchen.jovial.get(`${w}/statements?months=2026-09,2026-10`);
+    const s = await kitchen.janvi.get(`${w}/statements?months=2026-09,2026-10`);
     expect(s.status).toBe(200);
     expect(s.json).toHaveLength(2);
     expect(s.json[0].counts).toMatchObject({ leave: 1 });
@@ -503,9 +500,7 @@ describe("a kitchen without money, over HTTP", () => {
       expect(Object.keys(row).sort()).toEqual(
         ["basis", "closed", "counts", "month", "name", "personId"].sort(),
       );
-    const ledger = await kitchen.jovial.get(
-      `${w}/ledger?month=2026-10&person=${kitchen.ids.jovial}`,
-    );
+    const ledger = await kitchen.janvi.get(`${w}/ledger?month=2026-10&person=${kitchen.ids.janvi}`);
     expect(ledger.json.rows.length).toBeGreaterThan(0);
     expect(JSON.stringify(ledger.json)).not.toMatch(
       /rowTotal|mealPrice|addOnAmount|leaveAmount|amount/,
@@ -520,24 +515,24 @@ describe("a kitchen without money, over HTTP", () => {
     const early = await kitchen.owner.post(`${w}/closes`, { month: "2026-10" });
     expect(early.status).toBe(422);
     // September was locked when the kitchen was made. Reopen it for one person, and lock it again.
-    const reopen = `${w}/closes/2026-09/${kitchen.ids.jovial}`;
+    const reopen = `${w}/closes/2026-09/${kitchen.ids.janvi}`;
     expect((await kitchen.owner.req("DELETE", reopen)).status).toBe(204);
     const done = await kitchen.owner.post(`${w}/closes`, {
       month: "2026-09",
-      consumerId: kitchen.ids.jovial,
+      consumerId: kitchen.ids.janvi,
     });
     expect(done.status).toBe(201);
     expect(done.json.closed).toHaveLength(1);
     expect(done.json.closed[0]).not.toHaveProperty("billed");
     expect(done.json.closed[0].meals).toBeGreaterThan(0);
-    const history = (await kitchen.jovial.get(`${w}/history`)).json.events.map(
+    const history = (await kitchen.janvi.get(`${w}/history`)).json.events.map(
       (e: { text: string }) => e.text,
     );
     expect(history.some((t: string) => /closed .*Sep-26 month\./.test(t))).toBe(true);
   });
 
   it("keeps a menu, dated and in words, that the admin alone can add", async () => {
-    const menus = (await kitchen.jovial.get(`${w}/menus`)).json;
+    const menus = (await kitchen.janvi.get(`${w}/menus`)).json;
     expect(menus).toHaveLength(1);
     const { lunch, veg, nonVeg, chapati, bhakri } = kitchen.catalogue;
     const extras = { [lunch]: [chapati, bhakri] };
@@ -549,7 +544,7 @@ describe("a kitchen without money, over HTTP", () => {
     // No price is on a menu of a kitchen without money, nor can one be sent to it.
     expect(JSON.stringify(menus)).not.toMatch(/amount|price/i);
     const same = { effectiveFrom: "2026-04-01", days: { [lunch]: { 1: veg } }, extras };
-    expect((await kitchen.jovial.post(`${w}/menus`, same)).status).toBe(403);
+    expect((await kitchen.janvi.post(`${w}/menus`, same)).status).toBe(403);
     expect((await kitchen.owner.post(`${w}/menus`, same)).status).toBe(422); // that date has one
     const next = await kitchen.owner.post(`${w}/menus`, {
       effectiveFrom: "2026-12-01",
@@ -564,7 +559,7 @@ describe("a kitchen without money, over HTTP", () => {
       extras,
     });
     expect(ok.status).toBe(201);
-    const history = (await kitchen.jovial.get(`${w}/history`)).json.events.map(
+    const history = (await kitchen.janvi.get(`${w}/history`)).json.events.map(
       (e: { text: string }) => e.text,
     );
     expect(history.some((t: string) => /set the menu from 01-Dec-2026/i.test(t))).toBe(true);
@@ -591,10 +586,10 @@ describe("a kitchen without money, over HTTP", () => {
   });
 
   it("offers no claims scope to a key, and takes a key with the log scope", async () => {
-    const claims = await kitchen.jovial.post(`${w}/agents`, { name: "Payer", scopes: ["claims"] });
+    const claims = await kitchen.janvi.post(`${w}/agents`, { name: "Payer", scopes: ["claims"] });
     expect(claims.status).toBe(422);
     expect(claims.json.error.code).toBe("money_not_tracked");
-    const log = await kitchen.jovial.post(`${w}/agents`, { name: "Logger", scopes: ["log"] });
+    const log = await kitchen.janvi.post(`${w}/agents`, { name: "Logger", scopes: ["log"] });
     expect(log.status).toBe(201);
     expect(log.json.scopes).toEqual(["read", "log"]);
   });
@@ -609,7 +604,7 @@ describe("a kitchen without money, over HTTP", () => {
   });
 
   it("shows no money figure, key or word in any page it serves, to any role", async () => {
-    const id = kitchen.ids.jovial;
+    const id = kitchen.ids.janvi;
     const pages = [
       "/bootstrap",
       "/statements?months=2026-09,2026-10",
@@ -632,7 +627,7 @@ describe("a kitchen without money, over HTTP", () => {
     for (const [who, headers] of [
       [kitchen.owner, undefined],
       [kitchen.owner, { "x-acting-as": "supplier" }],
-      [kitchen.jovial, undefined],
+      [kitchen.janvi, undefined],
     ] as const)
       for (const path of pages) {
         const r = await who.req("GET", `${w}${path}`, undefined, headers);
@@ -671,10 +666,10 @@ describe("what an agent is offered in a kitchen without money", () => {
     p = await makePlatform();
     meals = await seedMealsKitchen(p, "mcp-meals", "mcp-meals-owner@example.org");
     money = await seedKitchen(p, "mcp-money", "mcp-money-owner@example.org");
-    key = (await meals.jovial.post(`/api/w/mcp-meals/agents`, { name: "Bot", scopes: ["log"] }))
-      .json.token;
+    key = (await meals.janvi.post(`/api/w/mcp-meals/agents`, { name: "Bot", scopes: ["log"] })).json
+      .token;
     moneyKey = (
-      await money.jovial.post(`/api/w/mcp-money/agents`, { name: "Bot", scopes: ["log", "claims"] })
+      await money.janvi.post(`/api/w/mcp-money/agents`, { name: "Bot", scopes: ["log", "claims"] })
     ).json.token;
   });
   afterAll(async () => p.destroy());
@@ -740,8 +735,8 @@ describe("what an agent is offered in a kitchen without money", () => {
     const menu = (await call(key, "resources/read", { uri: "alimentation://kitchen/menu" })).json
       .result.contents[0];
     expect(JSON.parse(menu.text)).toEqual({
-      services: (await meals.jovial.get(`/api/w/mcp-meals/services`)).json,
-      menus: (await meals.jovial.get(`/api/w/mcp-meals/menus`)).json,
+      services: (await meals.janvi.get(`/api/w/mcp-meals/services`)).json,
+      menus: (await meals.janvi.get(`/api/w/mcp-meals/menus`)).json,
     });
     // The catalogue shows no price in a kitchen that has none.
     const served = (await call(key, "resources/read", { uri: "alimentation://kitchen/catalogue" }))

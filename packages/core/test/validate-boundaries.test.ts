@@ -23,7 +23,7 @@ import {
   DISH_VEG,
   decision,
   entry,
-  JOVIAL,
+  JANVI,
   LUNCH,
   MAPLE,
   policyWith,
@@ -34,13 +34,13 @@ const checkRateCard = (p: ReturnType<typeof prep>, effectiveFrom: string) =>
   checkRateCardWith(p, { effectiveFrom, prices: CARD_APR.prices, monthlyFee: CARD_APR.monthlyFee });
 const codes = (issues: Issue[], severity?: Issue["severity"]) =>
   issues.filter((i) => !severity || i.severity === severity).map((i) => i.code);
-const consumer: Actor = { personId: "jovial", role: "consumer" };
+const consumer: Actor = { personId: "janvi", role: "consumer" };
 const supplier: Actor = { personId: "maple", role: "supplier" };
 const admin: Actor = { personId: "admin", role: "admin" };
 const NOW = { date: "2026-10-13", time: "12:00" };
 const leave = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
   date: "2026-10-14",
-  personId: "jovial",
+  personId: "janvi",
   allConsumers: false,
   action: "Leave",
   serviceId: null,
@@ -89,14 +89,14 @@ describe("validation, at the edges", () => {
       log: [
         entry({
           date: "2026-10-14",
-          personId: "jovial",
+          personId: "janvi",
           action: "Plate",
           serviceId: LUNCH,
           itemId: DISH_NON_VEG,
           swapTo: DISH_VEG,
         }),
-        entry({ date: "2026-10-14", personId: "smruti", action: "Leave" }),
-        entry({ date: "2026-10-15", personId: "jovial", action: "Leave" }),
+        entry({ date: "2026-10-14", personId: "sana", action: "Leave" }),
+        entry({ date: "2026-10-15", personId: "janvi", action: "Leave" }),
         entry({ date: "2026-10-16", allConsumers: true, action: "Supplier Off" }),
       ],
     });
@@ -108,12 +108,12 @@ describe("validation, at the edges", () => {
     // One change per slot per service per day; another slot is another change.
     expect(dup(sw(DISH_VEG))).toBe(false);
     expect(
-      dup(leave({ personId: "smruti", action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG })),
+      dup(leave({ personId: "sana", action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG })),
     ).toBe(false);
     expect(
       dup(leave({ date: "2026-10-15", action: "Plate", serviceId: LUNCH, itemId: DISH_NON_VEG })),
     ).toBe(false);
-    expect(dup(leave())).toBe(false); // Smruti's leave on the 14th, Jovial's on the 15th
+    expect(dup(leave())).toBe(false); // Sana's leave on the 14th, Janvi's on the 15th
     expect(dup(leave({ date: "2026-10-15" }))).toBe(true);
     expect(dup(off({ date: "2026-10-14" }))).toBe(false);
     expect(dup(off({ date: "2026-10-16" }))).toBe(true);
@@ -163,9 +163,9 @@ describe("validation, at the edges", () => {
     });
     const mine = entry({
       date: "2026-10-14",
-      personId: "jovial",
+      personId: "janvi",
       action: "Leave",
-      loggedBy: "jovial",
+      loggedBy: "janvi",
     });
     expect(checkLogChange(p, consumer, mine, { date: "2026-10-13", time: "17:59" })).toEqual([]);
     expect(
@@ -189,9 +189,9 @@ describe("validation, at the edges", () => {
   });
 
   it("rejects a malformed month even where there is no start date to compare with", () => {
-    const p = prep({ today: "2026-10-28", people: [{ ...JOVIAL, activeFrom: null }] });
+    const p = prep({ today: "2026-10-28", people: [{ ...JANVI, activeFrom: null }] });
     const base = {
-      consumerId: "jovial",
+      consumerId: "janvi",
       paidAt: "2026-10-25",
       forMonth: "soon",
       amount: rupees(100),
@@ -204,7 +204,7 @@ describe("validation, at the edges", () => {
     const p = prep({ today: "2026-10-28" });
     expect(
       checkClaim(p, consumer, {
-        consumerId: "jovial",
+        consumerId: "janvi",
         paidAt: "2026-10-28",
         forMonth: "2026-10",
         amount: 100,
@@ -232,7 +232,7 @@ describe("validation, at the edges", () => {
 
     const closes = [
       close({ forMonth: "2026-10" }),
-      close({ forMonth: "2026-09", consumerId: "smruti" }),
+      close({ forMonth: "2026-09", consumerId: "sana" }),
     ];
     expect(codes(checkRateCard(prep({ closes, today: "2026-10-20" }), "2026-10-25"))).toEqual([
       "BACKDATED_RATE_CARD",

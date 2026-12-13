@@ -40,7 +40,7 @@ import {
 } from "./fixtures.ts";
 
 const admin: Actor = { personId: "admin", role: "admin" };
-const consumer: Actor = { personId: "jovial", role: "consumer" };
+const consumer: Actor = { personId: "janvi", role: "consumer" };
 const NOW = { date: "2026-10-13", time: "12:00" };
 const errors = (issues: Issue[]) => issues.filter((i) => i.severity === "error").map((i) => i.code);
 const codes = (issues: Issue[]) => issues.map((i) => i.code);
@@ -88,9 +88,9 @@ const two = (over: Partial<EngineData> = {}) =>
     services: [...SERVICES, dinner],
     menus: [MENU_TWO],
     enrolments: [
-      enrol("jovial", "2026-10-01", null, LUNCH),
-      enrol("jovial", "2026-10-01", null, DINNER),
-      enrol("smruti", "2026-10-01"),
+      enrol("janvi", "2026-10-01", null, LUNCH),
+      enrol("janvi", "2026-10-01", null, DINNER),
+      enrol("sana", "2026-10-01"),
     ],
     ...over,
   });
@@ -107,7 +107,7 @@ const twoChoice = (over: Partial<EngineData> = {}) =>
 const WED = "2026-10-14";
 const base: NewLogEntry = {
   date: WED,
-  personId: "jovial",
+  personId: "janvi",
   allConsumers: false,
   action: "Leave",
   serviceId: null,
@@ -219,18 +219,18 @@ describe("log entries against the catalogue", () => {
   });
 
   it("refuses a service the person does not take, from the first day to the last, both included", () => {
-    expect(check(two(), { ...base, personId: "smruti", serviceId: DINNER })).toEqual([
+    expect(check(two(), { ...base, personId: "sana", serviceId: DINNER })).toEqual([
       "NOT_ENROLLED",
     ]);
     const from = two({
-      enrolments: [enrol("jovial", WED, null, LUNCH), enrol("jovial", "2026-10-01", null, DINNER)],
+      enrolments: [enrol("janvi", WED, null, LUNCH), enrol("janvi", "2026-10-01", null, DINNER)],
     });
     expect(check(from, { ...base, serviceId: LUNCH, date: "2026-10-13" })).toEqual([
       "NOT_ENROLLED",
     ]);
     expect(check(from, { ...base, serviceId: LUNCH })).toEqual([]);
     const to = two({
-      enrolments: [enrol("jovial", "2026-10-01", "2026-10-13", LUNCH)],
+      enrolments: [enrol("janvi", "2026-10-01", "2026-10-13", LUNCH)],
     });
     expect(check(to, { ...base, serviceId: LUNCH, date: "2026-10-13" })).toEqual([]);
     expect(check(to, { ...base, serviceId: LUNCH })).toEqual(["NOT_ENROLLED"]);
@@ -252,8 +252,8 @@ describe("log entries against the catalogue", () => {
   });
 
   it("keeps a whole day and one of its services from both being logged", () => {
-    const whole = entry({ date: WED, personId: "jovial", action: "Leave" });
-    const part = entry({ date: WED, personId: "jovial", action: "Leave", serviceId: DINNER });
+    const whole = entry({ date: WED, personId: "janvi", action: "Leave" });
+    const part = entry({ date: WED, personId: "janvi", action: "Leave", serviceId: DINNER });
     const code = (existing: ReturnType<typeof entry>[], e: Partial<NewLogEntry>) =>
       check(two({ log: existing }), { ...base, ...e });
     expect(code([part], {})).toEqual(["OVERLAPPING_SCOPE"]);
@@ -263,7 +263,7 @@ describe("log entries against the catalogue", () => {
     // Two different services, or two different days, do not meet.
     expect(code([part], { serviceId: LUNCH })).toEqual([]);
     expect(code([part], { date: "2026-10-13", serviceId: null })).toEqual([]);
-    expect(code([part], { personId: "smruti", serviceId: null })).toEqual([]);
+    expect(code([part], { personId: "sana", serviceId: null })).toEqual([]);
     // The same holds for the kitchen being off.
     const offWhole = entry({ date: WED, allConsumers: true, action: "Supplier Off" });
     const offPart = entry({
@@ -289,7 +289,7 @@ describe("log entries against the catalogue", () => {
   it("allows one plate change per slot per service and one extra per item per service", () => {
     const swOld = entry({
       date: WED,
-      personId: "jovial",
+      personId: "janvi",
       action: "Plate",
       serviceId: LUNCH,
       itemId: DISH_NON_VEG,
@@ -297,7 +297,7 @@ describe("log entries against the catalogue", () => {
     });
     const exOld = entry({
       date: WED,
-      personId: "jovial",
+      personId: "janvi",
       action: "Extra",
       serviceId: LUNCH,
       itemId: CHAPATI,
@@ -403,7 +403,7 @@ describe("menus against the catalogue and the log", () => {
   describe("orphaning the log", () => {
     const chapatiWed = entry({
       date: WED,
-      personId: "jovial",
+      personId: "janvi",
       action: "Extra",
       serviceId: LUNCH,
       itemId: CHAPATI,
@@ -433,7 +433,7 @@ describe("menus against the catalogue and the log", () => {
       expect(codes(checkMenu(pl([MENU_APR, sooner]), m("2026-10-12")))).toEqual([]);
     });
     it("also refuses a menu that stops serving a service on a day an entry is for it", () => {
-      const swDinner = entry({ date: WED, personId: "jovial", action: "Leave", serviceId: DINNER });
+      const swDinner = entry({ date: WED, personId: "janvi", action: "Leave", serviceId: DINNER });
       const withDinner = two({ today: "2026-10-20", menus: [MENU_APR], log: [swDinner] });
       expect(
         codes(
@@ -444,7 +444,7 @@ describe("menus against the catalogue and the log", () => {
       // A Thursday-only gap: dinner is served Mon-Wed, so a leave on Wednesday stays valid but one on Thursday would not.
       const thu = entry({
         date: "2026-10-15",
-        personId: "jovial",
+        personId: "janvi",
         action: "Leave",
         serviceId: DINNER,
       });
@@ -458,7 +458,7 @@ describe("menus against the catalogue and the log", () => {
       ).toEqual(["MENU_ORPHANS_LOG"]);
     });
     it("leaves whole-day entries alone", () => {
-      const whole = entry({ date: WED, personId: "jovial", action: "Leave" });
+      const whole = entry({ date: WED, personId: "janvi", action: "Leave" });
       const off = entry({ date: WED, allConsumers: true, action: "Supplier Off" });
       const q = two({ today: "2026-10-20", menus: [MENU_APR], log: [whole, off] });
       expect(codes(checkMenu(q, m("2026-10-12")))).toEqual([]);
@@ -769,11 +769,11 @@ describe("enrolment", () => {
     activeTo,
   });
   const p = two({ today: "2026-10-20" });
-  const put = (rows: ReturnType<typeof row>[], pp = p, who = "jovial", actor = admin) =>
+  const put = (rows: ReturnType<typeof row>[], pp = p, who = "janvi", actor = admin) =>
     checkEnrolment(pp, actor, who, rows);
 
   it("is the admin's alone, for a consumer who exists", () => {
-    expect(codes(put([], p, "jovial", consumer))).toEqual(["ROLE_CANNOT"]);
+    expect(codes(put([], p, "janvi", consumer))).toEqual(["ROLE_CANNOT"]);
     expect(codes(put([], p, "ghost"))).toEqual(["UNKNOWN_PERSON"]);
     expect(codes(put([], p, "maple"))).toEqual(["NOT_A_CONSUMER"]);
     expect(put([row(LUNCH, "2026-10-21")])).toEqual([]);
@@ -828,7 +828,7 @@ describe("enrolment", () => {
       ]);
     });
     it("does not count another person's close", () => {
-      const other = two({ today: "2026-11-15", closes: [close({ consumerId: "smruti" })] });
+      const other = two({ today: "2026-11-15", closes: [close({ consumerId: "sana" })] });
       expect(put([row(LUNCH, "2026-10-01")], other)).toEqual([]);
     });
   });

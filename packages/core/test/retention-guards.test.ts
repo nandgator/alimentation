@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkEnrolment, checkMenu, checkRateCard, type Issue } from "../src/index.ts";
-import { CARD_APR, ENROLMENTS, JOVIAL, MENU_APR, policyWith, prep } from "./fixtures.ts";
+import { CARD_APR, ENROLMENTS, JANVI, MENU_APR, policyWith, prep } from "./fixtures.ts";
 
 const codes = (i: Issue[]) => i.filter((x) => x.severity === "error").map((x) => x.code);
 
@@ -32,10 +32,10 @@ describe("configuration cannot be dated into handed-over months", () => {
   });
   it("refuses an enrolment that changes who took what in a handed-over month", () => {
     const p = prep({ ...cut, closes: [] });
-    const own = ENROLMENTS.filter((e) => e.personId === JOVIAL.id);
+    const own = ENROLMENTS.filter((e) => e.personId === JANVI.id);
     const rows = own.map(({ personId: _, ...r }) => ({ ...r, activeFrom: "2026-05-01" }));
     expect(
-      codes(checkEnrolment(p, { personId: "admin", role: "admin" }, JOVIAL.id, rows)),
+      codes(checkEnrolment(p, { personId: "admin", role: "admin" }, JANVI.id, rows)),
     ).toContain("MONTH_CLOSED");
   });
 });

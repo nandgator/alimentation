@@ -12,7 +12,7 @@ import {
 } from "../src/index.ts";
 import {
   CHOICE,
-  JOVIAL,
+  JANVI,
   LUNCH,
   leaveOf,
   MENU_APR,
@@ -64,7 +64,7 @@ describe("what the errors say", () => {
       expect((e as EngineError).code).toBe("BAD_INPUT");
     }
     try {
-      buildStatements(prep({ rateCards: [] }), ["jovial"], ["2026-10"]);
+      buildStatements(prep({ rateCards: [] }), ["janvi"], ["2026-10"]);
     } catch (e) {
       expect((e as EngineError).message).toMatch(/no rate card is in force on 2026-10-01/);
     }
@@ -72,11 +72,11 @@ describe("what the errors say", () => {
       ...MENU_APR,
       days: { [LUNCH]: { 1: VEG, 2: VEG, 3: NON_VEG, 4: VEG } },
     };
-    expect(() =>
-      buildStatements(prep({ menus: [noFriday] }), ["jovial"], ["2026-10"]),
-    ).toThrowError(/serves no meal on one of the days you cook/);
+    expect(() => buildStatements(prep({ menus: [noFriday] }), ["janvi"], ["2026-10"])).toThrowError(
+      /serves no meal on one of the days you cook/,
+    );
     try {
-      buildStatements(prep({ menus: [noFriday] }), ["jovial"], ["2026-10"]);
+      buildStatements(prep({ menus: [noFriday] }), ["janvi"], ["2026-10"]);
     } catch (e) {
       expect((e as EngineError).code).toBe("NO_MENU");
     }
@@ -86,7 +86,7 @@ describe("what the errors say", () => {
 describe("statements asked for months that start before the person did, in any order", () => {
   it("returns a month earlier than the first billed month even when it is not listed first", () => {
     const p = prep({ log: [] });
-    const got = buildStatements(p, ["jovial"], ["2026-10", "2026-09"]);
+    const got = buildStatements(p, ["janvi"], ["2026-10", "2026-09"]);
     expect(got.map((s) => s.month)).toEqual(["2026-09", "2026-10"]);
     expect(got[0]!.liveTotal).toBe(0);
   });
@@ -97,22 +97,22 @@ describe("leave days that were switched", () => {
     const half = [policyWith({ leave: { chargeBps: 5000 } })];
     const at = (n: number) => `2026-10-01T10:0${n}:00Z`;
     const toNv = [
-      leaveOf("2026-10-06", "jovial"), // Tuesday, Veg by default
-      switchOf("2026-10-06", "jovial", NON_VEG, { loggedAt: at(1) }),
+      leaveOf("2026-10-06", "janvi"), // Tuesday, Veg by default
+      switchOf("2026-10-06", "janvi", NON_VEG, { loggedAt: at(1) }),
     ];
     // Tuesday is Veg at 150: half is 75, though the person had switched to Non Veg.
     expect(
-      ledgerRows(prep({ ...CHOICE, policies: half, log: toNv }), JOVIAL, "2026-10-06")[0]!
+      ledgerRows(prep({ ...CHOICE, policies: half, log: toNv }), JANVI, "2026-10-06")[0]!
         .leaveAmount,
     ).toBe(rupees(75));
     const toVeg = [
-      leaveOf("2026-10-07", "jovial"), // Wednesday, Non Veg by default
-      switchOf("2026-10-07", "jovial", NON_VEG, { loggedAt: at(1) }),
-      switchOf("2026-10-07", "jovial", VEG, { loggedAt: at(2) }),
+      leaveOf("2026-10-07", "janvi"), // Wednesday, Non Veg by default
+      switchOf("2026-10-07", "janvi", NON_VEG, { loggedAt: at(1) }),
+      switchOf("2026-10-07", "janvi", VEG, { loggedAt: at(2) }),
     ];
     // Wednesday is Non Veg at 170: half is 85, whichever way the switches went.
     expect(
-      ledgerRows(prep({ ...CHOICE, policies: half, log: toVeg }), JOVIAL, "2026-10-07")[0]!
+      ledgerRows(prep({ ...CHOICE, policies: half, log: toVeg }), JANVI, "2026-10-07")[0]!
         .leaveAmount,
     ).toBe(rupees(85));
   });

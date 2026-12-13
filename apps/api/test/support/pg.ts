@@ -78,8 +78,8 @@ export async function asActor<T>(
 export interface Seeded {
   admin: Actor;
   supplier: Actor;
-  jovial: Actor;
-  smruti: Actor;
+  janvi: Actor;
+  sana: Actor;
   claimJ: string;
   claimS: string;
   /** The catalogue of the seed: one service, two meals and two add-ons. */
@@ -92,7 +92,7 @@ export interface Seeded {
  * 2026-10-01, and the log of section 11.
  */
 export async function seed(owner: pg.Pool): Promise<Seeded> {
-  const [adminId, supplierId, jovialId, smrutiId] = [
+  const [adminId, supplierId, janviId, sanaId] = [
     randomUUID(),
     randomUUID(),
     randomUUID(),
@@ -110,8 +110,8 @@ export async function seed(owner: pg.Pool): Promise<Seeded> {
   for (const [id, role, name, from] of [
     [adminId, "admin", "Owner", null],
     [supplierId, "supplier", "Maple", null],
-    [jovialId, "consumer", "Jovial", "2026-10-01"],
-    [smrutiId, "consumer", "Smruti", "2026-10-01"],
+    [janviId, "consumer", "Janvi", "2026-10-01"],
+    [sanaId, "consumer", "Sana", "2026-10-01"],
   ] as const) {
     await q(`INSERT INTO person (id, role, name_enc, active_from) VALUES ($1, $2, $3, $4)`, [
       id,
@@ -169,7 +169,7 @@ export async function seed(owner: pg.Pool): Promise<Seeded> {
       item,
       amount,
     ]);
-  for (const who of [jovialId, smrutiId])
+  for (const who of [janviId, sanaId])
     await q(
       `INSERT INTO person_service (person_id, service_id, active_from) VALUES ($1, $2, '2026-10-01')`,
       [who, ids.lunch],
@@ -202,18 +202,18 @@ export async function seed(owner: pg.Pool): Promise<Seeded> {
         by,
       ],
     );
-  await log("2026-10-01", jovialId, "Extra", 2, jovialId, {
+  await log("2026-10-01", janviId, "Extra", 2, janviId, {
     service: ids.lunch,
     item: ids.bhakri,
     kind: "addon",
   });
-  await log("2026-10-16", smrutiId, "Leave", null, smrutiId);
+  await log("2026-10-16", sanaId, "Leave", null, sanaId);
   await log("2026-10-07", null, "Supplier Off", null, supplierId, { all: true });
   const claimJ = randomUUID();
   const claimS = randomUUID();
   for (const [id, who, amt] of [
-    [claimJ, jovialId, 10000],
-    [claimS, smrutiId, 5000],
+    [claimJ, janviId, 10000],
+    [claimS, sanaId, 5000],
   ] as const) {
     await q(
       `INSERT INTO claim (id, consumer_id, paid_at, for_month, amount, method) VALUES ($1, $2, '2026-10-25', '2026-10-01', $3, 'UPI')`,
@@ -226,21 +226,21 @@ export async function seed(owner: pg.Pool): Promise<Seeded> {
   );
   await q(
     `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES ('2026-11-01', $1, '2026-10-01', 'Payment', 1000, $2)`,
-    [jovialId, adminId],
+    [janviId, adminId],
   );
   await q(
     `INSERT INTO settlement (on_date, consumer_id, for_month, type, recorded_by) VALUES ('2026-11-01', $1, '2026-10-01', 'Query', $2)`,
-    [smrutiId, adminId],
+    [sanaId, adminId],
   );
   await q(
     `INSERT INTO month_close (for_month, consumer_id, meals, billed, closed_on, closed_by) VALUES ('2026-09-01', $1, 0, 0, '2026-10-01', $2)`,
-    [jovialId, adminId],
+    [janviId, adminId],
   );
   return {
     admin: { role: "admin", personId: adminId },
     supplier: { role: "supplier", personId: supplierId },
-    jovial: { role: "consumer", personId: jovialId },
-    smruti: { role: "consumer", personId: smrutiId },
+    janvi: { role: "consumer", personId: janviId },
+    sana: { role: "consumer", personId: sanaId },
     claimJ,
     claimS,
     ids,

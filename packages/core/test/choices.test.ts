@@ -17,7 +17,7 @@ import {
   DISH_VEG,
   data,
   ENROLMENTS,
-  JOVIAL,
+  JANVI,
   LUNCH,
   leaveOf,
   MENU_APR,
@@ -45,7 +45,7 @@ const choices = (
       catalogue: over.catalogue ?? CHOICE.catalogue,
       ...over.more,
     }),
-    JOVIAL,
+    JANVI,
     over.date ?? "2026-10-07", // Wednesday: Non Veg
   );
 
@@ -88,8 +88,8 @@ describe("logChoices", () => {
   });
 
   it("includes the first and the last day of a person's time in the kitchen", () => {
-    const on = (p: Partial<typeof JOVIAL>) =>
-      logChoices(kitchen(), { ...JOVIAL, ...p }, "2026-10-07").length;
+    const on = (p: Partial<typeof JANVI>) =>
+      logChoices(kitchen(), { ...JANVI, ...p }, "2026-10-07").length;
     expect(on({ activeFrom: "2026-10-07" })).toBeGreaterThan(0);
     expect(on({ activeFrom: "2026-10-08" })).toBe(0);
     expect(on({ activeTo: "2026-10-07" })).toBeGreaterThan(0);
@@ -100,25 +100,25 @@ describe("logChoices", () => {
     expect(choices({ date: "2026-10-10" })).toEqual([]); // Saturday
     expect(choices({ menu: null })).toEqual([]);
     expect(choices({ date: "2026-09-30" })).toEqual([]); // before the person starts
-    expect(logChoices(kitchen(), { ...JOVIAL, activeFrom: null }, "2026-10-07")).toEqual([]);
-    expect(logChoices(kitchen(), { ...JOVIAL, activeTo: "2026-10-06" }, "2026-10-07")).toEqual([]);
-    expect(logChoices(kitchen(), { ...JOVIAL, activeTo: "2026-10-07" }, "2026-10-07")).not.toEqual(
+    expect(logChoices(kitchen(), { ...JANVI, activeFrom: null }, "2026-10-07")).toEqual([]);
+    expect(logChoices(kitchen(), { ...JANVI, activeTo: "2026-10-06" }, "2026-10-07")).toEqual([]);
+    expect(logChoices(kitchen(), { ...JANVI, activeTo: "2026-10-07" }, "2026-10-07")).not.toEqual(
       [],
     );
   });
 
   it("offers nothing for a service the person does not take, on the day before and the day after", () => {
     const en = [
-      { personId: "jovial", serviceId: LUNCH, activeFrom: "2026-10-07", activeTo: "2026-10-08" },
+      { personId: "janvi", serviceId: LUNCH, activeFrom: "2026-10-07", activeTo: "2026-10-08" },
     ];
-    const on = (date: string) => logChoices(kitchen({ enrolments: en }), JOVIAL, date).length;
+    const on = (date: string) => logChoices(kitchen({ enrolments: en }), JANVI, date).length;
     expect(on("2026-10-06")).toBe(0);
     expect(on("2026-10-07")).toBeGreaterThan(0);
     expect(on("2026-10-08")).toBeGreaterThan(0);
     expect(on("2026-10-09")).toBe(0);
-    expect(
-      logChoices(kitchen({ enrolments: en }), { ...JOVIAL, id: "smruti" }, "2026-10-07"),
-    ).toEqual([]);
+    expect(logChoices(kitchen({ enrolments: en }), { ...JANVI, id: "sana" }, "2026-10-07")).toEqual(
+      [],
+    );
   });
 
   it("leaves out an item from the day it is archived, and keeps it the day before", () => {
@@ -141,7 +141,7 @@ describe("logChoices", () => {
     const menu = { ...MENU_APR, extras: { [LUNCH]: [chapati] } };
     expect(choices({ menu }).some((c) => "itemId" in c && c.itemId === bhakri)).toBe(false);
     const gone = SERVICES.map((s) => ({ ...s, archivedOn: "2026-10-07" }));
-    expect(logChoices(kitchen({ services: gone }), JOVIAL, "2026-10-07")).toEqual([]);
+    expect(logChoices(kitchen({ services: gone }), JANVI, "2026-10-07")).toEqual([]);
   });
 
   describe("with three services", () => {
@@ -155,13 +155,13 @@ describe("logChoices", () => {
       note: null,
     };
     const en = ["a", "b", "c"].map((serviceId) => ({
-      personId: "jovial",
+      personId: "janvi",
       serviceId,
       activeFrom: "2026-10-01",
       activeTo: null,
     }));
     const choicesOf = (svcs = services) =>
-      logChoices(kitchen({ menus: [menu], services: svcs, enrolments: en }), JOVIAL, "2026-10-07");
+      logChoices(kitchen({ menus: [menu], services: svcs, enrolments: en }), JANVI, "2026-10-07");
 
     it("offers whole-day and per-service leave, in service order, for the services served that day", () => {
       expect(choicesOf().filter((c) => c.action === "Leave")).toEqual([
@@ -207,7 +207,7 @@ describe("logChoices", () => {
       createdAt: "2026-10-01T00:00:00Z",
     };
     const joins = (log: ReturnType<typeof leaveOf>[] = []) =>
-      logChoices(kitchen({ specials: [optin], log }), JOVIAL, "2026-10-07").filter(
+      logChoices(kitchen({ specials: [optin], log }), JANVI, "2026-10-07").filter(
         (c) => c.action === "Join",
       );
 
@@ -218,16 +218,16 @@ describe("logChoices", () => {
     });
 
     it("is not offered to someone who has skipped the day, or that service", () => {
-      expect(joins([leaveOf("2026-10-07", "jovial")])).toEqual([]);
-      expect(joins([leaveOf("2026-10-07", "jovial", { serviceId: LUNCH })])).toEqual([]);
+      expect(joins([leaveOf("2026-10-07", "janvi")])).toEqual([]);
+      expect(joins([leaveOf("2026-10-07", "janvi", { serviceId: LUNCH })])).toEqual([]);
       // Skipping another day is no matter.
-      expect(joins([leaveOf("2026-10-08", "jovial")])).toHaveLength(1);
+      expect(joins([leaveOf("2026-10-08", "janvi")])).toHaveLength(1);
     });
 
     it("is not offered when it is a replace special, which nobody joins", () => {
       const replace = { ...optin, mode: "replace" as const };
       expect(
-        logChoices(kitchen({ specials: [replace] }), JOVIAL, "2026-10-07").some(
+        logChoices(kitchen({ specials: [replace] }), JANVI, "2026-10-07").some(
           (c) => c.action === "Join",
         ),
       ).toBe(false);
@@ -237,7 +237,7 @@ describe("logChoices", () => {
 
 describe("plateChoices", () => {
   const at = (over: Partial<ReturnType<typeof data>> = {}, date = "2026-10-07") =>
-    plateChoices(kitchen(over), JOVIAL, date, LUNCH);
+    plateChoices(kitchen(over), JANVI, date, LUNCH);
 
   it("lists each slot with what is served, where it came from, and what may be done to it", () => {
     expect(at()).toMatchObject({
@@ -264,7 +264,7 @@ describe("plateChoices", () => {
     const standing = [
       {
         id: "st-1",
-        personId: "jovial",
+        personId: "janvi",
         serviceId: null,
         dishId: DISH_NON_VEG,
         swapTo: DISH_VEG,
@@ -272,7 +272,7 @@ describe("plateChoices", () => {
         from: "2026-10-01",
         to: null,
         note: null,
-        setBy: "jovial",
+        setBy: "janvi",
         setAt: "2026-09-30T10:00:00Z",
         requestId: null,
       },
@@ -284,7 +284,7 @@ describe("plateChoices", () => {
     });
     // Swapping back to the menu's dish for the one day (the slot itself) overrides the regular change.
     const back = {
-      ...leaveOf("2026-10-07", "jovial"),
+      ...leaveOf("2026-10-07", "janvi"),
       action: "Plate" as const,
       serviceId: LUNCH,
       itemId: DISH_NON_VEG,
@@ -316,7 +316,7 @@ describe("plateChoices", () => {
       createdAt: "2026-10-01T00:00:00Z",
     };
     const join = {
-      ...leaveOf("2026-10-07", "jovial"),
+      ...leaveOf("2026-10-07", "janvi"),
       action: "Join" as const,
       serviceId: LUNCH,
       specialId: "sp-1",
@@ -325,7 +325,7 @@ describe("plateChoices", () => {
     expect(at({ specials: [optin], log: [join] })!.optIns).toEqual([
       { special: optin, joined: true },
     ]);
-    expect(at({ log: [leaveOf("2026-10-07", "jovial")] })!.skipping).toBe(true);
+    expect(at({ log: [leaveOf("2026-10-07", "janvi")] })!.skipping).toBe(true);
   });
 });
 
@@ -402,9 +402,9 @@ describe("what needs a price", () => {
 describe("noServiceCause", () => {
   const why = (
     date: string,
-    p: Partial<typeof JOVIAL> = {},
+    p: Partial<typeof JANVI> = {},
     more: Partial<ReturnType<typeof data>> = {},
-  ) => noServiceCause(kitchen(more), { ...JOVIAL, ...p }, date);
+  ) => noServiceCause(kitchen(more), { ...JANVI, ...p }, date);
 
   it("is null on a day the person is served", () => {
     expect(why("2026-10-07")).toBeNull();
@@ -423,6 +423,6 @@ describe("noServiceCause", () => {
 
   it("agrees with logChoices: a cause exactly when nothing can be logged", () => {
     for (const d of ["2026-10-06", "2026-10-07", "2026-10-10", "2026-09-30"])
-      expect(why(d) === null).toBe(logChoices(kitchen(), JOVIAL, d).length > 0);
+      expect(why(d) === null).toBe(logChoices(kitchen(), JANVI, d).length > 0);
   });
 });

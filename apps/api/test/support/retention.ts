@@ -16,9 +16,9 @@ export interface OldKitchen {
   w: string;
   money: boolean;
   owner: Client;
-  jovial: Client;
-  smruti: Client;
-  ids: { jovial: string; smruti: string; admin: string; supplier: string };
+  janvi: Client;
+  sana: Client;
+  ids: { janvi: string; sana: string; admin: string; supplier: string };
   catalogue: CatalogueIds;
   /** The two old months, the first live month, and the current one. */
   months: { m0: Month; m1: Month; m2: Month; now: Month };
@@ -87,8 +87,8 @@ export async function oldKitchen(
   const clients: Record<string, Client> = {};
   const ids: Record<string, string> = {};
   for (const [name, key] of [
-    ["Willow", "jovial"],
-    ["Maple", "smruti"],
+    ["Willow", "janvi"],
+    ["Maple", "sana"],
   ] as const) {
     const person = await owner.post(`${w}/people`, {
       name,
@@ -111,31 +111,31 @@ export async function oldKitchen(
 
   await logRow(pool, {
     date: mondayOf(months.m0),
-    person: ids.jovial!,
+    person: ids.janvi!,
     action: "Leave",
-    by: ids.jovial!,
+    by: ids.janvi!,
   });
   await logRow(pool, {
     date: mondayOf(months.m1),
-    person: ids.smruti!,
+    person: ids.sana!,
     action: "Extra",
     service: catalogue.lunch,
     item: catalogue.chapati,
     qty: whole(3),
-    by: ids.smruti!,
+    by: ids.sana!,
   });
   await logRow(pool, {
     date: mondayOf(months.m2),
-    person: ids.jovial!,
+    person: ids.janvi!,
     action: "Leave",
-    by: ids.jovial!,
+    by: ids.janvi!,
   });
 
   if (money) {
     const claims = [
-      [randomUUID(), ids.jovial!, months.m0],
-      [randomUUID(), ids.smruti!, months.m1],
-      [randomUUID(), ids.jovial!, months.m2],
+      [randomUUID(), ids.janvi!, months.m0],
+      [randomUUID(), ids.sana!, months.m1],
+      [randomUUID(), ids.janvi!, months.m2],
     ] as const;
     for (const [id, who, month] of claims)
       await sql(
@@ -149,7 +149,7 @@ export async function oldKitchen(
       );
     await sql(
       `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES ($1, $2, $3, 'Payment', $4, $5)`,
-      [mondayOf(months.m1), ids.jovial!, `${months.m0}-01`, rupees(50), adminId],
+      [mondayOf(months.m1), ids.janvi!, `${months.m0}-01`, rupees(50), adminId],
     );
   }
   if (o.closeOld !== false)
@@ -163,9 +163,9 @@ export async function oldKitchen(
     w,
     money,
     owner,
-    jovial: clients.jovial!,
-    smruti: clients.smruti!,
-    ids: { jovial: ids.jovial!, smruti: ids.smruti!, admin: adminId, supplier: supplierId },
+    janvi: clients.janvi!,
+    sana: clients.sana!,
+    ids: { janvi: ids.janvi!, sana: ids.sana!, admin: adminId, supplier: supplierId },
     catalogue,
     months,
     async figures() {

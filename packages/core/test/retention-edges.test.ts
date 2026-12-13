@@ -19,12 +19,12 @@ import {
   claim,
   close,
   decision,
-  JOVIAL,
+  JANVI,
   leaveOf,
   MAPLE,
   policyWith,
   prep,
-  SMRUTI,
+  SANA,
 } from "./fixtures.ts";
 
 // The edges of the rules in retention.ts: what each condition excludes, in what order things are said, and what
@@ -36,7 +36,7 @@ const kitchen = (over: Parameters<typeof prep>[0] = {}) => prep({ today: TODAY, 
 function honestCloses(months: string[], over: Parameters<typeof prep>[0] = {}): MonthClose[] {
   const p = kitchen(over);
   return months.flatMap((m) =>
-    [JOVIAL, SMRUTI].map((c) => {
+    [JANVI, SANA].map((c) => {
       const s = buildStatements(p, [c.id], [m])[0]!;
       return close({ forMonth: m, consumerId: c.id, billed: s.liveTotal, meals: s.counts.meals });
     }),
@@ -45,7 +45,7 @@ function honestCloses(months: string[], over: Parameters<typeof prep>[0] = {}): 
 const query = (over: Partial<Settlement> = {}): Settlement => ({
   id: "q1",
   date: "2026-11-02",
-  consumerId: "jovial",
+  consumerId: "janvi",
   forMonth: "2026-11",
   type: "Query",
   amount: null,
@@ -71,8 +71,8 @@ describe("the first month anything touches", () => {
       people: [
         { ...ADMIN, activeFrom: "2026-01-01" },
         { ...MAPLE, activeFrom: "2026-01-01" },
-        { ...JOVIAL, activeFrom: "2026-03-09" },
-        { ...SMRUTI, activeFrom: null },
+        { ...JANVI, activeFrom: "2026-03-09" },
+        { ...SANA, activeFrom: null },
       ],
     });
     expect(firstMonthWithData(p.data)).toBe("2026-03");
@@ -83,7 +83,7 @@ describe("the first month anything touches", () => {
       firstMonthWithData(
         kitchen({
           ...base,
-          people: [{ ...JOVIAL, activeFrom: "2026-10-01" }],
+          people: [{ ...JANVI, activeFrom: "2026-10-01" }],
           log: [],
           ...over,
         }).data,
@@ -93,12 +93,12 @@ describe("the first month anything touches", () => {
     expect(only({ settlements: [query({ forMonth: early })] })).toBe(early);
     expect(only({ closes: [close({ forMonth: early })] })).toBe(early);
     expect(
-      only({ log: [leaveOf("2026-02-17", "jovial")] }), // by the date of the entry
+      only({ log: [leaveOf("2026-02-17", "janvi")] }), // by the date of the entry
     ).toBe(early);
   });
 
   it("is the earliest of them, whichever comes first or last", () => {
-    const people = [{ ...JOVIAL, activeFrom: "2026-05-01" }];
+    const people = [{ ...JANVI, activeFrom: "2026-05-01" }];
     const claims = [claim({ forMonth: "2026-04" })];
     const settlements = [query({ forMonth: "2026-06" })];
     expect(firstMonthWithData(kitchen({ ...base, people, claims, settlements }).data)).toBe(
@@ -118,27 +118,27 @@ describe("who must be closed", () => {
       people: [
         { ...ADMIN, activeFrom: "2026-10-01" },
         { ...MAPLE, activeFrom: "2026-10-01" },
-        { ...JOVIAL, activeFrom: "2026-10-01" },
-        { ...SMRUTI, activeFrom: null },
+        { ...JANVI, activeFrom: "2026-10-01" },
+        { ...SANA, activeFrom: null },
       ],
       closes: [],
     });
     expect(archiveBlockers(p, "2026-10", KEEP)).toEqual([
-      { month: "2026-10", code: "not_closed", personId: "jovial" },
+      { month: "2026-10", code: "not_closed", personId: "janvi" },
     ]);
   });
 
   it("does not ask for a month before a person began, or after they went", () => {
     const p = kitchen({
       people: [
-        { ...JOVIAL, activeFrom: "2026-11-01", activeTo: "2026-11-30" },
-        { ...SMRUTI, activeFrom: "2026-10-01", activeTo: "2026-10-31" },
+        { ...JANVI, activeFrom: "2026-11-01", activeTo: "2026-11-30" },
+        { ...SANA, activeFrom: "2026-10-01", activeTo: "2026-10-31" },
       ],
       closes: [],
     });
     expect(archiveBlockers(p, "2026-11", KEEP).map((b) => `${b.month}|${b.personId}`)).toEqual([
-      "2026-10|smruti",
-      "2026-11|jovial",
+      "2026-10|sana",
+      "2026-11|janvi",
     ]);
   });
 });
@@ -169,11 +169,11 @@ describe("what stops a month, and who it names", () => {
   it("names the consumer of a dispute, and the month", () => {
     const p = kitchen({
       closes,
-      claims: [claim({ forMonth: "2026-10", consumerId: "smruti" })],
+      claims: [claim({ forMonth: "2026-10", consumerId: "sana" })],
       decisions: [decision({ decision: "Disputed" })],
     });
     expect(archiveBlockers(p, "2026-11", KEEP)).toEqual([
-      { month: "2026-10", code: "open_query", personId: "smruti" },
+      { month: "2026-10", code: "open_query", personId: "sana" },
     ]);
   });
 
@@ -192,7 +192,7 @@ describe("what stops a month, and who it names", () => {
       settlements: [query(), query({ id: "pay", type: "Payment", amount: rupees(5) })],
     });
     expect(archiveBlockers(p, "2026-11", KEEP)).toEqual([
-      { month: "2026-11", code: "open_query", personId: "jovial" },
+      { month: "2026-11", code: "open_query", personId: "janvi" },
     ]);
   });
 
@@ -200,19 +200,19 @@ describe("what stops a month, and who it names", () => {
     const p = kitchen({
       closes,
       settlements: [
-        query({ consumerId: "jovial", forMonth: "2026-11" }),
-        query({ id: "q2", type: "Query Resolved", consumerId: "smruti", forMonth: "2026-11" }),
-        query({ id: "q3", type: "Query Resolved", consumerId: "jovial", forMonth: "2026-10" }),
+        query({ consumerId: "janvi", forMonth: "2026-11" }),
+        query({ id: "q2", type: "Query Resolved", consumerId: "sana", forMonth: "2026-11" }),
+        query({ id: "q3", type: "Query Resolved", consumerId: "janvi", forMonth: "2026-10" }),
       ],
     });
     expect(archiveBlockers(p, "2026-11", KEEP)).toEqual([
-      { month: "2026-11", code: "open_query", personId: "jovial" },
+      { month: "2026-11", code: "open_query", personId: "janvi" },
     ]);
   });
 
   it("is not stopped by a close that has no amount in it", () => {
     const p = kitchen({
-      closes: closes.map((c) => ({ ...c, billed: c.consumerId === "jovial" ? null : c.billed })),
+      closes: closes.map((c) => ({ ...c, billed: c.consumerId === "janvi" ? null : c.billed })),
     });
     expect(archiveBlockers(p, "2026-11", KEEP)).toEqual([]);
   });
@@ -227,33 +227,33 @@ describe("what stops a month, and who it names", () => {
   });
 
   it("says everything in the month, then the code, then the person, each in order", () => {
-    // Jovial is closed for October with a changed amount; nobody is closed for November; there is a claim without a
+    // Janvi is closed for October with a changed amount; nobody is closed for November; there is a claim without a
     // decision in October and a query in November. Everything is said, in the order a person reads it.
     const october = honestCloses(["2026-10"]).map((c) =>
-      c.consumerId === "jovial" ? { ...c, billed: (c.billed ?? 0) + 1 } : c,
+      c.consumerId === "janvi" ? { ...c, billed: (c.billed ?? 0) + 1 } : c,
     );
     const p = kitchen({
       closes: october,
       claims: [
-        claim({ id: "c-s", forMonth: "2026-10", consumerId: "smruti" }),
-        claim({ id: "c-j", forMonth: "2026-10", consumerId: "jovial" }),
+        claim({ id: "c-s", forMonth: "2026-10", consumerId: "sana" }),
+        claim({ id: "c-j", forMonth: "2026-10", consumerId: "janvi" }),
       ],
       settlements: [
-        query({ consumerId: "smruti", forMonth: "2026-11" }),
-        query({ id: "q2", consumerId: "jovial", forMonth: "2026-11" }),
+        query({ consumerId: "sana", forMonth: "2026-11" }),
+        query({ id: "q2", consumerId: "janvi", forMonth: "2026-11" }),
       ],
     });
     const got: ArchiveBlocker[] = archiveBlockers(p, "2026-11");
     expect(got).toEqual(
       [
-        { month: "2026-10", code: "changed_after_close", personId: "jovial" },
-        { month: "2026-10", code: "pending_claim", personId: "jovial" },
-        { month: "2026-10", code: "pending_claim", personId: "smruti" },
+        { month: "2026-10", code: "changed_after_close", personId: "janvi" },
+        { month: "2026-10", code: "pending_claim", personId: "janvi" },
+        { month: "2026-10", code: "pending_claim", personId: "sana" },
         { month: "2026-10", code: "too_recent", personId: null },
-        { month: "2026-11", code: "not_closed", personId: "jovial" },
-        { month: "2026-11", code: "not_closed", personId: "smruti" },
-        { month: "2026-11", code: "open_query", personId: "jovial" },
-        { month: "2026-11", code: "open_query", personId: "smruti" },
+        { month: "2026-11", code: "not_closed", personId: "janvi" },
+        { month: "2026-11", code: "not_closed", personId: "sana" },
+        { month: "2026-11", code: "open_query", personId: "janvi" },
+        { month: "2026-11", code: "open_query", personId: "sana" },
         { month: "2026-11", code: "too_recent", personId: null },
       ].map((b) => b as ArchiveBlocker),
     );
@@ -293,23 +293,23 @@ describe("what a cut carries", () => {
       people: [
         { ...ADMIN, activeFrom: "2026-10-01" },
         { ...MAPLE, activeFrom: "2026-10-01" },
-        { ...JOVIAL, activeFrom: "2026-10-01" },
-        { ...SMRUTI, activeFrom: "2026-12-01" },
-        { ...JOVIAL, id: "not-begun", activeFrom: null },
+        { ...JANVI, activeFrom: "2026-10-01" },
+        { ...SANA, activeFrom: "2026-12-01" },
+        { ...JANVI, id: "not-begun", activeFrom: null },
       ],
     });
-    expect(openingsAt(p, "2026-11").map((o) => o.personId)).toEqual(["jovial"]);
-    expect(openingsAt(p, "2026-12").map((o) => o.personId)).toEqual(["jovial", "smruti"]);
+    expect(openingsAt(p, "2026-11").map((o) => o.personId)).toEqual(["janvi"]);
+    expect(openingsAt(p, "2026-12").map((o) => o.personId)).toEqual(["janvi", "sana"]);
   });
 
   it("keeps carrying a person who began before the floor, from the floor", () => {
     const p = kitchen({
-      people: [{ ...JOVIAL, activeFrom: "2026-10-05" }, SMRUTI],
+      people: [{ ...JANVI, activeFrom: "2026-10-05" }, SANA],
     });
     const once = prep(dropBefore(p.data, "2026-10"));
     const twice = openingsAt(once, "2026-11");
     expect(twice).toEqual(openingsAt(p, "2026-11"));
-    const j = twice.find((o) => o.personId === "jovial")!;
+    const j = twice.find((o) => o.personId === "janvi")!;
     expect(j.billedTotal).toBeGreaterThan(0);
   });
 
@@ -318,10 +318,10 @@ describe("what a cut carries", () => {
     const once = dropBefore(p.data, "2026-10");
     const cleared = prep({
       ...once,
-      people: once.people.map((x) => (x.id === "smruti" ? { ...x, activeFrom: null } : x)),
+      people: once.people.map((x) => (x.id === "sana" ? { ...x, activeFrom: null } : x)),
     });
-    const [s] = openingsAt(cleared, "2026-11").filter((o) => o.personId === "smruti");
-    const was = once.openings.find((o) => o.personId === "smruti")!;
+    const [s] = openingsAt(cleared, "2026-11").filter((o) => o.personId === "sana");
+    const was = once.openings.find((o) => o.personId === "sana")!;
     expect(s?.asOfMonth).toBe("2026-12");
     // Nothing is billed once there is no start: what was carried is what is carried on.
     expect(s?.balance).toBe(was.balance);
@@ -332,7 +332,7 @@ describe("what a cut carries", () => {
 describe("what leaves with the months", () => {
   it("removes the log through the last day of the last month, and keeps the day after", () => {
     const p = kitchen({
-      log: [leaveOf("2026-11-30", "jovial"), leaveOf("2026-12-01", "jovial")],
+      log: [leaveOf("2026-11-30", "janvi"), leaveOf("2026-12-01", "janvi")],
     });
     const d = dropBefore(p.data, "2026-11");
     expect(d.log.map((e) => e.date)).toEqual(["2026-12-01"]);
@@ -357,7 +357,7 @@ describe("the figures a cut is held to", () => {
     const edited = kitchen({
       closes,
       policies: auto,
-      log: [...p.data.log, leaveOf("2027-02-02", "jovial")],
+      log: [...p.data.log, leaveOf("2027-02-02", "janvi")],
     });
     expect(parityFigures(edited.data, "2026-11")).not.toBe(before);
   });
@@ -366,7 +366,7 @@ describe("the figures a cut is held to", () => {
     const p = kitchen({
       closes,
       policies: auto,
-      people: [ADMIN, MAPLE, JOVIAL, SMRUTI, { ...JOVIAL, id: "not-begun", activeFrom: null }],
+      people: [ADMIN, MAPLE, JANVI, SANA, { ...JANVI, id: "not-begun", activeFrom: null }],
     });
     const f = parts(parityFigures(p.data, "2026-11"));
     expect(f.meals.length).toBeGreaterThan(0);

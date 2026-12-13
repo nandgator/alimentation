@@ -22,7 +22,7 @@ import {
   CHAPATI,
   CHOICE,
   close,
-  JOVIAL,
+  JANVI,
   LUNCH,
   NON_VEG,
   policyWith,
@@ -54,7 +54,7 @@ const SHAPE = (
   date: string,
 ): Pick<LogEntry, "action" | "serviceId" | "itemId" | "swapTo"> => {
   const sw = (meal: string) => {
-    const { action, serviceId, itemId, swapTo } = switchOf(date, "jovial", meal);
+    const { action, serviceId, itemId, swapTo } = switchOf(date, "janvi", meal);
     return { action, serviceId, itemId, swapTo };
   };
   switch (change) {
@@ -85,20 +85,20 @@ const logArb = fc
     rows.map((r, i) => ({
       id: `p${i}`,
       date: r.day,
-      personId: "jovial",
+      personId: "janvi",
       allConsumers: false,
       ...SHAPE(r.change, r.day),
       qty: r.change.startsWith("Extra") ? r.qty : null,
       specialId: null,
       requestId: null,
       note: null,
-      loggedBy: "jovial",
+      loggedBy: "janvi",
       loggedAt: `2026-09-30T10:${String(r.minute).padStart(2, "0")}:00Z`,
     })),
   );
 
 const stmt = (over: Parameters<typeof prep>[0]) =>
-  buildStatements(prep(over), ["jovial"], ["2026-10"])[0]!;
+  buildStatements(prep(over), ["janvi"], ["2026-10"])[0]!;
 const RUNS = { numRuns: 300 };
 
 describe("statement invariants over arbitrary logs", () => {
@@ -106,8 +106,8 @@ describe("statement invariants over arbitrary logs", () => {
     fc.assert(
       fc.property(logArb, (log) => {
         const p = prep({ log });
-        const days = ledgerMonth(p, JOVIAL, "2026-10");
-        const s = buildStatements(p, ["jovial"], ["2026-10"])[0]!;
+        const days = ledgerMonth(p, JANVI, "2026-10");
+        const s = buildStatements(p, ["janvi"], ["2026-10"])[0]!;
         const daily = days.reduce((a, d) => a + d.rowTotal, 0);
         expect(daily + s.feeAmount).toBe(s.liveTotal);
         expect(s.mealsAmount + s.optInAmount + s.addOnAmount + s.leaveAmount).toBe(daily);
@@ -146,7 +146,7 @@ describe("statement invariants over arbitrary logs", () => {
         const leave: LogEntry = {
           id: "extra-leave",
           date: day,
-          personId: "jovial",
+          personId: "janvi",
           allConsumers: false,
           action: "Leave",
           serviceId: null,
@@ -156,7 +156,7 @@ describe("statement invariants over arbitrary logs", () => {
           specialId: null,
           requestId: null,
           note: null,
-          loggedBy: "jovial",
+          loggedBy: "janvi",
           loggedAt: "2026-10-01T00:00:00Z",
         };
         expect(stmt({ log: [...log, leave] }).liveTotal).toBeLessThanOrEqual(before);
@@ -274,10 +274,10 @@ describe("what the engine does not look at", () => {
         }));
         const base = prep({ log });
         const other = prep({ log, catalogue: renamed, services });
-        expect(buildStatements(other, ["jovial"], ["2026-10"])).toEqual(
-          buildStatements(base, ["jovial"], ["2026-10"]),
+        expect(buildStatements(other, ["janvi"], ["2026-10"])).toEqual(
+          buildStatements(base, ["janvi"], ["2026-10"]),
         );
-        expect(ledgerMonth(other, JOVIAL, "2026-10")).toEqual(ledgerMonth(base, JOVIAL, "2026-10"));
+        expect(ledgerMonth(other, JANVI, "2026-10")).toEqual(ledgerMonth(base, JANVI, "2026-10"));
       }),
       RUNS,
     );
@@ -286,10 +286,10 @@ describe("what the engine does not look at", () => {
   it("a kitchen without money counts exactly what the same kitchen with money counts", () => {
     fc.assert(
       fc.property(logArb, (log) => {
-        const priced = buildStatements(prep({ log }), ["jovial"], ["2026-10"])[0]!;
+        const priced = buildStatements(prep({ log }), ["janvi"], ["2026-10"])[0]!;
         const counted = buildMealStatements(
           prep({ log, moneyEnabled: false, rateCards: [] }),
-          ["jovial"],
+          ["janvi"],
           ["2026-10"],
         )[0]!;
         expect(counted.counts).toEqual(priced.counts);
@@ -318,7 +318,7 @@ describe("money invariants over arbitrary claims and settlements", () => {
         (rows, payments) => {
           const claims: Claim[] = rows.map((r, i) => ({
             id: `c${i}`,
-            consumerId: "jovial",
+            consumerId: "janvi",
             paidAt: "2026-10-25",
             forMonth: "2026-10",
             amount: r.amount,
@@ -344,7 +344,7 @@ describe("money invariants over arbitrary claims and settlements", () => {
           const settlements: Settlement[] = payments.map((a, i) => ({
             id: `s${i}`,
             date: "2026-11-01",
-            consumerId: "jovial",
+            consumerId: "janvi",
             forMonth: "2026-10",
             type: "Payment",
             amount: a,
@@ -380,7 +380,7 @@ describe("money invariants over arbitrary claims and settlements", () => {
           const settlements: Settlement[] = pays.map((a, i) => ({
             id: `s${i}`,
             date: "2026-12-31",
-            consumerId: "jovial",
+            consumerId: "janvi",
             forMonth: months[i]!,
             type: "Payment",
             amount: a,
@@ -395,8 +395,8 @@ describe("money invariants over arbitrary claims and settlements", () => {
             log: [],
             policies: [policyWith({})],
           });
-          const all = buildStatements(p, ["jovial"], months);
-          const some = buildStatements(p, ["jovial"], asked);
+          const all = buildStatements(p, ["janvi"], months);
+          const some = buildStatements(p, ["janvi"], asked);
           for (const s of some) {
             const idx = months.indexOf(s.month);
             expect(s.earlierUnpaid).toBe(all.slice(0, idx).reduce((a, x) => a + x.balance, 0));

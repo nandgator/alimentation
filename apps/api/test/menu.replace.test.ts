@@ -58,9 +58,9 @@ describe("replacing a menu", () => {
   });
 
   it("is refused once the month is closed", async () => {
-    const jovial = await fx.addConsumer("Jovial", "2026-10-01");
+    const janvi = await fx.addConsumer("Janvi", "2026-10-01");
     fx.clock.now = at("2026-11-15T05:00:00Z");
-    await fx.svc.closeMonth(fx.admin, "2026-10", jovial.personId);
+    await fx.svc.closeMonth(fx.admin, "2026-10", janvi.personId);
     await expect(
       fx.svc.addMenu(fx.admin, {
         effectiveFrom: "2026-10-01",

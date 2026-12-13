@@ -62,8 +62,8 @@ describe("the meal model through the service", () => {
   let fx: Fixture;
   let ids: HomeIds;
   let dishes: Dishes;
-  let jovial: Actor;
-  let smruti: Actor;
+  let janvi: Actor;
+  let sana: Actor;
   let created: Record<string, string>;
 
   const rows = async (who: Actor, month: string) =>
@@ -77,8 +77,8 @@ describe("the meal model through the service", () => {
   beforeAll(async () => {
     fx = await makeFixture();
     ids = await setUpHomeService(fx);
-    jovial = await fx.addConsumer("Jovial");
-    smruti = await fx.addConsumer("Smruti");
+    janvi = await fx.addConsumer("Janvi");
+    sana = await fx.addConsumer("Sana");
     // Veg is rice and roti from November, priced by its dishes. The dishes, the plate and their prices are made
     // in one request.
     const made = await fx.svc.addPlate(fx.admin, {
@@ -147,7 +147,7 @@ describe("the meal model through the service", () => {
     // A member cannot set a plate, and a refused request writes nothing of what it carried.
     expect(
       await thrown(
-        fx.svc.addPlate(jovial, {
+        fx.svc.addPlate(janvi, {
           mealId: ids.veg,
           effectiveFrom: "2026-11-02",
           pricing: "plate",
@@ -173,7 +173,7 @@ describe("the meal model through the service", () => {
 
   it("charges a plate by its dishes, with the swap and the portion a person chose", async () => {
     const day = "2026-11-03";
-    const base = await row(jovial, "2026-11", day);
+    const base = await row(janvi, "2026-11", day);
     expect(base.plate.map((d) => [d.dishId, d.qty])).toEqual([
       [dishes.rice, whole(1)],
       [dishes.roti, whole(3)],
@@ -182,23 +182,23 @@ describe("the meal model through the service", () => {
     // Curry instead of rice, and five roti: 70 + 25.
     fx.clock.now = at("2026-10-27T06:00:00Z");
     await fx.svc.addLog(
-      jovial,
-      plateEntry(jovial, day, ids.lunch, { itemId: dishes.rice, swapTo: dishes.curry }),
+      janvi,
+      plateEntry(janvi, day, ids.lunch, { itemId: dishes.rice, swapTo: dishes.curry }),
     );
     await fx.svc.addLog(
-      jovial,
-      plateEntry(jovial, day, ids.lunch, { itemId: dishes.roti, qty: whole(5) }),
+      janvi,
+      plateEntry(janvi, day, ids.lunch, { itemId: dishes.roti, qty: whole(5) }),
     );
-    const changed = await row(jovial, "2026-11", day);
+    const changed = await row(janvi, "2026-11", day);
     expect(changed.plate.map((d) => [d.dishId, d.qty])).toEqual([
       [dishes.curry, whole(1)],
       [dishes.roti, whole(5)],
     ]);
     expect(changed.mealPrice).toBe(rupees(70 + 25));
     // The other person is not touched, and the cook sees the same plate the bill is made from.
-    expect((await row(smruti, "2026-11", day)).mealPrice).toBe(rupees(65));
+    expect((await row(sana, "2026-11", day)).mealPrice).toBe(rupees(65));
     const plate = (await fx.svc.plate(fx.supplier, {
-      person: jovial.personId,
+      person: janvi.personId,
       date: day,
       service: "lunch",
     })) as { served: boolean; words: string; slots: { dishId: string; qty: number }[] };
@@ -211,14 +211,14 @@ describe("the meal model through the service", () => {
     expect(plate.words).toContain("Roti 5 piece (0–6)");
     // A member reads only their own plate.
     expect(
-      await thrown(fx.svc.plate(jovial, { person: smruti.personId, date: day, service: "Lunch" })),
+      await thrown(fx.svc.plate(janvi, { person: sana.personId, date: day, service: "Lunch" })),
     ).toMatchObject({ status: 403 });
   });
 
   it("refuses what the plate does not offer, in the rule's words", async () => {
     const day = "2026-11-10";
     const bad = (rest: Partial<LogInput>) =>
-      thrown(fx.svc.addLog(jovial, plateEntry(jovial, day, ids.lunch, rest)));
+      thrown(fx.svc.addLog(janvi, plateEntry(janvi, day, ids.lunch, rest)));
     expect(codes(await bad({ itemId: dishes.rice, swapTo: dishes.roti }))).toContain(
       "SWAP_NOT_OFFERED",
     );
@@ -234,22 +234,22 @@ describe("the meal model through the service", () => {
     const entry = (who: Actor, qty: number) =>
       plateEntry(who, day, ids.lunch, { itemId: dishes.roti, qty: whole(qty) });
     // 2026-11-05 is a Thursday, served by Veg.
-    const done = await fx.svc.addLogBatch(fx.supplier, [entry(jovial, 4), entry(smruti, 2)]);
+    const done = await fx.svc.addLogBatch(fx.supplier, [entry(janvi, 4), entry(sana, 2)]);
     expect(done.ids).toHaveLength(2);
-    expect(
-      (await row(smruti, "2026-11", day)).plate.find((d) => d.dishId === dishes.roti)?.qty,
-    ).toBe(whole(2));
+    expect((await row(sana, "2026-11", day)).plate.find((d) => d.dishId === dishes.roti)?.qty).toBe(
+      whole(2),
+    );
 
     // Closing November for one person closes the whole batch to them: nothing of it is written.
     fx.clock.now = at("2026-12-05T06:00:00Z");
-    await fx.svc.closeMonth(fx.admin, "2026-11", smruti.personId);
+    await fx.svc.closeMonth(fx.admin, "2026-11", sana.personId);
     const before = (await fx.svc.listLog(fx.admin, { from: "2026-11-01", to: "2026-11-30" }))
       .length;
     const other = "2026-11-12";
     const err = await thrown(
       fx.svc.addLogBatch(fx.supplier, [
-        plateEntry(jovial, other, ids.lunch, { itemId: dishes.roti, qty: whole(1) }),
-        plateEntry(smruti, other, ids.lunch, { itemId: dishes.roti, qty: whole(1) }),
+        plateEntry(janvi, other, ids.lunch, { itemId: dishes.roti, qty: whole(1) }),
+        plateEntry(sana, other, ids.lunch, { itemId: dishes.roti, qty: whole(1) }),
       ]),
     );
     expect(err.extra?.entries).toHaveLength(2);
@@ -258,10 +258,10 @@ describe("the meal model through the service", () => {
       before,
     );
     // A member does not use the batch.
-    expect(await thrown(fx.svc.addLogBatch(jovial, [entry(jovial, 1)]))).toMatchObject({
+    expect(await thrown(fx.svc.addLogBatch(janvi, [entry(janvi, 1)]))).toMatchObject({
       status: 403,
     });
-    await fx.svc.reopenMonth(fx.admin, "2026-11", smruti.personId);
+    await fx.svc.reopenMonth(fx.admin, "2026-11", sana.personId);
     fx.clock.now = at("2026-10-27T06:00:00Z");
   });
 
@@ -269,14 +269,14 @@ describe("the meal model through the service", () => {
     const prep = await fx.svc.prep(fx.supplier, "2026-11-03");
     const lunch = must(prep.services.find((s) => s.serviceId === ids.lunch));
     expect(lunch.plates).toBe(2);
-    // Jovial has curry and five roti, Smruti the plate as it is: 1 rice, 1 curry, 8 roti.
+    // Janvi has curry and five roti, Sana the plate as it is: 1 rice, 1 curry, 8 roti.
     expect(lunch.dishes).toMatchObject({
       [dishes.rice]: whole(1),
       [dishes.curry]: whole(1),
       [dishes.roti]: whole(8),
     });
-    expect(JSON.stringify(prep)).not.toMatch(/Jovial|Smruti/);
-    expect(await thrown(fx.svc.prep(jovial, "2026-11-03"))).toMatchObject({ status: 403 });
+    expect(JSON.stringify(prep)).not.toMatch(/Janvi|Sana/);
+    expect(await thrown(fx.svc.prep(janvi, "2026-11-03"))).toMatchObject({ status: 403 });
   });
 
   describe("regular changes", () => {
@@ -330,8 +330,8 @@ describe("the meal model through the service", () => {
     });
 
     it("lets a person set their own where the rule says direct, and end it, and removes one that has not begun", async () => {
-      const own = await fx.svc.addStanding(jovial, {
-        personId: jovial.personId,
+      const own = await fx.svc.addStanding(janvi, {
+        personId: janvi.personId,
         serviceId: ids.lunch,
         dishId: dishes.rice,
         swapTo: dishes.curry,
@@ -339,13 +339,13 @@ describe("the meal model through the service", () => {
         from: "2026-12-01",
         to: null,
       });
-      expect((await fx.svc.listStanding(jovial)).map((s) => s.id)).toContain(own.id);
+      expect((await fx.svc.listStanding(janvi)).map((s) => s.id)).toContain(own.id);
       // Another member sees none of it.
-      expect(await fx.svc.listStanding(smruti)).toEqual([]);
-      await fx.svc.deleteStanding(jovial, own.id);
-      expect(await fx.svc.listStanding(jovial)).toEqual([]);
-      const second = await fx.svc.addStanding(jovial, {
-        personId: jovial.personId,
+      expect(await fx.svc.listStanding(sana)).toEqual([]);
+      await fx.svc.deleteStanding(janvi, own.id);
+      expect(await fx.svc.listStanding(janvi)).toEqual([]);
+      const second = await fx.svc.addStanding(janvi, {
+        personId: janvi.personId,
         serviceId: null,
         dishId: dishes.rice,
         swapTo: dishes.curry,
@@ -353,9 +353,9 @@ describe("the meal model through the service", () => {
         from: "2026-10-27",
         to: null,
       });
-      await fx.svc.endStanding(jovial, second.id, "2026-11-30");
+      await fx.svc.endStanding(janvi, second.id, "2026-11-30");
       // One that has begun is ended, not removed.
-      expect(await thrown(fx.svc.deleteStanding(jovial, second.id))).toMatchObject({
+      expect(await thrown(fx.svc.deleteStanding(janvi, second.id))).toMatchObject({
         status: 409,
       });
     });
@@ -400,10 +400,10 @@ describe("the meal model through the service", () => {
     });
 
     it("lets an agent set one only with a last day", async () => {
-      const via = { ...jovial, via: { agent: { id: "a1", name: "Helper" } } };
+      const via = { ...janvi, via: { agent: { id: "a1", name: "Helper" } } };
       const err = await thrown(
         fx.svc.addStanding(via, {
-          personId: jovial.personId,
+          personId: janvi.personId,
           serviceId: null,
           dishId: dishes.roti,
           swapTo: null,
@@ -414,7 +414,7 @@ describe("the meal model through the service", () => {
       );
       expect(err.status).toBe(403);
       await fx.svc.addStanding(via, {
-        personId: jovial.personId,
+        personId: janvi.personId,
         serviceId: null,
         dishId: dishes.roti,
         swapTo: null,
@@ -466,7 +466,7 @@ describe("the meal model through the service", () => {
       const refused = await thrown(
         fx.svc.addLog(fx.supplier, {
           date: "2027-01-05",
-          personId: jovial.personId,
+          personId: janvi.personId,
           allConsumers: false,
           action: "Extra",
           serviceId: ids.lunch,
@@ -483,22 +483,22 @@ describe("the meal model through the service", () => {
         codes(
           await thrown(
             fx.svc.addLog(
-              jovial,
-              plateEntry(jovial, "2027-01-05", ids.lunch, { itemId: dishes.roti, qty: whole(4) }),
+              janvi,
+              plateEntry(janvi, "2027-01-05", ids.lunch, { itemId: dishes.roti, qty: whole(4) }),
             ),
           ),
         ),
       ).toContain("ASK_INSTEAD");
-      const made = await fx.svc.addRequest(jovial, ask({}));
+      const made = await fx.svc.addRequest(janvi, ask({}));
       // The same ask again replaces the first.
-      const second = await fx.svc.addRequest(jovial, ask({ qty: whole(5) }));
-      const mine = await fx.svc.listRequests(jovial);
+      const second = await fx.svc.addRequest(janvi, ask({ qty: whole(5) }));
+      const mine = await fx.svc.listRequests(janvi);
       expect(mine.find((r) => r.id === made.id)?.status).toBe("withdrawn");
       expect(mine.find((r) => r.id === second.id)?.status).toBe("pending");
       // Nothing is changed until it is accepted, and another member does not see it.
-      expect((await row(jovial, "2027-01", "2027-01-05")).mealPrice).toBe(rupees(65));
-      expect(await fx.svc.listRequests(smruti)).toEqual([]);
-      expect((await fx.svc.bootstrap(jovial, ["consumer"])).requests.map((r) => r.id)).toContain(
+      expect((await row(janvi, "2027-01", "2027-01-05")).mealPrice).toBe(rupees(65));
+      expect(await fx.svc.listRequests(sana)).toEqual([]);
+      expect((await fx.svc.bootstrap(janvi, ["consumer"])).requests.map((r) => r.id)).toContain(
         second.id,
       );
     });
@@ -506,7 +506,7 @@ describe("the meal model through the service", () => {
     it("lets the cook accept once, on what the plate is now, and the admin void it", async () => {
       const pending = must(
         (await fx.svc.listRequests(fx.supplier, "pending")).find(
-          (r) => r.personId === jovial.personId,
+          (r) => r.personId === janvi.personId,
         ),
       );
       const done = await fx.svc.decideRequest(fx.supplier, pending.id, "accept", "ok");
@@ -521,7 +521,7 @@ describe("the meal model through the service", () => {
         itemId: dishes.roti,
         qty: whole(5),
       });
-      expect((await row(jovial, "2027-01", "2027-01-05")).mealPrice).toBe(rupees(50 + 25));
+      expect((await row(janvi, "2027-01", "2027-01-05")).mealPrice).toBe(rupees(50 + 25));
       // The cook may not decline what was accepted; the admin may take the decision back.
       expect(codes(await thrown(fx.svc.decideRequest(fx.supplier, pending.id, "decline")))).toEqual(
         ["REQUEST_DECIDED"],
@@ -538,23 +538,23 @@ describe("the meal model through the service", () => {
       const back = must((await fx.svc.listRequests(fx.admin)).find((r) => r.id === pending.id));
       expect(back.status).toBe("pending");
       await fx.svc.decideRequest(fx.supplier, pending.id, "decline", "out of atta");
-      const declined = (await fx.svc.listRequests(jovial)).find((r) => r.id === pending.id);
+      const declined = (await fx.svc.listRequests(janvi)).find((r) => r.id === pending.id);
       expect(declined).toMatchObject({ status: "declined", decisionNote: "out of atta" });
     });
 
     it("lets a member withdraw their own ask, and no one else's", async () => {
-      const r = await fx.svc.addRequest(jovial, ask({ date: "2027-01-07", qty: whole(2) }));
-      expect(await thrown(fx.svc.withdrawRequest(smruti, r.id))).toMatchObject({ status: 404 });
-      await fx.svc.withdrawRequest(jovial, r.id);
+      const r = await fx.svc.addRequest(janvi, ask({ date: "2027-01-07", qty: whole(2) }));
+      expect(await thrown(fx.svc.withdrawRequest(sana, r.id))).toMatchObject({ status: 404 });
+      await fx.svc.withdrawRequest(janvi, r.id);
       expect(
-        (await fx.svc.listRequests(jovial)).find((x: PlateRequest) => x.id === r.id)?.status,
+        (await fx.svc.listRequests(janvi)).find((x: PlateRequest) => x.id === r.id)?.status,
       ).toBe("withdrawn");
     });
 
     it("refuses an ask in a kitchen that does not decide this way", async () => {
       // Where plate changes are direct there is nothing to ask. The rule is back to the cook deciding afterwards.
       await fx.svc.addPolicy(fx.admin, undefined, policy({ plateChanges: { who: "direct" } }));
-      expect(codes(await thrown(fx.svc.addRequest(jovial, ask({ date: "2026-11-24" }))))).toContain(
+      expect(codes(await thrown(fx.svc.addRequest(janvi, ask({ date: "2026-11-24" }))))).toContain(
         "ASK_NOT_NEEDED",
       );
       await fx.svc.addPolicy(fx.admin, undefined, policy({ plateChanges: { who: "request" } }));
@@ -585,7 +585,7 @@ describe("the meal model through the service", () => {
         late: false,
         amount: rupees(200),
       });
-      expect((await row(jovial, "2026-11", "2026-11-17")).mealPrice).toBe(rupees(200));
+      expect((await row(janvi, "2026-11", "2026-11-17")).mealPrice).toBe(rupees(200));
 
       // The price of a special goes to the cook, the admin and the people it is served to, and nobody else.
       const outsider = await fx.addConsumer("Visitor", "2026-12-01");
@@ -594,7 +594,7 @@ describe("the meal model through the service", () => {
           ?.amount,
       ).toBeNull();
       expect(
-        (await fx.svc.bootstrap(jovial, ["consumer"])).specials.find((x) => x.mealId === birthday)
+        (await fx.svc.bootstrap(janvi, ["consumer"])).specials.find((x) => x.mealId === birthday)
           ?.amount,
       ).toBe(rupees(200));
 
@@ -665,28 +665,28 @@ describe("the meal model through the service", () => {
         mode: "optin",
         amount: rupees(180),
         dates: ["2026-11-24"],
-        join: [smruti.personId],
+        join: [sana.personId],
         force: false,
         skipInvalid: false,
       });
       const id = must(made.ids[0]);
-      const day = await row(smruti, "2026-11", "2026-11-24");
+      const day = await row(sana, "2026-11", "2026-11-24");
       expect(day.optIns).toHaveLength(1);
       expect(day.optInAmount).toBe(rupees(180));
       expect(codes(await thrown(fx.svc.deleteSpecial(fx.supplier, id, false)))).toContain(
         "SPECIAL_HAS_JOINS",
       );
       await fx.svc.deleteSpecial(fx.supplier, id, true);
-      expect((await row(smruti, "2026-11", "2026-11-24")).optIns).toHaveLength(0);
+      expect((await row(sana, "2026-11", "2026-11-24")).optIns).toHaveLength(0);
     });
 
     it("clears a day's changes that a special's plate cannot hold, only when force says to", async () => {
       fx.clock.now = at("2026-10-28T06:00:00Z");
-      // Jovial asked for curry on a Tuesday; the cook then serves Non Veg, which has no plate of rice and curry.
+      // Janvi asked for curry on a Tuesday; the cook then serves Non Veg, which has no plate of rice and curry.
       const day = "2026-12-01";
       await fx.svc.addLog(
-        jovial,
-        plateEntry(jovial, day, ids.lunch, { itemId: dishes.rice, swapTo: dishes.curry }),
+        janvi,
+        plateEntry(janvi, day, ids.lunch, { itemId: dishes.rice, swapTo: dishes.curry }),
       );
       fx.clock.now = at("2026-11-20T06:00:00Z");
       const input = {
@@ -699,14 +699,14 @@ describe("the meal model through the service", () => {
       const refused = await thrown(fx.svc.addSpecials(fx.admin, { ...input, force: false }));
       expect(codes(refused)).toContain("SPECIAL_ORPHANS_LOG");
       expect(refused.issues?.find((i) => i.code === "SPECIAL_ORPHANS_LOG")?.personIds).toEqual([
-        jovial.personId,
+        janvi.personId,
       ]);
       await fx.svc.addSpecials(fx.admin, { ...input, force: true });
       const left = (await fx.svc.listLog(fx.admin, { from: day, to: day })).filter(
         (e) => e.action === "Plate",
       );
       expect(left).toEqual([]);
-      const said = (await fx.svc.history(jovial, { limit: 20 })).events
+      const said = (await fx.svc.history(janvi, { limit: 20 })).events
         .map((e) => e.text)
         .join("\n");
       expect(said).toMatch(/Curry/);
@@ -888,12 +888,12 @@ describe("the meal model through the service", () => {
   it("lets the cook take back a member's plate change, though the member made it", async () => {
     fx.clock.now = at("2026-11-02T06:00:00Z");
     const logged = await fx.svc.addLog(
-      jovial,
-      plateEntry(jovial, "2026-11-09", ids.lunch, { itemId: dishes.roti, qty: whole(5) }),
+      janvi,
+      plateEntry(janvi, "2026-11-09", ids.lunch, { itemId: dishes.roti, qty: whole(5) }),
     );
     await fx.svc.removeLog(fx.supplier, logged.id);
     expect(
-      (await row(jovial, "2026-11", "2026-11-09")).plate.find((d) => d.dishId === dishes.roti)?.qty,
+      (await row(janvi, "2026-11", "2026-11-09")).plate.find((d) => d.dishId === dishes.roti)?.qty,
     ).toBe(whole(3));
   });
 
@@ -931,24 +931,24 @@ describe("an extra the cook records for someone", () => {
   });
 
   it("is refused in a kitchen where members change their own plate, and in one where the cook decides asks", async () => {
-    const jovial = await fx.addConsumer("Jovial");
+    const janvi = await fx.addConsumer("Janvi");
     for (const who of ["direct", "request"] as const) {
       await fx.svc.addPolicy(fx.admin, "2026-10-01", policy({ plateChanges: { who } }));
       expect(
-        codes(await thrown(fx.svc.addLog(fx.supplier, extra(jovial.personId, "2026-10-28")))),
+        codes(await thrown(fx.svc.addLog(fx.supplier, extra(janvi.personId, "2026-10-28")))),
       ).toEqual(["ROLE_CANNOT"]);
     }
   });
 
   it("is accepted where the cook records everything, and History says the cook recorded it", async () => {
-    const smruti = await fx.addConsumer("Smruti");
+    const sana = await fx.addConsumer("Sana");
     await fx.svc.addPolicy(fx.admin, "2026-11-01", policy({ plateChanges: { who: "staff" } }));
-    const made = await fx.svc.addLog(fx.supplier, extra(smruti.personId, "2026-10-28"));
+    const made = await fx.svc.addLog(fx.supplier, extra(sana.personId, "2026-10-28"));
     expect(made.id).toBeTruthy();
     const said = (await fx.svc.history(fx.admin, { limit: 5 })).events.map((e) => e.text);
     expect(
       said.some((t) =>
-        /^The cook logged Extra Chapati .* for Smruti\..*Recorded by the cook\.$/.test(t),
+        /^The cook logged Extra Chapati .* for Sana\..*Recorded by the cook\.$/.test(t),
       ),
     ).toBe(true);
   });

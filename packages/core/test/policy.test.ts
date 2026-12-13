@@ -30,7 +30,7 @@ import {
   DISH_VEG,
   type entry,
   extraOf,
-  JOVIAL,
+  JANVI,
   LUNCH,
   leaveOf,
   MENU_APR,
@@ -38,13 +38,13 @@ import {
   offOf,
   policyWith,
   prep,
-  SMRUTI,
+  SANA,
   switchOf,
   VEG,
 } from "./fixtures.ts";
 
-const jovialOct = (over: Parameters<typeof prep>[0]) =>
-  buildStatements(prep(over), ["jovial"], ["2026-10"])[0]!;
+const janviOct = (over: Parameters<typeof prep>[0]) =>
+  buildStatements(prep(over), ["janvi"], ["2026-10"])[0]!;
 
 describe("policy document", () => {
   it("accepts the default and refuses rules this build does not know", () => {
@@ -124,7 +124,7 @@ describe("rules change what is billed", () => {
   it("charges a share of the meal on a leave day when the workspace says so", () => {
     const s = buildStatements(
       prep({ policies: [policyWith({ leave: { chargeBps: 5000 } })] }),
-      ["smruti"],
+      ["sana"],
       ["2026-10"],
     )[0]!;
     // Friday 16-Oct is Non Veg at 170: half is 85.
@@ -134,15 +134,11 @@ describe("rules change what is billed", () => {
   });
 
   it("can drop the flat monthly fee, or require more days with a meal before it applies", () => {
-    expect(jovialOct({ policies: [policyWith({ monthlyFee: null })] }).liveTotal).toBe(
-      rupees(3220),
-    );
-    expect(jovialOct({ policies: [policyWith({ monthlyFee: { minDays: 20 } })] }).feeAmount).toBe(
+    expect(janviOct({ policies: [policyWith({ monthlyFee: null })] }).liveTotal).toBe(rupees(3220));
+    expect(janviOct({ policies: [policyWith({ monthlyFee: { minDays: 20 } })] }).feeAmount).toBe(
       rupees(40),
     );
-    expect(jovialOct({ policies: [policyWith({ monthlyFee: { minDays: 21 } })] }).feeAmount).toBe(
-      0,
-    );
+    expect(janviOct({ policies: [policyWith({ monthlyFee: { minDays: 21 } })] }).feeAmount).toBe(0);
   });
 
   it("takes the flat fee from the card in force on the first of the month", () => {
@@ -152,25 +148,25 @@ describe("rules change what is billed", () => {
       effectiveFrom: "2026-10-15",
       monthlyFee: rupees(99),
     };
-    expect(jovialOct({ rateCards: [CARD_APR, dearer] }).feeAmount).toBe(rupees(40));
+    expect(janviOct({ rateCards: [CARD_APR, dearer] }).feeAmount).toBe(rupees(40));
   });
 
   it("falls back to the first meal day when the first card starts mid-month", () => {
     const late = { ...CARD_APR, effectiveFrom: "2026-10-15", monthlyFee: rupees(55) };
     const p = prep({
       rateCards: [late],
-      people: [{ ...JOVIAL, activeFrom: "2026-10-15" }],
+      people: [{ ...JANVI, activeFrom: "2026-10-15" }],
       log: [],
     });
-    expect(buildStatements(p, ["jovial"], ["2026-10"])[0]!.feeAmount).toBe(rupees(55));
+    expect(buildStatements(p, ["janvi"], ["2026-10"])[0]!.feeAmount).toBe(rupees(55));
   });
 
   it("counts tentative holidays too when the workspace says all holidays count", () => {
     const base = { rateCards: [CARD_APR, CARD_NOV], log: [] };
-    const confirmed = buildStatements(prep(base), ["jovial"], ["2026-11"])[0]!;
+    const confirmed = buildStatements(prep(base), ["janvi"], ["2026-11"])[0]!;
     const all = buildStatements(
       prep({ ...base, policies: [policyWith({ holidays: { count: "all" } })] }),
-      ["jovial"],
+      ["janvi"],
       ["2026-11"],
     )[0]!;
     expect(confirmed.counts.meals).toBe(18);
@@ -181,15 +177,15 @@ describe("rules change what is billed", () => {
     const policies = [policyWith({ workingDays: [1, 2, 3, 4, 5, 6] })];
     const menu = { ...MENU_APR, days: { [LUNCH]: { ...MENU_APR.days[LUNCH], 6: VEG } } };
     const p = prep({ policies, menus: [menu], log: [] });
-    const sat = ledgerMonth(p, JOVIAL, "2026-10").find((d) => d.date === "2026-10-03")!;
+    const sat = ledgerMonth(p, JANVI, "2026-10").find((d) => d.date === "2026-10-03")!;
     expect(sat).toMatchObject({ status: "Meal", mealId: VEG });
-    expect(ledgerMonth(p, JOVIAL, "2026-10").some((d) => d.date === "2026-10-04")).toBe(false); // Sunday
+    expect(ledgerMonth(p, JANVI, "2026-10").some((d) => d.date === "2026-10-04")).toBe(false); // Sunday
   });
 
   it("refuses to guess: no card, or a working day with no meal", () => {
-    expect(() => jovialOct({ rateCards: [] })).toThrowError(EngineError);
+    expect(() => janviOct({ rateCards: [] })).toThrowError(EngineError);
     try {
-      jovialOct({ rateCards: [] });
+      janviOct({ rateCards: [] });
     } catch (e) {
       expect((e as EngineError).code).toBe("NO_RATE_CARD");
       expect((e as EngineError).date).toBe("2026-10-01");
@@ -198,10 +194,10 @@ describe("rules change what is billed", () => {
       ...MENU_APR,
       days: { [LUNCH]: { 1: VEG, 2: VEG, 3: NON_VEG, 4: VEG } },
     };
-    expect(() => jovialOct({ menus: [noFriday] })).toThrowError(
+    expect(() => janviOct({ menus: [noFriday] })).toThrowError(
       /serves no meal on one of the days you cook/,
     );
-    expect(() => jovialOct({ menus: [] })).toThrowError(/There is no menu yet/);
+    expect(() => janviOct({ menus: [] })).toThrowError(/There is no menu yet/);
   });
 
   it("does not need a card on days that are not priced", () => {
@@ -213,7 +209,7 @@ describe("rules change what is billed", () => {
       location: null,
       confirmed: true,
     }));
-    const s = jovialOct({ rateCards: [], holidays, log: [] });
+    const s = janviOct({ rateCards: [], holidays, log: [] });
     expect(s.liveTotal).toBe(0);
   });
 
@@ -221,7 +217,7 @@ describe("rules change what is billed", () => {
     const policies = [policyWith({ monthlyFee: null }, "2026-11-01")];
     const [oct, nov] = buildStatements(
       prep({ policies, rateCards: [CARD_APR, CARD_NOV], log: [] }),
-      ["jovial"],
+      ["janvi"],
       ["2026-10", "2026-11"],
     );
     expect(oct!.feeAmount).toBe(rupees(40));
@@ -234,27 +230,27 @@ describe("same-day entries combine predictably", () => {
     const d = "2026-10-07"; // Wednesday, Non Veg
     const at = (n: number) => `2026-10-01T10:0${n}:00Z`;
     const run = (log: ReturnType<typeof entry>[]) =>
-      ledgerMonth(prep({ ...CHOICE, log }), JOVIAL, "2026-10").find((x) => x.date === d)!;
+      ledgerMonth(prep({ ...CHOICE, log }), JANVI, "2026-10").find((x) => x.date === d)!;
 
     expect(
       run([
-        switchOf(d, "jovial", VEG, { loggedAt: at(1) }),
-        switchOf(d, "jovial", NON_VEG, { loggedAt: at(2) }),
+        switchOf(d, "janvi", VEG, { loggedAt: at(1) }),
+        switchOf(d, "janvi", NON_VEG, { loggedAt: at(2) }),
       ]),
     ).toMatchObject({ plate: [{ dishId: DISH_NON_VEG }], mealPrice: rupees(170) });
 
     expect(
       run([
-        switchOf(d, "jovial", NON_VEG, { loggedAt: at(1) }),
-        switchOf(d, "jovial", VEG, { loggedAt: at(2) }),
+        switchOf(d, "janvi", NON_VEG, { loggedAt: at(1) }),
+        switchOf(d, "janvi", VEG, { loggedAt: at(2) }),
       ]),
     ).toMatchObject({ plate: [{ dishId: DISH_VEG }], mealPrice: rupees(150) });
 
     expect(
       run([
-        extraOf(d, "jovial", CHAPATI, 2),
-        extraOf(d, "jovial", CHAPATI, 3),
-        extraOf(d, "jovial", BHAKRI, 1),
+        extraOf(d, "janvi", CHAPATI, 2),
+        extraOf(d, "janvi", CHAPATI, 3),
+        extraOf(d, "janvi", BHAKRI, 1),
       ]),
     ).toMatchObject({
       addOns: [
@@ -264,7 +260,7 @@ describe("same-day entries combine predictably", () => {
       addOnAmount: 5 * rupees(15) + rupees(30),
     });
 
-    expect(run([extraOf(d, "jovial", BHAKRI, 4), leaveOf(d, "jovial")])).toMatchObject({
+    expect(run([extraOf(d, "janvi", BHAKRI, 4), leaveOf(d, "janvi")])).toMatchObject({
       status: "Leave",
       rowTotal: 0,
       addOns: [],
@@ -274,12 +270,12 @@ describe("same-day entries combine predictably", () => {
   it("breaks a tie between equal timestamps by id, so the result never depends on input order", () => {
     const d = "2026-10-07";
     const at = "2026-10-01T10:00:00Z";
-    const a = switchOf(d, "jovial", VEG, { id: "a", loggedAt: at });
-    const b = switchOf(d, "jovial", NON_VEG, { id: "b", loggedAt: at });
-    const one = ledgerMonth(prep({ ...CHOICE, log: [a, b] }), JOVIAL, "2026-10").find(
+    const a = switchOf(d, "janvi", VEG, { id: "a", loggedAt: at });
+    const b = switchOf(d, "janvi", NON_VEG, { id: "b", loggedAt: at });
+    const one = ledgerMonth(prep({ ...CHOICE, log: [a, b] }), JANVI, "2026-10").find(
       (x) => x.date === d,
     )!;
-    const two = ledgerMonth(prep({ ...CHOICE, log: [b, a] }), JOVIAL, "2026-10").find(
+    const two = ledgerMonth(prep({ ...CHOICE, log: [b, a] }), JANVI, "2026-10").find(
       (x) => x.date === d,
     )!;
     expect(one).toEqual(two);
@@ -288,15 +284,15 @@ describe("same-day entries combine predictably", () => {
 
   it("a Supplier Off beats a consumer leave and a holiday beats a Supplier Off", () => {
     const off = offOf("2026-10-07");
-    const leave = leaveOf("2026-10-07", "jovial");
+    const leave = leaveOf("2026-10-07", "janvi");
     expect(
-      ledgerMonth(prep({ log: [off, leave] }), JOVIAL, "2026-10").find(
+      ledgerMonth(prep({ log: [off, leave] }), JANVI, "2026-10").find(
         (x) => x.date === "2026-10-07",
       )!.status,
     ).toBe("Supplier Off");
     const offOnHoliday = offOf("2026-10-02");
     expect(
-      ledgerMonth(prep({ log: [offOnHoliday] }), JOVIAL, "2026-10").find(
+      ledgerMonth(prep({ log: [offOnHoliday] }), JANVI, "2026-10").find(
         (x) => x.date === "2026-10-02",
       )!.status,
     ).toBe("Holiday");
@@ -305,7 +301,7 @@ describe("same-day entries combine predictably", () => {
 
 describe("closing months under the workspace rules", () => {
   it("ignores stored closes when closing is switched off", () => {
-    const s = jovialOct({
+    const s = janviOct({
       policies: [policyWith({ monthClose: { mode: "off" } })],
       closes: [close({ billed: rupees(1) })],
     });
@@ -320,10 +316,10 @@ describe("closing months under the workspace rules", () => {
     expect(dueAutoCloses(prep({ policies, today: "2026-11-05" }))).toEqual([]);
     const due = dueAutoCloses(prep({ policies, today: "2026-11-06" }));
     expect(due.map((d) => `${d.consumerId}:${d.month}:${d.billed}`).sort()).toEqual([
-      `jovial:2026-10:${rupees(3260)}`,
-      `smruti:2026-10:${rupees(3030)}`,
+      `janvi:2026-10:${rupees(3260)}`,
+      `sana:2026-10:${rupees(3030)}`,
     ]);
-    const existing = [close(), close({ consumerId: "smruti", billed: rupees(3030) })];
+    const existing = [close(), close({ consumerId: "sana", billed: rupees(3030) })];
     expect(dueAutoCloses(prep({ policies, today: "2026-11-06", closes: existing }))).toEqual([]);
   });
 
@@ -331,24 +327,24 @@ describe("closing months under the workspace rules", () => {
     const policies = [
       policyWith({ monthClose: { mode: "auto", afterDays: 0, afterClose: "flag" } }),
     ];
-    const left = { ...SMRUTI, activeTo: "2026-10-31" };
-    const due = dueAutoCloses(prep({ policies, people: [JOVIAL, left], today: "2027-01-15" }));
+    const left = { ...SANA, activeTo: "2026-10-31" };
+    const due = dueAutoCloses(prep({ policies, people: [JANVI, left], today: "2027-01-15" }));
     const keys = due.map((d) => `${d.consumerId}:${d.month}`);
-    expect(keys).toContain("smruti:2026-10");
-    expect(keys).not.toContain("smruti:2026-11");
-    expect(keys).not.toContain("jovial:2026-09");
+    expect(keys).toContain("sana:2026-10");
+    expect(keys).not.toContain("sana:2026-11");
+    expect(keys).not.toContain("janvi:2026-09");
     expect(dueAutoCloses(prep({ today: "2027-01-15" }))).toEqual([]);
   });
 
   it("freezes exactly what the statement shows", () => {
-    expect(closeSnapshot(prep(), "jovial", "2026-10")).toEqual({ meals: 20, billed: rupees(3260) });
+    expect(closeSnapshot(prep(), "janvi", "2026-10")).toEqual({ meals: 20, billed: rupees(3260) });
     expect(() => closeSnapshot(prep(), "nobody", "2026-10")).toThrowError(EngineError);
   });
 
   it("flags the difference when a month is reopened, edited and the old close remains", () => {
-    const s = jovialOct({
+    const s = janviOct({
       closes: [close()],
-      log: [leaveOf("2026-10-01", "jovial")],
+      log: [leaveOf("2026-10-01", "janvi")],
     });
     expect(STATUS_LABEL[s.status]).toBe("⚠ Changed after close");
     expect(s.changedAfterClose).toBe(s.liveTotal - rupees(3260));

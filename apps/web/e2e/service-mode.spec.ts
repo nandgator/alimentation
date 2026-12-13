@@ -53,12 +53,12 @@ test("a service on request counts nobody until they are added: the member adds a
       await page.goto(`/w/${k.slug}/today?date=${day}`);
       await page.getByRole("tab", { name: "Snack" }).click();
       await expect(page.getByText("Snack is cooked only for those added.")).toBeVisible();
-      await expect(page.getByText("Jovial").first()).toBeVisible();
+      await expect(page.getByText("Janvi").first()).toBeVisible();
       await shot(page, info, "request-today");
       await page.getByLabel("Take someone off Snack").click();
-      await page.getByRole("option", { name: "Jovial" }).click();
+      await page.getByRole("option", { name: "Janvi" }).click();
       await page.getByRole("button", { name: "Take off" }).click();
-      await expect(page.getByText("Jovial is off Snack")).toBeVisible();
+      await expect(page.getByText("Janvi is off Snack")).toBeVisible();
     });
   } finally {
     await k.context.close();

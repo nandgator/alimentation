@@ -10,16 +10,16 @@ describe("two kitchens on one platform", () => {
   let p: TestPlatform;
   let maple: Client;
   let willow: Client;
-  let jovial: Client;
-  let smruti: Client;
+  let janvi: Client;
+  let sana: Client;
   const ids: Record<string, string> = {};
 
   beforeAll(async () => {
     p = await makePlatform();
     maple = await p.signIn("maple@example.org", "Maple");
     willow = await p.signIn("willow@example.org", "Willow Office");
-    jovial = await p.signIn("jovial@example.org", "Jovial");
-    smruti = await p.signIn("smruti@example.org", "Smruti");
+    janvi = await p.signIn("janvi@example.org", "Janvi");
+    sana = await p.signIn("sana@example.org", "Sana");
   });
   afterAll(async () => p.destroy());
 
@@ -80,8 +80,8 @@ describe("two kitchens on one platform", () => {
   it("sets up Maple's kitchen: prices, people, and an invitation each", async () => {
     await setUpHomeKitchen(maple, "maple");
     for (const [name, key] of [
-      ["Jovial", "jovial"],
-      ["Smruti", "smruti"],
+      ["Janvi", "janvi"],
+      ["Sana", "sana"],
     ] as const) {
       const r = await maple.post("/api/w/maple/people", {
         name,
@@ -97,62 +97,61 @@ describe("two kitchens on one platform", () => {
       expect(inv.json.link).toMatch(/^http:\/\/localhost\/join#/);
       ids[`${key}-token`] = inv.json.link.split("#")[1];
     }
-    expect((await jovial.post("/api/invites/accept", { token: ids["jovial-token"] })).json).toEqual(
-      { slug: "maple", role: "consumer" },
-    );
-    expect((await smruti.post("/api/invites/accept", { token: ids["smruti-token"] })).status).toBe(
-      200,
-    );
+    expect((await janvi.post("/api/invites/accept", { token: ids["janvi-token"] })).json).toEqual({
+      slug: "maple",
+      role: "consumer",
+    });
+    expect((await sana.post("/api/invites/accept", { token: ids["sana-token"] })).status).toBe(200);
   });
 
-  it("puts Jovial in the Willow mess as well, with one sign-in", async () => {
+  it("puts Janvi in the Willow mess as well, with one sign-in", async () => {
     await setUpHomeKitchen(willow, "willow-mess", { veg: rupees(60), nonVeg: rupees(80) });
     const person = await willow.post("/api/w/willow-mess/people", {
-      name: "Jovial",
+      name: "Janvi",
       role: "consumer",
       activeFrom: "2026-10-01",
     });
     const inv = await willow.post(`/api/w/willow-mess/people/${person.json.id}/invite`, {
-      email: "jovial@example.org",
+      email: "janvi@example.org",
     });
     expect(
-      (await jovial.post("/api/invites/accept", { token: inv.json.link.split("#")[1] })).json.slug,
+      (await janvi.post("/api/invites/accept", { token: inv.json.link.split("#")[1] })).json.slug,
     ).toBe("willow-mess");
-    const me = await jovial.get("/api/me");
+    const me = await janvi.get("/api/me");
     expect(me.json.workspaces.map((w: { slug: string }) => w.slug).sort()).toEqual([
       "maple",
       "willow-mess",
     ]);
-    ids["jovial-willow"] = person.json.id;
+    ids["janvi-willow"] = person.json.id;
   });
 
   it("[P1] bills the same person differently in each, from each kitchen's own prices and rules", async () => {
     const stmt = async (c: Client, slug: string, person: string) =>
       (await c.get(`/api/w/${slug}/statements?months=2026-10&person=${person}`)).json[0];
     // 22 weekdays minus nothing (no holidays entered here): 9 Non Veg days and 13 Veg.
-    const n = await stmt(jovial, "maple", ids.jovial!);
-    const y = await stmt(jovial, "willow-mess", ids["jovial-willow"]!);
+    const n = await stmt(janvi, "maple", ids.janvi!);
+    const y = await stmt(janvi, "willow-mess", ids["janvi-willow"]!);
     expect(n.liveTotal).toBe(13 * rupees(150) + 9 * rupees(170) + rupees(40));
     expect(y.liveTotal).toBe(13 * rupees(60) + 9 * rupees(80) + rupees(40));
   });
 
   it("[P7] shows a consumer only their own statement, and nothing of anyone else's", async () => {
-    const mine = await jovial.get("/api/w/maple/bootstrap");
+    const mine = await janvi.get("/api/w/maple/bootstrap");
     expect(mine.status).toBe(200);
     expect(mine.json.me.role).toBe("consumer");
-    expect(mine.json.statements.map((s: { name: string }) => s.name)).toEqual(["Jovial"]);
-    expect(mine.json.people.map((x: { name: string }) => x.name)).toEqual(["Jovial"]);
+    expect(mine.json.statements.map((s: { name: string }) => s.name)).toEqual(["Janvi"]);
+    expect(mine.json.people.map((x: { name: string }) => x.name)).toEqual(["Janvi"]);
     expect(
-      (await jovial.get(`/api/w/maple/statements?months=2026-10&person=${ids.smruti}`)).status,
+      (await janvi.get(`/api/w/maple/statements?months=2026-10&person=${ids.sana}`)).status,
     ).toBe(404);
-    expect((await jovial.get("/api/w/maple/audit")).status).toBe(403);
+    expect((await janvi.get("/api/w/maple/audit")).status).toBe(403);
     expect(
-      (await jovial.post("/api/w/maple/people", { name: "Intruder", role: "admin" })).status,
+      (await janvi.post("/api/w/maple/people", { name: "Intruder", role: "admin" })).status,
     ).toBe(403);
     const boss = await maple.get("/api/w/maple/bootstrap");
     expect(boss.json.statements.map((s: { name: string }) => s.name).sort()).toEqual([
-      "Jovial",
-      "Smruti",
+      "Janvi",
+      "Sana",
     ]);
   });
 
@@ -166,7 +165,7 @@ describe("two kitchens on one platform", () => {
   });
 
   it("[P1] keeps a workspace's members out of the other workspace", async () => {
-    expect((await smruti.get("/api/w/willow-mess/bootstrap")).status).toBe(403);
+    expect((await sana.get("/api/w/willow-mess/bootstrap")).status).toBe(403);
     expect((await maple.get("/api/w/willow-mess/bootstrap")).status).toBe(403);
     expect((await willow.get("/api/w/maple/bootstrap")).status).toBe(403);
     expect((await p.anonymous().get("/api/w/maple/bootstrap")).status).toBe(401);
@@ -174,8 +173,8 @@ describe("two kitchens on one platform", () => {
   });
 
   it("lets a kitchen owner who is also the supplier switch hats, and keeps the hats apart", async () => {
-    const claim = await jovial.post("/api/w/maple/claims", {
-      consumerId: ids.jovial,
+    const claim = await janvi.post("/api/w/maple/claims", {
+      consumerId: ids.janvi,
       paidAt: "2026-10-20",
       forMonth: "2026-10",
       amount: rupees(100),
@@ -205,7 +204,7 @@ describe("two kitchens on one platform", () => {
       (await maple.get("/api/w/maple/bootstrap", { "x-acting-as": "supplier" })).json.me.role,
     ).toBe("supplier");
     expect(
-      (await jovial.get("/api/w/maple/bootstrap", { "x-acting-as": "admin" })).json.me.role,
+      (await janvi.get("/api/w/maple/bootstrap", { "x-acting-as": "admin" })).json.me.role,
     ).toBe("consumer"); // asking for a hat you do not hold changes nothing
   });
 });

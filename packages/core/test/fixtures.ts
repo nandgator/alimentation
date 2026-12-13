@@ -38,8 +38,8 @@ export const enrol = (
 ): Enrolment => ({ personId, serviceId, activeFrom: from, activeTo: to });
 export const ADMIN: Person = seed.people.admin;
 export const MAPLE: Person = seed.people.maple;
-export const JOVIAL: Person = seed.people.jovial;
-export const SMRUTI: Person = seed.people.smruti;
+export const JANVI: Person = seed.people.janvi;
+export const SANA: Person = seed.people.sana;
 export const CARD_APR: RateCard = seed.cardApr;
 export const MENU_APR: MenuVersion = seed.menu;
 export const CARD_NOV: RateCard = seed.cardNov;
@@ -188,7 +188,7 @@ export function data(over: Partial<EngineData> = {}): EngineData {
     standing: [],
     rateCards: [CARD_APR],
     holidays: HOLIDAYS,
-    people: [ADMIN, MAPLE, JOVIAL, SMRUTI],
+    people: [ADMIN, MAPLE, JANVI, SANA],
     log: SEED_LOG,
     claims: [],
     decisions: [],
@@ -209,7 +209,7 @@ export function policyWith(patch: Partial<Policy>, effectiveFrom = "2020-01-01")
 export function claim(over: Partial<Claim> = {}): Claim {
   return {
     id: "claim-1",
-    consumerId: "jovial",
+    consumerId: "janvi",
     paidAt: "2026-10-25",
     forMonth: "2026-10",
     amount: rupees(100),
@@ -236,7 +236,7 @@ export function settlement(over: Partial<Settlement> = {}): Settlement {
   return {
     id: "set-1",
     date: "2026-11-01",
-    consumerId: "jovial",
+    consumerId: "janvi",
     forMonth: "2026-10",
     type: "Payment",
     amount: rupees(10),
@@ -250,7 +250,7 @@ export function settlement(over: Partial<Settlement> = {}): Settlement {
 export function close(over: Partial<MonthClose> = {}): MonthClose {
   return {
     forMonth: "2026-10",
-    consumerId: "jovial",
+    consumerId: "janvi",
     meals: 20,
     billed: rupees(3260),
     closedOn: "2026-11-01",

@@ -34,12 +34,12 @@ async function freshTarget() {
 }
 
 /** A source with everything in it: spec data, payments, a dispute, a reversal, a close, new rules, edits and deletions. */
-async function richSource(): Promise<{ fx: Fixture; jovial: string; smruti: string }> {
+async function richSource(): Promise<{ fx: Fixture; janvi: string; sana: string }> {
   const fx = await makeFixture();
-  const { jovial, smruti } = await seedSpec(fx);
+  const { janvi, sana } = await seedSpec(fx);
   const { svc, admin, supplier } = fx;
-  const c1 = await svc.addClaim(jovial, {
-    consumerId: jovial.personId,
+  const c1 = await svc.addClaim(janvi, {
+    consumerId: janvi.personId,
     paidAt: "2026-11-01",
     forMonth: "2026-10",
     amount: rupees(100),
@@ -47,8 +47,8 @@ async function richSource(): Promise<{ fx: Fixture; jovial: string; smruti: stri
     refNote: "ref-1",
   });
   await svc.decide(supplier, c1.id, "Confirmed", "received");
-  const c2 = await svc.addClaim(smruti, {
-    consumerId: smruti.personId,
+  const c2 = await svc.addClaim(sana, {
+    consumerId: sana.personId,
     paidAt: "2026-11-02",
     forMonth: "2026-10",
     amount: rupees(300),
@@ -57,20 +57,20 @@ async function richSource(): Promise<{ fx: Fixture; jovial: string; smruti: stri
   });
   await svc.decide(supplier, c2.id, "Disputed", "nothing arrived");
   await svc.addSettlement(admin, {
-    consumerId: smruti.personId,
+    consumerId: sana.personId,
     forMonth: "2026-10",
     type: "Query Resolved",
     note: "sorted",
   });
   await svc.reverse(admin, c1.id, "entered twice");
   await svc.addSettlement(admin, {
-    consumerId: jovial.personId,
+    consumerId: janvi.personId,
     forMonth: "2026-10",
     type: "Payment",
     amount: rupees(500),
     note: "bank",
   });
-  await svc.closeMonth(admin, "2026-10", jovial.personId);
+  await svc.closeMonth(admin, "2026-10", janvi.personId);
   fx.clock.now = at("2026-10-24T06:00:00Z");
   await svc.addPolicy(admin, "2026-11-01", {
     version: 1,
@@ -90,12 +90,12 @@ async function richSource(): Promise<{ fx: Fixture; jovial: string; smruti: stri
   const h = await svc.addHoliday(admin, { name: "Edited", date: "2026-12-04", confirmed: true });
   await svc.updateHoliday(admin, h.id, { name: "Edited again" });
   await svc.deleteHoliday(admin, h.id);
-  await svc.updatePerson(admin, smruti.personId, {
-    name: "Smruti Renamed",
-    contact: "smruti@home",
+  await svc.updatePerson(admin, sana.personId, {
+    name: "Sana Renamed",
+    contact: "sana@home",
     externalKey: "K-2",
   });
-  return { fx, jovial: jovial.personId, smruti: smruti.personId };
+  return { fx, janvi: janvi.personId, sana: sana.personId };
 }
 
 /** A bundle without its manifest, which is what the manifest is made from. */
@@ -108,7 +108,7 @@ describe("[P3] a workspace can be exported and imported without losing a paisa",
   let src: Fixture;
   let bundle: Bundle;
   let target: Awaited<ReturnType<typeof freshTarget>>;
-  let ids: { jovial: string; smruti: string };
+  let ids: { janvi: string; sana: string };
 
   beforeAll(async () => {
     const r = await richSource();
@@ -117,7 +117,7 @@ describe("[P3] a workspace can be exported and imported without losing a paisa",
     const owner = nodeDb(src.ws.ownerUrl, { max: 2 });
     bundle = await exportWorkspace(owner, src.cipher, {
       exportedAt: when,
-      members: members([r.jovial]),
+      members: members([r.janvi]),
       today: "2026-11-15",
     });
     await owner.close();
@@ -147,14 +147,14 @@ describe("[P3] a workspace can be exported and imported without losing a paisa",
     expect(bundle.rateCards[0]?.prices).toHaveLength(4);
     expect(bundle.manifest.counts.audit).toBeGreaterThan(20);
     expect(bundle.people.map((p) => p.name).sort()).toEqual(
-      ["Jovial", "Owner", "Smruti Renamed", "Owner"].sort(),
+      ["Janvi", "Owner", "Sana Renamed", "Owner"].sort(),
     );
-    expect(bundle.people.find((p) => p.name === "Smruti Renamed")!.contact).toBe("smruti@home");
+    expect(bundle.people.find((p) => p.name === "Sana Renamed")!.contact).toBe("sana@home");
     expect(bundle.claims.map((c) => c.refNote).sort()).toEqual(["ref-1", "ref-2"]);
     expect(bundle.decisions.find((d) => d.note === "nothing arrived")).toBeTruthy();
     expect(bundle.log.find((e) => e.note === "WFH")).toBeTruthy();
     expect(
-      bundle.expected.find((t) => t.personId === ids.jovial && t.month === "2026-10"),
+      bundle.expected.find((t) => t.personId === ids.janvi && t.month === "2026-10"),
     ).toMatchObject({ meals: 20, money: { billed: rupees(3260), paid: rupees(500) } });
     expect((await parseBundle(JSON.parse(JSON.stringify(bundle)))).ok).toBe(true);
   });
@@ -162,8 +162,8 @@ describe("[P3] a workspace can be exported and imported without losing a paisa",
   it("carries the audit trail in plain text, including the edit and deletion of a holiday and a rename", () => {
     const forPerson = bundle.audit.filter((a) => a.table === "person" && a.action === "UPDATE");
     expect(forPerson.length).toBeGreaterThan(0);
-    expect(JSON.stringify(forPerson)).toContain('"$plain":"Smruti Renamed"');
-    expect(JSON.stringify(forPerson)).toContain('"$plain":"Smruti"');
+    expect(JSON.stringify(forPerson)).toContain('"$plain":"Sana Renamed"');
+    expect(JSON.stringify(forPerson)).toContain('"$plain":"Sana"');
     expect(bundle.audit.filter((a) => a.table === "holiday" && a.action === "DELETE")).toHaveLength(
       1,
     );
@@ -192,18 +192,18 @@ describe("[P3] a workspace can be exported and imported without losing a paisa",
     );
     expect(canonicalJson(again)).toBe(canonicalJson(withoutManifest(bundle)));
     // A person's own code goes with the kitchen, and stays the one thing that cannot change.
-    expect(bundle.people.find((p) => p.id === ids.smruti)?.externalKey).toBe("K-2");
+    expect(bundle.people.find((p) => p.id === ids.sana)?.externalKey).toBe("K-2");
     const keys = await target.ws.owner.query(
       "SELECT id, external_key FROM person WHERE external_key IS NOT NULL",
     );
-    expect(keys.rows).toEqual([{ id: ids.smruti, external_key: "K-2" }]);
+    expect(keys.rows).toEqual([{ id: ids.sana, external_key: "K-2" }]);
 
     const stored = await target.ws.owner.query("SELECT id, name_enc FROM person WHERE id = $1", [
-      ids.smruti,
+      ids.sana,
     ]);
     const blob = new Uint8Array(stored.rows[0]!.name_enc as Buffer);
-    expect(await target.cipher.dec("person", "name_enc", ids.smruti, blob)).toBe("Smruti Renamed");
-    await expect(src.cipher.dec("person", "name_enc", ids.smruti, blob)).rejects.toThrow(); // the target's key is its own
+    expect(await target.cipher.dec("person", "name_enc", ids.sana, blob)).toBe("Sana Renamed");
+    await expect(src.cipher.dec("person", "name_enc", ids.sana, blob)).rejects.toThrow(); // the target's key is its own
   });
 
   it("keeps every id: items, services, enrolments, menus, rate cards and the entries that name them", async () => {
@@ -255,20 +255,20 @@ describe("[P3] a workspace can be exported and imported without losing a paisa",
     };
     const all = await moneyStatements(svc, admin, ["2026-10"]);
     const byName = Object.fromEntries(all.map((s) => [s.name, s]));
-    expect(byName.Jovial!.billed).toBe(rupees(3260));
-    expect(byName["Smruti Renamed"]!.billed).toBe(rupees(3030));
-    expect(byName.Jovial!.paid).toBe(rupees(500));
-    expect(byName["Smruti Renamed"]!.openQueries).toBe(0);
-    const consumer = { personId: ids.jovial, role: "consumer" as const };
+    expect(byName.Janvi!.billed).toBe(rupees(3260));
+    expect(byName["Sana Renamed"]!.billed).toBe(rupees(3030));
+    expect(byName.Janvi!.paid).toBe(rupees(500));
+    expect(byName["Sana Renamed"]!.openQueries).toBe(0);
+    const consumer = { personId: ids.janvi, role: "consumer" as const };
     expect((await moneyStatements(svc, consumer, ["2026-10"])).map((s) => s.name)).toEqual([
-      "Jovial",
+      "Janvi",
     ]);
     // The closed month is still closed: a consumer cannot edit it.
     const leave = asActor(target.ws.app, consumer, (c) =>
       c.query(
         `INSERT INTO log_entry (on_date, person_id, all_consumers, action, logged_by)
          VALUES ('2026-10-14', $1, false, 'Leave', $1)`,
-        [ids.jovial],
+        [ids.janvi],
       ),
     );
     expect((await dbError(leave)).message).toMatch(/month is closed/);
@@ -359,10 +359,10 @@ describe("[P3] an import that is not exact is not kept", () => {
   it("accepts a log entry that was valid when written but would be refused if written today", async () => {
     const fx = await makeFixture();
     try {
-      const { jovial } = await seedSpec(fx);
+      const { janvi } = await seedSpec(fx);
       // Logged, then the person's last day brought forward: the entry now falls outside their billing window.
       await fx.ws.owner.query(`UPDATE person SET active_to = '2026-10-05' WHERE id = $1`, [
-        jovial.personId,
+        janvi.personId,
       ]);
       const owner = nodeDb(fx.ws.ownerUrl, { max: 2 });
       const b = await exportWorkspace(owner, fx.cipher, {
@@ -423,7 +423,7 @@ describe("[P3] a kitchen without money moves into one without money, and into no
     const fx = await makeFixture({ moneyEnabled: false });
     const t = await freshTarget();
     try {
-      const { ids, jovial } = await seedSpec(fx);
+      const { ids, janvi } = await seedSpec(fx);
       const owner = nodeDb(fx.ws.ownerUrl, { max: 2 });
       const bundle = await exportWorkspace(owner, fx.cipher, {
         exportedAt: when,
@@ -435,7 +435,7 @@ describe("[P3] a kitchen without money moves into one without money, and into no
       expect(bundle.rateCards).toEqual([]);
       expect(bundle.expected.every((e) => e.money === null && e.meals >= 0)).toBe(true);
       expect(
-        bundle.expected.find((e) => e.personId === jovial.personId && e.month === "2026-10")?.items,
+        bundle.expected.find((e) => e.personId === janvi.personId && e.month === "2026-10")?.items,
       ).toEqual({ [ids.veg]: 12, [ids.nonVeg]: 8 });
 
       // A kitchen keeps the money mode it was made with: it is refused by one that tracks money.

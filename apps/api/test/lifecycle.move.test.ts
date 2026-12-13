@@ -54,9 +54,9 @@ describe("[P3] leaving for a database of your own", () => {
 
   it("lets only an admin look at, take away, or move the workspace", async () => {
     const target = { kind: "database", url: "postgres://u:p@db.example.org/x?sslmode=require" };
-    expect((await k.jovial.post(`${w}/move/preview`, target)).status).toBe(403);
-    expect((await k.jovial.get(`${w}/export`)).status).toBe(403);
-    expect((await k.jovial.post(`${w}/move`, { target, confirm: "rehome-me" })).status).toBe(403);
+    expect((await k.janvi.post(`${w}/move/preview`, target)).status).toBe(403);
+    expect((await k.janvi.get(`${w}/export`)).status).toBe(403);
+    expect((await k.janvi.post(`${w}/move`, { target, confirm: "rehome-me" })).status).toBe(403);
     expect((await p.anonymous().post(`${w}/move/preview`, target)).status).toBe(401);
   });
 
@@ -195,8 +195,8 @@ describe("[P3] leaving for a database of your own", () => {
     it("keeps every statement, claim and settlement exactly as it was", async () => {
       expect(await k.snapshot()).toEqual(before);
       // And each consumer still sees their own, and only their own.
-      const mine = await k.jovial.get(`${w}/bootstrap`);
-      expect(mine.json.statements.map((s: { name: string }) => s.name)).toEqual(["Jovial"]);
+      const mine = await k.janvi.get(`${w}/bootstrap`);
+      expect(mine.json.statements.map((s: { name: string }) => s.name)).toEqual(["Janvi"]);
     });
 
     it("serves the workspace from the new database, which now holds our tables and nothing else of ours", async () => {
@@ -445,10 +445,10 @@ describe("[P3] leaving for an instance of your own", () => {
       expect(me.json.workspaces.map((x: { slug: string }) => x.slug)).toEqual(["going-solo"]);
       expect(me.json.workspaces[0].roles).toEqual(["admin", "supplier"]);
 
-      const jovial = await own.signIn(k.jovial.email, "Jovial");
-      const bootstrap = await jovial.get("/api/w/going-solo/bootstrap");
+      const janvi = await own.signIn(k.janvi.email, "Janvi");
+      const bootstrap = await janvi.get("/api/w/going-solo/bootstrap");
       expect(bootstrap.json.me.role).toBe("consumer");
-      expect(bootstrap.json.statements.map((s: { name: string }) => s.name)).toEqual(["Jovial"]);
+      expect(bootstrap.json.statements.map((s: { name: string }) => s.name)).toEqual(["Janvi"]);
       // Someone who was never in it is not let in.
       const other = await own.signIn("other@example.org");
       expect((await other.get("/api/w/going-solo/bootstrap")).status).toBe(403);

@@ -52,7 +52,7 @@ export function headcountWords(s: {
     .join(" · ");
 }
 
-/** "Jovial is skipping lunch." / "Jovial is eating again." */
+/** "Janvi is skipping lunch." / "Janvi is eating again." */
 export const skippingToast = (name: string, where = "") => `${name} is skipping${where}.`;
 export const eatingAgainToast = (name: string, where = "") => `${name} is eating again${where}.`;
 

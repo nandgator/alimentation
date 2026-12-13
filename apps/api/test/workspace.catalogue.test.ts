@@ -110,10 +110,10 @@ beforeAll(async () => {
         `INSERT INTO menu_day (menu_id, service_id, weekday, meal_id) VALUES ($1, $2, $3, $4)`,
         [menu, svc, day, s.ids.veg],
       );
-  // Smruti takes Dinner for March 2027 only.
+  // Sana takes Dinner for March 2027 only.
   await q(
     `INSERT INTO person_service (person_id, service_id, active_from, active_to) VALUES ($1, $2, '2027-03-01', '2027-03-31')`,
-    [s.smruti.personId, dinner],
+    [s.sana.personId, dinner],
   );
 });
 afterAll(async () => {
@@ -232,7 +232,7 @@ describe("a service and an item keep their shape", () => {
   });
 
   it("lets the admin alone add or change a service or an item, and nobody remove one", async () => {
-    for (const who of [s.jovial, s.supplier]) {
+    for (const who of [s.janvi, s.supplier]) {
       expect((await dbError(run(who, `INSERT INTO service (name) VALUES ('Tea')`))).code).toBe(
         "42501",
       );
@@ -278,23 +278,23 @@ describe("who takes which service", () => {
     );
 
   it("refuses a span that ends before it starts", async () => {
-    expect((await dbError(take(s.admin, s.jovial.personId, "2027-05-10", "2027-05-09"))).code).toBe(
+    expect((await dbError(take(s.admin, s.janvi.personId, "2027-05-10", "2027-05-09"))).code).toBe(
       "23514",
     );
-    const [row] = await take(s.admin, s.jovial.personId, "2027-05-10", "2027-05-10");
+    const [row] = await take(s.admin, s.janvi.personId, "2027-05-10", "2027-05-10");
     await run(s.admin, `DELETE FROM person_service WHERE id = $1`, [row?.id]);
   });
 
   it("refuses a service taken twice on one day, and takes it in turn, both ends included", async () => {
-    const [first] = await take(s.admin, s.jovial.personId, "2027-04-01", "2027-04-30");
+    const [first] = await take(s.admin, s.janvi.personId, "2027-04-01", "2027-04-30");
     const clash = async (from: string, to: string | null) =>
-      (await dbError(take(s.admin, s.jovial.personId, from, to))).message;
+      (await dbError(take(s.admin, s.janvi.personId, from, to))).message;
     expect(await clash("2027-04-30", "2027-05-05")).toContain("already takes that service");
     expect(await clash("2027-03-25", "2027-04-01")).toContain("already takes that service");
     expect(await clash("2027-04-10", "2027-04-11")).toContain("already takes that service");
     expect(await clash("2027-03-01", null)).toContain("already takes that service");
-    const [before] = await take(s.admin, s.jovial.personId, "2027-03-01", "2027-03-31");
-    const [after] = await take(s.admin, s.jovial.personId, "2027-05-01", null);
+    const [before] = await take(s.admin, s.janvi.personId, "2027-03-01", "2027-03-31");
+    const [after] = await take(s.admin, s.janvi.personId, "2027-05-01", null);
     // A change to a row that makes it overlap is refused too.
     expect(
       (
@@ -306,13 +306,13 @@ describe("who takes which service", () => {
       ).message,
     ).toContain("already takes that service");
     // Another person may take the same service over the same days.
-    await take(s.admin, s.smruti.personId, "2027-04-01", "2027-04-30");
+    await take(s.admin, s.sana.personId, "2027-04-01", "2027-04-30");
     for (const r of [first, before, after])
       await run(s.admin, `DELETE FROM person_service WHERE id = $1`, [r?.id]);
     await run(
       s.admin,
       `DELETE FROM person_service WHERE person_id = $1 AND active_from = '2027-04-01'`,
-      [s.smruti.personId],
+      [s.sana.personId],
     );
   });
 
@@ -334,8 +334,8 @@ describe("who takes which service", () => {
   });
 
   it("does not let who takes which service change, only when", async () => {
-    const [row] = await take(s.admin, s.jovial.personId, "2027-06-01", "2027-06-30");
-    for (const set of [`person_id = '${s.smruti.personId}'`, `service_id = '${s.ids.lunch}'`])
+    const [row] = await take(s.admin, s.janvi.personId, "2027-06-01", "2027-06-30");
+    for (const set of [`person_id = '${s.sana.personId}'`, `service_id = '${s.ids.lunch}'`])
       expect(
         (await dbError(run(s.admin, `UPDATE person_service SET ${set} WHERE id = $1`, [row?.id])))
           .message,
@@ -348,14 +348,14 @@ describe("who takes which service", () => {
   });
 
   it("shows a member only the services they take, and the supplier and admin all", async () => {
-    const mine = await run(s.jovial, `SELECT person_id FROM person_service`);
+    const mine = await run(s.janvi, `SELECT person_id FROM person_service`);
     expect(mine.length).toBeGreaterThan(0);
-    expect(mine.every((r) => r.person_id === s.jovial.personId)).toBe(true);
-    const hers = await run(s.smruti, `SELECT person_id FROM person_service`);
-    expect(hers.every((r) => r.person_id === s.smruti.personId)).toBe(true);
+    expect(mine.every((r) => r.person_id === s.janvi.personId)).toBe(true);
+    const hers = await run(s.sana, `SELECT person_id FROM person_service`);
+    expect(hers.every((r) => r.person_id === s.sana.personId)).toBe(true);
     expect(hers.length).toBe(2);
     expect(
-      await run(s.jovial, `SELECT 1 FROM person_service WHERE person_id = $1`, [s.smruti.personId]),
+      await run(s.janvi, `SELECT 1 FROM person_service WHERE person_id = $1`, [s.sana.personId]),
     ).toEqual([]);
     expect((await run(s.supplier, `SELECT 1 FROM person_service`)).length).toBe(3);
     expect((await run(s.admin, `SELECT 1 FROM person_service`)).length).toBe(3);
@@ -363,8 +363,8 @@ describe("who takes which service", () => {
   });
 
   it("is written by the admin alone", async () => {
-    for (const who of [s.jovial, s.supplier]) {
-      expect((await dbError(take(who, s.jovial.personId, "2027-07-01", null))).code).toBe("42501");
+    for (const who of [s.janvi, s.supplier]) {
+      expect((await dbError(take(who, s.janvi.personId, "2027-07-01", null))).code).toBe("42501");
       expect(await run(who, `DELETE FROM person_service RETURNING id`)).toEqual([]);
       expect(
         await run(who, `UPDATE person_service SET active_to = '2030-01-01' RETURNING id`),
@@ -375,16 +375,16 @@ describe("who takes which service", () => {
 
   it("puts every change of enrolment in the trail, which a member reads for their own rows only", async () => {
     const mine = await run(
-      s.jovial,
+      s.janvi,
       `SELECT row_id, coalesce(after, before) ->> 'person_id' AS who FROM audit_log WHERE table_name = 'person_service'`,
     );
     expect(mine.length).toBeGreaterThan(0);
-    expect(mine.every((r) => r.who === s.jovial.personId)).toBe(true);
+    expect(mine.every((r) => r.who === s.janvi.personId)).toBe(true);
     const hers = await run(
-      s.smruti,
+      s.sana,
       `SELECT coalesce(after, before) ->> 'person_id' AS who FROM audit_log WHERE table_name = 'person_service'`,
     );
-    expect(hers.every((r) => r.who === s.smruti.personId)).toBe(true);
+    expect(hers.every((r) => r.who === s.sana.personId)).toBe(true);
     const supplier = await run(
       s.supplier,
       `SELECT DISTINCT table_name FROM audit_log WHERE table_name IN ('person_service', 'service', 'catalogue_item', 'menu_offer', 'menu_day', 'rate_price') ORDER BY 1`,
@@ -417,10 +417,10 @@ describe("a change of enrolment in a closed month", () => {
     await locked.owner.query(
       `INSERT INTO policy_version (effective_from, doc) VALUES ('2020-01-01', '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"block"}}')`,
     );
-    // September (from the seed) and October are closed for Jovial, and not for Smruti.
+    // September (from the seed) and October are closed for Janvi, and not for Sana.
     await locked.owner.query(
       `INSERT INTO month_close (for_month, consumer_id, meals, billed, closed_on) VALUES ('2026-10-01', $1, 20, 326000, '2026-11-01')`,
-      [t.jovial.personId],
+      [t.janvi.personId],
     );
   });
   afterAll(async () => locked.destroy());
@@ -434,21 +434,21 @@ describe("a change of enrolment in a closed month", () => {
 
   it("is refused like a log entry, by the day the span touches, both ends included", async () => {
     const closed = "month is closed";
-    expect((await dbError(take(t.jovial.personId, "2026-10-31", null))).message).toContain(closed);
-    expect((await dbError(take(t.jovial.personId, "2026-08-15", "2026-09-01"))).message).toContain(
+    expect((await dbError(take(t.janvi.personId, "2026-10-31", null))).message).toContain(closed);
+    expect((await dbError(take(t.janvi.personId, "2026-08-15", "2026-09-01"))).message).toContain(
       closed,
     );
-    expect((await dbError(take(t.jovial.personId, "2026-09-20", null))).message).toContain(closed);
+    expect((await dbError(take(t.janvi.personId, "2026-09-20", null))).message).toContain(closed);
     // Ending the day before the first closed month, and starting the day after the last, touch nothing closed.
-    await take(t.jovial.personId, "2026-08-01", "2026-08-31");
-    await take(t.jovial.personId, "2026-11-01", "2026-11-30");
+    await take(t.janvi.personId, "2026-08-01", "2026-08-31");
+    await take(t.janvi.personId, "2026-11-01", "2026-11-30");
     // Another person's October is open.
-    await take(t.smruti.personId, "2026-10-05", null);
+    await take(t.sana.personId, "2026-10-05", null);
   });
 
   it("refuses to end, move or remove a span whose change reaches the closed month", async () => {
     const closed = "month is closed";
-    const [open] = (await take(t.jovial.personId, "2026-12-01", "2026-12-31", svc2)).rows;
+    const [open] = (await take(t.janvi.personId, "2026-12-01", "2026-12-31", svc2)).rows;
     const upd = (sql: string) => asActor(locked.app, t.admin, (c) => c.query(sql, [open?.id]));
     // The days of December are open, and moving the end into December stays open.
     await upd(`UPDATE person_service SET active_to = '2026-12-20' WHERE id = $1`);
@@ -463,7 +463,7 @@ describe("a change of enrolment in a closed month", () => {
     const [oct] = await locked.owner
       .query(
         `INSERT INTO person_service (person_id, service_id, active_from, active_to) VALUES ($1, $2, '2026-10-05', '2026-10-20') RETURNING id`,
-        [t.jovial.personId, svc2],
+        [t.janvi.personId, svc2],
       )
       .then((r) => r.rows);
     expect(
@@ -489,13 +489,13 @@ describe("a change of enrolment in a closed month", () => {
   it("is allowed to the platform as the owner, and to the admin where the workspace only flags a closed month", async () => {
     await locked.owner.query(
       `INSERT INTO person_service (person_id, service_id, active_from, active_to) VALUES ($1, $2, '2026-10-02', '2026-10-03')`,
-      [t.jovial.personId, svc],
+      [t.janvi.personId, svc],
     );
-    // In the main kitchen the policy only flags, and Jovial's September is closed.
+    // In the main kitchen the policy only flags, and Janvi's September is closed.
     const [row] = await run(
       s.admin,
       `INSERT INTO person_service (person_id, service_id, active_from, active_to) VALUES ($1, $2, '2026-08-20', '2026-09-15') RETURNING id`,
-      [s.jovial.personId, dinner],
+      [s.janvi.personId, dinner],
     );
     await run(s.admin, `DELETE FROM person_service WHERE id = $1`, [row?.id]);
   });
@@ -503,7 +503,7 @@ describe("a change of enrolment in a closed month", () => {
 
 describe("what a log entry may be, with a service and an item", () => {
   it("keeps the shape of each action", async () => {
-    const jov = s.jovial.personId;
+    const jov = s.janvi.personId;
     const bad = async (r: Row) => (await dbError(log(s.admin, r))).code;
     const lunch = s.ids.lunch;
     // A change to a plate names a service and a dish, and a swap or a portion.
@@ -617,7 +617,7 @@ describe("what a log entry may be, with a service and an item", () => {
   });
 
   it("holds the kind of an item to the kind it was made with", async () => {
-    const jov = s.jovial.personId;
+    const jov = s.janvi.personId;
     // A meal named as an add-on, and an add-on named as a meal, are not items of that kind.
     const wrongKind = await dbError(
       log(s.admin, {
@@ -693,7 +693,7 @@ describe("what a log entry may be, with a service and an item", () => {
     const extra = (qty: number, date: string) =>
       log(s.admin, {
         date,
-        person: s.jovial.personId,
+        person: s.janvi.personId,
         action: "Extra",
         service: s.ids.lunch,
         item: curd,
@@ -712,7 +712,7 @@ describe("what a log entry may be, with a service and an item", () => {
     const extra = (date: string) =>
       log(s.admin, {
         date,
-        person: s.jovial.personId,
+        person: s.janvi.personId,
         action: "Extra",
         service: s.ids.lunch,
         item: curd,
@@ -726,11 +726,11 @@ describe("what a log entry may be, with a service and an item", () => {
   });
 
   it("refuses a person who does not take the service that day, and allows the first and last day they do", async () => {
-    // Smruti takes Dinner from 2027-03-01 to 2027-03-31.
+    // Sana takes Dinner from 2027-03-01 to 2027-03-31.
     const switchTo = (date: string, svc = dinner) =>
       log(s.admin, {
         date,
-        person: s.smruti.personId,
+        person: s.sana.personId,
         action: "Extra",
         service: svc,
         item: raita,
@@ -742,13 +742,13 @@ describe("what a log entry may be, with a service and an item", () => {
     expect((await dbError(switchTo("2027-04-01"))).message).toContain(no);
     await switchTo("2027-03-01");
     await switchTo("2027-03-31");
-    // Jovial takes no Dinner at all, and a leave from one service needs the service as much as an extra does.
+    // Janvi takes no Dinner at all, and a leave from one service needs the service as much as an extra does.
     expect(
       (
         await dbError(
           log(s.admin, {
             date: "2027-03-10",
-            person: s.jovial.personId,
+            person: s.janvi.personId,
             action: "Leave",
             service: dinner,
           }),
@@ -757,12 +757,12 @@ describe("what a log entry may be, with a service and an item", () => {
     ).toContain(no);
     await log(s.admin, {
       date: "2027-03-10",
-      person: s.smruti.personId,
+      person: s.sana.personId,
       action: "Leave",
       service: dinner,
     });
     // A whole-day leave needs no service.
-    await log(s.admin, { date: "2027-03-11", person: s.jovial.personId, action: "Leave" });
+    await log(s.admin, { date: "2027-03-11", person: s.janvi.personId, action: "Leave" });
   });
 
   it("refuses an extra the menu in force does not offer, and reads the menu in force on the day", async () => {
@@ -773,7 +773,7 @@ describe("what a log entry may be, with a service and an item", () => {
         await dbError(
           log(s.admin, {
             date: "2027-01-13",
-            person: s.jovial.personId,
+            person: s.janvi.personId,
             action: "Extra",
             service: s.ids.lunch,
             item: s.ids.bhakri,
@@ -788,7 +788,7 @@ describe("what a log entry may be, with a service and an item", () => {
         await dbError(
           log(s.admin, {
             date: "2027-01-13",
-            person: s.jovial.personId,
+            person: s.janvi.personId,
             action: "Extra",
             service: s.ids.lunch,
             item: s.ids.chapati,
@@ -801,7 +801,7 @@ describe("what a log entry may be, with a service and an item", () => {
     // Before it, the menu of April 2026 offers them in Lunch, and not Raita.
     await log(s.admin, {
       date: "2026-12-30",
-      person: s.jovial.personId,
+      person: s.janvi.personId,
       action: "Extra",
       service: s.ids.lunch,
       item: s.ids.bhakri,
@@ -813,7 +813,7 @@ describe("what a log entry may be, with a service and an item", () => {
         await dbError(
           log(s.admin, {
             date: "2026-12-31",
-            person: s.jovial.personId,
+            person: s.janvi.personId,
             action: "Extra",
             service: s.ids.lunch,
             item: raita,
@@ -829,7 +829,7 @@ describe("what a log entry may be, with a service and an item", () => {
         await dbError(
           log(s.admin, {
             date: "2026-12-29",
-            person: s.jovial.personId,
+            person: s.janvi.personId,
             action: "Extra",
             service: dinner,
             item: s.ids.chapati,
@@ -842,7 +842,7 @@ describe("what a log entry may be, with a service and an item", () => {
   });
 
   it("allows one leave, one change to a slot of a plate, one extra of an item and one Supplier Off in a scope on a day", async () => {
-    const jov = s.jovial.personId;
+    const jov = s.janvi.personId;
     // Two whole-day leaves are the same scope even though the service is null, which a plain unique index would miss.
     await log(s.admin, { date: "2027-01-18", person: jov, action: "Leave" });
     expect(
@@ -909,7 +909,7 @@ describe("what a log entry may be, with a service and an item", () => {
   });
 
   it("refuses a whole day and one of its services both left, or both off, in either order", async () => {
-    const jov = s.jovial.personId;
+    const jov = s.janvi.personId;
     const both = "cannot both be";
     // Whole day first, then a service.
     await log(s.admin, { date: "2027-01-26", person: jov, action: "Leave" });
@@ -952,7 +952,7 @@ describe("what a log entry may be, with a service and an item", () => {
     // Another person, another day, and another action are not in each other's way.
     await log(s.admin, {
       date: "2027-01-26",
-      person: s.smruti.personId,
+      person: s.sana.personId,
       action: "Leave",
       service: s.ids.lunch,
     });
@@ -960,13 +960,13 @@ describe("what a log entry may be, with a service and an item", () => {
     // Two services of one day are two scopes: Lunch and Dinner may both be left.
     await log(s.admin, {
       date: "2027-03-16",
-      person: s.smruti.personId,
+      person: s.sana.personId,
       action: "Leave",
       service: s.ids.lunch,
     });
     await log(s.admin, {
       date: "2027-03-16",
-      person: s.smruti.personId,
+      person: s.sana.personId,
       action: "Leave",
       service: dinner,
     });
@@ -979,19 +979,18 @@ describe("what a log entry may be, with a service and an item", () => {
   it("lets a consumer log only for themselves, and the supplier a Supplier Off, a plate change or a sign-up and no more", async () => {
     const mine = {
       date: "2027-02-10",
-      person: s.jovial.personId,
+      person: s.janvi.personId,
       action: "Leave",
       service: s.ids.lunch,
     };
-    await log(s.jovial, mine);
+    await log(s.janvi, mine);
     expect(
-      (await dbError(log(s.jovial, { ...mine, person: s.smruti.personId, date: "2027-02-11" })))
-        .code,
+      (await dbError(log(s.janvi, { ...mine, person: s.sana.personId, date: "2027-02-11" }))).code,
     ).toBe("42501");
     expect(
       (
         await dbError(
-          log(s.jovial, {
+          log(s.janvi, {
             date: "2027-02-11",
             action: "Supplier Off",
             all: true,
@@ -1003,11 +1002,11 @@ describe("what a log entry may be, with a service and an item", () => {
     // The supplier writes a Supplier Off, whole day or one service, and nothing else.
     await log(s.supplier, { date: "2027-02-11", action: "Supplier Off", all: true });
     for (const r of [
-      { date: "2027-01-14", person: s.jovial.personId, action: "Leave" },
-      { date: "2027-01-14", person: s.jovial.personId, action: "Leave", service: s.ids.lunch },
+      { date: "2027-01-14", person: s.janvi.personId, action: "Leave" },
+      { date: "2027-01-14", person: s.janvi.personId, action: "Leave", service: s.ids.lunch },
       {
         date: "2027-01-14",
-        person: s.jovial.personId,
+        person: s.janvi.personId,
         action: "Extra",
         service: s.ids.lunch,
         item: curd,
@@ -1019,22 +1018,19 @@ describe("what a log entry may be, with a service and an item", () => {
   });
 
   it("shows a consumer their own entries with their services and items, and the kitchen's off days, never another's", async () => {
-    const mine = await run(
-      s.jovial,
-      `SELECT person_id, action, service_id, item_id FROM log_entry`,
-    );
-    expect(mine.every((r) => r.person_id === s.jovial.personId || r.person_id === null)).toBe(true);
+    const mine = await run(s.janvi, `SELECT person_id, action, service_id, item_id FROM log_entry`);
+    expect(mine.every((r) => r.person_id === s.janvi.personId || r.person_id === null)).toBe(true);
     expect(mine.some((r) => r.action === "Extra" && r.item_id === s.ids.bhakri)).toBe(true);
     expect(mine.some((r) => r.action === "Supplier Off")).toBe(true);
     expect(mine.some((r) => r.action === "Leave" && r.person_id === null)).toBe(false);
     expect(
-      await run(s.jovial, `SELECT 1 FROM log_entry WHERE person_id = $1`, [s.smruti.personId]),
+      await run(s.janvi, `SELECT 1 FROM log_entry WHERE person_id = $1`, [s.sana.personId]),
     ).toEqual([]);
     const trail = await run(
-      s.jovial,
+      s.janvi,
       `SELECT coalesce(after, before) ->> 'person_id' AS who, coalesce(after, before) ->> 'all_consumers' AS off FROM audit_log WHERE table_name = 'log_entry'`,
     );
-    expect(trail.every((r) => r.who === s.jovial.personId || r.off === "true")).toBe(true);
+    expect(trail.every((r) => r.who === s.janvi.personId || r.off === "true")).toBe(true);
   });
 });
 
@@ -1244,7 +1240,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
       });
     const menuId = "00000000-0000-4000-8000-000000000043";
     const cardId = "00000000-0000-4000-8000-000000000044";
-    for (const who of [s.jovial, s.supplier]) {
+    for (const who of [s.janvi, s.supplier]) {
       expect(
         (
           await dbError(
@@ -1293,7 +1289,7 @@ describe("a menu and a rate card are written whole and never added to", () => {
   });
 
   it("is in the trail, which a member and the supplier read", async () => {
-    for (const who of [s.jovial, s.supplier]) {
+    for (const who of [s.janvi, s.supplier]) {
       const seen = await run(
         who,
         `SELECT DISTINCT table_name FROM audit_log WHERE table_name IN ('menu_offer', 'menu_day', 'rate_price') ORDER BY 1`,

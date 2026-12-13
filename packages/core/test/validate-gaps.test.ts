@@ -8,7 +8,7 @@ describe("validation, last details", () => {
     issues.filter((i) => !severity || i.severity === severity).map((i) => i.code);
   const leave = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
     date: "2026-10-14",
-    personId: "jovial",
+    personId: "janvi",
     allConsumers: false,
     action: "Leave",
     serviceId: null,
@@ -35,7 +35,7 @@ describe("validation, last details", () => {
       log: [
         entry({
           date: "2026-10-14",
-          personId: "jovial",
+          personId: "janvi",
           action: "Plate",
           serviceId: LUNCH,
           itemId: DISH_NON_VEG,
@@ -56,31 +56,31 @@ describe("validation, last details", () => {
     const closes = [
       {
         forMonth: "2026-10",
-        consumerId: "jovial",
+        consumerId: "janvi",
         meals: 0,
         billed: 0,
         closedOn: "2026-11-01",
         closedBy: "admin",
       },
     ];
-    const smrutis = entry({
+    const sanas = entry({
       date: "2026-10-14",
-      personId: "smruti",
+      personId: "sana",
       action: "Leave",
-      loggedBy: "smruti",
+      loggedBy: "sana",
     });
     expect(
-      checkLogChange(prep({ closes }), { personId: "smruti", role: "consumer" }, smrutis, NOW),
+      checkLogChange(prep({ closes }), { personId: "sana", role: "consumer" }, sanas, NOW),
     ).toEqual([]);
     const joviaIs = entry({
       date: "2026-10-14",
-      personId: "jovial",
+      personId: "janvi",
       action: "Leave",
-      loggedBy: "jovial",
+      loggedBy: "janvi",
     });
     expect(
       codes(
-        checkLogChange(prep({ closes }), { personId: "jovial", role: "consumer" }, joviaIs, NOW),
+        checkLogChange(prep({ closes }), { personId: "janvi", role: "consumer" }, joviaIs, NOW),
         "error",
       ),
     ).toEqual(["MONTH_CLOSED"]);
@@ -92,13 +92,13 @@ describe("validation, last details", () => {
     });
     const mine = entry({
       date: "2026-10-14",
-      personId: "jovial",
+      personId: "janvi",
       action: "Leave",
-      loggedBy: "jovial",
+      loggedBy: "janvi",
     });
     const late = { date: "2026-10-14", time: "09:00" };
     expect(
-      codes(checkLogChange(p, { personId: "jovial", role: "consumer" }, mine, late), "error"),
+      codes(checkLogChange(p, { personId: "janvi", role: "consumer" }, mine, late), "error"),
     ).toEqual(["CUTOFF_PASSED"]);
     expect(checkLogChange(p, { personId: "admin", role: "admin" }, mine, late)).toEqual([]);
   });

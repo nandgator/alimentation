@@ -10,8 +10,8 @@ export const at = (iso: string) => new Date(iso);
  * them, and the people and the two entries entered through the service, the way people would enter them.
  */
 export async function seedSpec(fx: Fixture): Promise<{
-  jovial: Actor;
-  smruti: Actor;
+  janvi: Actor;
+  sana: Actor;
   admin: Actor;
   supplier: Actor;
   ids: CatalogueIds;
@@ -32,20 +32,20 @@ export async function seedSpec(fx: Fixture): Promise<{
     ["2026-12-25", "Christmas", true],
   ] as const)
     await svc.addHoliday(admin, { name, date, location: "Mumbai", confirmed });
-  const jovial = await fx.addConsumer("Jovial");
-  const smruti = await fx.addConsumer("Smruti");
-  await svc.addLog(jovial, {
+  const janvi = await fx.addConsumer("Janvi");
+  const sana = await fx.addConsumer("Sana");
+  await svc.addLog(janvi, {
     date: "2026-10-01",
-    personId: jovial.personId,
+    personId: janvi.personId,
     allConsumers: false,
     action: "Extra",
     serviceId: ids.lunch,
     itemId: ids.bhakri,
     qty: whole(2),
   });
-  await svc.addLog(smruti, {
+  await svc.addLog(sana, {
     date: "2026-10-16",
-    personId: smruti.personId,
+    personId: sana.personId,
     allConsumers: false,
     action: "Leave",
     serviceId: null,
@@ -54,5 +54,5 @@ export async function seedSpec(fx: Fixture): Promise<{
     note: "WFH",
   });
   fx.clock.now = at("2026-11-15T06:00:00Z");
-  return { jovial, smruti, admin, supplier, ids };
+  return { janvi, sana, admin, supplier, ids };
 }

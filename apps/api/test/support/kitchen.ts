@@ -7,9 +7,9 @@ import type { Client, TestPlatform } from "./platform.ts";
 export interface Kitchen {
   slug: string;
   owner: Client;
-  jovial: Client;
-  smruti: Client;
-  ids: { jovial: string; smruti: string };
+  janvi: Client;
+  sana: Client;
+  ids: { janvi: string; sana: string };
   /** The ids of what the kitchen serves. */
   catalogue: CatalogueIds;
   /** Everything an admin sees that carries money, as the server states it. */
@@ -23,29 +23,29 @@ async function seedEntries(
   ids: Record<string, string>,
   supplier: string,
 ): Promise<void> {
-  const jovial = ids.jovial!;
-  const smruti = ids.smruti!;
-  await logRow(db, { date: "2026-09-08", person: jovial, action: "Leave", by: jovial });
+  const janvi = ids.janvi!;
+  const sana = ids.sana!;
+  await logRow(db, { date: "2026-09-08", person: janvi, action: "Leave", by: janvi });
   await logRow(db, {
     date: "2026-09-15",
-    person: smruti,
+    person: sana,
     action: "Extra",
     service: c.lunch,
     item: c.chapati,
     qty: whole(3),
-    by: smruti,
+    by: sana,
   });
   await logRow(db, {
     date: "2026-10-01",
-    person: jovial,
+    person: janvi,
     action: "Extra",
     service: c.lunch,
     item: c.bhakri,
     qty: whole(2),
-    by: jovial,
+    by: janvi,
   });
   await logRow(db, { date: "2026-10-07", person: null, action: "Supplier Off", by: supplier });
-  await logRow(db, { date: "2026-10-16", person: smruti, action: "Leave", by: smruti });
+  await logRow(db, { date: "2026-10-16", person: sana, action: "Leave", by: sana });
 }
 
 /**
@@ -80,8 +80,8 @@ export async function seedKitchen(
   const clients: Record<string, Client> = {};
   const ids: Record<string, string> = {};
   for (const [name, key] of [
-    ["Jovial", "jovial"],
-    ["Smruti", "smruti"],
+    ["Janvi", "janvi"],
+    ["Sana", "sana"],
   ] as const) {
     const made = await owner.post(`${w}/people`, {
       name,
@@ -104,8 +104,8 @@ export async function seedKitchen(
   await db.end();
 
   const asSupplier = { "x-acting-as": "supplier" };
-  const c1 = await clients.jovial!.post(`${w}/claims`, {
-    consumerId: ids.jovial,
+  const c1 = await clients.janvi!.post(`${w}/claims`, {
+    consumerId: ids.janvi,
     paidAt: "2026-10-20",
     forMonth: "2026-10",
     amount: rupees(100),
@@ -113,8 +113,8 @@ export async function seedKitchen(
     refNote: "ref-J",
   });
   await owner.post(`${w}/claims/${c1.json.id}/decision`, { decision: "Confirmed" }, asSupplier);
-  const c2 = await clients.smruti!.post(`${w}/claims`, {
-    consumerId: ids.smruti,
+  const c2 = await clients.sana!.post(`${w}/claims`, {
+    consumerId: ids.sana,
     paidAt: "2026-10-20",
     forMonth: "2026-10",
     amount: rupees(300),
@@ -127,7 +127,7 @@ export async function seedKitchen(
     asSupplier,
   );
   await owner.post(`${w}/settlements`, {
-    consumerId: ids.smruti,
+    consumerId: ids.sana,
     forMonth: "2026-10",
     type: "Query Resolved",
     note: "sorted",
@@ -137,9 +137,9 @@ export async function seedKitchen(
   return {
     slug,
     owner,
-    jovial: clients.jovial!,
-    smruti: clients.smruti!,
-    ids: { jovial: ids.jovial!, smruti: ids.smruti! },
+    janvi: clients.janvi!,
+    sana: clients.sana!,
+    ids: { janvi: ids.janvi!, sana: ids.sana! },
     catalogue,
     async snapshot() {
       const get = async (path: string) => (await owner.get(`${w}${path}`)).json;
@@ -182,8 +182,8 @@ export async function seedMealsKitchen(
   const clients: Record<string, Client> = {};
   const ids: Record<string, string> = {};
   for (const [name, key] of [
-    ["Jovial", "jovial"],
-    ["Smruti", "smruti"],
+    ["Janvi", "janvi"],
+    ["Sana", "sana"],
   ] as const) {
     const person = await owner.post(`${w}/people`, {
       name,
@@ -208,9 +208,9 @@ export async function seedMealsKitchen(
   return {
     slug,
     owner,
-    jovial: clients.jovial!,
-    smruti: clients.smruti!,
-    ids: { jovial: ids.jovial!, smruti: ids.smruti! },
+    janvi: clients.janvi!,
+    sana: clients.sana!,
+    ids: { janvi: ids.janvi!, sana: ids.sana! },
     catalogue,
     async snapshot() {
       const get = async (path: string) => (await owner.get(`${w}${path}`)).json;

@@ -129,14 +129,14 @@ describe("who may change a plate, by the kitchen's rule", () => {
     for (const [mode, date] of days) {
       await rule(mode as "direct" | "request" | "staff");
       seen[mode] = [
-        await outcome(plateEntry(s.jovial, date, s.jovial.personId, { swap: curry })),
+        await outcome(plateEntry(s.janvi, date, s.janvi.personId, { swap: curry })),
         // Not another member's, whatever the rule.
-        await outcome(plateEntry(s.jovial, date, s.smruti.personId, { swap: curry })),
-        await outcome(plateEntry(s.supplier, date, s.smruti.personId, { swap: curry })),
-        await outcome(plateEntry(s.admin, date, s.jovial.personId, { item: roti, qty: 4 })),
+        await outcome(plateEntry(s.janvi, date, s.sana.personId, { swap: curry })),
+        await outcome(plateEntry(s.supplier, date, s.sana.personId, { swap: curry })),
+        await outcome(plateEntry(s.admin, date, s.janvi.personId, { item: roti, qty: 4 })),
       ];
     }
-    // jovial's own, another's, the cook's, the admin's. A refusal is the rule's (P0001) or row-level security's (42501).
+    // janvi's own, another's, the cook's, the admin's. A refusal is the rule's (P0001) or row-level security's (42501).
     expect(seen.direct).toEqual(["ok", "42501", "ok", "ok"]);
     expect(seen.request).toEqual(["P0001", "P0001", "ok", "ok"]);
     expect(seen.staff).toEqual(["P0001", "P0001", "ok", "ok"]);
@@ -145,7 +145,7 @@ describe("who may change a plate, by the kitchen's rule", () => {
   it("refuses what the plate does not hold, offer or allow", async () => {
     const date = "2026-11-10";
     const msg = async (rest: Parameters<typeof plateEntry>[3]) =>
-      (await dbError(plateEntry(s.admin, date, s.jovial.personId, rest))).message;
+      (await dbError(plateEntry(s.admin, date, s.janvi.personId, rest))).message;
     expect(await msg({ item: curry, qty: 1 })).toContain("not on the plate");
     expect(await msg({ item: roti, swap: rice })).toContain("does not offer that swap");
     expect(await msg({ item: roti, qty: 7 })).toContain("at most 6");
@@ -169,21 +169,19 @@ describe("who may change a plate, by the kitchen's rule", () => {
       [nv, dal, soup],
     );
     expect(
-      (await dbError(plateEntry(s.admin, "2026-11-25", s.jovial.personId, { item: dal, qty: 2 })))
+      (await dbError(plateEntry(s.admin, "2026-11-25", s.janvi.personId, { item: dal, qty: 2 })))
         .message,
     ).toContain("fixed");
     expect(
       (
         await dbError(
-          plateEntry(s.admin, "2026-12-02", s.jovial.personId, { item: dal, swap: soup }),
+          plateEntry(s.admin, "2026-12-02", s.janvi.personId, { item: dal, swap: soup }),
         )
       ).message,
     ).toContain("no longer served");
     // Before it goes, the swap is fine.
     expect(
-      await outcome(
-        plateEntry(s.admin, "2026-11-25", s.jovial.personId, { item: dal, swap: soup }),
-      ),
+      await outcome(plateEntry(s.admin, "2026-11-25", s.janvi.personId, { item: dal, swap: soup })),
     ).toBe("ok");
   });
 
@@ -197,16 +195,16 @@ describe("who may change a plate, by the kitchen's rule", () => {
       );
     for (const [, date] of days) {
       const id = await special(date);
-      expect(await outcome(join(s.jovial, date, s.jovial.personId, id))).toBe("ok");
-      expect(await outcome(join(s.jovial, date, s.smruti.personId, id))).toBe("42501");
-      expect(await outcome(join(s.supplier, date, s.smruti.personId, id))).toBe("ok");
+      expect(await outcome(join(s.janvi, date, s.janvi.personId, id))).toBe("ok");
+      expect(await outcome(join(s.janvi, date, s.sana.personId, id))).toBe("42501");
+      expect(await outcome(join(s.supplier, date, s.sana.personId, id))).toBe("ok");
     }
     // A sign-up names an opt-in special of that very day and service, and once per person.
     const other = await special(REQUEST);
-    expect((await dbError(join(s.admin, DIRECT, s.smruti.personId, other))).message).toContain(
+    expect((await dbError(join(s.admin, DIRECT, s.sana.personId, other))).message).toContain(
       "no such special",
     );
-    expect(await outcome(join(s.admin, STAFF, s.jovial.personId, await special(STAFF)))).toBe(
+    expect(await outcome(join(s.admin, STAFF, s.janvi.personId, await special(STAFF)))).toBe(
       "23505",
     );
     // The replace special is not one to join: the key says so.
@@ -216,7 +214,7 @@ describe("who may change a plate, by the kitchen's rule", () => {
     );
     const replace = (await q(`SELECT id FROM special WHERE mode = 'replace'`)).rows[0]!.id;
     expect(
-      (await dbError(join(s.admin, "2026-11-17", s.smruti.personId, replace))).message,
+      (await dbError(join(s.admin, "2026-11-17", s.sana.personId, replace))).message,
     ).toContain("no such special");
   });
 
@@ -232,9 +230,9 @@ describe("who may change a plate, by the kitchen's rule", () => {
     for (const [mode, date] of days) {
       await rule(mode as "direct" | "request" | "staff");
       results[mode] = [
-        await outcome(extra(s.jovial, date, s.jovial.personId)),
-        await outcome(extra(s.supplier, date, s.smruti.personId)),
-        await outcome(extra(s.admin, date, s.smruti.personId, s.ids.bhakri)),
+        await outcome(extra(s.janvi, date, s.janvi.personId)),
+        await outcome(extra(s.supplier, date, s.sana.personId)),
+        await outcome(extra(s.admin, date, s.sana.personId, s.ids.bhakri)),
       ];
     }
     expect(results.direct).toEqual(["ok", "42501", "ok"]);
@@ -244,27 +242,27 @@ describe("who may change a plate, by the kitchen's rule", () => {
 
   it("dates a change to an entry by the database, and says when it was changed", async () => {
     const [{ id }] = (await as(
-      s.jovial,
+      s.janvi,
       `INSERT INTO log_entry (on_date, person_id, action, logged_by) VALUES ('2026-11-20', $1, 'Leave', $1) RETURNING id`,
-      [s.jovial.personId],
+      [s.janvi.personId],
     )) as [{ id: string }];
     const read = async () =>
       (await q(`SELECT changed_at, logged_at FROM log_entry WHERE id = $1`, [id])).rows[0]!;
     expect((await read()).changed_at).toBeNull();
     // Nothing changes: it is not a change.
-    await as(s.jovial, `UPDATE log_entry SET note_enc = note_enc WHERE id = $1`, [id]);
+    await as(s.janvi, `UPDATE log_entry SET note_enc = note_enc WHERE id = $1`, [id]);
     expect((await read()).changed_at).toBeNull();
-    await as(s.jovial, `UPDATE log_entry SET note_enc = $2 WHERE id = $1`, [id, fakeEnc("Sorry")]);
+    await as(s.janvi, `UPDATE log_entry SET note_enc = $2 WHERE id = $1`, [id, fakeEnc("Sorry")]);
     const changed = await read();
     expect(changed.changed_at).not.toBeNull();
     expect(new Date(changed.changed_at) >= new Date(changed.logged_at)).toBe(true);
     // It is the database's to say, not the caller's.
     expect(
-      (await dbError(as(s.jovial, `UPDATE log_entry SET changed_at = now() WHERE id = $1`, [id])))
+      (await dbError(as(s.janvi, `UPDATE log_entry SET changed_at = now() WHERE id = $1`, [id])))
         .message,
     ).toContain("the database");
     expect(
-      (await dbError(as(s.jovial, `UPDATE log_entry SET logged_at = now() WHERE id = $1`, [id])))
+      (await dbError(as(s.janvi, `UPDATE log_entry SET logged_at = now() WHERE id = $1`, [id])))
         .message,
     ).toContain("ALIMENTATION_IMMUTABLE");
   });
@@ -301,27 +299,27 @@ describe("regular changes", () => {
 
   it("is written by a member for themselves only where the rule says direct, and by the cook and admin for anyone", async () => {
     await rule("direct");
-    expect(await outcome(standing(s.jovial, s.jovial.personId, DIRECT, { to: "2026-11-09" }))).toBe(
+    expect(await outcome(standing(s.janvi, s.janvi.personId, DIRECT, { to: "2026-11-09" }))).toBe(
       "ok",
     );
-    expect(await outcome(standing(s.jovial, s.smruti.personId, DIRECT, { to: "2026-11-09" }))).toBe(
+    expect(await outcome(standing(s.janvi, s.sana.personId, DIRECT, { to: "2026-11-09" }))).toBe(
       "42501",
     );
     // Where the cook decides, a member's own is refused, and the cook's is not.
     await rule("request");
+    expect(await outcome(standing(s.janvi, s.janvi.personId, REQUEST, { to: "2026-12-04" }))).toBe(
+      "42501",
+    );
     expect(
-      await outcome(standing(s.jovial, s.jovial.personId, REQUEST, { to: "2026-12-04" })),
-    ).toBe("42501");
-    expect(
-      await outcome(standing(s.supplier, s.jovial.personId, REQUEST, { to: "2026-12-04" })),
+      await outcome(standing(s.supplier, s.janvi.personId, REQUEST, { to: "2026-12-04" })),
     ).toBe("ok");
     // Another member never reads it.
-    expect(await as(s.smruti, `SELECT id FROM standing_change`)).toEqual([]);
-    expect((await as(s.jovial, `SELECT id FROM standing_change`)).length).toBe(2);
+    expect(await as(s.sana, `SELECT id FROM standing_change`)).toEqual([]);
+    expect((await as(s.janvi, `SELECT id FROM standing_change`)).length).toBe(2);
   });
 
   it("holds one at a time per dish, with every service overlapping a single one", async () => {
-    const person = s.smruti.personId;
+    const person = s.sana.personId;
     await standing(s.admin, person, "2027-02-01", { to: "2027-02-28" });
     // One for every service overlaps one for Lunch on the same days, and the other way about.
     expect(
@@ -358,7 +356,7 @@ describe("regular changes", () => {
   });
 
   it("is only ever ended, never extended or edited, and removed only before it begins", async () => {
-    const person = s.jovial.personId;
+    const person = s.janvi.personId;
     const [{ id }] = (await standing(s.admin, person, "2030-01-01", {
       dish: roti,
       swap: null,
@@ -395,12 +393,12 @@ describe("regular changes", () => {
     })) as [{ id: string }];
     expect(
       await outcome(
-        as(s.jovial, `UPDATE standing_change SET to_date = '2027-01-31' WHERE id = $1`, [mine.id]),
+        as(s.janvi, `UPDATE standing_change SET to_date = '2027-01-31' WHERE id = $1`, [mine.id]),
       ),
     ).toBe("ok");
     expect(
       await outcome(
-        as(s.smruti, `UPDATE standing_change SET to_date = '2027-01-15' WHERE id = $1`, [mine.id]),
+        as(s.sana, `UPDATE standing_change SET to_date = '2027-01-15' WHERE id = $1`, [mine.id]),
       ),
     ).toBe("ok");
     expect(
@@ -412,9 +410,9 @@ describe("regular changes", () => {
   it("does not reach into a month that is closed to the person, except for the admin", async () => {
     await q(
       `INSERT INTO month_close (for_month, consumer_id, meals, billed, closed_on) VALUES ('2027-05-01', $1, 0, 0, '2027-06-01')`,
-      [s.smruti.personId],
+      [s.sana.personId],
     );
-    const person = s.smruti.personId;
+    const person = s.sana.personId;
     expect(
       (
         await dbError(
@@ -453,33 +451,33 @@ describe("asks", () => {
 
   it("is made by a member for themselves, only where the cook decides", async () => {
     await rule("request");
-    expect(await outcome(ask(s.jovial, s.jovial.personId, REQUEST))).toBe("ok");
-    expect(await outcome(ask(s.jovial, s.smruti.personId, REQUEST))).toBe("P0001");
+    expect(await outcome(ask(s.janvi, s.janvi.personId, REQUEST))).toBe("ok");
+    expect(await outcome(ask(s.janvi, s.sana.personId, REQUEST))).toBe("P0001");
     await rule("direct");
-    expect(await outcome(ask(s.jovial, s.jovial.personId, DIRECT))).toBe("P0001");
+    expect(await outcome(ask(s.janvi, s.janvi.personId, DIRECT))).toBe("P0001");
     await rule("staff");
-    expect(await outcome(ask(s.jovial, s.jovial.personId, STAFF))).toBe("P0001");
+    expect(await outcome(ask(s.janvi, s.janvi.personId, STAFF))).toBe("P0001");
     await rule("request");
     // Neither the cook nor the admin asks.
-    expect(await outcome(ask(s.supplier, s.jovial.personId, "2026-12-08"))).toBe("P0001");
-    expect(await outcome(ask(s.admin, s.jovial.personId, "2026-12-08"))).toBe("P0001");
+    expect(await outcome(ask(s.supplier, s.janvi.personId, "2026-12-08"))).toBe("P0001");
+    expect(await outcome(ask(s.admin, s.janvi.personId, "2026-12-08"))).toBe("P0001");
   });
 
   it("is read by the person and by staff, and no one else", async () => {
-    expect((await as(s.jovial, `SELECT id FROM plate_request`)).length).toBeGreaterThan(0);
-    expect(await as(s.smruti, `SELECT id FROM plate_request`)).toEqual([]);
+    expect((await as(s.janvi, `SELECT id FROM plate_request`)).length).toBeGreaterThan(0);
+    expect(await as(s.sana, `SELECT id FROM plate_request`)).toEqual([]);
     expect((await as(s.supplier, `SELECT id FROM plate_request`)).length).toBeGreaterThan(0);
     expect(await as(null, `SELECT id FROM plate_request`)).toEqual([]);
   });
 
   it("moves one way: withdrawn by the person, decided by the cook, voided by the admin", async () => {
-    const [{ id }] = (await ask(s.jovial, s.jovial.personId, "2026-12-08", 4)) as [{ id: string }];
+    const [{ id }] = (await ask(s.janvi, s.janvi.personId, "2026-12-08", 4)) as [{ id: string }];
     // Not decided by the person who asked, nor by another member.
-    expect(await outcome(set(s.jovial, id, "accepted"))).toBe("P0001");
+    expect(await outcome(set(s.janvi, id, "accepted"))).toBe("P0001");
     expect(
       (
         await as(
-          s.smruti,
+          s.sana,
           `UPDATE plate_request SET status = 'withdrawn' WHERE id = $1 RETURNING id`,
           [id],
         )
@@ -500,31 +498,31 @@ describe("asks", () => {
     expect(
       (await q(`SELECT decided_by FROM plate_request WHERE id = $1`, [id])).rows[0]!.decided_by,
     ).toBeNull();
-    expect(await outcome(set(s.jovial, id, "withdrawn"))).toBe("ok");
-    expect(await outcome(set(s.jovial, id, "pending"))).toBe("P0001");
+    expect(await outcome(set(s.janvi, id, "withdrawn"))).toBe("ok");
+    expect(await outcome(set(s.janvi, id, "pending"))).toBe("P0001");
     // An ask is withdrawn and not removed.
-    expect(await outcome(as(s.jovial, `DELETE FROM plate_request WHERE id = $1`, [id]))).toBe(
+    expect(await outcome(as(s.janvi, `DELETE FROM plate_request WHERE id = $1`, [id]))).toBe(
       "42501",
     );
   });
 
   it("cannot be accepted by the cook once its month has closed, though it can be declined", async () => {
-    const [{ id }] = (await ask(s.jovial, s.jovial.personId, "2026-12-15", 3)) as [{ id: string }];
+    const [{ id }] = (await ask(s.janvi, s.janvi.personId, "2026-12-15", 3)) as [{ id: string }];
     await q(
       `INSERT INTO month_close (for_month, consumer_id, meals, billed, closed_on) VALUES ('2026-12-01', $1, 0, 0, '2027-01-02')`,
-      [s.jovial.personId],
+      [s.janvi.personId],
     );
     expect((await dbError(set(s.supplier, id, "accepted"))).message).toContain("closed");
     expect(await outcome(set(s.supplier, id, "declined"))).toBe("ok");
     await q(`DELETE FROM month_close WHERE for_month = '2026-12-01' AND consumer_id = $1`, [
-      s.jovial.personId,
+      s.janvi.personId,
     ]);
   });
 
   it("is made with the entry or the change it brought carrying its id, and nothing else may", async () => {
-    const [{ id }] = (await ask(s.jovial, s.jovial.personId, "2026-12-22", 2)) as [{ id: string }];
+    const [{ id }] = (await ask(s.janvi, s.janvi.personId, "2026-12-22", 2)) as [{ id: string }];
     await set(s.supplier, id, "accepted");
-    const made = (await plateEntry(s.supplier, "2026-12-22", s.jovial.personId, {
+    const made = (await plateEntry(s.supplier, "2026-12-22", s.janvi.personId, {
       item: roti,
       qty: 2,
     })) as { id: string }[];
@@ -540,7 +538,7 @@ describe("closed months and the new tables", () => {
   it("refuses a special in a month closed for anyone, from the cook, and from the admin where the rules block", async () => {
     await q(
       `INSERT INTO month_close (for_month, consumer_id, meals, billed, closed_on) VALUES ('2027-03-01', $1, 0, 0, '2027-04-01')`,
-      [s.jovial.personId],
+      [s.janvi.personId],
     );
     const make = (actor: Actor, date: string) =>
       as(
@@ -693,7 +691,7 @@ describe("what a meal is made of", () => {
     expect(await outcome(item(s.supplier, "dish"))).toBe("ok");
     expect(await outcome(item(s.supplier, "meal"))).toBe("ok");
     expect(await outcome(item(s.supplier, "addon"))).toBe("42501");
-    expect(await outcome(item(s.jovial, "dish"))).toBe("42501");
+    expect(await outcome(item(s.janvi, "dish"))).toBe("42501");
     expect(
       await outcome(as(s.supplier, `INSERT INTO rate_card (effective_from) VALUES ('2029-01-01')`)),
     ).toBe("42501");
@@ -701,7 +699,7 @@ describe("what a meal is made of", () => {
 
   it("will not leave a change somebody logged with nothing to stand on", async () => {
     // A swap of rice for curry on a Tuesday in February 2028, which the plate from April offers.
-    await plateEntry(s.admin, "2028-02-08", s.smruti.personId, { swap: curry });
+    await plateEntry(s.admin, "2028-02-08", s.sana.personId, { swap: curry });
     const next = (swaps: boolean, date = "2028-02-01") =>
       asActor(ws.app, s.admin, async (c) => {
         const id = randomUUID();
@@ -796,8 +794,8 @@ describe("one special replaces a meal, and any number are opted into", () => {
       ).message,
     ).toContain("keeps its day");
     // A member can read it and cannot write it.
-    expect((await as(s.jovial, `SELECT id FROM special WHERE on_date = $1`, [day])).length).toBe(2);
-    expect(await outcome(make(s.jovial, s.ids.veg, "optin"))).toBe("42501");
+    expect((await as(s.janvi, `SELECT id FROM special WHERE on_date = $1`, [day])).length).toBe(2);
+    expect(await outcome(make(s.janvi, s.ids.veg, "optin"))).toBe("42501");
     // A kitchen's special is not served on a weekend or a day the menu leaves out.
     expect(
       (
@@ -847,7 +845,7 @@ describe("counted against the cap", () => {
 describe("what the trail shows", () => {
   it("lets a member read the trail of their own asks and regular changes and of every special, and of no one else's", async () => {
     const mine = await as(
-      s.jovial,
+      s.janvi,
       `SELECT table_name FROM audit_log WHERE table_name IN ('plate_request', 'standing_change', 'special', 'plate_version')`,
     );
     const tables = new Set(mine.map((r) => r.table_name));
@@ -855,10 +853,10 @@ describe("what the trail shows", () => {
     expect(tables).toContain("special");
     expect(tables).toContain("plate_version");
     const others = await as(
-      s.smruti,
+      s.sana,
       `SELECT row_id FROM audit_log WHERE table_name = 'plate_request'
         AND coalesce(after, before) ->> 'person_id' = $1`,
-      [s.jovial.personId],
+      [s.janvi.personId],
     );
     expect(others).toEqual([]);
     const supplier = await as(

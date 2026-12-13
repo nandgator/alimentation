@@ -142,7 +142,7 @@ describe("[P8] the hand-over cannot be turned against another kitchen or an old 
       await writer.query("BEGIN");
       await writer.query(
         `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES (now(), $1, $2, 'Payment', 700, $3)`,
-        [b.ids.smruti, `${b.months.m0}-01`, b.ids.admin],
+        [b.ids.sana, `${b.months.m0}-01`, b.ids.admin],
       );
       const blocked = await apply(b, b.owner, id);
       // The removal waits for the writer, and gives up rather than going past it.

@@ -45,10 +45,10 @@ const people = async (t: Target) =>
 /** A money kitchen with payments, a dispute, a reversal and October closed for one person. */
 async function moneyKitchen(): Promise<Fixture> {
   const fx = await makeFixture();
-  const { jovial, smruti } = await seedSpec(fx);
+  const { janvi, sana } = await seedSpec(fx);
   const { svc, admin, supplier } = fx;
-  const c1 = await svc.addClaim(jovial, {
-    consumerId: jovial.personId,
+  const c1 = await svc.addClaim(janvi, {
+    consumerId: janvi.personId,
     paidAt: "2026-11-01",
     forMonth: "2026-10",
     amount: rupees(100),
@@ -56,8 +56,8 @@ async function moneyKitchen(): Promise<Fixture> {
     refNote: "ref-1",
   });
   await svc.decide(supplier, c1.id, "Confirmed", "received");
-  const c2 = await svc.addClaim(smruti, {
-    consumerId: smruti.personId,
+  const c2 = await svc.addClaim(sana, {
+    consumerId: sana.personId,
     paidAt: "2026-11-02",
     forMonth: "2026-10",
     amount: rupees(300),
@@ -66,13 +66,13 @@ async function moneyKitchen(): Promise<Fixture> {
   });
   await svc.decide(supplier, c2.id, "Disputed", "nothing arrived");
   await svc.addSettlement(admin, {
-    consumerId: jovial.personId,
+    consumerId: janvi.personId,
     forMonth: "2026-10",
     type: "Payment",
     amount: rupees(500),
     note: "bank",
   });
-  await svc.closeMonth(admin, "2026-10", jovial.personId);
+  await svc.closeMonth(admin, "2026-10", janvi.personId);
   return fx;
 }
 
@@ -174,11 +174,11 @@ describe("a slice of a kitchen without money", () => {
         const c = await seedCatalogue(fx.ws.owner, { money: false });
         return { c, enrolEveryone };
       })();
-      const jovial = await fx.addConsumer("Jovial");
+      const janvi = await fx.addConsumer("Janvi");
       await ids.enrolEveryone(fx.ws.owner, ids.c.lunch);
-      await svc.addLog(jovial, {
+      await svc.addLog(janvi, {
         date: "2026-10-01",
-        personId: jovial.personId,
+        personId: janvi.personId,
         allConsumers: false,
         action: "Extra",
         serviceId: ids.c.lunch,
@@ -186,7 +186,7 @@ describe("a slice of a kitchen without money", () => {
         qty: whole(2),
       });
       fx.clock.now = at("2026-11-15T06:00:00Z");
-      await svc.closeMonth(admin, "2026-10", jovial.personId);
+      await svc.closeMonth(admin, "2026-10", janvi.personId);
       const owner = nodeDb(fx.ws.ownerUrl, { max: 2 });
       const slice = await exportArchiveSlice(owner, fx.cipher, {
         exportedAt: when,

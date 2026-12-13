@@ -50,7 +50,7 @@ describe("a head office over several kitchens", () => {
 
     // Only the admin: not a person who eats there.
     expect(
-      (await north.jovial.post("/api/w/org-north/organisation", { token: link, confirm: true }))
+      (await north.janvi.post("/api/w/org-north/organisation", { token: link, confirm: true }))
         .status,
     ).toBe(403);
 
@@ -153,11 +153,11 @@ describe("a head office over several kitchens", () => {
     const out = await view();
     const text = JSON.stringify(out);
     for (const secret of [
-      "Jovial",
-      "Smruti",
-      "jovial@home",
-      "smruti@home",
-      "jovial-org-north",
+      "Janvi",
+      "Sana",
+      "janvi@home",
+      "sana@home",
+      "janvi-org-north",
       "ref-J",
       "ref-S",
       "nothing arrived",
@@ -206,13 +206,13 @@ describe("a head office over several kitchens", () => {
   });
 
   it("tells everyone in a kitchen who receives its totals, and stops when either side says", async () => {
-    expect((await north.jovial.get("/api/w/org-north/bootstrap")).json.organisation).toEqual({
+    expect((await north.janvi.get("/api/w/org-north/bootstrap")).json.organisation).toEqual({
       name: "Hari Messes",
     });
     // The kitchen stops.
-    expect((await north.jovial.req("DELETE", "/api/w/org-north/organisation")).status).toBe(403);
+    expect((await north.janvi.req("DELETE", "/api/w/org-north/organisation")).status).toBe(403);
     expect((await north.owner.req("DELETE", "/api/w/org-north/organisation")).status).toBe(204);
-    expect((await north.jovial.get("/api/w/org-north/bootstrap")).json.organisation).toBeNull();
+    expect((await north.janvi.get("/api/w/org-north/bootstrap")).json.organisation).toBeNull();
     expect((await north.owner.req("DELETE", "/api/w/org-north/organisation")).status).toBe(404);
     expect((await view()).kitchens.map((k) => k.slug)).toEqual(["org-south"]);
 
@@ -220,7 +220,7 @@ describe("a head office over several kitchens", () => {
     expect(
       (await head.req("DELETE", `/api/organisations/${orgId}/kitchens/org-south`)).status,
     ).toBe(204);
-    expect((await south.jovial.get("/api/w/org-south/bootstrap")).json.organisation).toBeNull();
+    expect((await south.janvi.get("/api/w/org-south/bootstrap")).json.organisation).toBeNull();
     expect((await view()).kitchens).toEqual([]);
     expect(
       (await head.req("DELETE", `/api/organisations/${orgId}/kitchens/org-south`)).status,
@@ -378,7 +378,7 @@ describe("a kitchen that is in no organisation", () => {
     const asked = vi.spyOn(ControlRepo.prototype, "organisationOfWorkspace");
     const members = vi.spyOn(ControlRepo.prototype, "organisationMembers");
     try {
-      for (const who of [k.owner, k.jovial, k.smruti]) {
+      for (const who of [k.owner, k.janvi, k.sana]) {
         const boot = (await who.get("/api/w/plain-kitchen/bootstrap")).json;
         expect(boot.organisation).toBeNull();
       }
@@ -389,21 +389,21 @@ describe("a kitchen that is in no organisation", () => {
       asked.mockRestore();
       members.mockRestore();
     }
-    const me = (await k.jovial.get("/api/me")).json;
+    const me = (await k.janvi.get("/api/me")).json;
     expect(me.organisations).toEqual([]);
   });
 
   it("is not changed for its people when the admin starts and stops sharing, beyond a name", async () => {
     const k = await seedKitchen(p, "sharing-kitchen", "sharing-admin@example.org");
-    const before = (await k.jovial.get("/api/w/sharing-kitchen/bootstrap")).json;
+    const before = (await k.janvi.get("/api/w/sharing-kitchen/bootstrap")).json;
     const org = (await k.owner.post("/api/organisations", { name: "Chain" })).json.id;
     await k.owner.post(`/api/organisations/${org}/kitchens`, { slug: "sharing-kitchen" });
-    const during = (await k.jovial.get("/api/w/sharing-kitchen/bootstrap")).json;
+    const during = (await k.janvi.get("/api/w/sharing-kitchen/bootstrap")).json;
     expect(during.organisation).toEqual({ name: "Chain" });
     const { organisation: _a, ...rest } = during;
     const { organisation: _b, ...was } = before;
     expect(rest).toEqual(was);
     await k.owner.req("DELETE", `/api/organisations/${org}/kitchens/sharing-kitchen`);
-    expect((await k.jovial.get("/api/w/sharing-kitchen/bootstrap")).json.organisation).toBeNull();
+    expect((await k.janvi.get("/api/w/sharing-kitchen/bootstrap")).json.organisation).toBeNull();
   });
 });

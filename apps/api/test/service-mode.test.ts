@@ -18,8 +18,8 @@ const thrown = async (p: Promise<unknown>): Promise<ApiError> => {
 /** A service is either for everyone who takes it, or on request: nobody is counted until added for a day. */
 describe("service mode", () => {
   let fx: Fixture;
-  let jovial: Actor;
-  let smruti: Actor;
+  let janvi: Actor;
+  let sana: Actor;
   let ids: CatalogueIds;
   let snack: string;
   const day = "2026-11-03";
@@ -37,7 +37,7 @@ describe("service mode", () => {
   beforeAll(async () => {
     fx = await makeFixture({ moneyEnabled: false });
     fx.clock.now = at("2026-10-28T05:00:00Z");
-    ({ jovial, smruti, ids } = await seedSpec(fx));
+    ({ janvi, sana, ids } = await seedSpec(fx));
     ({ id: snack } = await fx.svc.addService(fx.admin, { name: "Snack", mode: "request" }));
     const week = { "1": ids.veg, "2": ids.veg, "3": ids.veg, "4": ids.veg, "5": ids.veg };
     await fx.svc.addMenu(fx.admin, {
@@ -49,39 +49,35 @@ describe("service mode", () => {
   afterAll(async () => fx.close());
 
   it("counts nobody in a service that is on request until they are added for a day", async () => {
-    expect(await counted(day, snack, jovial.personId)).toBe(false);
-    expect(await counted(day, ids.lunch, jovial.personId)).toBe(true);
+    expect(await counted(day, snack, janvi.personId)).toBe(false);
+    expect(await counted(day, ids.lunch, janvi.personId)).toBe(true);
   });
 
   it("lets a person add themselves, and the cook add someone, for one day", async () => {
     await fx.svc.setRequestDay(
-      jovial,
-      { personId: jovial.personId, serviceId: snack, date: day },
+      janvi,
+      { personId: janvi.personId, serviceId: snack, date: day },
       false,
     );
-    expect(await counted(day, snack, jovial.personId)).toBe(true);
-    expect(await counted("2026-11-04", snack, jovial.personId)).toBe(false);
+    expect(await counted(day, snack, janvi.personId)).toBe(true);
+    expect(await counted("2026-11-04", snack, janvi.personId)).toBe(false);
     await fx.svc.setRequestDay(
       fx.supplier,
-      { personId: smruti.personId, serviceId: snack, date: day },
+      { personId: sana.personId, serviceId: snack, date: day },
       false,
     );
-    expect(await counted(day, snack, smruti.personId)).toBe(true);
+    expect(await counted(day, snack, sana.personId)).toBe(true);
   });
 
   it("refuses to add the same day twice, or someone else's day for a person", async () => {
     const twice = await thrown(
-      fx.svc.setRequestDay(
-        jovial,
-        { personId: jovial.personId, serviceId: snack, date: day },
-        false,
-      ),
+      fx.svc.setRequestDay(janvi, { personId: janvi.personId, serviceId: snack, date: day }, false),
     );
     expect(twice.status).toBe(422);
     const other = await thrown(
       fx.svc.setRequestDay(
-        jovial,
-        { personId: smruti.personId, serviceId: snack, date: "2026-11-04" },
+        janvi,
+        { personId: sana.personId, serviceId: snack, date: "2026-11-04" },
         false,
       ),
     );
@@ -92,7 +88,7 @@ describe("service mode", () => {
     const everyone = await thrown(
       fx.svc.setRequestDay(
         fx.admin,
-        { personId: jovial.personId, serviceId: ids.lunch, date: "2026-11-04" },
+        { personId: janvi.personId, serviceId: ids.lunch, date: "2026-11-04" },
         false,
       ),
     );
@@ -100,7 +96,7 @@ describe("service mode", () => {
     const saturday = await thrown(
       fx.svc.setRequestDay(
         fx.admin,
-        { personId: jovial.personId, serviceId: snack, date: "2026-11-07" },
+        { personId: janvi.personId, serviceId: snack, date: "2026-11-07" },
         false,
       ),
     );
@@ -109,20 +105,20 @@ describe("service mode", () => {
 
   it("takes a day off again, and leaves the standing services alone when the admin edits them", async () => {
     await fx.svc.setRequestDay(
-      jovial,
-      { personId: jovial.personId, serviceId: snack, date: day },
+      janvi,
+      { personId: janvi.personId, serviceId: snack, date: day },
       true,
     );
-    expect(await counted(day, snack, jovial.personId)).toBe(false);
+    expect(await counted(day, snack, janvi.personId)).toBe(false);
     await fx.svc
-      .setRequestDay(fx.admin, { personId: smruti.personId, serviceId: snack, date: day }, false)
+      .setRequestDay(fx.admin, { personId: sana.personId, serviceId: snack, date: day }, false)
       .catch(() => {});
     const boot = await fx.svc.bootstrap(fx.admin, ["admin"]);
     const mine = (boot.enrolments ?? []).filter(
-      (e) => e.personId === smruti.personId && e.serviceId === ids.lunch,
+      (e) => e.personId === sana.personId && e.serviceId === ids.lunch,
     );
-    await fx.svc.setEnrolments(fx.admin, smruti.personId, mine);
-    expect(await counted(day, snack, smruti.personId)).toBe(true);
+    await fx.svc.setEnrolments(fx.admin, sana.personId, mine);
+    expect(await counted(day, snack, sana.personId)).toBe(true);
   });
 
   it("fixes the mode when the service is made, and gives a new member only the services for everyone", async () => {

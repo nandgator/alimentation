@@ -7,14 +7,14 @@ test("the link follows the name: an apostrophe joins its word, and a stale error
   await signIn(page, `link-${Date.now()}@example.org`, "Owner");
   await page.goto("/app/new");
   const link = page.getByLabel("Link");
-  await page.getByLabel("Name", { exact: true }).fill("Namrata's Kitchen");
-  await expect(link).toHaveValue("namratas-kitchen");
+  await page.getByLabel("Name", { exact: true }).fill("Nisha's Kitchen");
+  await expect(link).toHaveValue("nishas-kitchen");
   await page.getByLabel("Name", { exact: true }).fill("Na");
   await page.getByLabel("Name", { exact: true }).blur();
   await page.getByRole("button", { name: "Create kitchen" }).click();
   await expect(page.getByText("Use at least 3 letters, digits or dashes").first()).toBeVisible();
-  await page.getByLabel("Name", { exact: true }).fill("Namrata’s Kitchen");
-  await expect(link).toHaveValue("namratas-kitchen");
+  await page.getByLabel("Name", { exact: true }).fill("Nisha’s Kitchen");
+  await expect(link).toHaveValue("nishas-kitchen");
   await expect(page.getByText("Use at least 3 letters, digits or dashes")).toHaveCount(0);
 });
 

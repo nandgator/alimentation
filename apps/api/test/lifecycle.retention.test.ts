@@ -128,7 +128,7 @@ describe("[P8] a money kitchen hands its oldest months over", () => {
       ["POST", "/retention/window"],
     ] as const)
       expect(
-        (await k.jovial.req(method, `${k.w}${path}`, method === "GET" ? undefined : {})).status,
+        (await k.janvi.req(method, `${k.w}${path}`, method === "GET" ? undefined : {})).status,
         path,
       ).toBe(403);
     expect((await p.anonymous().get(`${k.w}/retention`)).status).toBe(401);
@@ -265,7 +265,7 @@ describe("[P8] a money kitchen hands its oldest months over", () => {
     const wrong = await apply(k, k.owner, state.offerId, k.months.m0);
     expect(wrong.status).toBe(422);
     expect(wrong.json.error.code).toBe("wrong_month");
-    expect((await apply(k, k.jovial, state.offerId)).status).toBe(403);
+    expect((await apply(k, k.janvi, state.offerId)).status).toBe(403);
     expect((await apply(k, k.owner, randomUUID())).status).toBe(404);
     expect(await count(k, "archive_cut")).toBe(0);
   });
@@ -308,7 +308,7 @@ describe("[P8] a money kitchen hands its oldest months over", () => {
     expect(stmt.json.error.cut.throughMonth).toBe(k.months.m1);
     expect(stmt.json.error.cut.bundleDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(stmt.json.error.archivedThrough).toBe(k.months.m1);
-    const ledger = await k.owner.get(`${k.w}/ledger?month=${k.months.m0}&person=${k.ids.jovial}`);
+    const ledger = await k.owner.get(`${k.w}/ledger?month=${k.months.m0}&person=${k.ids.janvi}`);
     expect(ledger.status).toBe(410);
     expect(ledger.json.error.code).toBe("archived_month");
 
@@ -335,14 +335,14 @@ describe("[P8] a money kitchen hands its oldest months over", () => {
   });
 
   it("refuses a record in a month that is gone, and says to use the first live month", async () => {
-    const log = await k.jovial.post(`${k.w}/log`, {
+    const log = await k.janvi.post(`${k.w}/log`, {
       date: mondayOf(k.months.m1),
-      personId: k.ids.jovial,
+      personId: k.ids.janvi,
       action: "Leave",
     });
     expect([410, 422]).toContain(log.status);
-    const claim = await k.jovial.post(`${k.w}/claims`, {
-      consumerId: k.ids.jovial,
+    const claim = await k.janvi.post(`${k.w}/claims`, {
+      consumerId: k.ids.janvi,
       paidAt: "2026-11-01",
       forMonth: k.months.m1,
       amount: rupees(10),
@@ -350,7 +350,7 @@ describe("[P8] a money kitchen hands its oldest months over", () => {
     });
     expect([410, 422]).toContain(claim.status);
     const settle = await k.owner.post(`${k.w}/settlements`, {
-      consumerId: k.ids.jovial,
+      consumerId: k.ids.janvi,
       forMonth: k.months.m0,
       type: "Payment",
       amount: rupees(10),
@@ -360,7 +360,7 @@ describe("[P8] a money kitchen hands its oldest months over", () => {
     await expect(
       k.sql(
         `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES (now(), $1, $2, 'Payment', 5, $3)`,
-        [k.ids.jovial, `${k.months.m1}-01`, k.ids.admin],
+        [k.ids.janvi, `${k.months.m1}-01`, k.ids.admin],
       ),
     ).rejects.toThrow(/ALIMENTATION_ARCHIVED/);
   });
@@ -446,7 +446,7 @@ describe("[P8] a hand-over is refused whenever what it stands on has moved", () 
   const pay = () =>
     k.sql(
       `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES (now(), $1, $2, 'Payment', 700, $3)`,
-      [k.ids.smruti, `${k.months.m0}-01`, k.ids.admin],
+      [k.ids.sana, `${k.months.m0}-01`, k.ids.admin],
     );
 
   it("refuses to confirm a file made from records that have since changed, and puts the offer away", async () => {
@@ -718,9 +718,9 @@ describe("[P8] a purge that stops, or that would change a figure, leaves the kit
 
       // While it is unsettled: reads work, writes are refused, and it can be neither moved nor deleted.
       expect((await k3.owner.get(`${k3.w}/bootstrap`)).status).toBe(200);
-      const write = await k3.jovial.post(`${k3.w}/log`, {
+      const write = await k3.janvi.post(`${k3.w}/log`, {
         date: "2030-01-07",
-        personId: k3.ids.jovial,
+        personId: k3.ids.janvi,
         action: "Leave",
       });
       expect(write.status).toBe(409);

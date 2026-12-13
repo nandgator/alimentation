@@ -18,7 +18,7 @@ export function workingDayAfter(from: string, ahead: number): string {
 }
 
 /**
- * A kitchen with money made through the API: the owner is its admin and cook, and one consumer, Jovial, has joined from
+ * A kitchen with money made through the API: the owner is its admin and cook, and one consumer, Janvi, has joined from
  * a second browser context. Each meal has a plate of one dish, Curry, that may be swapped for Egg curry (a plate-priced
  * meal, so the swap costs the difference of the dishes' prices). Nothing here depends on the screens under test.
  */
@@ -39,7 +39,7 @@ export async function seedMeals(
   const from = new Date(d.getFullYear(), d.getMonth() - 1, 1).toLocaleDateString("en-CA");
   const seeded = await seedHome(api, slug, { from });
   const made = await api.post(`${w}/people`, {
-    data: { name: "Jovial", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Janvi", role: "consumer", activeFrom: firstOfMonth() },
   });
   const id = (await made.json()).id as string;
   const email = `member-${slug}@example.org`;
@@ -47,7 +47,7 @@ export async function seedMeals(
     .link as string;
   const context = await browser.newContext({ ...info.project.use });
   const member = await context.newPage();
-  await signIn(member, email, "Jovial");
+  await signIn(member, email, "Janvi");
   await member.request.post("/api/invites/accept", { data: { token: link.split("#")[1] } });
 
   const boot = (await (await api.get(`${w}/bootstrap`)).json()) as Boot;

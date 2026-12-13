@@ -68,15 +68,15 @@ describe("[P1] a free workspace has caps that cannot be dodged", () => {
       ).rows[0]!.n,
     );
     await ws.owner.query("UPDATE workspace SET row_cap = $1", [total + 1]);
-    const leave = (a: Seeded["jovial"], date: string) =>
+    const leave = (a: Seeded["janvi"], date: string) =>
       asActor(ws.app, a, (c) =>
         c.query(
           `INSERT INTO log_entry (on_date, person_id, action, logged_by) VALUES ($1, $2, 'Leave', $2)`,
           [date, a.personId],
         ),
       );
-    await leave(s.smruti, "2026-10-14");
-    const refused = await dbError(leave(s.jovial, "2026-10-14"));
+    await leave(s.sana, "2026-10-14");
+    const refused = await dbError(leave(s.janvi, "2026-10-14"));
     expect(refused.message).toContain("ALIMENTATION_QUOTA");
   });
 
@@ -104,10 +104,10 @@ describe("[P1] a free workspace has caps that cannot be dodged", () => {
 
   it("lifts the caps for a dedicated workspace, where they are null", async () => {
     await ws.owner.query("UPDATE workspace SET people_cap = NULL, row_cap = NULL");
-    await asActor(ws.app, s.jovial, (c) =>
+    await asActor(ws.app, s.janvi, (c) =>
       c.query(
         `INSERT INTO log_entry (on_date, person_id, action, logged_by) VALUES ('2026-10-15', $1, 'Leave', $1)`,
-        [s.jovial.personId],
+        [s.janvi.personId],
       ),
     );
   });
@@ -123,7 +123,7 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
   afterAll(async () => ws.destroy());
 
   it("refuses plain text in a personal column, short or long", async () => {
-    for (const plain of ["Jovial", "Jovial Fernandes, flat 4B, Mumbai 400001, +91 98200 00000"]) {
+    for (const plain of ["Janvi", "Janvi Fernandes, flat 4B, Mumbai 400001, +91 98200 00000"]) {
       const e = await dbError(
         ws.owner.query(`INSERT INTO person (role, name_enc) VALUES ('consumer', $1)`, [
           Buffer.from(plain, "utf8"),
@@ -285,7 +285,7 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
     // none of the workspace's own settings, none of anyone else's rows.
     const mine = await asActor(
       ws.app,
-      s.jovial,
+      s.janvi,
       async (c) =>
         (await c.query("SELECT table_name, row_id, before, after FROM audit_log")).rows as {
           table_name: string;
@@ -297,9 +297,9 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
     const about = (r: (typeof mine)[number]) => r.after ?? r.before ?? {};
     for (const r of mine) {
       expect(r.table_name).not.toBe("workspace");
-      if (r.table_name === "person") expect(r.row_id).toBe(s.jovial.personId);
+      if (r.table_name === "person") expect(r.row_id).toBe(s.janvi.personId);
       for (const k of ["person_id", "consumer_id"] as const)
-        if (about(r)[k]) expect(about(r)[k]).toBe(s.jovial.personId);
+        if (about(r)[k]) expect(about(r)[k]).toBe(s.janvi.personId);
     }
   });
 });
@@ -419,14 +419,14 @@ describe("who is asking, and automatic closing", () => {
     );
     expect(none).toEqual([]);
     await asActor(ws.app, null, (c) =>
-      c.query("SELECT bind_account($1, $2)", [s.jovial.personId, account]),
+      c.query("SELECT bind_account($1, $2)", [s.janvi.personId, account]),
     );
     const got = await asActor(
       ws.app,
       null,
       async (c) => (await c.query("SELECT * FROM resolve_actor($1)", [account])).rows,
     );
-    expect(got).toEqual([{ person_id: s.jovial.personId, role: "consumer" }]);
+    expect(got).toEqual([{ person_id: s.janvi.personId, role: "consumer" }]);
   });
 
   it("will not bind a person to a second account, or one account to a second person", async () => {
@@ -435,19 +435,19 @@ describe("who is asking, and automatic closing", () => {
       (
         await dbError(
           asActor(ws.app, null, (c) =>
-            c.query("SELECT bind_account($1, $2)", [s.jovial.personId, other]),
+            c.query("SELECT bind_account($1, $2)", [s.janvi.personId, other]),
           ),
         )
       ).message,
     ).toContain("already linked");
     const account = (
-      await ws.owner.query("SELECT account_id FROM person WHERE id = $1", [s.jovial.personId])
+      await ws.owner.query("SELECT account_id FROM person WHERE id = $1", [s.janvi.personId])
     ).rows[0]!.account_id as string;
     expect(
       (
         await dbError(
           asActor(ws.app, null, (c) =>
-            c.query("SELECT bind_account($1, $2)", [s.smruti.personId, account]),
+            c.query("SELECT bind_account($1, $2)", [s.sana.personId, account]),
           ),
         )
       ).code,
@@ -456,11 +456,9 @@ describe("who is asking, and automatic closing", () => {
 
   it("does not resolve a disabled person", async () => {
     const account = (
-      await ws.owner.query("SELECT account_id FROM person WHERE id = $1", [s.jovial.personId])
+      await ws.owner.query("SELECT account_id FROM person WHERE id = $1", [s.janvi.personId])
     ).rows[0]!.account_id as string;
-    await ws.owner.query(`UPDATE person SET status = 'DISABLED' WHERE id = $1`, [
-      s.jovial.personId,
-    ]);
+    await ws.owner.query(`UPDATE person SET status = 'DISABLED' WHERE id = $1`, [s.janvi.personId]);
     expect(
       await asActor(
         ws.app,
@@ -468,16 +466,16 @@ describe("who is asking, and automatic closing", () => {
         async (c) => (await c.query("SELECT * FROM resolve_actor($1)", [account])).rows,
       ),
     ).toEqual([]);
-    await ws.owner.query(`UPDATE person SET status = 'ACTIVE' WHERE id = $1`, [s.jovial.personId]);
+    await ws.owner.query(`UPDATE person SET status = 'ACTIVE' WHERE id = $1`, [s.janvi.personId]);
   });
 
   const close = (month: string, consumer: string) =>
-    asActor(ws.app, s.jovial, (c) =>
+    asActor(ws.app, s.janvi, (c) =>
       c.query("SELECT system_close_month($1, $2, 20, 326000)", [month, consumer]),
     );
 
   it("refuses an automatic close unless the workspace asked for one", async () => {
-    expect((await dbError(close("2026-09-01", s.jovial.personId))).message).toContain(
+    expect((await dbError(close("2026-09-01", s.janvi.personId))).message).toContain(
       "does not close months automatically",
     );
   });
@@ -486,11 +484,11 @@ describe("who is asking, and automatic closing", () => {
     await ws.owner.query(
       `INSERT INTO policy_version (effective_from, doc) VALUES ('2020-01-01', '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"auto","afterDays":5,"afterClose":"flag"}}')`,
     );
-    expect((await dbError(close("2099-01-01", s.jovial.personId))).message).toContain(
+    expect((await dbError(close("2099-01-01", s.janvi.personId))).message).toContain(
       "not due to close yet",
     );
-    await close("2026-08-01", s.jovial.personId);
-    await close("2026-08-01", s.jovial.personId); // a second call changes nothing
+    await close("2026-08-01", s.janvi.personId);
+    await close("2026-08-01", s.janvi.personId); // a second call changes nothing
     const rows = (
       await ws.owner.query(
         `SELECT closed_by, billed FROM month_close WHERE for_month = '2026-08-01'`,
@@ -528,11 +526,11 @@ describe("[P3] a workspace being moved can be read and not written, by the datab
     const writes: [string, unknown[]][] = [
       [
         `INSERT INTO log_entry (on_date, person_id, action, logged_by) VALUES ('2026-10-14', $1, 'Leave', $1)`,
-        [s.jovial.personId],
+        [s.janvi.personId],
       ],
       [
         `INSERT INTO claim (consumer_id, paid_at, for_month, amount, method) VALUES ($1, now(), '2026-10-01', 5, 'UPI')`,
-        [s.jovial.personId],
+        [s.janvi.personId],
       ],
       [`INSERT INTO holiday (name, on_date) VALUES ('x', '2026-10-30')`, []],
       [`DELETE FROM holiday`, []],
@@ -540,15 +538,11 @@ describe("[P3] a workspace being moved can be read and not written, by the datab
       [`UPDATE workspace SET name = 'renamed'`, []],
       [
         `INSERT INTO month_close (for_month, consumer_id, meals, billed, closed_on) VALUES ('2026-10-01', $1, 0, 0, '2026-11-01')`,
-        [s.jovial.personId],
+        [s.janvi.personId],
       ],
     ];
     for (const [sql, values] of writes) {
-      const actor = sql.includes("claim")
-        ? s.jovial
-        : sql.includes("log_entry")
-          ? s.jovial
-          : s.admin;
+      const actor = sql.includes("claim") ? s.janvi : sql.includes("log_entry") ? s.janvi : s.admin;
       const e = await dbError(asActor(ws.app, actor, (c) => c.query(sql, values)));
       expect(e.message, sql).toContain("read-only");
     }
@@ -573,8 +567,8 @@ describe("[P3] a workspace being moved can be read and not written, by the datab
     await ws.owner.query(
       `INSERT INTO policy_version (effective_from, doc) VALUES ('2020-01-01', '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"auto","afterDays":0,"afterClose":"flag"}}')`,
     );
-    await asActor(ws.app, s.jovial, (c) =>
-      c.query("SELECT system_close_month($1, $2, 1, 100)", ["2026-08-01", s.jovial.personId]),
+    await asActor(ws.app, s.janvi, (c) =>
+      c.query("SELECT system_close_month($1, $2, 1, 100)", ["2026-08-01", s.janvi.personId]),
     );
     expect(
       (await ws.owner.query(`SELECT 1 FROM month_close WHERE for_month = '2026-08-01'`)).rows,
@@ -679,7 +673,7 @@ describe("the kitchen's own code for a person", () => {
     // A member does not read the trail of someone else's row, key included.
     const seen = await asActor(
       ws.app,
-      s.jovial,
+      s.janvi,
       async (c) =>
         (await c.query(`SELECT 1 FROM audit_log WHERE table_name = 'person' AND row_id = $1`, [id]))
           .rows,
@@ -715,7 +709,7 @@ describe("the kitchen's own code for a person", () => {
   it("records an import in the trail for the admin alone, and for nobody else to read", async () => {
     const detail = { mode: "merge", fileHash: "abc123", create: 2, update: 1, unchanged: 0 };
     const other = await dbError(
-      asActor(ws.app, s.jovial, (c) =>
+      asActor(ws.app, s.janvi, (c) =>
         c.query(`SELECT record_person_import($1::jsonb)`, [JSON.stringify(detail)]),
       ),
     );
@@ -749,7 +743,7 @@ describe("the kitchen's own code for a person", () => {
       before: null,
       after: detail,
     });
-    expect(await read(s.jovial)).toEqual([]);
+    expect(await read(s.janvi)).toEqual([]);
     expect(await read(s.supplier)).toEqual([]);
     // And the application role still has no way to write the trail itself.
     const direct = await dbError(

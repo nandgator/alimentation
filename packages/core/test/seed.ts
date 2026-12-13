@@ -15,7 +15,7 @@ import type {
 
 /**
  * The original home kitchen, as data: the worked example of SPEC section 11 and the first starter. Core and API
- * tests share it so they agree on what October 2026 comes to (Jovial 3,260, Smruti 3,030, together 6,290).
+ * tests share it so they agree on what October 2026 comes to (Janvi 3,260, Sana 3,030, together 6,290).
  * Nothing in the engine knows these names; they are one kitchen's catalogue like any other.
  */
 export interface HomeKitchenSeed {
@@ -36,10 +36,10 @@ export interface HomeKitchenSeed {
   cardNov: RateCard;
   /** The default rules with the monthly fee from one day with a meal. */
   policy: PolicyVersion;
-  people: { admin: Person; maple: Person; jovial: Person; smruti: Person };
+  people: { admin: Person; maple: Person; janvi: Person; sana: Person };
   enrolments: Enrolment[];
   holidays: Holiday[];
-  /** Jovial: two Bhakri on 2026-10-01. Smruti: leave, whole day, on 2026-10-16. */
+  /** Janvi: two Bhakri on 2026-10-01. Sana: leave, whole day, on 2026-10-16. */
   log: LogEntry[];
 }
 
@@ -112,8 +112,8 @@ export function homeKitchenSeed(): HomeKitchenSeed {
   const people = {
     admin: person("admin", "Owner", "admin", null),
     maple: person("maple", "Maple", "supplier", null),
-    jovial: person("jovial", "Jovial", "consumer", "2026-10-01"),
-    smruti: person("smruti", "Smruti", "consumer", "2026-10-01"),
+    janvi: person("janvi", "Janvi", "consumer", "2026-10-01"),
+    sana: person("sana", "Sana", "consumer", "2026-10-01"),
   };
   const h = (id: string, name: string, date: string, confirmed = true): Holiday => ({
     id,
@@ -134,7 +134,7 @@ export function homeKitchenSeed(): HomeKitchenSeed {
       doc: { ...DEFAULT_POLICY, monthlyFee: { minDays: 1 } },
     },
     people,
-    enrolments: [people.jovial, people.smruti].map((c) => ({
+    enrolments: [people.janvi, people.sana].map((c) => ({
       personId: c.id,
       serviceId: ids.lunch,
       activeFrom: "2026-10-01",
@@ -156,7 +156,7 @@ export function homeKitchenSeed(): HomeKitchenSeed {
       {
         id: "seed-1",
         date: "2026-10-01",
-        personId: "jovial",
+        personId: "janvi",
         allConsumers: false,
         action: "Extra",
         serviceId: ids.lunch,
@@ -172,7 +172,7 @@ export function homeKitchenSeed(): HomeKitchenSeed {
       {
         id: "seed-2",
         date: "2026-10-16",
-        personId: "smruti",
+        personId: "sana",
         allConsumers: false,
         action: "Leave",
         serviceId: null,
@@ -182,7 +182,7 @@ export function homeKitchenSeed(): HomeKitchenSeed {
         specialId: null,
         requestId: null,
         note: "WFH",
-        loggedBy: "smruti",
+        loggedBy: "sana",
         loggedAt: "2026-09-30T10:02:00Z",
       },
     ],

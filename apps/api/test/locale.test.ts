@@ -24,7 +24,7 @@ const US: KitchenLocale = {
 describe("the region of a kitchen, through the routes", () => {
   let p: TestPlatform;
   let owner: Client;
-  let jovial: Client;
+  let janvi: Client;
   const w = "/api/w/dollars";
 
   beforeAll(async () => {
@@ -38,21 +38,21 @@ describe("the region of a kitchen, through the routes", () => {
     expect(made.status).toBe(201);
     const id = (
       await owner.post(`${w}/people`, {
-        name: "Jovial",
+        name: "Janvi",
         role: "consumer",
         activeFrom: "2026-10-01",
       })
     ).json.id;
     const inv = await owner.post(`${w}/people/${id}/invite`, {
-      email: "jovial-dollars@example.org",
+      email: "janvi-dollars@example.org",
     });
-    jovial = await p.signIn("jovial-dollars@example.org", "Jovial");
-    await jovial.post("/api/invites/accept", { token: inv.json.link.split("#")[1] });
+    janvi = await p.signIn("janvi-dollars@example.org", "Janvi");
+    await janvi.post("/api/invites/accept", { token: inv.json.link.split("#")[1] });
   });
   afterAll(async () => p.destroy());
 
   it("is the one the kitchen was made with, and every role reads it", async () => {
-    for (const who of [owner, jovial]) {
+    for (const who of [owner, janvi]) {
       const b = (await who.get(`${w}/bootstrap`)).json;
       expect(b.workspace.locale).toEqual(US);
       expect(b.workspace.timeZone).toBe("America/New_York");
@@ -92,13 +92,13 @@ describe("the region of a kitchen, through the routes", () => {
   });
 
   it("changes by the admin alone, field by field, and the rest stay", async () => {
-    expect((await jovial.req("PATCH", `${w}/locale`, { weekStart: 1 })).status).toBe(403);
+    expect((await janvi.req("PATCH", `${w}/locale`, { weekStart: 1 })).status).toBe(403);
     expect((await owner.req("PATCH", `${w}/locale`, {})).status).toBe(422);
     expect((await owner.req("PATCH", `${w}/locale`, { fyStartMonth: 13 })).status).toBe(422);
     const r = await owner.req("PATCH", `${w}/locale`, { weekStart: 1, dateFormat: "dmy" });
     expect(r.status).toBe(200);
     expect(r.json.locale).toEqual({ ...US, weekStart: 1, dateFormat: "dmy" });
-    const b = (await jovial.get(`${w}/bootstrap`)).json;
+    const b = (await janvi.get(`${w}/bootstrap`)).json;
     expect(b.workspace.locale).toEqual({ ...US, weekStart: 1, dateFormat: "dmy" });
   });
 

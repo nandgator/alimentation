@@ -97,7 +97,7 @@ describe("reading each kind of rule", () => {
 
 describe("a version saved mid-month and a month's bill", () => {
   const meal = (versions: PolicyVersion[], today = "2026-11-15") =>
-    buildStatements(prep({ policies: versions, today }), ["jovial"], ["2026-10"])[0]!;
+    buildStatements(prep({ policies: versions, today }), ["janvi"], ["2026-10"])[0]!;
 
   it("leaves the month's arithmetic to the billing rules in force on its first day", () => {
     const base = [policyWith({})];
@@ -120,7 +120,7 @@ describe("a version saved mid-month and a month's bill", () => {
     const closed = (policies: PolicyVersion[]) =>
       buildStatements(
         prep({ policies, closes: [close()], today: "2026-11-15" }),
-        ["jovial"],
+        ["janvi"],
         ["2026-10"],
       )[0]!.closed;
     expect(closed([policyWith({})])).toBe(true);
@@ -132,9 +132,9 @@ describe("a version saved mid-month and a month's bill", () => {
     const p = prep({ policies: [policyWith({}), direct], today: "2026-11-15" });
     const asked = checkClaim(
       p,
-      { role: "consumer", personId: "jovial" },
+      { role: "consumer", personId: "janvi" },
       {
-        consumerId: "jovial",
+        consumerId: "janvi",
         paidAt: "2026-11-15",
         forMonth: "2026-10",
         amount: 100,

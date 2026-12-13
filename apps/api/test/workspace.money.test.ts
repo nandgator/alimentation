@@ -196,7 +196,7 @@ describe("a kitchen without money holds no money", () => {
 describe("a kitchen with money freezes an amount when it closes a month", () => {
   it("refuses a close with no amount from the application, and takes one from the owner", async () => {
     const lock = (month: string) =>
-      `INSERT INTO month_close (for_month, consumer_id, meals, closed_on, closed_by) VALUES ('${month}', '${seeded.jovial.personId}', 4, '2026-10-01', '${seeded.admin.personId}')`;
+      `INSERT INTO month_close (for_month, consumer_id, meals, closed_on, closed_by) VALUES ('${month}', '${seeded.janvi.personId}', 4, '2026-10-01', '${seeded.admin.personId}')`;
     expect((await dbError(asApp(money, seeded.admin, lock("2026-08-01")))).message).toContain(
       "needs its billed amount",
     );
@@ -209,7 +209,7 @@ describe("a kitchen with money freezes an amount when it closes a month", () => 
       `INSERT INTO policy_version (effective_from, doc) VALUES ('2020-01-01', '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"auto","afterDays":0,"afterClose":"flag"}}')`,
     );
     await asApp(money, seeded.admin, `SELECT system_close_month('2026-06-01', $1, 3, 4500)`, [
-      seeded.jovial.personId,
+      seeded.janvi.personId,
     ]);
     const rows = await money.owner.query(
       `SELECT billed FROM month_close WHERE for_month = '2026-06-01'`,
@@ -219,7 +219,7 @@ describe("a kitchen with money freezes an amount when it closes a month", () => 
       (
         await dbError(
           asApp(money, seeded.admin, `SELECT system_close_month('2026-05-01', $1, 3, NULL)`, [
-            seeded.jovial.personId,
+            seeded.janvi.personId,
           ]),
         )
       ).message,
@@ -230,7 +230,7 @@ describe("a kitchen with money freezes an amount when it closes a month", () => 
 describe("the menu is dated, never edited, and replaced only while its month is open", () => {
   it("is written by the admin alone, never edited, and shown in the trail", async () => {
     const insert = `INSERT INTO menu (effective_from, note) VALUES ('2030-01-01', 'a')`;
-    expect((await dbError(asApp(money, seeded.jovial, insert))).code).toBe("42501");
+    expect((await dbError(asApp(money, seeded.janvi, insert))).code).toBe("42501");
     expect((await dbError(asApp(money, seeded.supplier, insert))).code).toBe("42501");
     await asApp(money, seeded.admin, insert);
     expect((await dbError(asApp(money, seeded.admin, `UPDATE menu SET note = 'b'`))).code).toBe(
@@ -245,7 +245,7 @@ describe("the menu is dated, never edited, and replaced only while its month is 
     expect((await dbError(asApp(money, seeded.admin, insert))).code).toBe("23505");
     const trail = await asApp(
       money,
-      seeded.jovial,
+      seeded.janvi,
       `SELECT action FROM audit_log WHERE table_name = 'menu' ORDER BY id DESC LIMIT 1`,
     );
     expect(trail).toEqual([{ action: "INSERT" }]);
@@ -274,7 +274,7 @@ describe("the menu is dated, never edited, and replaced only while its month is 
     ).toEqual([{ note: "second" }]);
     const trail = await asApp(
       money,
-      seeded.jovial,
+      seeded.janvi,
       `SELECT action FROM audit_log WHERE table_name = 'menu' ORDER BY id DESC LIMIT 3`,
     );
     expect(trail.map((r) => (r as { action: string }).action)).toEqual([

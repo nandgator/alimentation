@@ -8,9 +8,9 @@ import { setUpHomeKitchen } from "./support/setup.ts";
 describe("the routes for what a kitchen serves", () => {
   let p: TestPlatform;
   let owner: Client;
-  let jovial: Client;
+  let janvi: Client;
   let ids: Awaited<ReturnType<typeof setUpHomeKitchen>>;
-  let jovialId = "";
+  let janviId = "";
   const w = "/api/w/serves";
 
   beforeAll(async () => {
@@ -20,18 +20,18 @@ describe("the routes for what a kitchen serves", () => {
       201,
     );
     ids = await setUpHomeKitchen(owner, "serves");
-    jovialId = (
+    janviId = (
       await owner.post(`${w}/people`, {
-        name: "Jovial",
+        name: "Janvi",
         role: "consumer",
         activeFrom: "2026-10-01",
       })
     ).json.id;
-    const inv = await owner.post(`${w}/people/${jovialId}/invite`, {
-      email: "jovial-serves@example.org",
+    const inv = await owner.post(`${w}/people/${janviId}/invite`, {
+      email: "janvi-serves@example.org",
     });
-    jovial = await p.signIn("jovial-serves@example.org", "Jovial");
-    await jovial.post("/api/invites/accept", { token: inv.json.link.split("#")[1] });
+    janvi = await p.signIn("janvi-serves@example.org", "Janvi");
+    await janvi.post("/api/invites/accept", { token: inv.json.link.split("#")[1] });
   });
   afterAll(async () => p.destroy());
   // The kitchen's rate limit refills with the clock, which a test holds still: let a minute pass between them.
@@ -40,7 +40,7 @@ describe("the routes for what a kitchen serves", () => {
   });
 
   it("lists the services and the catalogue to every role, in order, and the catalogue with prices", async () => {
-    for (const who of [owner, jovial]) {
+    for (const who of [owner, janvi]) {
       const services = (await who.get(`${w}/services`)).json;
       expect(services).toEqual([
         { id: ids.lunch, name: "Lunch", position: 0, archivedOn: null, mode: "everyone" },
@@ -52,11 +52,11 @@ describe("the routes for what a kitchen serves", () => {
   });
 
   it("takes a new service, item and rename from the admin alone, with a body of the stated shape", async () => {
-    expect((await jovial.post(`${w}/services`, { name: "Dinner" })).status).toBe(403);
+    expect((await janvi.post(`${w}/services`, { name: "Dinner" })).status).toBe(403);
     expect(
-      (await jovial.post(`${w}/catalogue`, { kind: "meal", name: "Idli", unit: "plate" })).status,
+      (await janvi.post(`${w}/catalogue`, { kind: "meal", name: "Idli", unit: "plate" })).status,
     ).toBe(403);
-    expect((await jovial.req("PATCH", `${w}/services/${ids.lunch}`, { name: "Noon" })).status).toBe(
+    expect((await janvi.req("PATCH", `${w}/services/${ids.lunch}`, { name: "Noon" })).status).toBe(
       403,
     );
     expect((await owner.post(`${w}/services`, { name: "" })).status).toBe(422);
@@ -115,24 +115,24 @@ describe("the routes for what a kitchen serves", () => {
     expect(dinner.status).toBe(201);
     const list = (id: string) => `${w}/people/${id}/services`;
     const put = (who: Client, id: string, body: unknown) => who.req("PUT", list(id), body);
-    expect((await put(jovial, jovialId, { services: [] })).status).toBe(403);
-    expect((await put(owner, jovialId, {})).status).toBe(422);
+    expect((await put(janvi, janviId, { services: [] })).status).toBe(403);
+    expect((await put(owner, janviId, {})).status).toBe(422);
     expect(
-      (await put(owner, jovialId, { services: [{ serviceId: "x", activeFrom: "2026-10-01" }] }))
+      (await put(owner, janviId, { services: [{ serviceId: "x", activeFrom: "2026-10-01" }] }))
         .status,
     ).toBe(422);
-    const taken = (await jovial.get(`${w}/bootstrap`)).json.enrolments as { serviceId: string }[];
+    const taken = (await janvi.get(`${w}/bootstrap`)).json.enrolments as { serviceId: string }[];
     expect(taken.map((e) => e.serviceId).sort()).toEqual([ids.lunch, dinner.json.id].sort());
     expect(
       (
-        await put(owner, jovialId, {
+        await put(owner, janviId, {
           services: [{ serviceId: ids.lunch, activeFrom: "2026-10-01" }],
         })
       ).status,
     ).toBe(204);
-    const after = (await jovial.get(`${w}/bootstrap`)).json.enrolments;
+    const after = (await janvi.get(`${w}/bootstrap`)).json.enrolments;
     expect(after).toEqual([
-      { personId: jovialId, serviceId: ids.lunch, activeFrom: "2026-10-01", activeTo: null },
+      { personId: janviId, serviceId: ids.lunch, activeFrom: "2026-10-01", activeTo: null },
     ]);
     const supplier = (await owner.get(`${w}/bootstrap`)).json.people.find(
       (x: { role: string }) => x.role === "supplier",
@@ -194,24 +194,24 @@ describe("the routes for what a kitchen serves", () => {
   it("writes a log entry in the new shape and refuses the old", async () => {
     const body = (rest: Record<string, unknown>) => ({
       date: "2026-10-28",
-      personId: jovialId,
+      personId: janviId,
       allConsumers: false,
       ...rest,
     });
-    expect((await jovial.post(`${w}/log`, body({ change: "Leave", qty: null }))).status).toBe(422);
-    expect((await jovial.post(`${w}/log`, body({ action: "Swap" }))).status).toBe(422);
-    const check = await jovial.post(
+    expect((await janvi.post(`${w}/log`, body({ change: "Leave", qty: null }))).status).toBe(422);
+    expect((await janvi.post(`${w}/log`, body({ action: "Swap" }))).status).toBe(422);
+    const check = await janvi.post(
       `${w}/log/check`,
       body({ action: "Extra", serviceId: ids.lunch, itemId: ids.bhakri, qty: whole(99) }),
     );
     expect(check.status).toBe(200);
     expect(check.json.issues.map((i: { code: string }) => i.code)).toEqual(["QTY_RANGE"]);
-    const ok = await jovial.post(
+    const ok = await janvi.post(
       `${w}/log`,
       body({ action: "Extra", serviceId: ids.lunch, itemId: ids.bhakri, qty: whole(2) }),
     );
     expect(ok.status, JSON.stringify(ok.json)).toBe(201);
-    const listed = (await jovial.get(`${w}/log?from=2026-10-28&to=2026-10-28`)).json;
+    const listed = (await janvi.get(`${w}/log?from=2026-10-28&to=2026-10-28`)).json;
     expect(listed[0]).toMatchObject({
       action: "Extra",
       serviceId: ids.lunch,

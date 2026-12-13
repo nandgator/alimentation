@@ -17,8 +17,8 @@ async function kitchen(money: boolean) {
   const fx = await makeFixture({ moneyEnabled: money });
   fx.clock.now = at("2026-10-01T05:00:00Z");
   const ids = await setUpHomeService(fx, { money });
-  const jovial = await fx.addConsumer("Jovial");
-  return { fx, ids, jovial };
+  const janvi = await fx.addConsumer("Janvi");
+  return { fx, ids, janvi };
 }
 
 const extra = (who: { personId: string }, ids: HomeIds, date: string, qty: number) => ({
@@ -37,40 +37,38 @@ describe.each([
 ])("%s", (_name, money) => {
   let fx: Fixture;
   let ids: HomeIds;
-  let jovial: Awaited<ReturnType<Fixture["addConsumer"]>>;
+  let janvi: Awaited<ReturnType<Fixture["addConsumer"]>>;
   beforeAll(async () => {
-    ({ fx, ids, jovial } = await kitchen(money));
+    ({ fx, ids, janvi } = await kitchen(money));
   }, 120_000);
   afterAll(async () => fx.close());
 
   it("refuses a part of an item that is counted in whole units", async () => {
-    await expect(
-      fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-05", HALF)),
-    ).rejects.toMatchObject({
-      status: 422,
-    });
-    await expect(fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-05", 1))).rejects.toMatchObject({
+    await expect(fx.svc.addLog(janvi, extra(janvi, ids, "2026-10-05", HALF))).rejects.toMatchObject(
+      {
+        status: 422,
+      },
+    );
+    await expect(fx.svc.addLog(janvi, extra(janvi, ids, "2026-10-05", 1))).rejects.toMatchObject({
       status: 422,
     });
   });
 
   it("takes a half and three eighths once the item takes parts, and counts them exactly", async () => {
     await fx.svc.updateItem(fx.admin, ids.bhakri, { fractions: true });
-    await fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-05", HALF));
-    await fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-06", THREE_EIGHTHS));
-    await fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-07", whole(2)));
-    const [s] = await fx.svc.statements(fx.admin, ["2026-10"], jovial.personId);
+    await fx.svc.addLog(janvi, extra(janvi, ids, "2026-10-05", HALF));
+    await fx.svc.addLog(janvi, extra(janvi, ids, "2026-10-06", THREE_EIGHTHS));
+    await fx.svc.addLog(janvi, extra(janvi, ids, "2026-10-07", whole(2)));
+    const [s] = await fx.svc.statements(fx.admin, ["2026-10"], janvi.personId);
     expect(s?.counts.addOns[ids.bhakri]).toBe(HALF + THREE_EIGHTHS + whole(2));
     expect(formatQty(s?.counts.addOns[ids.bhakri] ?? 0)).toBe("2⅞");
   });
 
   it("refuses more than the largest, in whole units, and a quantity that is not a whole number of parts", async () => {
     await expect(
-      fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-08", whole(20) + 1)),
+      fx.svc.addLog(janvi, extra(janvi, ids, "2026-10-08", whole(20) + 1)),
     ).rejects.toMatchObject({ status: 422 });
-    await expect(
-      fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-08", 0.5)),
-    ).rejects.toBeDefined();
+    await expect(fx.svc.addLog(janvi, extra(janvi, ids, "2026-10-08", 0.5))).rejects.toBeDefined();
   });
 
   it("cannot go back to whole units once something is recorded in parts", async () => {
@@ -117,8 +115,8 @@ describe.each([
         monthlyFee: 0,
         prices: lines,
       });
-      await fx.svc.addLog(jovial, extra(jovial, ids, "2026-10-14", HALF));
-      const ledger = await fx.svc.ledger(fx.admin, "2026-10", jovial.personId);
+      await fx.svc.addLog(janvi, extra(janvi, ids, "2026-10-14", HALF));
+      const ledger = await fx.svc.ledger(fx.admin, "2026-10", janvi.personId);
       const day = (d: string) => (ledger.rows as LedgerRow[]).find((r) => r.date === d);
       // Half a bhakri before the card is 15 rupees (half of 30); from the card it is the fixed 20.
       expect(day("2026-10-05")?.addOnAmount).toBe(1500);
@@ -126,7 +124,7 @@ describe.each([
     });
 
     it("prices a part as that part of the price, rounded once a day", async () => {
-      const [s] = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], jovial.personId)) ?? [];
+      const [s] = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], janvi.personId)) ?? [];
       // Half on the 5th (15), three eighths on the 6th (11.25), two on the 7th (60), and half on the 14th at its fixed 20.
       expect(s?.addOnAmount).toBe(1500 + 1125 + 6000 + 2000);
     });

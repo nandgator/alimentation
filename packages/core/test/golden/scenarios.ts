@@ -244,8 +244,8 @@ const DEFAULT_GOLDEN_POLICY: GoldenPolicy = {
 const PEOPLE: GoldenPerson[] = [
   { id: "admin", role: "admin", activeFrom: null, activeTo: null },
   { id: "supplier", role: "supplier", activeFrom: null, activeTo: null },
-  { id: "jovial", role: "consumer", activeFrom: "2026-10-01", activeTo: null },
-  { id: "smruti", role: "consumer", activeFrom: "2026-10-01", activeTo: null },
+  { id: "janvi", role: "consumer", activeFrom: "2026-10-01", activeTo: null },
+  { id: "sana", role: "consumer", activeFrom: "2026-10-01", activeTo: null },
 ];
 
 let seq = 0;
@@ -271,8 +271,8 @@ function section(over: Partial<GoldenScenario> & Pick<GoldenScenario, "name">): 
     holidays: SECTION_HOLIDAYS.map(([date, confirmed]) => ({ date, confirmed })),
     people: PEOPLE,
     log: [
-      lg({ date: "2026-10-01", personId: "jovial", kind: "extra", addOn: "bhakri", qty: 2 }),
-      lg({ date: "2026-10-16", personId: "smruti", kind: "leave" }),
+      lg({ date: "2026-10-01", personId: "janvi", kind: "extra", addOn: "bhakri", qty: 2 }),
+      lg({ date: "2026-10-16", personId: "sana", kind: "leave" }),
     ],
     claims: [],
     settlements: [],
@@ -286,8 +286,8 @@ function section(over: Partial<GoldenScenario> & Pick<GoldenScenario, "name">): 
 export function sectionEleven(): GoldenScenario[] {
   seq = 0;
   const seedLog = () => [
-    lg({ date: "2026-10-01", personId: "jovial", kind: "extra", addOn: "bhakri", qty: 2 }),
-    lg({ date: "2026-10-16", personId: "smruti", kind: "leave" }),
+    lg({ date: "2026-10-01", personId: "janvi", kind: "extra", addOn: "bhakri", qty: 2 }),
+    lg({ date: "2026-10-16", personId: "sana", kind: "leave" }),
   ];
   const out: GoldenScenario[] = [];
   out.push(section({ name: "section 11: October 2026", log: seedLog() }));
@@ -310,7 +310,7 @@ export function sectionEleven(): GoldenScenario[] {
   out.push(
     section({
       name: "section 11: 22 weekdays, 8 Non Veg, 14 Veg",
-      people: [{ id: "jovial", role: "consumer", activeFrom: "2026-06-01", activeTo: null }],
+      people: [{ id: "janvi", role: "consumer", activeFrom: "2026-06-01", activeTo: null }],
       holidays: [],
       log: [],
       today: "2026-06-30",
@@ -322,14 +322,14 @@ export function sectionEleven(): GoldenScenario[] {
   out.push(
     section({
       name: "section 11: late leave after close",
-      closes: [{ consumerId: "jovial", month: "2026-10", meals: 20, billed: 326000 }],
-      log: [...seedLog(), lg({ date: "2026-10-14", personId: "jovial", kind: "leave" })],
+      closes: [{ consumerId: "janvi", month: "2026-10", meals: 20, billed: 326000 }],
+      log: [...seedLog(), lg({ date: "2026-10-14", personId: "janvi", kind: "leave" })],
     }),
   );
   out.push(
     section({
       name: "section 11: closed at zero",
-      closes: [{ consumerId: "jovial", month: "2026-10", meals: 0, billed: 0 }],
+      closes: [{ consumerId: "janvi", month: "2026-10", meals: 0, billed: 0 }],
       log: seedLog(),
     }),
   );
@@ -347,7 +347,7 @@ export function sectionEleven(): GoldenScenario[] {
       claims: [
         {
           id: "c1",
-          consumerId: "jovial",
+          consumerId: "janvi",
           forMonth: "2026-10",
           amount: 10000,
           decision: null,
@@ -355,7 +355,7 @@ export function sectionEleven(): GoldenScenario[] {
         },
         {
           id: "c2",
-          consumerId: "smruti",
+          consumerId: "sana",
           forMonth: "2026-10",
           amount: 10000,
           decision: "Confirmed",
@@ -363,7 +363,7 @@ export function sectionEleven(): GoldenScenario[] {
         },
         {
           id: "c3",
-          consumerId: "jovial",
+          consumerId: "janvi",
           forMonth: "2026-09",
           amount: 5000,
           decision: "Disputed",
@@ -371,10 +371,10 @@ export function sectionEleven(): GoldenScenario[] {
         },
       ],
       settlements: [
-        { id: "s1", consumerId: "smruti", forMonth: "2026-10", type: "Payment", amount: 26000 },
+        { id: "s1", consumerId: "sana", forMonth: "2026-10", type: "Payment", amount: 26000 },
         {
           id: "s2",
-          consumerId: "jovial",
+          consumerId: "janvi",
           forMonth: "2026-09",
           type: "Query Resolved",
           amount: null,
@@ -396,13 +396,13 @@ export function sectionEleven(): GoldenScenario[] {
     section({
       name: "section 11: switch and extras",
       log: [
-        lg({ date: "2026-10-05", personId: "jovial", kind: "switch", meal: "nonVeg" }),
-        lg({ date: "2026-10-07", personId: "jovial", kind: "switch", meal: "veg" }),
-        lg({ date: "2026-10-06", personId: "smruti", kind: "extra", addOn: "chapati", qty: 3 }),
-        lg({ date: "2026-10-08", personId: "jovial", kind: "extra", addOn: "bhakri", qty: 1 }),
-        lg({ date: "2026-10-08", personId: "jovial", kind: "extra", addOn: "bhakri", qty: 2 }),
-        lg({ date: "2026-10-09", personId: "jovial", kind: "leave" }),
-        lg({ date: "2026-10-09", personId: "jovial", kind: "switch", meal: "nonVeg" }),
+        lg({ date: "2026-10-05", personId: "janvi", kind: "switch", meal: "nonVeg" }),
+        lg({ date: "2026-10-07", personId: "janvi", kind: "switch", meal: "veg" }),
+        lg({ date: "2026-10-06", personId: "sana", kind: "extra", addOn: "chapati", qty: 3 }),
+        lg({ date: "2026-10-08", personId: "janvi", kind: "extra", addOn: "bhakri", qty: 1 }),
+        lg({ date: "2026-10-08", personId: "janvi", kind: "extra", addOn: "bhakri", qty: 2 }),
+        lg({ date: "2026-10-09", personId: "janvi", kind: "leave" }),
+        lg({ date: "2026-10-09", personId: "janvi", kind: "switch", meal: "nonVeg" }),
       ],
       policies: [{ ...DEFAULT_GOLDEN_POLICY, leaveChargeBps: 5000 }],
     }),

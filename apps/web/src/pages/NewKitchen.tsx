@@ -40,7 +40,7 @@ import { WeekdayToggles } from "./workspace/setup/parts.tsx";
 /** Monday to Friday: what a new kitchen cooks on unless it says otherwise. */
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 
-/** Apostrophes join the word before them ("Namrata's" is "namratas"), so they never become a dash of their own. */
+/** Apostrophes join the word before them ("Nisha's" is "nishas"), so they never become a dash of their own. */
 const dropApostrophes = (s: string) => s.replace(/['\u2018\u2019\u02bc`]/g, "");
 
 const slugify = (s: string) =>

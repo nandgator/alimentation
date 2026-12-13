@@ -99,7 +99,7 @@ export interface DataTableProps<T extends RowData> {
   pageSize?: number;
   /** Items for the row's actions menu (DropdownMenuItem …). The menu is the last column, headed "Actions" for screen readers only. */
   rowActions?: (row: T) => ReactNode;
-  /** Names a row for its actions button ("Actions for Jovial"). */
+  /** Names a row for its actions button ("Actions for Janvi"). */
   rowLabel?: (row: T) => string;
   /** Opens a row. On a phone it is the row's title that is pressed; on desktop the whole row also takes a click, so keep a real link or button in the first cell for the keyboard. */
   onRowClick?: (row: T) => void;

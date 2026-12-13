@@ -54,58 +54,58 @@ const thrown = async (p: Promise<unknown>): Promise<ApiError> => {
 
 describe("the spec, end to end: database, row-level security, encryption and engine together", () => {
   let fx: Fixture;
-  let jovial: Actor;
-  let smruti: Actor;
+  let janvi: Actor;
+  let sana: Actor;
   let ids: CatalogueIds;
   beforeAll(async () => {
     fx = await makeFixture();
-    ({ jovial, smruti, ids } = await seedSpec(fx));
+    ({ janvi, sana, ids } = await seedSpec(fx));
   });
   afterAll(async () => fx.close());
 
-  it("bills October 2026: Jovial 3,260, Smruti 3,030, total 6,290", async () => {
+  it("bills October 2026: Janvi 3,260, Sana 3,030, total 6,290", async () => {
     const all = await moneyStatements(fx.svc, fx.admin, ["2026-10"]);
     const by = Object.fromEntries(all.map((s) => [s.name, s]));
-    expect(by.Jovial!.billed).toBe(rupees(3260));
-    expect(by.Smruti!.billed).toBe(rupees(3030));
+    expect(by.Janvi!.billed).toBe(rupees(3260));
+    expect(by.Sana!.billed).toBe(rupees(3030));
     expect(all.reduce((a, s) => a + s.billed, 0)).toBe(rupees(6290));
-    expect(by.Jovial!.counts).toMatchObject({
+    expect(by.Janvi!.counts).toMatchObject({
       meals: 20,
       items: { [ids.veg]: 12, [ids.nonVeg]: 8 },
       addOns: { [ids.bhakri]: whole(2) },
     });
-    expect(by.Jovial!.label).toBe("Due");
+    expect(by.Janvi!.label).toBe("Due");
   });
 
   it("gives the supplier the same numbers and each consumer only their own", async () => {
     expect(
       (await moneyStatements(fx.svc, fx.supplier, ["2026-10"])).map((s) => s.billed).sort(),
     ).toEqual([rupees(3030), rupees(3260)]);
-    const mine = await moneyStatements(fx.svc, jovial, ["2026-10"]);
-    expect(mine.map((s) => s.name)).toEqual(["Jovial"]);
+    const mine = await moneyStatements(fx.svc, janvi, ["2026-10"]);
+    expect(mine.map((s) => s.name)).toEqual(["Janvi"]);
     expect(mine[0]!.billed).toBe(rupees(3260));
   });
 
   it("[P7] keeps one consumer away from another through the whole service", async () => {
-    expect(
-      (await thrown(moneyStatements(fx.svc, jovial, ["2026-10"], smruti.personId))).status,
-    ).toBe(404);
-    expect((await thrown(fx.svc.ledger(jovial, "2026-10", smruti.personId))).status).toBe(404);
-    const log = await fx.svc.listLog(jovial, { from: "2026-10-01", to: "2026-10-31" });
-    expect(log.every((e) => e.personId === jovial.personId || e.personId === null)).toBe(true);
+    expect((await thrown(moneyStatements(fx.svc, janvi, ["2026-10"], sana.personId))).status).toBe(
+      404,
+    );
+    expect((await thrown(fx.svc.ledger(janvi, "2026-10", sana.personId))).status).toBe(404);
+    const log = await fx.svc.listLog(janvi, { from: "2026-10-01", to: "2026-10-31" });
+    expect(log.every((e) => e.personId === janvi.personId || e.personId === null)).toBe(true);
     expect(log.some((e) => e.note === "WFH")).toBe(false);
-    const boot = await fx.svc.bootstrap(jovial, ["consumer"]);
-    expect(boot.people.map((p) => p.name)).toEqual(["Jovial"]);
+    const boot = await fx.svc.bootstrap(janvi, ["consumer"]);
+    expect(boot.people.map((p) => p.name)).toEqual(["Janvi"]);
     expect(boot.people[0]!.contact).toBeNull();
-    expect(await fx.svc.listSettlements(jovial)).toEqual([]);
-    expect((await thrown(fx.svc.audit(jovial))).status).toBe(403);
-    expect(
-      (await thrown(fx.svc.createPerson(jovial, { name: "X", role: "consumer" }))).status,
-    ).toBe(403);
+    expect(await fx.svc.listSettlements(janvi)).toEqual([]);
+    expect((await thrown(fx.svc.audit(janvi))).status).toBe(403);
+    expect((await thrown(fx.svc.createPerson(janvi, { name: "X", role: "consumer" }))).status).toBe(
+      403,
+    );
   });
 
   it("shows the owner of an entry its note, and others not", async () => {
-    const own = await fx.svc.listLog(smruti, { from: "2026-10-01", to: "2026-10-31" });
+    const own = await fx.svc.listLog(sana, { from: "2026-10-01", to: "2026-10-31" });
     expect(own.find((e) => e.action === "Leave")!.note).toBe("WFH");
     const admin = await fx.svc.listLog(fx.admin, { from: "2026-10-01", to: "2026-10-31" });
     expect(admin.find((e) => e.action === "Leave")!.note).toBe("WFH");
@@ -114,7 +114,7 @@ describe("the spec, end to end: database, row-level security, encryption and eng
   it("[P5] stores names and notes only as ciphertext", async () => {
     const raw = await fx.ws.owner.query("SELECT name_enc FROM person");
     const text = raw.rows.map((r) => Buffer.from(r.name_enc).toString("latin1")).join("");
-    expect(text).not.toMatch(/Jovial|Smruti|Owner/);
+    expect(text).not.toMatch(/Janvi|Sana|Owner/);
     const notes = await fx.ws.owner.query(
       "SELECT note_enc FROM log_entry WHERE note_enc IS NOT NULL",
     );
@@ -132,7 +132,7 @@ describe("the spec, end to end: database, row-level security, encryption and eng
       fx.svc,
       fx.admin,
       ["2026-10", "2026-11"],
-      jovial.personId,
+      janvi.personId,
     );
     expect(oct!.billed).toBe(rupees(3260));
     expect(nov!.liveTotal).toBe(rupees(3060)); // 11 Veg x160 + 7 Non Veg x180 + 40
@@ -152,64 +152,64 @@ describe("the spec, end to end: database, row-level security, encryption and eng
 
 describe("paying: claim, confirm, dispute, reverse", () => {
   let fx: Fixture;
-  let jovial: Actor;
-  let smruti: Actor;
+  let janvi: Actor;
+  let sana: Actor;
   beforeAll(async () => {
     fx = await makeFixture();
-    ({ jovial, smruti } = await seedSpec(fx));
+    ({ janvi, sana } = await seedSpec(fx));
   });
   afterAll(async () => fx.close());
 
   const statement = async (who: Actor, month = "2026-10") =>
     (await moneyStatements(fx.svc, who, [month], who.personId))[0]!;
 
-  it("walks Jovial's 100-rupee claim from pending to confirmed, and freezes the decision", async () => {
-    const { id } = await fx.svc.addClaim(jovial, {
-      consumerId: jovial.personId,
+  it("walks Janvi's 100-rupee claim from pending to confirmed, and freezes the decision", async () => {
+    const { id } = await fx.svc.addClaim(janvi, {
+      consumerId: janvi.personId,
       paidAt: "2026-11-01",
       forMonth: "2026-10",
       amount: rupees(100),
       method: "UPI",
       refNote: "ref 123",
     });
-    let s = await statement(jovial);
+    let s = await statement(janvi);
     expect(s.claimedPending).toBe(rupees(100));
     expect(s.label).toBe("Awaiting confirmation");
-    expect((await fx.svc.listClaims(jovial))[0]).toMatchObject({
+    expect((await fx.svc.listClaims(janvi))[0]).toMatchObject({
       status: "Pending",
       refNote: "ref 123",
     });
 
     await fx.svc.decide(fx.supplier, id, "Confirmed", null);
-    s = await statement(jovial);
+    s = await statement(janvi);
     expect(s.paid).toBe(rupees(100));
     expect(s.balance).toBe(rupees(3160));
     expect(s.label).toBe("Part paid");
     expect((await thrown(fx.svc.decide(fx.supplier, id, "Disputed", "changed my mind"))).code).toBe(
       "invalid",
     );
-    expect((await thrown(fx.svc.withdrawClaim(jovial, id))).code).toBe("invalid");
+    expect((await thrown(fx.svc.withdrawClaim(janvi, id))).code).toBe("invalid");
   });
 
   it("lets the supplier see claims and no one else decide them", async () => {
-    const { id } = await fx.svc.addClaim(smruti, {
-      consumerId: smruti.personId,
+    const { id } = await fx.svc.addClaim(sana, {
+      consumerId: sana.personId,
       paidAt: "2026-11-02",
       forMonth: "2026-10",
       amount: rupees(500),
       method: "Cash",
     });
-    expect((await thrown(fx.svc.decide(smruti, id, "Confirmed", null))).code).toBe("invalid");
+    expect((await thrown(fx.svc.decide(sana, id, "Confirmed", null))).code).toBe("invalid");
     expect((await thrown(fx.svc.decide(fx.admin, id, "Confirmed", null))).code).toBe("invalid");
     expect((await fx.svc.listClaims(fx.supplier)).length).toBe(2);
-    expect((await fx.svc.listClaims(smruti)).length).toBe(1);
-    await fx.svc.withdrawClaim(smruti, id);
-    expect((await fx.svc.listClaims(smruti)).length).toBe(0);
+    expect((await fx.svc.listClaims(sana)).length).toBe(1);
+    await fx.svc.withdrawClaim(sana, id);
+    expect((await fx.svc.listClaims(sana)).length).toBe(0);
   });
 
   it("opens a query when the supplier disputes a claim, until the admin resolves it", async () => {
-    const { id } = await fx.svc.addClaim(smruti, {
-      consumerId: smruti.personId,
+    const { id } = await fx.svc.addClaim(sana, {
+      consumerId: sana.personId,
       paidAt: "2026-11-03",
       forMonth: "2026-10",
       amount: rupees(300),
@@ -217,18 +217,18 @@ describe("paying: claim, confirm, dispute, reverse", () => {
     });
     expect((await thrown(fx.svc.decide(fx.supplier, id, "Disputed", "  "))).code).toBe("invalid");
     await fx.svc.decide(fx.supplier, id, "Disputed", "nothing arrived");
-    let s = await statement(smruti);
+    let s = await statement(sana);
     expect(s.openQueries).toBe(1);
     expect(s.label).toBe("Query open");
     await fx.svc.addSettlement(fx.admin, {
-      consumerId: smruti.personId,
+      consumerId: sana.personId,
       forMonth: "2026-10",
       type: "Query Resolved",
       note: "cash handed over",
     });
-    s = await statement(smruti);
+    s = await statement(sana);
     expect(s.openQueries).toBe(0);
-    expect((await fx.svc.listClaims(smruti))[0]).toMatchObject({
+    expect((await fx.svc.listClaims(sana))[0]).toMatchObject({
       status: "Disputed",
       decisionNote: "nothing arrived",
     });
@@ -236,20 +236,20 @@ describe("paying: claim, confirm, dispute, reverse", () => {
 
   it("records an admin payment as a settlement and settles the month when paid in full", async () => {
     await fx.svc.addSettlement(fx.admin, {
-      consumerId: jovial.personId,
+      consumerId: janvi.personId,
       forMonth: "2026-10",
       type: "Payment",
       amount: rupees(3160),
       note: "bank",
     });
-    const s = await statement(jovial);
+    const s = await statement(janvi);
     expect(s.paid).toBe(rupees(3260));
     expect(s.label).toBe("Settled");
     expect(
       (
         await thrown(
           fx.svc.addSettlement(fx.admin, {
-            consumerId: jovial.personId,
+            consumerId: janvi.personId,
             forMonth: "2026-10",
             type: "Payment",
             amount: 0,
@@ -260,8 +260,8 @@ describe("paying: claim, confirm, dispute, reverse", () => {
     expect(
       (
         await thrown(
-          fx.svc.addSettlement(jovial, {
-            consumerId: jovial.personId,
+          fx.svc.addSettlement(janvi, {
+            consumerId: janvi.personId,
             forMonth: "2026-10",
             type: "Payment",
             amount: 1,
@@ -274,12 +274,12 @@ describe("paying: claim, confirm, dispute, reverse", () => {
   it("lets the admin reverse a decision, with a reason, after which it counts for nothing", async () => {
     const claims = await fx.svc.listClaims(fx.admin);
     const confirmed = claims.find((c) => c.status === "Confirmed")!;
-    expect((await thrown(fx.svc.reverse(jovial, confirmed.id, "x"))).code).toBe("invalid");
+    expect((await thrown(fx.svc.reverse(janvi, confirmed.id, "x"))).code).toBe("invalid");
     expect((await thrown(fx.svc.reverse(fx.admin, confirmed.id, " "))).code).toBe("invalid");
     await fx.svc.reverse(fx.admin, confirmed.id, "entered twice");
-    const s = await statement(jovial);
+    const s = await statement(janvi);
     expect(s.paid).toBe(rupees(3160)); // only the admin's settlement remains
-    expect((await fx.svc.listClaims(jovial)).find((c) => c.id === confirmed.id)).toMatchObject({
+    expect((await fx.svc.listClaims(janvi)).find((c) => c.id === confirmed.id)).toMatchObject({
       status: "Reversed",
       reversalReason: "entered twice",
     });
@@ -289,11 +289,11 @@ describe("paying: claim, confirm, dispute, reverse", () => {
 
 describe("the cook takes back their own decision", () => {
   let fx: Fixture;
-  let jovial: Actor;
-  let smruti: Actor;
+  let janvi: Actor;
+  let sana: Actor;
   beforeAll(async () => {
     fx = await makeFixture();
-    ({ jovial, smruti } = await seedSpec(fx));
+    ({ janvi, sana } = await seedSpec(fx));
     // The database stamps a decision with the real time, so the kitchen's day is the real day too.
     fx.clock.now = new Date();
   });
@@ -312,10 +312,10 @@ describe("the cook takes back their own decision", () => {
     ).id;
 
   it("reverses a confirm the same day, so it counts for nothing and cannot be decided again", async () => {
-    const id = await claimFor(jovial);
+    const id = await claimFor(janvi);
     await fx.svc.decide(fx.supplier, id, "Confirmed", null);
     await fx.svc.reverse(fx.supplier, id, "Taken back by the cook.");
-    expect((await fx.svc.listClaims(jovial)).find((c) => c.id === id)).toMatchObject({
+    expect((await fx.svc.listClaims(janvi)).find((c) => c.id === id)).toMatchObject({
       status: "Reversed",
       reversalReason: "Taken back by the cook.",
     });
@@ -323,16 +323,16 @@ describe("the cook takes back their own decision", () => {
   });
 
   it("reverses a dispute the same day too", async () => {
-    const id = await claimFor(smruti);
+    const id = await claimFor(sana);
     await fx.svc.decide(fx.supplier, id, "Disputed", "not received");
     await fx.svc.reverse(fx.supplier, id, "Taken back by the cook.");
-    expect((await fx.svc.listClaims(smruti)).find((c) => c.id === id)?.status).toBe("Reversed");
+    expect((await fx.svc.listClaims(sana)).find((c) => c.id === id)?.status).toBe("Reversed");
   });
 
   it("does not let a member, or a cook who did not decide it, take a decision back", async () => {
-    const id = await claimFor(jovial);
+    const id = await claimFor(janvi);
     await fx.svc.decide(fx.supplier, id, "Confirmed", null);
-    expect((await thrown(fx.svc.reverse(jovial, id, "mine"))).code).toBe("invalid");
+    expect((await thrown(fx.svc.reverse(janvi, id, "mine"))).code).toBe("invalid");
     const other: Actor = { personId: fx.admin.personId, role: "supplier" };
     expect((await thrown(fx.svc.reverse(other, id, "not mine"))).code).toBe("invalid");
   });
@@ -340,11 +340,11 @@ describe("the cook takes back their own decision", () => {
 
 describe("closing a month", () => {
   let fx: Fixture;
-  let jovial: Actor;
-  let smruti: Actor;
+  let janvi: Actor;
+  let sana: Actor;
   beforeAll(async () => {
     fx = await makeFixture();
-    ({ jovial, smruti } = await seedSpec(fx));
+    ({ janvi, sana } = await seedSpec(fx));
   });
   afterAll(async () => fx.close());
 
@@ -354,17 +354,17 @@ describe("closing a month", () => {
     fx.clock.now = at("2026-11-15T06:00:00Z");
     const r = await fx.svc.closeMonth(fx.admin, "2026-10");
     expect(r.closed.map((c) => c.billed).sort()).toEqual([rupees(3030), rupees(3260)]);
-    expect((await thrown(fx.svc.closeMonth(fx.admin, "2026-10", jovial.personId))).code).toBe(
+    expect((await thrown(fx.svc.closeMonth(fx.admin, "2026-10", janvi.personId))).code).toBe(
       "conflict",
     );
   });
 
   it("locks the author out of a closed month; the admin may edit and the change is flagged", async () => {
-    const add = (who: Actor, date: string) => fx.svc.addLog(who, leaveOf(jovial, date));
-    expect((await thrown(add(jovial, "2026-10-14"))).code).toBe("invalid");
+    const add = (who: Actor, date: string) => fx.svc.addLog(who, leaveOf(janvi, date));
+    expect((await thrown(add(janvi, "2026-10-14"))).code).toBe("invalid");
     const { warnings } = await add(fx.admin, "2026-10-14"); // Wednesday, Non Veg: 170 off
     expect(warnings.map((w) => w.code)).toEqual(["CHANGES_AFTER_CLOSE", "LATE_ENTRY"]);
-    const s = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], jovial.personId))[0]!;
+    const s = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], janvi.personId))[0]!;
     expect(s.billed).toBe(rupees(3260));
     expect(s.liveTotal).toBe(rupees(3090));
     expect(s.changedAfterClose).toBe(-rupees(170));
@@ -372,12 +372,12 @@ describe("closing a month", () => {
   });
 
   it("reopens a month so it can be closed again", async () => {
-    await fx.svc.reopenMonth(fx.admin, "2026-10", jovial.personId);
-    const s = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], jovial.personId))[0]!;
+    await fx.svc.reopenMonth(fx.admin, "2026-10", janvi.personId);
+    const s = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], janvi.personId))[0]!;
     expect(s.closed).toBe(false);
     expect(s.billed).toBe(rupees(3090));
     expect(
-      (await thrown(fx.svc.reopenMonth(fx.admin, "2026-10", `${smruti.personId}x`))).code,
+      (await thrown(fx.svc.reopenMonth(fx.admin, "2026-10", `${sana.personId}x`))).code,
     ).toMatch(/not_found|invalid/);
   });
 
@@ -386,7 +386,7 @@ describe("closing a month", () => {
     expect(trail.some((r) => r.table === "month_close" && r.action === "DELETE")).toBe(true);
     const people = trail.filter((r) => r.table === "person");
     expect(people.length).toBeGreaterThan(0);
-    expect(JSON.stringify(trail)).not.toMatch(/Jovial|Smruti/);
+    expect(JSON.stringify(trail)).not.toMatch(/Janvi|Sana/);
     expect((people[0]!.after as Record<string, unknown>).name_enc).toBe("(encrypted)");
   });
 });
@@ -411,7 +411,7 @@ describe("rules that differ by workspace", () => {
   it("closes months automatically, once, at the amount they had, before any later edit", async () => {
     const fx = await makeFixture();
     try {
-      const { jovial } = await seedSpec(fx);
+      const { janvi } = await seedSpec(fx);
       fx.clock.now = at("2026-10-20T06:00:00Z");
       await fx.svc.addPolicy(
         fx.admin,
@@ -421,20 +421,20 @@ describe("rules that differ by workspace", () => {
       // Within the grace days nothing is closed.
       fx.clock.now = at("2026-11-05T06:00:00Z");
       expect(
-        (await moneyStatements(fx.svc, fx.admin, ["2026-10"], jovial.personId))[0]!.closed,
+        (await moneyStatements(fx.svc, fx.admin, ["2026-10"], janvi.personId))[0]!.closed,
       ).toBe(false);
       // The first read after the grace days closes it, at the amount it had.
       fx.clock.now = at("2026-11-06T06:00:00Z");
-      const s = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], jovial.personId))[0]!;
+      const s = (await moneyStatements(fx.svc, fx.admin, ["2026-10"], janvi.personId))[0]!;
       expect(s.closed).toBe(true);
       expect(s.billed).toBe(rupees(3260));
       const rows = (await fx.ws.owner.query("SELECT closed_by FROM month_close")).rows;
       expect(rows).toHaveLength(2);
       expect(rows.every((r) => r.closed_by === null)).toBe(true);
       // And a write that follows cannot reach back, even from the admin.
-      const err = await thrown(fx.svc.addLog(fx.admin, leaveOf(jovial, "2026-10-14")));
+      const err = await thrown(fx.svc.addLog(fx.admin, leaveOf(janvi, "2026-10-14")));
       expect(err.code).toBe("invalid");
-      expect(await moneyStatements(fx.svc, fx.admin, ["2026-10"], jovial.personId)).toMatchObject([
+      expect(await moneyStatements(fx.svc, fx.admin, ["2026-10"], janvi.personId)).toMatchObject([
         { billed: rupees(3260), changedAfterClose: 0 },
       ]);
     } finally {
@@ -445,7 +445,7 @@ describe("rules that differ by workspace", () => {
   it("applies an exception cut-off to consumers and not to the admin", async () => {
     const fx = await makeFixture();
     try {
-      const { jovial, ids } = await seedSpec(fx);
+      const { janvi, ids } = await seedSpec(fx);
       fx.clock.now = at("2026-10-24T06:00:00Z");
       await fx.svc.addPolicy(
         fx.admin,
@@ -453,11 +453,11 @@ describe("rules that differ by workspace", () => {
         policy({ exceptionCutoff: { daysBefore: 1, time: "18:00" } }),
       );
       const extra = (who: Actor) =>
-        fx.svc.addLog(who, extraOf(jovial, ids, "2026-11-18", ids.chapati, 2));
+        fx.svc.addLog(who, extraOf(janvi, ids, "2026-11-18", ids.chapati, 2));
       fx.clock.now = at("2026-11-17T12:29:00Z"); // 17:59 in Kolkata, the day before 18-Nov
-      await fx.svc.addLog(jovial, {
+      await fx.svc.addLog(janvi, {
         date: "2026-11-18",
-        personId: jovial.personId,
+        personId: janvi.personId,
         allConsumers: false,
         action: "Extra",
         serviceId: ids.lunch,
@@ -465,7 +465,7 @@ describe("rules that differ by workspace", () => {
         qty: whole(1),
       });
       fx.clock.now = at("2026-11-17T12:30:00Z"); // 18:00: the cut-off has arrived
-      expect((await thrown(extra(jovial))).code).toBe("invalid");
+      expect((await thrown(extra(janvi))).code).toBe("invalid");
       await extra(fx.admin);
     } finally {
       await fx.close();
@@ -475,7 +475,7 @@ describe("rules that differ by workspace", () => {
   it("refuses rules that are not valid, rules for a month that has begun, and anyone but the admin", async () => {
     const fx = await makeFixture();
     try {
-      const { jovial } = await seedSpec(fx);
+      const { janvi } = await seedSpec(fx);
       fx.clock.now = at("2026-10-24T06:00:00Z");
       expect(
         (await thrown(fx.svc.addPolicy(fx.admin, "2026-11-01", { version: 1, surprise: true })))
@@ -488,7 +488,7 @@ describe("rules that differ by workspace", () => {
       expect((await thrown(fx.svc.addPolicy(fx.admin, "2026-11-05", policy({})))).code).toBe(
         "invalid",
       );
-      expect((await thrown(fx.svc.addPolicy(jovial, "2026-11-01", policy({})))).status).toBe(403);
+      expect((await thrown(fx.svc.addPolicy(janvi, "2026-11-01", policy({})))).status).toBe(403);
     } finally {
       await fx.close();
     }
@@ -575,12 +575,12 @@ describe("limits and states", () => {
 
 describe("seeing what has been done to you, and when it was done", () => {
   let fx: Fixture;
-  let jovial: Actor;
-  let smruti: Actor;
+  let janvi: Actor;
+  let sana: Actor;
   let ids: CatalogueIds;
   beforeAll(async () => {
     fx = await makeFixture();
-    ({ jovial, smruti, ids } = await seedSpec(fx));
+    ({ janvi, sana, ids } = await seedSpec(fx));
   });
   afterAll(async () => fx.close());
 
@@ -590,11 +590,11 @@ describe("seeing what has been done to you, and when it was done", () => {
     (await fx.svc.history(who, { limit: 200, ...opts })).events.map((e) => e.text);
 
   it("marks an entry made after its day as late, and one made ahead of it as on time", async () => {
-    const past = await fx.svc.addLog(jovial, entry(jovial, "2026-10-05"));
+    const past = await fx.svc.addLog(janvi, entry(janvi, "2026-10-05"));
     expect(past.warnings.map((w) => w.code)).toEqual(["LATE_ENTRY"]);
-    const ahead = await fx.svc.addLog(jovial, entry(jovial, "2099-12-30"));
+    const ahead = await fx.svc.addLog(janvi, entry(janvi, "2099-12-30"));
     expect(ahead.warnings).toEqual([]);
-    const log = await fx.svc.listLog(jovial, { from: "2026-10-01", to: "2099-12-31" });
+    const log = await fx.svc.listLog(janvi, { from: "2026-10-01", to: "2099-12-31" });
     const late = log.find((e) => e.id === past.id)!;
     const onTime = log.find((e) => e.id === ahead.id)!;
     expect(late.lateByDays).toBeGreaterThan(0);
@@ -612,26 +612,26 @@ describe("seeing what has been done to you, and when it was done", () => {
       itemId: null,
       qty: null,
     });
-    const seen = await fx.svc.listLog(jovial, { from: "2026-10-01", to: "2099-12-31" });
+    const seen = await fx.svc.listLog(janvi, { from: "2026-10-01", to: "2099-12-31" });
     expect(seen.find((e) => e.action === "Supplier Off")!.by).toBe("The cook");
     const bySupplier = await fx.svc.listLog(fx.supplier, { from: "2026-10-01", to: "2026-10-31" });
-    expect(bySupplier.find((e) => e.note === "WFH")!.by).toBe("Smruti");
+    expect(bySupplier.find((e) => e.note === "WFH")!.by).toBe("Sana");
     const byAdmin = await fx.svc.listLog(fx.admin, { from: "2026-10-01", to: "2026-10-31" });
-    expect(byAdmin.find((e) => e.action === "Extra" && e.itemId === ids.bhakri)!.by).toBe("Jovial");
+    expect(byAdmin.find((e) => e.action === "Extra" && e.itemId === ids.bhakri)!.by).toBe("Janvi");
   });
 
   it("tells a member, in words, what they did and what someone else did to their records", async () => {
-    const mine = await fx.svc.addLog(jovial, entry(jovial, "2026-10-21", "Extra Chapati"));
+    const mine = await fx.svc.addLog(janvi, entry(janvi, "2026-10-21", "Extra Chapati"));
     await fx.svc.removeLog(fx.admin, mine.id);
-    const claim = await fx.svc.addClaim(jovial, {
-      consumerId: jovial.personId,
+    const claim = await fx.svc.addClaim(janvi, {
+      consumerId: janvi.personId,
       paidAt: "2026-11-01",
       forMonth: "2026-10",
       amount: rupees(500),
       method: "UPI",
     });
     await fx.svc.withdrawClaim(fx.admin, claim.id);
-    const text = await words(jovial);
+    const text = await words(janvi);
     expect(text.some((t) => t.startsWith("You logged Extra Chapati ×2 on 21-Oct-2026."))).toBe(
       true,
     );
@@ -646,17 +646,17 @@ describe("seeing what has been done to you, and when it was done", () => {
   });
 
   it("shows a member nothing about anyone else, and no name but their own", async () => {
-    const text = (await words(jovial)).join("\n");
-    expect(text).not.toMatch(/Smruti|WFH|Owner|Maple/);
+    const text = (await words(janvi)).join("\n");
+    expect(text).not.toMatch(/Sana|WFH|Owner|Maple/);
     expect(text).not.toContain("16-Oct-2026");
-    const hers = (await words(smruti)).join("\n");
+    const hers = (await words(sana)).join("\n");
     expect(hers).toContain("You logged Leave on 16-Oct-2026.");
-    expect(hers).not.toMatch(/Jovial|500/);
+    expect(hers).not.toMatch(/Janvi|500/);
   });
 
   it("words a decision from the supplier and its reversal, to the member it is about", async () => {
-    const { id } = await fx.svc.addClaim(smruti, {
-      consumerId: smruti.personId,
+    const { id } = await fx.svc.addClaim(sana, {
+      consumerId: sana.personId,
       paidAt: "2026-11-02",
       forMonth: "2026-10",
       amount: rupees(250),
@@ -664,7 +664,7 @@ describe("seeing what has been done to you, and when it was done", () => {
     });
     await fx.svc.decide(fx.supplier, id, "Confirmed", null);
     await fx.svc.reverse(fx.admin, id, "Counted twice");
-    const text = await words(smruti);
+    const text = await words(sana);
     expect(text).toContain("The cook confirmed your claim of ₹250 for Oct-26.");
     expect(text).toContain(
       "The admin reversed the decision on your claim of ₹250 for Oct-26. It no longer counts.",
@@ -672,30 +672,30 @@ describe("seeing what has been done to you, and when it was done", () => {
   });
 
   it("words a month closed and reopened, to the member whose month it is", async () => {
-    await fx.svc.closeMonth(fx.admin, "2026-10", jovial.personId);
-    await fx.svc.reopenMonth(fx.admin, "2026-10", jovial.personId);
-    const text = await words(jovial);
+    await fx.svc.closeMonth(fx.admin, "2026-10", janvi.personId);
+    await fx.svc.reopenMonth(fx.admin, "2026-10", janvi.personId);
+    const text = await words(janvi);
     expect(text.some((t) => /^The admin closed your Oct-26 bill at ₹[\d,]+\.$/.test(t))).toBe(true);
     expect(text).toContain("The admin reopened your Oct-26 bill.");
-    expect(await words(smruti)).not.toContain("The admin reopened your Oct-26 bill.");
+    expect(await words(sana)).not.toContain("The admin reopened your Oct-26 bill.");
   });
 
   it("shows the supplier members by name and the admin everything", async () => {
     const text = await words(fx.supplier);
-    expect(text.some((t) => t.startsWith("Jovial logged Extra Bhakri ×2 on 01-Oct-2026."))).toBe(
+    expect(text.some((t) => t.startsWith("Janvi logged Extra Bhakri ×2 on 01-Oct-2026."))).toBe(
       true,
     );
     expect(text).toContain("You marked the kitchen off on 29-Dec-2099.");
     const all = await words(fx.admin);
     expect(all.length).toBeGreaterThanOrEqual(text.length);
-    expect(all.some((t) => t.includes("added Jovial to the kitchen"))).toBe(true);
+    expect(all.some((t) => t.includes("added Janvi to the kitchen"))).toBe(true);
   });
 
   it("pages through the trail without repeating or skipping", async () => {
-    const first = await fx.svc.history(jovial, { limit: 3 });
+    const first = await fx.svc.history(janvi, { limit: 3 });
     expect(first.events).toHaveLength(3);
     expect(first.next).not.toBeNull();
-    const second = await fx.svc.history(jovial, { limit: 3, before: first.next! });
+    const second = await fx.svc.history(janvi, { limit: 3, before: first.next! });
     const ids = [...first.events, ...second.events].map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(Math.max(...second.events.map((e) => e.id))).toBeLessThan(
@@ -704,7 +704,7 @@ describe("seeing what has been done to you, and when it was done", () => {
   });
 
   it("still keeps the raw audit trail to the admin", async () => {
-    expect((await thrown(fx.svc.audit(jovial))).status).toBe(403);
+    expect((await thrown(fx.svc.audit(janvi))).status).toBe(403);
     expect((await thrown(fx.svc.audit(fx.supplier))).status).toBe(403);
   });
 });

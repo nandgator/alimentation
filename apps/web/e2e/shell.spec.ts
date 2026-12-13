@@ -11,13 +11,13 @@ async function seed(owner: Page, member: Page, tag: string) {
   const w = `/api/w/${slug}`;
   await seedHome(api, slug);
   const made = await api.post(`${w}/people`, {
-    data: { name: "Jovial", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Janvi", role: "consumer", activeFrom: firstOfMonth() },
   });
   const id = (await made.json()).id as string;
   const email = `member-${slug}@example.org`;
   const inv = await api.post(`${w}/people/${id}/invite`, { data: { email } });
   const link = (await inv.json()).link as string;
-  await signIn(member, email, "Jovial");
+  await signIn(member, email, "Janvi");
   await member.request.post("/api/invites/accept", { data: { token: link.split("#")[1] } });
   await member.request.post(`${w}/claims`, {
     data: {

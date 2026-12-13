@@ -32,13 +32,13 @@ import {
 } from "./fixtures.ts";
 
 const NOW = { date: "2026-10-13", time: "12:00" };
-const consumer: Actor = { personId: "jovial", role: "consumer" };
+const consumer: Actor = { personId: "janvi", role: "consumer" };
 const supplier: Actor = { personId: "maple", role: "supplier" };
 const admin: Actor = { personId: "admin", role: "admin" };
 
 const leave = (over: Partial<NewLogEntry> = {}): NewLogEntry => ({
   date: "2026-10-14",
-  personId: "jovial",
+  personId: "janvi",
   allConsumers: false,
   action: "Leave",
   serviceId: null,
@@ -65,7 +65,7 @@ describe("who may log what", () => {
     expect(checkLogEntry(p, consumer, leave(), NOW)).toEqual([]);
   });
   it("stops a consumer logging for someone else or marking the kitchen off", () => {
-    expect(codes(checkLogEntry(p, consumer, leave({ personId: "smruti" }), NOW))).toContain(
+    expect(codes(checkLogEntry(p, consumer, leave({ personId: "sana" }), NOW))).toContain(
       "FOR_SELF_ONLY",
     );
     expect(codes(checkLogEntry(p, consumer, off(), NOW))).toContain("ROLE_CANNOT");
@@ -75,7 +75,7 @@ describe("who may log what", () => {
     expect(codes(checkLogEntry(p, supplier, leave(), NOW))).toContain("ROLE_CANNOT");
   });
   it("lets the admin log anything valid for anyone", () => {
-    expect(checkLogEntry(p, admin, leave({ personId: "smruti" }), NOW)).toEqual([]);
+    expect(checkLogEntry(p, admin, leave({ personId: "sana" }), NOW)).toEqual([]);
     expect(checkLogEntry(p, admin, off(), NOW)).toEqual([]);
   });
 });
@@ -96,7 +96,7 @@ describe("shape of an entry", () => {
     expect(codes(checkLogEntry(p, admin, off({ allConsumers: false }), NOW), "error")).toContain(
       "SHAPE",
     );
-    expect(codes(checkLogEntry(p, admin, off({ personId: "jovial" }), NOW), "error")).toContain(
+    expect(codes(checkLogEntry(p, admin, off({ personId: "janvi" }), NOW), "error")).toContain(
       "SHAPE",
     );
     expect(e({ personId: null })).toContain("SHAPE");
@@ -120,7 +120,7 @@ describe("shape of an entry", () => {
   it("refuses a duplicate leave or Supplier Off, but allows extras of different items", () => {
     const seeded = prep({
       log: [
-        entry({ date: "2026-10-14", personId: "jovial", action: "Leave" }),
+        entry({ date: "2026-10-14", personId: "janvi", action: "Leave" }),
         entry({ date: "2026-10-15", allConsumers: true, action: "Supplier Off" }),
       ],
     });
@@ -128,14 +128,14 @@ describe("shape of an entry", () => {
     expect(
       codes(checkLogEntry(seeded, admin, off({ date: "2026-10-15" }), NOW), "error"),
     ).toContain("DUPLICATE");
-    expect(
-      codes(checkLogEntry(seeded, admin, leave({ personId: "smruti" }), NOW), "error"),
-    ).toEqual([]);
+    expect(codes(checkLogEntry(seeded, admin, leave({ personId: "sana" }), NOW), "error")).toEqual(
+      [],
+    );
     const extras = prep({
       log: [
         entry({
           date: "2026-10-14",
-          personId: "jovial",
+          personId: "janvi",
           action: "Extra",
           serviceId: LUNCH,
           itemId: BHAKRI,
@@ -178,7 +178,7 @@ describe("closed months", () => {
     expect(codes(checkLogEntry(blocked, admin, leave(), NOW), "error")).toContain("MONTH_CLOSED");
   });
   it("does not treat another consumer's closed month as this one's", () => {
-    expect(codes(checkLogEntry(closed, admin, leave({ personId: "smruti" }), NOW))).toEqual([]);
+    expect(codes(checkLogEntry(closed, admin, leave({ personId: "sana" }), NOW))).toEqual([]);
   });
   it("treats Supplier Off as touching every consumer, so one close is enough to lock it", () => {
     expect(codes(checkLogEntry(closed, supplier, off(), NOW), "error")).toContain("MONTH_CLOSED");
@@ -187,13 +187,13 @@ describe("closed months", () => {
     const policies = [
       policyWith({ monthClose: { mode: "auto", afterDays: 5, afterClose: "flag" } }),
     ];
-    expect(isMonthClosed(prep({ policies, today: "2026-11-05" }), "jovial", "2026-10")).toBe(false);
-    expect(isMonthClosed(prep({ policies, today: "2026-11-06" }), "jovial", "2026-10")).toBe(true);
-    expect(isMonthClosed(prep({ today: "2030-01-01" }), "jovial", "2026-10")).toBe(false); // manual, never closes by itself
+    expect(isMonthClosed(prep({ policies, today: "2026-11-05" }), "janvi", "2026-10")).toBe(false);
+    expect(isMonthClosed(prep({ policies, today: "2026-11-06" }), "janvi", "2026-10")).toBe(true);
+    expect(isMonthClosed(prep({ today: "2030-01-01" }), "janvi", "2026-10")).toBe(false); // manual, never closes by itself
     expect(
       isMonthClosed(
         prep({ policies: [policyWith({ monthClose: { mode: "off" } })], closes: [close()] }),
-        "jovial",
+        "janvi",
         "2026-10",
       ),
     ).toBe(false);
@@ -220,9 +220,9 @@ describe("the cut-off for consumers", () => {
   it("applies the same cut-off to taking an entry back", () => {
     const existing = entry({
       date: "2026-10-14",
-      personId: "jovial",
+      personId: "janvi",
       action: "Leave",
-      loggedBy: "jovial",
+      loggedBy: "janvi",
     });
     expect(checkLogChange(p, consumer, existing, at("2026-10-13", "17:00"))).toEqual([]);
     expect(
@@ -235,14 +235,14 @@ describe("changing or removing an entry", () => {
   const p = prep();
   const mine = entry({
     date: "2026-10-14",
-    personId: "jovial",
+    personId: "janvi",
     action: "Leave",
-    loggedBy: "jovial",
+    loggedBy: "janvi",
   });
   it("lets the author, and the admin, and nobody else", () => {
     expect(checkLogChange(p, consumer, mine, NOW)).toEqual([]);
     expect(checkLogChange(p, admin, mine, NOW)).toEqual([]);
-    expect(codes(checkLogChange(p, { personId: "smruti", role: "consumer" }, mine, NOW))).toEqual([
+    expect(codes(checkLogChange(p, { personId: "sana", role: "consumer" }, mine, NOW))).toEqual([
       "ONLY_AUTHOR",
     ]);
   });
@@ -250,7 +250,7 @@ describe("changing or removing an entry", () => {
     const cook: Actor = { personId: "cook", role: "supplier" };
     for (const action of ["Plate", "Extra", "Join"] as const)
       expect(
-        codes(checkLogChange(p, cook, { ...mine, action, loggedBy: "jovial" }, NOW), "error"),
+        codes(checkLogChange(p, cook, { ...mine, action, loggedBy: "janvi" }, NOW), "error"),
       ).not.toContain("ONLY_AUTHOR");
     expect(codes(checkLogChange(p, cook, mine, NOW))).toEqual(["ONLY_AUTHOR"]);
   });
@@ -264,7 +264,7 @@ describe("changing or removing an entry", () => {
 describe("claims", () => {
   const p = prep({ today: "2026-10-28" });
   const base = {
-    consumerId: "jovial",
+    consumerId: "janvi",
     paidAt: "2026-10-25",
     forMonth: "2026-10",
     amount: rupees(100),
@@ -293,7 +293,7 @@ describe("claims", () => {
     );
   });
   it("keeps claims to their owner, and away from the supplier", () => {
-    expect(codes(checkClaim(p, consumer, { ...base, consumerId: "smruti" }))).toContain(
+    expect(codes(checkClaim(p, consumer, { ...base, consumerId: "sana" }))).toContain(
       "FOR_SELF_ONLY",
     );
     expect(codes(checkClaim(p, supplier, base))).toEqual(["ROLE_CANNOT"]);
@@ -308,7 +308,7 @@ describe("claims", () => {
     const open = prep({ claims: [claim()] });
     expect(checkClaimWithdrawal(open, consumer, "claim-1")).toEqual([]);
     expect(
-      codes(checkClaimWithdrawal(open, { personId: "smruti", role: "consumer" }, "claim-1")),
+      codes(checkClaimWithdrawal(open, { personId: "sana", role: "consumer" }, "claim-1")),
     ).toEqual(["ONLY_AUTHOR"]);
     expect(codes(checkClaimWithdrawal(open, consumer, "nope"))).toEqual(["NO_SUCH_CLAIM"]);
     const decided = prep({ claims: [claim()], decisions: [decision()] });
@@ -393,7 +393,7 @@ describe("the cook takes back their own decision", () => {
       today,
       claims: [claim()],
       decisions: [decision({ decidedBy: "maple", decidedOn: today })],
-      closes: [close({ consumerId: "jovial", forMonth: "2026-10" })],
+      closes: [close({ consumerId: "janvi", forMonth: "2026-10" })],
     });
     expect(codes(checkReversal(closed, supplier, "claim-1", "x"))).toEqual(["MONTH_CLOSED"]);
   });

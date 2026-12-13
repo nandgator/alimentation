@@ -26,34 +26,34 @@ const rows = async (actor: Parameters<typeof asActor>[1], sql: string, values: u
 
 describe("[P7] one person's rows are invisible to everyone else", () => {
   it("shows a consumer only themselves among the people", async () => {
-    const people = await rows(s.jovial, "SELECT id FROM person");
-    expect(people.map((r) => r.id)).toEqual([s.jovial.personId]);
+    const people = await rows(s.janvi, "SELECT id FROM person");
+    expect(people.map((r) => r.id)).toEqual([s.janvi.personId]);
   });
 
   it("shows a consumer their own entries and the kitchen's off days, never another consumer's", async () => {
-    const mine = await rows(s.jovial, "SELECT person_id, action FROM log_entry ORDER BY on_date");
+    const mine = await rows(s.janvi, "SELECT person_id, action FROM log_entry ORDER BY on_date");
     expect(mine.map((r) => r.action)).toEqual(["Extra", "Supplier Off"]);
-    expect(mine.every((r) => r.person_id === s.jovial.personId || r.person_id === null)).toBe(true);
-    const probe = await rows(s.jovial, "SELECT * FROM log_entry WHERE person_id = $1", [
-      s.smruti.personId,
+    expect(mine.every((r) => r.person_id === s.janvi.personId || r.person_id === null)).toBe(true);
+    const probe = await rows(s.janvi, "SELECT * FROM log_entry WHERE person_id = $1", [
+      s.sana.personId,
     ]);
     expect(probe).toEqual([]);
   });
 
   it("shows a consumer only their own claims, decisions, settlements and closes", async () => {
-    expect((await rows(s.jovial, "SELECT id FROM claim")).map((r) => r.id)).toEqual([s.claimJ]);
+    expect((await rows(s.janvi, "SELECT id FROM claim")).map((r) => r.id)).toEqual([s.claimJ]);
     expect(
-      (await rows(s.jovial, "SELECT claim_id FROM claim_decision")).map((r) => r.claim_id),
+      (await rows(s.janvi, "SELECT claim_id FROM claim_decision")).map((r) => r.claim_id),
     ).toEqual([s.claimJ]);
-    expect(await rows(s.smruti, "SELECT claim_id FROM claim_decision")).toEqual([]); // hers is undecided
-    expect((await rows(s.jovial, "SELECT type FROM settlement")).map((r) => r.type)).toEqual([
+    expect(await rows(s.sana, "SELECT claim_id FROM claim_decision")).toEqual([]); // hers is undecided
+    expect((await rows(s.janvi, "SELECT type FROM settlement")).map((r) => r.type)).toEqual([
       "Payment",
     ]);
-    expect((await rows(s.smruti, "SELECT type FROM settlement")).map((r) => r.type)).toEqual([
+    expect((await rows(s.sana, "SELECT type FROM settlement")).map((r) => r.type)).toEqual([
       "Query",
     ]);
-    expect(await rows(s.smruti, "SELECT * FROM month_close")).toEqual([]);
-    expect((await rows(s.jovial, "SELECT * FROM month_close")).length).toBe(1);
+    expect(await rows(s.sana, "SELECT * FROM month_close")).toEqual([]);
+    expect((await rows(s.janvi, "SELECT * FROM month_close")).length).toBe(1);
   });
 
   it("shows the supplier every consumer and every claim, but not the admin", async () => {
@@ -95,33 +95,33 @@ describe("[P7] one person's rows are invisible to everyone else", () => {
   it("stops a consumer writing for someone else, marking the kitchen off, or deciding claims", async () => {
     const forOther = dbError(
       rows(
-        s.jovial,
+        s.janvi,
         `INSERT INTO log_entry (on_date, person_id, action, logged_by) VALUES ('2026-10-14', $1, 'Leave', $2)`,
-        [s.smruti.personId, s.jovial.personId],
+        [s.sana.personId, s.janvi.personId],
       ),
     );
     expect((await forOther).code).toBe("42501");
     const off = dbError(
       rows(
-        s.jovial,
+        s.janvi,
         `INSERT INTO log_entry (on_date, all_consumers, action, logged_by) VALUES ('2026-10-14', true, 'Supplier Off', $1)`,
-        [s.jovial.personId],
+        [s.janvi.personId],
       ),
     );
     expect((await off).code).toBe("42501");
     const claimForOther = dbError(
       rows(
-        s.jovial,
+        s.janvi,
         `INSERT INTO claim (consumer_id, paid_at, for_month, amount, method) VALUES ($1, now(), '2026-10-01', 100, 'UPI')`,
-        [s.smruti.personId],
+        [s.sana.personId],
       ),
     );
     expect((await claimForOther).code).toBe("42501");
     const decide = dbError(
       rows(
-        s.jovial,
+        s.janvi,
         `INSERT INTO claim_decision (claim_id, decision, decided_by) VALUES ($1, 'Confirmed', $2)`,
-        [s.claimS, s.jovial.personId],
+        [s.claimS, s.janvi.personId],
       ),
     );
     expect((await decide).code).toBe("42501");
@@ -135,16 +135,16 @@ describe("[P7] one person's rows are invisible to everyone else", () => {
       [`INSERT INTO holiday (name, on_date) VALUES ('x', '2026-10-30')`, []],
       [
         `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES ('2026-11-01', $1, '2026-10-01', 'Payment', 1, $1)`,
-        [s.jovial.personId],
+        [s.janvi.personId],
       ],
     ];
     for (const [sql, values] of attempts)
-      expect((await dbError(rows(s.jovial, sql, values))).code, sql).toBe("42501");
+      expect((await dbError(rows(s.janvi, sql, values))).code, sql).toBe("42501");
     const edit = await asActor(
       ws.app,
-      s.jovial,
+      s.janvi,
       async (c) =>
-        (await c.query(`UPDATE person SET status = 'DISABLED' WHERE id = $1`, [s.jovial.personId]))
+        (await c.query(`UPDATE person SET status = 'DISABLED' WHERE id = $1`, [s.janvi.personId]))
           .rowCount,
     );
     expect(edit).toBe(0);
@@ -207,21 +207,21 @@ describe("decisions, settlements, prices and rules never change", () => {
 
   it("lets a consumer withdraw a claim only until it is decided", async () => {
     const fresh = randomUUID();
-    await asActor(ws.app, s.jovial, (c) =>
+    await asActor(ws.app, s.janvi, (c) =>
       c.query(
         `INSERT INTO claim (id, consumer_id, paid_at, for_month, amount, method) VALUES ($1, $2, now(), '2026-10-01', 500, 'Cash')`,
-        [fresh, s.jovial.personId],
+        [fresh, s.janvi.personId],
       ),
     );
     const gone = await asActor(
       ws.app,
-      s.jovial,
+      s.janvi,
       async (c) => (await c.query("DELETE FROM claim WHERE id = $1", [fresh])).rowCount,
     );
     expect(gone).toBe(1);
     const decided = await asActor(
       ws.app,
-      s.jovial,
+      s.janvi,
       async (c) => (await c.query("DELETE FROM claim WHERE id = $1", [s.claimJ])).rowCount,
     );
     expect(decided).toBe(0);
@@ -236,9 +236,9 @@ describe("decisions, settlements, prices and rules never change", () => {
       (
         await dbError(
           rows(
-            s.jovial,
+            s.janvi,
             `INSERT INTO claim_reversal (claim_id, reason_enc, reversed_by) VALUES ($1, $2, $3)`,
-            [s.claimS, reason, s.jovial.personId],
+            [s.claimS, reason, s.janvi.personId],
           ),
         )
       ).code,
@@ -260,8 +260,8 @@ describe("decisions, settlements, prices and rules never change", () => {
         )
       ).code,
     ).toBe("23505");
-    expect((await rows(s.jovial, "SELECT 1 FROM claim_reversal")).length).toBe(0); // hers, not his
-    expect((await rows(s.smruti, "SELECT 1 FROM claim_reversal")).length).toBe(1);
+    expect((await rows(s.janvi, "SELECT 1 FROM claim_reversal")).length).toBe(0); // hers, not his
+    expect((await rows(s.sana, "SELECT 1 FROM claim_reversal")).length).toBe(1);
   });
 
   it("lets the cook reverse their own decision of today, and no other", async () => {
@@ -270,7 +270,7 @@ describe("decisions, settlements, prices and rules never change", () => {
       const id = randomUUID();
       await ws.owner.query(
         `INSERT INTO claim (id, consumer_id, paid_at, for_month, amount, method) VALUES ($1, $2, '2026-10-25', '2026-10-01', 100, 'UPI')`,
-        [id, s.jovial.personId],
+        [id, s.janvi.personId],
       );
       await ws.owner.query(
         `INSERT INTO claim_decision (claim_id, decision, decided_by, decided_at) VALUES ($1, 'Confirmed', $2, now() - make_interval(days => $3))`,
@@ -294,7 +294,7 @@ describe("decisions, settlements, prices and rules never change", () => {
     const open = randomUUID();
     await ws.owner.query(
       `INSERT INTO claim (id, consumer_id, paid_at, for_month, amount, method) VALUES ($1, $2, now(), '2026-10-01', 9, 'UPI')`,
-      [open, s.jovial.personId],
+      [open, s.janvi.personId],
     );
     const noReason = await dbError(
       ws.owner.query(
@@ -311,7 +311,7 @@ describe("decisions, settlements, prices and rules never change", () => {
       rows(
         s.admin,
         `INSERT INTO settlement (on_date, consumer_id, for_month, type, recorded_by) VALUES ('2026-11-02', $1, '2026-10-01', 'Payment', $2)`,
-        [s.jovial.personId, s.admin.personId],
+        [s.janvi.personId, s.admin.personId],
       ),
     );
     expect(noAmount.code).toBe("23514");
@@ -319,7 +319,7 @@ describe("decisions, settlements, prices and rules never change", () => {
       rows(
         s.admin,
         `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES ('2026-11-02', $1, '2026-10-01', 'Query', 5, $2)`,
-        [s.jovial.personId, s.admin.personId],
+        [s.janvi.personId, s.admin.personId],
       ),
     );
     expect(queryWithAmount.code).toBe("23514");
@@ -328,21 +328,21 @@ describe("decisions, settlements, prices and rules never change", () => {
 
 describe("the database, not the caller, says who did it and when", () => {
   it("overwrites a forged author and time on a log entry", async () => {
-    const forged = await asActor(ws.app, s.jovial, async (c) => {
+    const forged = await asActor(ws.app, s.janvi, async (c) => {
       const r = await c.query(
         `INSERT INTO log_entry (on_date, person_id, action, logged_by, logged_at) VALUES ('2026-10-14', $1, 'Leave', $2, '2020-01-01') RETURNING logged_by, logged_at`,
-        [s.jovial.personId, s.smruti.personId],
+        [s.janvi.personId, s.sana.personId],
       );
       return r.rows[0];
     });
-    expect(forged.logged_by).toBe(s.jovial.personId);
+    expect(forged.logged_by).toBe(s.janvi.personId);
     expect(new Date(forged.logged_at).getFullYear()).toBeGreaterThanOrEqual(2026);
     expect(
       (
         await dbError(
-          rows(s.jovial, `UPDATE log_entry SET logged_by = $1 WHERE person_id = $2`, [
-            s.smruti.personId,
-            s.jovial.personId,
+          rows(s.janvi, `UPDATE log_entry SET logged_by = $1 WHERE person_id = $2`, [
+            s.sana.personId,
+            s.janvi.personId,
           ]),
         )
       ).message,
@@ -351,10 +351,10 @@ describe("the database, not the caller, says who did it and when", () => {
 
   it("overwrites a forged decider, settler and claim time", async () => {
     const claim = randomUUID();
-    await asActor(ws.app, s.jovial, (c) =>
+    await asActor(ws.app, s.janvi, (c) =>
       c.query(
         `INSERT INTO claim (id, consumer_id, paid_at, for_month, amount, method, created_at) VALUES ($1, $2, now(), '2026-10-01', 7, 'UPI', '2001-01-01')`,
-        [claim, s.jovial.personId],
+        [claim, s.janvi.personId],
       ),
     );
     const created = (await ws.owner.query("SELECT created_at FROM claim WHERE id = $1", [claim]))
@@ -379,7 +379,7 @@ describe("the database, not the caller, says who did it and when", () => {
         (
           await c.query(
             `INSERT INTO settlement (on_date, consumer_id, for_month, type, amount, recorded_by) VALUES ('2026-11-03', $1, '2026-10-01', 'Payment', 3, $2) RETURNING recorded_by`,
-            [s.jovial.personId, s.supplier.personId],
+            [s.janvi.personId, s.supplier.personId],
           )
         ).rows[0],
     );
@@ -416,17 +416,17 @@ describe("what a log entry may be", () => {
   const lunch = (item: string, kind: string) => ({ service: s.ids.lunch, item, kind });
 
   it("refuses weekends, and honours a workspace that works Saturdays", async () => {
-    const sat = await dbError(insert(s.admin, "2026-10-17", s.jovial.personId, "Leave"));
+    const sat = await dbError(insert(s.admin, "2026-10-17", s.janvi.personId, "Leave"));
     expect(sat.message).toContain("not a working day");
     await ws.owner.query(
       `INSERT INTO policy_version (effective_from, doc) VALUES ('2026-01-01', '{"workingDays":[1,2,3,4,5,6],"monthClose":{"mode":"manual","afterClose":"flag"}}')`,
     );
-    await insert(s.admin, "2026-10-17", s.jovial.personId, "Leave");
+    await insert(s.admin, "2026-10-17", s.janvi.personId, "Leave");
   });
 
   it("refuses a person who is not billed that day, or is not a consumer", async () => {
     expect(
-      (await dbError(insert(s.admin, "2026-09-29", s.jovial.personId, "Leave"))).message,
+      (await dbError(insert(s.admin, "2026-09-29", s.janvi.personId, "Leave"))).message,
     ).toContain("not billed");
     expect(
       (await dbError(insert(s.admin, "2026-10-13", s.supplier.personId, "Leave"))).message,
@@ -435,7 +435,7 @@ describe("what a log entry may be", () => {
 
   it("keeps the shape of an entry: Supplier Off for all, a quantity for extras and only for extras", async () => {
     expect(
-      (await dbError(insert(s.admin, "2026-10-13", s.jovial.personId, "Supplier Off"))).code,
+      (await dbError(insert(s.admin, "2026-10-13", s.janvi.personId, "Supplier Off"))).code,
     ).toBe("23514");
     expect((await dbError(insert(s.admin, "2026-10-13", null, "Leave", null, true))).code).toBe(
       "23514",
@@ -446,7 +446,7 @@ describe("what a log entry may be", () => {
           insert(
             s.admin,
             "2026-10-13",
-            s.jovial.personId,
+            s.janvi.personId,
             "Extra",
             null,
             false,
@@ -455,7 +455,7 @@ describe("what a log entry may be", () => {
         )
       ).code,
     ).toBe("23514");
-    expect((await dbError(insert(s.admin, "2026-10-13", s.jovial.personId, "Leave", 2))).code).toBe(
+    expect((await dbError(insert(s.admin, "2026-10-13", s.janvi.personId, "Leave", 2))).code).toBe(
       "23514",
     );
     // Above the item's own largest quantity the stamp trigger speaks first (see the catalogue tests).
@@ -465,7 +465,7 @@ describe("what a log entry may be", () => {
           insert(
             s.admin,
             "2026-10-13",
-            s.jovial.personId,
+            s.janvi.personId,
             "Extra",
             21,
             false,
@@ -480,7 +480,7 @@ describe("what a log entry may be", () => {
           insert(
             s.admin,
             "2026-10-13",
-            s.jovial.personId,
+            s.janvi.personId,
             "Extra",
             0,
             false,
@@ -492,14 +492,14 @@ describe("what a log entry may be", () => {
   });
 
   it("refuses a second leave, extra or Supplier Off on the same day", async () => {
-    await insert(s.admin, "2026-10-21", s.jovial.personId, "Leave");
-    expect((await dbError(insert(s.admin, "2026-10-21", s.jovial.personId, "Leave"))).code).toBe(
+    await insert(s.admin, "2026-10-21", s.janvi.personId, "Leave");
+    expect((await dbError(insert(s.admin, "2026-10-21", s.janvi.personId, "Leave"))).code).toBe(
       "23505",
     );
     await insert(
       s.admin,
       "2026-10-22",
-      s.jovial.personId,
+      s.janvi.personId,
       "Extra",
       1,
       false,
@@ -511,7 +511,7 @@ describe("what a log entry may be", () => {
           insert(
             s.admin,
             "2026-10-22",
-            s.jovial.personId,
+            s.janvi.personId,
             "Extra",
             2,
             false,
@@ -534,7 +534,7 @@ describe("closed months", () => {
     t = await seed(ws2.owner);
     await ws2.owner.query(
       `INSERT INTO month_close (for_month, consumer_id, meals, billed, closed_on) VALUES ('2026-10-01', $1, 20, 326000, '2026-11-01')`,
-      [t.jovial.personId],
+      [t.janvi.personId],
     );
   });
   afterAll(async () => ws2.destroy());
@@ -547,21 +547,21 @@ describe("closed months", () => {
     );
 
   it("refuses the consumer in their closed month, and not in another's", async () => {
-    expect((await dbError(entry(t.jovial, t.jovial.personId, "2026-10-14"))).message).toContain(
+    expect((await dbError(entry(t.janvi, t.janvi.personId, "2026-10-14"))).message).toContain(
       "month is closed",
     );
-    await entry(t.smruti, t.smruti.personId, "2026-10-14");
+    await entry(t.sana, t.sana.personId, "2026-10-14");
   });
 
   it("refuses the consumer taking back an entry in a closed month", async () => {
     await ws2.owner.query(
       `INSERT INTO log_entry (on_date, person_id, action, logged_by) VALUES ('2026-10-15', $1, 'Leave', $1)`,
-      [t.jovial.personId],
+      [t.janvi.personId],
     );
     const del = await dbError(
-      asActor(ws2.app, t.jovial, (c) =>
+      asActor(ws2.app, t.janvi, (c) =>
         c.query(`DELETE FROM log_entry WHERE on_date = '2026-10-15' AND person_id = $1`, [
-          t.jovial.personId,
+          t.janvi.personId,
         ]),
       ),
     );
@@ -569,11 +569,11 @@ describe("closed months", () => {
   });
 
   it("lets the admin edit a closed month by default, and not where the workspace blocks it", async () => {
-    await entry(t.admin, t.jovial.personId, "2026-10-19");
+    await entry(t.admin, t.janvi.personId, "2026-10-19");
     await ws2.owner.query(
       `INSERT INTO policy_version (effective_from, doc) VALUES ('2026-10-01', '{"workingDays":[1,2,3,4,5],"monthClose":{"mode":"manual","afterClose":"block"}}')`,
     );
-    expect((await dbError(entry(t.admin, t.jovial.personId, "2026-10-26"))).message).toContain(
+    expect((await dbError(entry(t.admin, t.janvi.personId, "2026-10-26"))).message).toContain(
       "month is closed",
     );
   });
@@ -594,10 +594,10 @@ describe("closed months", () => {
     );
     await ws2.owner.query(
       `INSERT INTO month_close (for_month, consumer_id, meals, billed, closed_on) VALUES ('2026-11-01', $1, 0, 0, '2026-12-01')`,
-      [t.jovial.personId],
+      [t.janvi.personId],
     );
-    await ws2.owner.query(`UPDATE person SET active_to = NULL WHERE id = $1`, [t.jovial.personId]);
-    await entry(t.jovial, t.jovial.personId, "2026-11-17");
+    await ws2.owner.query(`UPDATE person SET active_to = NULL WHERE id = $1`, [t.janvi.personId]);
+    await entry(t.janvi, t.janvi.personId, "2026-11-17");
   });
 });
 
@@ -625,7 +625,7 @@ describe("everyone can see what was done to their own records", () => {
   ];
 
   it("shows a member the trail of their own records and of what everyone is billed by, and nothing of anyone else", async () => {
-    const seen = await tables(s.jovial);
+    const seen = await tables(s.janvi);
     expect(seen).toEqual(expect.arrayContaining([...CORE, "person"]));
     // Earlier tests in this file also reversed a decision and added rules: those are theirs to see too.
     expect(
@@ -636,14 +636,14 @@ describe("everyone can see what was done to their own records", () => {
     expect(seen).not.toContain("workspace");
     const about = (id: string) =>
       rows(
-        s.jovial,
+        s.janvi,
         `SELECT table_name FROM audit_log
           WHERE coalesce(after, before) ->> 'person_id' = $1
              OR coalesce(after, before) ->> 'consumer_id' = $1 OR row_id = $1`,
         [id],
       );
-    expect((await about(s.jovial.personId)).length).toBeGreaterThan(0);
-    expect(await about(s.smruti.personId)).toEqual([]);
+    expect((await about(s.janvi.personId)).length).toBeGreaterThan(0);
+    expect(await about(s.sana.personId)).toEqual([]);
     // Decisions: his claims' are his, hers are hers, and neither sees the other's.
     const claimsOf = async (id: string) =>
       (await ws.owner.query("SELECT id FROM claim WHERE consumer_id = $1", [id])).rows.map(
@@ -653,13 +653,13 @@ describe("everyone can see what was done to their own records", () => {
       (await rows(actor, `SELECT row_id FROM audit_log WHERE table_name = 'claim_decision'`)).map(
         (r) => r.row_id as string,
       );
-    const his = await decisionsSeenBy(s.jovial);
-    const hers = await decisionsSeenBy(s.smruti);
+    const his = await decisionsSeenBy(s.janvi);
+    const hers = await decisionsSeenBy(s.sana);
     expect(his).toContain(s.claimJ);
-    const jovialClaims = await claimsOf(s.jovial.personId);
-    const smrutiClaims = await claimsOf(s.smruti.personId);
-    expect(his.every((id) => jovialClaims.includes(id))).toBe(true);
-    expect(hers.every((id) => smrutiClaims.includes(id))).toBe(true);
+    const janviClaims = await claimsOf(s.janvi.personId);
+    const sanaClaims = await claimsOf(s.sana.personId);
+    expect(his.every((id) => janviClaims.includes(id))).toBe(true);
+    expect(hers.every((id) => sanaClaims.includes(id))).toBe(true);
     expect(hers).toContain(s.claimS);
   });
 
@@ -677,34 +677,32 @@ describe("everyone can see what was done to their own records", () => {
 
   it("shows a member that the admin removed their entry, and who did it", async () => {
     const id = randomUUID();
-    await asActor(ws.app, s.jovial, (c) =>
+    await asActor(ws.app, s.janvi, (c) =>
       c.query(
         `INSERT INTO log_entry (id, on_date, person_id, action, logged_by) VALUES ($1, '2026-10-20', $2, 'Leave', $2)`,
-        [id, s.jovial.personId],
+        [id, s.janvi.personId],
       ),
     );
     await asActor(ws.app, s.admin, (c) => c.query("DELETE FROM log_entry WHERE id = $1", [id]));
     const trail = await rows(
-      s.jovial,
+      s.janvi,
       `SELECT action, actor FROM audit_log WHERE table_name = 'log_entry' AND row_id = $1 ORDER BY id`,
       [id],
     );
     expect(trail).toEqual([
-      { action: "INSERT", actor: s.jovial.personId },
+      { action: "INSERT", actor: s.janvi.personId },
       { action: "DELETE", actor: s.admin.personId },
     ]);
-    // Smruti, who is not party to it, sees none of it.
+    // Sana, who is not party to it, sees none of it.
     expect(
-      await rows(
-        s.smruti,
-        `SELECT 1 FROM audit_log WHERE table_name = 'log_entry' AND row_id = $1`,
-        [id],
-      ),
+      await rows(s.sana, `SELECT 1 FROM audit_log WHERE table_name = 'log_entry' AND row_id = $1`, [
+        id,
+      ]),
     ).toEqual([]);
   });
 
   it("still lets nobody write to, change or remove the trail", async () => {
-    for (const actor of [s.jovial, s.supplier, s.admin]) {
+    for (const actor of [s.janvi, s.supplier, s.admin]) {
       const err = await dbError(
         asActor(ws.app, actor, (c) =>
           c.query(

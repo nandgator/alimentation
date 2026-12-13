@@ -33,16 +33,16 @@ interface Kitchen {
   rice: string;
   curry: string;
   roti: string;
-  jovial: Actor;
-  smruti: Actor;
+  janvi: Actor;
+  sana: Actor;
 }
 
 async function populated(): Promise<Kitchen> {
   const fx = await makeFixture({ start: "2026-10-26T06:00:00Z" });
   const ids = await setUpHomeService(fx);
   const { svc, admin, supplier } = fx;
-  const jovial = await fx.addConsumer("Jovial");
-  const smruti = await fx.addConsumer("Smruti");
+  const janvi = await fx.addConsumer("Janvi");
+  const sana = await fx.addConsumer("Sana");
   const plate = await svc.addPlate(admin, {
     mealId: ids.veg,
     effectiveFrom: "2026-11-01",
@@ -76,9 +76,9 @@ async function populated(): Promise<Kitchen> {
   ];
   // A day's change, a replace special with a note and a price, an opt-in someone joined.
   fx.clock.now = at("2026-11-02T06:00:00Z");
-  await svc.addLog(jovial, {
+  await svc.addLog(janvi, {
     date: "2026-11-03",
-    personId: jovial.personId,
+    personId: janvi.personId,
     allConsumers: false,
     action: "Plate",
     serviceId: ids.lunch,
@@ -103,14 +103,14 @@ async function populated(): Promise<Kitchen> {
     mode: "optin",
     amount: rupees(180),
     dates: ["2026-11-19"],
-    join: [smruti.personId],
+    join: [sana.personId],
     force: false,
     skipInvalid: false,
   });
   // A leave that was changed after it was first logged.
-  await svc.addLog(smruti, {
+  await svc.addLog(sana, {
     date: "2026-11-24",
-    personId: smruti.personId,
+    personId: sana.personId,
     allConsumers: false,
     action: "Leave",
     serviceId: null,
@@ -122,7 +122,7 @@ async function populated(): Promise<Kitchen> {
   );
   // Regular changes: one that ended, one that runs on, one that has not begun.
   await svc.addStanding(admin, {
-    personId: jovial.personId,
+    personId: janvi.personId,
     serviceId: null,
     dishId: roti,
     swapTo: null,
@@ -132,7 +132,7 @@ async function populated(): Promise<Kitchen> {
     note: "Hungry",
   });
   await svc.addStanding(admin, {
-    personId: smruti.personId,
+    personId: sana.personId,
     serviceId: ids.lunch,
     dishId: rice,
     swapTo: curry,
@@ -154,7 +154,7 @@ async function populated(): Promise<Kitchen> {
     ],
   });
   const ask = (date: string, qty: number) =>
-    svc.addRequest(jovial, {
+    svc.addRequest(janvi, {
       kind: "day",
       date,
       to: null,
@@ -171,7 +171,7 @@ async function populated(): Promise<Kitchen> {
   await svc.decideRequest(supplier, b.id, "decline", "out of atta");
   await ask("2027-01-12", 2);
   fx.clock.now = when;
-  return { fx, ids, rice, curry, roti, jovial, smruti };
+  return { fx, ids, rice, curry, roti, janvi, sana };
 }
 
 describe("a kitchen with the meal model in it, leaving", () => {

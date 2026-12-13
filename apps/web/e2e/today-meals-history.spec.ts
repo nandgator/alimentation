@@ -26,13 +26,13 @@ async function seed(owner: Page, member: Page, tag: string) {
   const from = new Date(d.getFullYear(), d.getMonth() - 1, 1).toLocaleDateString("en-CA");
   await seedHome(api, slug, { from });
   const made = await api.post(`${w}/people`, {
-    data: { name: "Jovial", role: "consumer", activeFrom: firstOfMonth() },
+    data: { name: "Janvi", role: "consumer", activeFrom: firstOfMonth() },
   });
   const id = (await made.json()).id as string;
   const email = `member-${slug}@example.org`;
   const inv = await api.post(`${w}/people/${id}/invite`, { data: { email } });
   const link = (await inv.json()).link as string;
-  await signIn(member, email, "Jovial");
+  await signIn(member, email, "Janvi");
   await member.request.post("/api/invites/accept", { data: { token: link.split("#")[1] } });
   return { slug, w, id };
 }
@@ -55,22 +55,22 @@ test.describe("Today", () => {
     await expectAccessible(page, "today");
     await expectNoSidewaysScroll(page, "today");
 
-    const jovial = person(page, "Jovial");
-    await expect(jovial.getByRole("button", { name: "Eating" })).toHaveAttribute(
+    const janvi = person(page, "Janvi");
+    await expect(janvi.getByRole("button", { name: "Eating" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await jovial.getByRole("button", { name: "Skip" }).click();
-    await expect(jovial.getByRole("button", { name: "Skip" })).toHaveAttribute(
+    await janvi.getByRole("button", { name: "Skip" }).click();
+    await expect(janvi.getByRole("button", { name: "Skip" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(page.getByText("1 skipping")).toBeVisible();
-    await expect(page.getByText(/Jovial is skipping/)).toBeVisible();
+    await expect(page.getByText(/Janvi is skipping/)).toBeVisible();
 
     // Undo takes the leave away again.
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(jovial.getByRole("button", { name: "Eating" })).toHaveAttribute(
+    await expect(janvi.getByRole("button", { name: "Eating" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -86,9 +86,9 @@ test.describe("Today", () => {
           })
         : route.continue(),
     );
-    await jovial.getByRole("button", { name: "Skip" }).click();
+    await janvi.getByRole("button", { name: "Skip" }).click();
     await expect(page.getByText("That day is closed.")).toBeVisible();
-    await expect(jovial.getByRole("button", { name: "Eating" })).toHaveAttribute(
+    await expect(janvi.getByRole("button", { name: "Eating" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -189,15 +189,15 @@ test.describe("Specials", () => {
     });
     expect(made.ok(), await made.text()).toBe(true);
 
-    // The cook sees the special on the day, and signs Jovial up from the row.
+    // The cook sees the special on the day, and signs Janvi up from the row.
     await page.goto(`/w/${slug}/today?date=${day}`);
     await expect(page.getByText(/Fish fry for those who sign up/)).toBeVisible();
-    await page.getByRole("button", { name: "Sign up Jovial for Fish fry" }).click();
-    await expect(page.getByText("Jovial is signed up for Fish fry.")).toBeVisible();
+    await page.getByRole("button", { name: "Sign up Janvi for Fish fry" }).click();
+    await expect(page.getByText("Janvi is signed up for Fish fry.")).toBeVisible();
     await expect(page.getByText("Fish fry joins 1")).toBeVisible();
     await shot(page, info, "special-signup-toast");
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(page.getByRole("button", { name: "Sign up Jovial for Fish fry" })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: "Sign up Janvi for Fish fry" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
@@ -270,7 +270,7 @@ test.describe("Plates", () => {
         data: { name, role: "consumer", activeFrom: firstOfMonth() },
       });
     await page.goto(`/w/${slug}/today?date=${day}`);
-    await page.getByRole("button", { name: "Change Jovial's plate" }).click();
+    await page.getByRole("button", { name: "Change Janvi's plate" }).click();
     const dialog = page.getByRole("dialog", { name: "Change a plate" });
     await dialog.getByRole("button", { name: "Egg curry" }).click();
     await shot(page, info, "plate-sheet-cook");
@@ -284,7 +284,7 @@ test.describe("Plates", () => {
         .click();
     }
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText(/Jovial's plate changed/)).toBeVisible();
+    await expect(page.getByText(/Janvi's plate changed/)).toBeVisible();
     await expect(
       page.getByRole("list", { name: "On the plate" }).getByText("Egg curry"),
     ).toBeVisible();
@@ -293,7 +293,7 @@ test.describe("Plates", () => {
 
     // Select mode: tick the person, skip them in one batch, undo.
     await page.getByRole("button", { name: "Select", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Select Jovial" }).click();
+    await page.getByRole("checkbox", { name: "Select Janvi" }).click();
     await expect(page.getByText("1 person selected")).toBeVisible();
     await shot(page, info, "roll-select-mode");
     await page
