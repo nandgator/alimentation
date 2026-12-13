@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Link, Route, Router, Switch, useLocation } from "wouter";
+import { Link, Redirect, Route, Router, Switch, useLocation } from "wouter";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Home } from "./pages/Home.tsx";
@@ -9,7 +9,7 @@ import { Operator } from "./pages/Operator.tsx";
 import { Places } from "./pages/Places.tsx";
 import { ReceiptPage } from "./pages/Receipt.tsx";
 import { SignIn } from "./pages/SignIn.tsx";
-import { SessionProvider } from "./session.tsx";
+import { SessionProvider, useSession } from "./session.tsx";
 import { PendingBar } from "./shell/ProgressBar.tsx";
 import { documentTitle, RouteEffects } from "./shell/RouteEffects.tsx";
 import { Unavailable } from "./shell/Unavailable.tsx";
@@ -55,7 +55,7 @@ function NotFound() {
 
 /** The titles of the pages outside a kitchen. The home page keeps its own. */
 function outsideTitle(location: string): string | null {
-  if (location === "/" || location.startsWith("/w/")) return null;
+  if (location === "/" || location === "/home" || location.startsWith("/w/")) return null;
   if (location === "/signin") return documentTitle("Sign in");
   if (location === "/app") return documentTitle("Your kitchens");
   if (location === "/app/new") return documentTitle("New kitchen");
@@ -73,6 +73,13 @@ function OutsideEffects() {
   return <RouteEffects title={outsideTitle(location)} />;
 }
 
+/** The address `/` opens the app for someone signed in, and the home page for anyone else; `/home` is always the home page. */
+function Landing() {
+  const { me } = useSession();
+  if (me === undefined) return null;
+  return me?.account ? <Redirect to="/app" replace /> : <Home />;
+}
+
 export function App() {
   return (
     <SessionProvider>
@@ -80,7 +87,8 @@ export function App() {
         <Router aroundNav={aroundNav}>
           <OutsideEffects />
           <Switch>
-            <Route path="/" component={Home} />
+            <Route path="/" component={Landing} />
+            <Route path="/home" component={Home} />
             <Route path="/signin" component={SignIn} />
             <Route path="/app" component={Places} />
             <Route path="/app/new" component={NewKitchen} />
