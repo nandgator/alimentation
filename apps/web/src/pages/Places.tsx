@@ -123,6 +123,10 @@ export function Places() {
   // One kitchen and nothing else to see: open it. The switcher's "All kitchens" asks for the list and gets it.
   const sole = me?.account ? soleKitchen(me, asked) : null;
   if (sole) return <Redirect to={`/w/${sole}`} replace />;
+  // An operator who belongs nowhere has nothing to see here; their page is the operator's. Asking for the list
+  // (the button on that page) still gets it, to start a kitchen from.
+  if (me?.operator && !asked && list.length === 0 && organisations.length === 0)
+    return <Redirect to="/app/operator" replace />;
   const newKitchen = (
     <Button nativeButton={false} render={<Link href="/app/new" />} icon={<PlusIcon />}>
       New kitchen
@@ -135,6 +139,11 @@ export function Places() {
           title="Your kitchens"
           actions={
             <>
+              {me?.operator ? (
+                <Button variant="ghost" nativeButton={false} render={<Link href="/app/operator" />}>
+                  Operator page
+                </Button>
+              ) : null}
               {runsMany ? (
                 <Suspense fallback={null}>
                   <ManyKitchens kitchens={adminOf} organisations={organisations.length} />
@@ -145,13 +154,6 @@ export function Places() {
           }
         />
         <div className="flex flex-col gap-6">
-          {me?.operator ? (
-            <p className="text-sm">
-              <Link href="/app/operator" className="underline underline-offset-4">
-                Open the operator page
-              </Link>
-            </p>
-          ) : null}
           {totals ? (
             <section
               className="flex flex-col gap-2"

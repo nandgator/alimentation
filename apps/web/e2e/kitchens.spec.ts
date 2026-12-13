@@ -280,6 +280,11 @@ test("the operator's page has its kitchens, people and settings, and is not for 
   await expectAccessible(page, "operator kitchens");
   await shot(page, info, "operator-kitchens");
 
+  // A way back to their own kitchens, which shows the list even with only one kitchen to open.
+  await page.getByRole("button", { name: "Your kitchens" }).click();
+  await expect(page.getByRole("heading", { name: "Your kitchens" })).toBeVisible();
+  await page.goto("/app/operator");
+
   await page.getByRole("tab", { name: "People" }).click();
   await expect(page.getByRole("heading", { name: "Approve an email in advance" })).toBeVisible();
   await page.getByLabel("Email").fill("not an email");

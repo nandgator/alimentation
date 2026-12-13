@@ -700,27 +700,32 @@ export function Operator() {
               title="Operator"
               description="The kitchens on this service, who has asked for a place, and how much room is left."
               actions={
-                <Button
-                  variant="outline"
-                  loading={housekeeping.busy}
-                  loadingText="Running…"
-                  onClick={() =>
-                    void housekeeping.run(async () => {
-                      const r = await postJson<Record<string, unknown>>(
-                        "/api/platform/housekeeping",
-                      );
-                      const said = housekeepingWords(r);
-                      if (said.problems.length > 0)
-                        toast.error(`${said.done} ${said.problems.join(" ")}`, {
-                          duration: 10_000,
-                        });
-                      else toast.success(said.done);
-                      list.reload();
-                    })
-                  }
-                >
-                  Run housekeeping
-                </Button>
+                <>
+                  <Button variant="ghost" nativeButton={false} render={<Link href="/app?all" />}>
+                    Your kitchens
+                  </Button>
+                  <Button
+                    variant="outline"
+                    loading={housekeeping.busy}
+                    loadingText="Running…"
+                    onClick={() =>
+                      void housekeeping.run(async () => {
+                        const r = await postJson<Record<string, unknown>>(
+                          "/api/platform/housekeeping",
+                        );
+                        const said = housekeepingWords(r);
+                        if (said.problems.length > 0)
+                          toast.error(`${said.done} ${said.problems.join(" ")}`, {
+                            duration: 10_000,
+                          });
+                        else toast.success(said.done);
+                        list.reload();
+                      })
+                    }
+                  >
+                    Run housekeeping
+                  </Button>
+                </>
               }
             />
             <div className="flex flex-col gap-4">
