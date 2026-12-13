@@ -1003,10 +1003,17 @@ export function checkRateCard(p: Prepared, c: NewRateCard): Issue[] {
 const nameClash = (names: readonly string[], name: string, exceptIndex: number): boolean =>
   names.some((n, i) => i !== exceptIndex && n.toLowerCase() === name.trim().toLowerCase());
 
-/** A new catalogue item, or a change to one: a rename, and retiring it from a date (once). */
+/** A new catalogue item, or a change to one: a rename, its diet, and retiring it from a date (once). */
 export type CatalogueChange =
   | { id: null; kind: string; name: string; unit: string; maxQty: number; fractions?: boolean }
-  | { id: string; name?: string; archiveOn?: IsoDate; fractions?: boolean; restore?: true };
+  | {
+      id: string;
+      name?: string;
+      archiveOn?: IsoDate;
+      fractions?: boolean;
+      restore?: true;
+      dietId?: string | null;
+    };
 
 /** Whether an item may be added, renamed or retired. Only the admin may, and a retired item keeps its name. */
 export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueChange): Issue[] {
@@ -1042,7 +1049,8 @@ export function checkCatalogueItem(p: Prepared, actor: Actor, change: CatalogueC
     change.name === undefined &&
     change.archiveOn === undefined &&
     change.fractions === undefined &&
-    change.restore === undefined
+    change.restore === undefined &&
+    change.dietId === undefined
   )
     return [err("SHAPE", MSG.nothingChanged)];
   if (change.restore && item.archivedOn === null) out.push(err("SHAPE", MSG.notRetired));

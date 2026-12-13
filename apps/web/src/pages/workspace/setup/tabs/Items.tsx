@@ -239,36 +239,42 @@ function ChangeDiet({
   onDone: () => void;
 }) {
   const ws = useWorkspace();
-  const form = useAppForm(z.object({ dietId: z.string().min(1, "Choose a diet") }), {
-    dietId: item.dietId ?? "",
-  });
+  const optional = item.kind === "addon";
+  const form = useAppForm(
+    z.object({ dietId: optional ? z.string() : z.string().min(1, "Choose a diet") }),
+    { dietId: item.dietId ?? "" },
+  );
   return (
     <FormModal
       form={form}
       title={`Diet of ${item.name}`}
-      description="Plates already made keep their dishes. A person on this diet is served it where a plate offers it."
+      description={
+        optional
+          ? "An extra is asked for by name, so its diet only says what it is."
+          : "Plates already made keep their dishes. A person on this diet is served it where a plate offers it."
+      }
       submitLabel="Save"
       busyLabel="Saving…"
       onClose={onClose}
       onSubmit={async ({ dietId }) => {
-        await api.patch(`${ws.api}/catalogue/${item.id}`, { dietId });
+        await api.patch(`${ws.api}/catalogue/${item.id}`, { dietId: dietId || null });
         toast.success(`${item.name} saved.`);
         onDone();
       }}
     >
-      <DietField diets={diets} />
+      <DietField diets={diets} optional={optional} />
     </FormModal>
   );
 }
 
-/** The diet choice of a meal or dish form. Retired diets cannot be chosen. */
-function DietField({ diets }: { diets: readonly DietTag[] }) {
+/** The diet choice of an item form. Retired diets cannot be chosen. */
+function DietField({ diets, optional }: { diets: readonly DietTag[]; optional?: boolean }) {
   return (
     <FormField name="dietId" label="Diet">
       {(f) => (
         <Dropdown {...f} className="w-full">
-          <option value="" disabled>
-            Choose a diet
+          <option value="" disabled={!optional}>
+            {optional ? "No diet" : "Choose a diet"}
           </option>
           {diets.map((d) => (
             <option key={d.id} value={d.id}>
@@ -370,7 +376,7 @@ function AddItem({
             unit: v.unit,
             maxQty: v.kind === "meal" ? DEFAULT_NEW.meal.maxQty : Number(v.maxQty),
             fractions: v.kind !== "meal" && v.fractions,
-            ...(v.kind !== "addon" && v.dietId ? { dietId: v.dietId } : {}),
+            ...(v.dietId ? { dietId: v.dietId } : {}),
           });
         } catch (e) {
           throw aboutName(e);
@@ -421,7 +427,7 @@ function AddItem({
             {(f) => <CountInput {...f} maxLength={2} />}
           </FormField>
         ) : null}
-        {kind !== "addon" && diets.length > 0 ? <DietField diets={diets} /> : null}
+        {diets.length > 0 ? <DietField diets={diets} optional={kind === "addon"} /> : null}
       </div>
       {kind !== "meal" ? (
         <Controller
@@ -844,7 +850,7 @@ export function ItemsTab() {
         <DropdownMenuItem disabled={!ws.writable} onClick={() => setRename(target(row))}>
           Rename
         </DropdownMenuItem>
-        {target(row).what === "item" && (target(row).row as CatalogueItemDto).kind !== "addon" ? (
+        {target(row).what === "item" ? (
           <DropdownMenuItem
             disabled={!ws.writable}
             onClick={() => setDietOf(target(row).row as CatalogueItemDto)}

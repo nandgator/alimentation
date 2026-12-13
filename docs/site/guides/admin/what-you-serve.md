@@ -103,8 +103,8 @@ can rename diets, retire them and bring them back. Until a kitchen has a diet, a
 without one and nothing asks for it.
 
 A meal or dish carries one diet, chosen when it is added (once there are diets) and changed later
-with **Change diet…**. An extra has none. Each person has a diet too, set under **People** (or
-none).
+with **Change diet…**. An extra may have one or none. Each person has a diet too, set under
+**People** (or none).
 
 When a plate offers a swap, the person is served the one that has their diet without asking. If the
 dish on the plate is already their diet, or no option is, they get the plate as it is. A change they

@@ -242,9 +242,16 @@ export const ROLE_ACTIONS: readonly RoleAction[] = [
     scope: only("all", "all", "own"),
   },
   {
+    id: "history.read",
+    area: "Books",
+    what: "See what changed, under History",
+    scope: only("all", "all", "own"),
+    note: "The cook sees meals, payments and prices, not people. A member sees their own records and what everyone is billed by.",
+  },
+  {
     id: "audit.read",
     area: "Books",
-    what: "Read the audit trail",
+    what: "Read the whole audit trail",
     scope: only("all", "none", "none"),
     enforced: true,
   },

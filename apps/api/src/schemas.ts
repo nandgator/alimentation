@@ -184,7 +184,7 @@ export const CreateItem = z.object({
   maxQty: z.number().int().min(1).max(99).default(20),
   /** Whether it can be taken in parts (half a plate). Off by default. */
   fractions: z.boolean().default(false),
-  /** The diet of a meal or dish: one of the kitchen's own. The first live one when left out; an add-on has none. */
+  /** The diet of a meal or dish: one of the kitchen's own. A meal or dish takes the first live one when it is left out; an add-on has one only when given. */
   dietId: z.uuid().nullish(),
 });
 

@@ -1215,10 +1215,6 @@ export class WorkspaceService {
     kind: string,
     given: string | null | undefined,
   ): Promise<string | null> {
-    if (kind === "addon") {
-      if (given) throw invalid("An add-on has no diet.");
-      return null;
-    }
     if (given) {
       const [d] = await tx.query<R>("SELECT archived_on FROM diet_tag WHERE id = $1", [given]);
       if (!d) throw invalid("That diet is not in this kitchen.");
@@ -1226,6 +1222,8 @@ export class WorkspaceService {
         throw invalid("That diet is retired.");
       return given;
     }
+    // An add-on has a diet only when it is given one.
+    if (kind === "addon") return null;
     const [first] = await tx.query<R>(
       "SELECT id FROM diet_tag WHERE archived_on IS NULL ORDER BY position, id LIMIT 1",
     );
@@ -1313,18 +1311,20 @@ export class WorkspaceService {
           ...(archiveOn !== undefined ? { archiveOn } : {}),
           ...(input.fractions !== undefined ? { fractions: input.fractions } : {}),
           ...(input.restore ? { restore: true as const } : {}),
+          ...(input.dietId !== undefined ? { dietId: input.dietId } : {}),
         }),
       );
       let dietId: string | null | undefined;
       if (input.dietId !== undefined) {
         const [it] = await tx.query<R>("SELECT kind FROM catalogue_item WHERE id = $1", [id]);
         if (!it) throw notFound("Item");
-        if (it.kind === "addon") throw invalid("An add-on has no diet.");
-        if (input.dietId === null) throw invalid("A meal or dish carries a diet.");
-        dietId = await this.dietFor(tx, it.kind as string, input.dietId);
+        if (input.dietId === null && it.kind !== "addon")
+          throw invalid("A meal or dish carries a diet.");
+        dietId =
+          input.dietId === null ? null : await this.dietFor(tx, it.kind as string, input.dietId);
       }
       await tx.query(
-        "UPDATE catalogue_item SET name = coalesce($2, name), archived_on = CASE WHEN $5::boolean THEN NULL ELSE coalesce($3::date, archived_on) END, fractions = coalesce($4::boolean, fractions), diet_id = coalesce($6::uuid, diet_id) WHERE id = $1",
+        "UPDATE catalogue_item SET name = coalesce($2, name), archived_on = CASE WHEN $5::boolean THEN NULL ELSE coalesce($3::date, archived_on) END, fractions = coalesce($4::boolean, fractions), diet_id = CASE WHEN $7::boolean THEN $6::uuid ELSE diet_id END WHERE id = $1",
         [
           id,
           name ?? null,
@@ -1332,6 +1332,7 @@ export class WorkspaceService {
           input.fractions ?? null,
           input.restore === true,
           dietId ?? null,
+          dietId !== undefined,
         ],
       );
     });

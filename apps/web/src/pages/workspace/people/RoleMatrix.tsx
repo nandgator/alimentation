@@ -1,5 +1,4 @@
 import { ROLE_ACTIONS, type Role, type Scope } from "@alimentation/core";
-import { LockIcon } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -74,15 +73,7 @@ export function RoleMatrix() {
               ...ROLE_ACTIONS.filter((a) => a.area === area).map((a) => (
                 <TableRow key={a.id}>
                   <TableCell className="whitespace-normal">
-                    <span className="inline-flex items-start gap-1.5">
-                      <span>{a.what}</span>
-                      {a.enforced ? (
-                        <LockIcon
-                          aria-label="Also enforced by the database"
-                          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
-                        />
-                      ) : null}
-                    </span>
+                    {a.what}
                     {a.note ? (
                       <span className="block text-xs text-muted-foreground">{a.note}</span>
                     ) : null}
@@ -98,9 +89,6 @@ export function RoleMatrix() {
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        A lock marks what the database itself refuses to anyone else, whatever the app does.
-      </p>
     </Section>
   );
 }

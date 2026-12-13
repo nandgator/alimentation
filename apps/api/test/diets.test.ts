@@ -36,7 +36,7 @@ describe("diets", () => {
     expect(id).toBeTruthy();
   });
 
-  it("gives a dish the diet named, or the first live one, and an add-on none", async () => {
+  it("gives a dish the diet named, or the first live one, and an add-on only the one named", async () => {
     const [, nonVeg] = await fx.svc.listDiets(fx.admin);
     const a = await fx.svc.addItem(fx.admin, {
       kind: "dish",
@@ -62,15 +62,30 @@ describe("diets", () => {
     expect(items.find((i) => i.id === a.id)?.dietId).toBe(nonVeg?.id);
     expect(items.find((i) => i.id === b.id)?.dietId).toBe(diets[0]?.id);
     expect(items.find((i) => i.id === c.id)?.dietId ?? null).toBeNull();
-    await expect(
-      fx.svc.addItem(fx.admin, {
-        kind: "addon",
-        name: "Pickle",
-        unit: "spoon",
-        maxQty: 2,
-        dietId: nonVeg?.id as string,
-      }),
-    ).rejects.toMatchObject({ status: 422 });
+    // An add-on takes one only when given, and can lose it again.
+    const egg = await fx.svc.addItem(fx.admin, {
+      kind: "addon",
+      name: "Egg",
+      unit: "piece",
+      maxQty: 4,
+      dietId: nonVeg?.id as string,
+    });
+    const of = async (id: string) =>
+      (await fx.svc.listCatalogue(fx.admin)).find((i) => i.id === id)?.dietId ?? null;
+    expect(await of(egg.id)).toBe(nonVeg?.id);
+    await fx.svc.updateItem(fx.admin, egg.id, { dietId: null });
+    expect(await of(egg.id)).toBeNull();
+    await expect(fx.svc.updateItem(fx.admin, a.id, { dietId: null })).rejects.toMatchObject({
+      status: 422,
+    });
+  });
+
+  it("gives a diet to a dish made before there was one, which is all that changes", async () => {
+    const [veg] = await fx.svc.listDiets(fx.admin);
+    const early = (await fx.svc.listCatalogue(fx.admin)).find((i) => i.name === "Early dal");
+    await fx.svc.updateItem(fx.admin, early?.id as string, { dietId: veg?.id as string });
+    const after = (await fx.svc.listCatalogue(fx.admin)).find((i) => i.id === early?.id);
+    expect(after).toMatchObject({ name: "Early dal", dietId: veg?.id });
   });
 
   it("a person has a diet the admin sets, and clears", async () => {

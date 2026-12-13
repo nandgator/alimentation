@@ -631,11 +631,13 @@ describe("everyone can see what was done to their own records", () => {
 
   it("shows a member the trail of their own records and of what everyone is billed by, and nothing of anyone else", async () => {
     const seen = await tables(s.janvi);
-    expect(seen).toEqual(expect.arrayContaining([...CORE, "person"]));
+    expect(seen).toEqual(expect.arrayContaining([...CORE, "person", "person_role"]));
     // Earlier tests in this file also reversed a decision and added rules: those are theirs to see too.
     expect(
       seen.every((t) =>
-        [...CORE, "person", "claim_reversal", "policy_version", "holiday"].includes(t),
+        [...CORE, "person", "person_role", "claim_reversal", "policy_version", "holiday"].includes(
+          t,
+        ),
       ),
     ).toBe(true);
     expect(seen).not.toContain("workspace");
@@ -673,6 +675,13 @@ describe("everyone can see what was done to their own records", () => {
     expect(seen).toEqual(expect.arrayContaining(CORE));
     expect(seen).not.toContain("person");
     expect(seen).not.toContain("workspace");
+    // Of who holds which role, only their own.
+    const roles = await rows(
+      s.supplier,
+      `SELECT coalesce(after, before) ->> 'person_id' AS whose FROM audit_log WHERE table_name = 'person_role'`,
+    );
+    expect(roles.length).toBeGreaterThan(0);
+    expect(roles.every((r) => r.whose === s.supplier.personId)).toBe(true);
   });
 
   it("shows the admin all of it, and nobody anything when no one has said who is asking", async () => {

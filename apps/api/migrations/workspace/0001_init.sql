@@ -320,7 +320,7 @@ CREATE TABLE catalogue_item (
   -- Whether it can be taken in parts (half a plate). A quantity is a whole number of 120ths of a unit, so a whole
   -- unit is 120, a half is 60, and a dish that does not take parts only ever holds multiples of 120.
   fractions  boolean NOT NULL DEFAULT false,
-  -- The diet of a meal or dish; an add-on has none.
+  -- The diet of an item. A meal or dish carries one when the kitchen has diets; an add-on may have none.
   diet_id    uuid REFERENCES diet_tag (id),
   archived_on date,
   created_at timestamptz NOT NULL DEFAULT now(),

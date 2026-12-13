@@ -104,6 +104,25 @@ describe("the roles a person holds", () => {
     expect(seen.find((e) => e.action === "Supplier Off")?.by).toBe("The cook");
   });
 
+  it("are told in History to the person whose they are, and to no other member or cook", async () => {
+    const kim = await fx.addConsumer("Kim");
+    const other = await fx.addConsumer("Other");
+    await fx.svc.setRoles(fx.admin, kim.personId, ["supplier", "consumer"]);
+    await fx.svc.setRoles(fx.admin, kim.personId, ["consumer"]);
+    const told = async (personId: string, role: "consumer" | "supplier") =>
+      (await fx.svc.history({ personId, role }, { limit: 200 })).events
+        .map((e) => e.text)
+        .filter((t) => t.includes(" role"));
+    const own = await told(kim.personId, "consumer");
+    expect(own.some((t) => /gave you the cook role/.test(t))).toBe(true);
+    expect(own.some((t) => /ended your cook role/.test(t))).toBe(true);
+    for (const t of [
+      ...(await told(other.personId, "consumer")),
+      ...(await told(other.personId, "supplier")),
+    ])
+      expect(t).not.toMatch(/Kim/);
+  });
+
   it("refuse a person none: every person holds at least one", async () => {
     const asha = await fx.addConsumer("Nia");
     expect(await thrown(fx.svc.setRoles(fx.admin, asha.personId, []))).toBeInstanceOf(ApiError);

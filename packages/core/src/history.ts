@@ -260,6 +260,16 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
         parts.push(`${by} changed ${whose(subject, c)} details.`);
       return parts.length ? parts.join(" ") : null;
     }
+    case "person_role": {
+      if (row.action === "DELETE") return null;
+      const ended = str(now.ended_at) !== "";
+      if (row.action === "UPDATE" && ended === (str(was.ended_at) !== "")) return null;
+      const role = { admin: "admin", supplier: "cook", consumer: "member" }[str(now.role)];
+      const subject = str(now.person_id);
+      return ended
+        ? `${by} ended ${whose(subject, c)} ${role} role.`
+        : `${by} gave ${forWhom(subject, c)} the ${role} role.`;
+    }
     case "rate_card": {
       if (row.action !== "INSERT") return null;
       return `${by} added prices from ${formatDisplayDate(str(now.effective_from))}, with ${formatMoney(num(now.monthly_fee), c.locale)} a month as the monthly fee.`;

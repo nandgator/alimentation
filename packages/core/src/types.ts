@@ -60,7 +60,7 @@ export interface CatalogueItem {
    * units is never asked for in fractions, whatever is typed.
    */
   fractions?: boolean;
-  /** The diet of a meal or dish. Null for add-ons and for what the kitchen has not tagged. */
+  /** The diet of an item. Null for what has not been tagged, which an add-on need not be. */
   dietId?: string | null;
   /** From this date the item is not offered any more. Null while it is. */
   archivedOn: IsoDate | null;
