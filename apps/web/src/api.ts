@@ -57,6 +57,15 @@ export function onKitchenPatch(
 const SLOW_DOWN_TRIES = 3;
 const SLOW_DOWN_MOST_MS = 5000;
 
+/** Told when the server says the person is signed out, so a page left open past the session's end shows the sign-in. */
+let signedOutListener: (() => void) | null = null;
+export const onSignedOut = (fn: () => void) => {
+  signedOutListener = fn;
+  return () => {
+    if (signedOutListener === fn) signedOutListener = null;
+  };
+};
+
 function failureOf(status: number, json: unknown): ApiFailure {
   const e = (
     json as {
@@ -120,7 +129,11 @@ async function call<T>(
   } catch {
     json = null;
   }
-  if (!res.ok) throw failureOf(res.status, json);
+  if (!res.ok) {
+    const failure = failureOf(res.status, json);
+    if (failure.code === "signed_out") signedOutListener?.();
+    throw failure;
+  }
   if (wantsPatch && json && typeof json === "object" && "patch" in json) {
     const { patch, patchAt, ...rest } = json as { patch: unknown; patchAt?: number };
     patcher?.apply(patch, patchAt ?? 0);

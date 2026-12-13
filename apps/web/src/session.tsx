@@ -7,7 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { api, getJson, type Me } from "./api.ts";
+import { api, getJson, type Me, onSignedOut } from "./api.ts";
 import { forgetThisDevice } from "./pwa.ts";
 
 interface Session {
@@ -52,6 +52,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // The session ends after a while: a request that finds it ended asks who the person is again, which shows the sign-in.
+  useEffect(() => onSignedOut(() => void refresh()), [refresh]);
 
   const signOut = useCallback(async () => {
     try {
