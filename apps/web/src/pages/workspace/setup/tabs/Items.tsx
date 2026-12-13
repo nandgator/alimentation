@@ -165,10 +165,25 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   );
 }
 
+/** What a kitchen in India most often names its diets; offered, never added for it. */
+const DIET_SUGGESTIONS = ["Veg", "Non veg", "Jain", "Egg"];
+
 /** A new diet, such as Jain or Egg. */
-function AddDiet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function AddDiet({
+  have,
+  onClose,
+  onDone,
+}: {
+  /** The names the kitchen already has, so a suggestion is not offered twice. */
+  have: readonly string[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const ws = useWorkspace();
   const form = useAppForm(z.object({ name: nameRule(30) }), { name: "" });
+  const suggestions = DIET_SUGGESTIONS.filter(
+    (n) => !have.some((h) => h.toLowerCase() === n.toLowerCase()),
+  );
   return (
     <FormModal
       form={form}
@@ -191,6 +206,22 @@ function AddDiet({ onClose, onDone }: { onClose: () => void; onDone: () => void 
       <FormField name="name" label="Name">
         {(f) => <Input {...f} maxLength={30} autoComplete="off" />}
       </FormField>
+      {suggestions.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Suggestions">
+          <span className="text-sm text-muted-foreground">Suggestions</span>
+          {suggestions.map((n) => (
+            <Button
+              key={n}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => form.setValue("name", n, { shouldDirty: true, shouldValidate: true })}
+            >
+              {n}
+            </Button>
+          ))}
+        </div>
+      ) : null}
     </FormModal>
   );
 }
@@ -235,7 +266,7 @@ function DietField({ diets }: { diets: readonly DietTag[] }) {
   return (
     <FormField name="dietId" label="Diet">
       {(f) => (
-        <Dropdown {...f} className="w-full sm:w-72">
+        <Dropdown {...f} className="w-full">
           <option value="" disabled>
             Choose a diet
           </option>
@@ -250,31 +281,33 @@ function DietField({ diets }: { diets: readonly DietTag[] }) {
   );
 }
 
-const itemSchema = z
-  .object({
-    kind: z.enum(["meal", "dish", "addon"]),
-    name: nameRule(60),
-    unit: z
-      .string()
-      .trim()
-      .min(1, "Enter what it is counted in, such as plate")
-      .max(20, "Use 20 characters or fewer"),
-    maxQty: z.string(),
-    fractions: z.boolean(),
-    dietId: z.string(),
-  })
-  .superRefine((v, ctx) => {
-    if (v.kind !== "addon" && !v.dietId)
-      ctx.addIssue({ code: "custom", path: ["dietId"], message: "Choose a diet" });
-    if (v.kind === "meal") return;
-    const n = Number(v.maxQty);
-    if (!/^\d+$/.test(v.maxQty) || n < 1 || n > 99)
-      ctx.addIssue({
-        code: "custom",
-        path: ["maxQty"],
-        message: "Enter a whole number from 1 to 99",
-      });
-  });
+/** A kitchen with no diet yet asks for none: the first is added from Diets, and a meal can be given one later. */
+const itemSchema = (needsDiet: boolean) =>
+  z
+    .object({
+      kind: z.enum(["meal", "dish", "addon"]),
+      name: nameRule(60),
+      unit: z
+        .string()
+        .trim()
+        .min(1, "Enter what it is counted in, such as plate")
+        .max(20, "Use 20 characters or fewer"),
+      maxQty: z.string(),
+      fractions: z.boolean(),
+      dietId: z.string(),
+    })
+    .superRefine((v, ctx) => {
+      if (needsDiet && v.kind !== "addon" && !v.dietId)
+        ctx.addIssue({ code: "custom", path: ["dietId"], message: "Choose a diet" });
+      if (v.kind === "meal") return;
+      const n = Number(v.maxQty);
+      if (!/^\d+$/.test(v.maxQty) || n < 1 || n > 99)
+        ctx.addIssue({
+          code: "custom",
+          path: ["maxQty"],
+          message: "Enter a whole number from 1 to 99",
+        });
+    });
 
 const KINDS: { value: ItemKind; title: string; hint: string; unit: string }[] = [
   {
@@ -310,7 +343,7 @@ function AddItem({
   onDone: () => void;
 }) {
   const ws = useWorkspace();
-  const form = useAppForm(itemSchema, {
+  const form = useAppForm(itemSchema(diets.length > 0), {
     kind: "meal",
     name: "",
     unit: DEFAULT_NEW.meal.unit,
@@ -337,7 +370,7 @@ function AddItem({
             unit: v.unit,
             maxQty: v.kind === "meal" ? DEFAULT_NEW.meal.maxQty : Number(v.maxQty),
             fractions: v.kind !== "meal" && v.fractions,
-            ...(v.kind !== "addon" ? { dietId: v.dietId } : {}),
+            ...(v.kind !== "addon" && v.dietId ? { dietId: v.dietId } : {}),
           });
         } catch (e) {
           throw aboutName(e);
@@ -388,8 +421,8 @@ function AddItem({
             {(f) => <CountInput {...f} maxLength={2} />}
           </FormField>
         ) : null}
+        {kind !== "addon" && diets.length > 0 ? <DietField diets={diets} /> : null}
       </div>
-      {kind !== "addon" ? <DietField diets={diets} /> : null}
       {kind !== "meal" ? (
         <Controller
           control={form.control}
@@ -972,10 +1005,18 @@ export function ItemsTab() {
             title: (d) => d.name,
             trailing: (d) => <Standing row={d} today={boot.today} />,
           }}
+          empty={
+            <EmptyState
+              title="No diet yet"
+              description="Add the diets you cook for, such as Veg and Non veg. Meals and dishes can carry one, and so can each person. Until then nothing asks for one."
+            />
+          }
         />
       </Section>
 
-      {adding === "diet" ? <AddDiet onClose={() => setAdding(null)} onDone={done} /> : null}
+      {adding === "diet" ? (
+        <AddDiet have={diets.map((d) => d.name)} onClose={() => setAdding(null)} onDone={done} />
+      ) : null}
       {dietOf ? (
         <ChangeDiet
           key={dietOf.id}

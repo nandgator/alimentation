@@ -97,11 +97,14 @@ way.
 
 ## Diets
 
-A kitchen starts with two diets, _Veg_ and _Non veg_. Under **Diets** on the same page you can add
-others, such as _Jain_ or _Egg_, rename them, retire them and bring them back.
+A kitchen starts with no diets, because only you know what you cook for. Under **Diets** on the same
+page, **Add a diet** suggests _Veg_, _Non veg_, _Jain_ and _Egg_ (one tap fills the name), and you
+can rename diets, retire them and bring them back. Until a kitchen has a diet, a meal is added
+without one and nothing asks for it.
 
-A meal or dish carries one diet, chosen when it is added and changed later with **Change diet…**. An
-extra has none. Each person has a diet too, set under **People** (or none).
+A meal or dish carries one diet, chosen when it is added (once there are diets) and changed later
+with **Change diet…**. An extra has none. Each person has a diet too, set under **People** (or
+none).
 
 When a plate offers a swap, the person is served the one that has their diet without asking. If the
 dish on the plate is already their diet, or no option is, they get the plate as it is. A change they

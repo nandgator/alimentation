@@ -90,9 +90,9 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
   const admin = new pg.Client({ connectionString: ADMIN });
   await admin.connect();
   const member = await browser.newContext({ ...info.project.use });
-  const jovial = await member.newPage();
+  const janvi = await member.newPage();
   let inviteLink = "";
-  const seen = [watchPage(page), watchPage(jovial)];
+  const seen = [watchPage(page), watchPage(janvi)];
   const wide = () => (page.viewportSize()?.width ?? 0) >= 1024;
   // Full /bootstrap bodies the admin's own page fetched: the request budget counts these, so a save must patch
   // what it knows and not fetch the whole kitchen again.
@@ -168,6 +168,16 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await svc.getByLabel("Name").fill("Lunch");
       await svc.getByRole("button", { name: "Add service" }).click();
       await expect(entry(page, "Lunch")).toBeVisible();
+      // A kitchen starts with no diet; the dialog suggests the usual ones, and each is one click.
+      for (const diet of ["Veg", "Non veg"]) {
+        await page.getByRole("button", { name: "Add a diet" }).first().click();
+        const dd = page.getByRole("dialog", { name: "Add a diet" });
+        await dd.getByRole("button", { name: diet, exact: true }).click();
+        await expect(dd.getByLabel("Name")).toHaveValue(diet);
+        await dd.getByRole("button", { name: "Add diet" }).click();
+        // Gone, not only hidden: a form leaves a moment before it is removed, and the next open must not meet it.
+        await expect(dd).toHaveCount(0);
+      }
       for (const [kind, name, unit] of [
         ["Meal", "Veg", "plate"],
         ["Meal", "Non Veg", "plate"],
@@ -230,14 +240,14 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await go(page, "People");
       await page.getByRole("button", { name: "Add a person" }).first().click();
       const dlg = page.getByRole("dialog", { name: "Add a person" });
-      await dlg.getByLabel("Name").fill("Jovial");
+      await dlg.getByLabel("Name").fill("Janvi");
       await pickDay(page, dlg.getByLabel("Eating from"), firstOfMonth());
       await dlg.getByRole("button", { name: "Add person" }).click();
-      await expect(entry(page, "Jovial")).toBeVisible();
-      await page.getByRole("button", { name: "Actions for Jovial" }).click();
+      await expect(entry(page, "Janvi")).toBeVisible();
+      await page.getByRole("button", { name: "Actions for Janvi" }).click();
       await page.getByRole("menuitem", { name: "Invite" }).click();
-      const inv = page.getByRole("dialog", { name: "Invite Jovial" });
-      await inv.getByLabel(/’s email/).fill("jovial@example.org");
+      const inv = page.getByRole("dialog", { name: "Invite Janvi" });
+      await inv.getByLabel(/’s email/).fill("janvi@example.org");
       await inv.getByRole("button", { name: "Make a link" }).click();
       inviteLink = await inv.getByLabel("Invitation link").inputValue();
       expect(inviteLink).toMatch(/\/join#/);
@@ -247,9 +257,9 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
 
     await test.step("a person is disabled and enabled again from the list, in either theme", async () => {
       await page.emulateMedia({ colorScheme: "dark" });
-      await page.getByRole("button", { name: "Actions for Jovial" }).click();
+      await page.getByRole("button", { name: "Actions for Janvi" }).click();
       await page.getByRole("menuitem", { name: "Edit" }).click();
-      const dlg = page.getByRole("dialog", { name: "Edit Jovial" });
+      const dlg = page.getByRole("dialog", { name: "Edit Janvi" });
       await expectAccessible(page, "edit person, dark");
       await shot(page, info, "3b-edit-person-dark");
       await page.emulateMedia({ colorScheme: "light" });
@@ -257,74 +267,74 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await page.keyboard.press("Escape");
       await expect(dlg).toBeHidden();
 
-      await page.getByRole("button", { name: "Actions for Jovial" }).click();
+      await page.getByRole("button", { name: "Actions for Janvi" }).click();
       await page.getByRole("menuitem", { name: "Disable" }).click();
-      const sure = page.getByRole("alertdialog", { name: "Disable Jovial?" });
+      const sure = page.getByRole("alertdialog", { name: "Disable Janvi?" });
       await sure.getByRole("button", { name: "Disable", exact: true }).click();
       // Disabled people are out of the default list (DAT-09); the Disabled filter shows them.
-      await expect(entry(page, "Jovial")).toHaveCount(0);
+      await expect(entry(page, "Janvi")).toHaveCount(0);
       await page.getByRole("button", { name: /^Disabled, 1/ }).click();
-      await expect(entry(page, "Jovial").getByText("Disabled", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Actions for Jovial" }).click();
+      await expect(entry(page, "Janvi").getByText("Disabled", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Actions for Janvi" }).click();
       await expect(page.getByRole("menuitem", { name: "Invite" })).toHaveCount(0);
       await page.getByRole("menuitem", { name: "Enable" }).click();
-      await expect(entry(page, "Jovial")).toHaveCount(0);
+      await expect(entry(page, "Janvi")).toHaveCount(0);
       await page.getByRole("button", { name: /^All, / }).click();
-      await expect(entry(page, "Jovial")).toBeVisible();
-      await expect(entry(page, "Jovial").getByText("Disabled", { exact: true })).toHaveCount(0);
-      await page.getByRole("button", { name: "Actions for Jovial" }).click();
+      await expect(entry(page, "Janvi")).toBeVisible();
+      await expect(entry(page, "Janvi").getByText("Disabled", { exact: true })).toHaveCount(0);
+      await page.getByRole("button", { name: "Actions for Janvi" }).click();
       await expect(page.getByRole("menuitem", { name: /^(Invite|New link)/ })).toBeVisible();
       await page.keyboard.press("Escape");
     });
 
     await test.step("the member signs in with the link and sees their own bill", async () => {
-      await signIn(jovial, "jovial@example.org", "Jovial");
-      await jovial.goto(inviteLink);
+      await signIn(janvi, "janvi@example.org", "Janvi");
+      await janvi.goto(inviteLink);
       // Opening a link changes nothing; joining is a click.
-      await jovial.getByRole("button", { name: "Join" }).click();
-      await jovial.waitForURL(`**/w/${slug}`);
-      await expect(jovial.getByRole("heading", { name: "Test Kitchen", level: 1 })).toBeVisible();
-      await expect(jovial.getByRole("heading", { name: /^You owe ₹/ })).toBeVisible();
-      await openThisMonth(jovial);
-      await expect(jovial.getByRole("cell", { name: "Veg", exact: true })).toBeVisible();
-      await expect(jovial.getByRole("row", { name: /^Veg \d+ ₹150 / })).toBeVisible();
-      await expectAccessible(jovial, "member home");
-      await shot(jovial, info, "4-member-home");
+      await janvi.getByRole("button", { name: "Join" }).click();
+      await janvi.waitForURL(`**/w/${slug}`);
+      await expect(janvi.getByRole("heading", { name: "Test Kitchen", level: 1 })).toBeVisible();
+      await expect(janvi.getByRole("heading", { name: /^You owe ₹/ })).toBeVisible();
+      await openThisMonth(janvi);
+      await expect(janvi.getByRole("cell", { name: "Veg", exact: true })).toBeVisible();
+      await expect(janvi.getByRole("row", { name: /^Veg \d+ ₹150 / })).toBeVisible();
+      await expectAccessible(janvi, "member home");
+      await shot(janvi, info, "4-member-home");
       // People-management is not theirs.
-      await jovial.goto(`/w/${slug}/people`);
+      await janvi.goto(`/w/${slug}/people`);
       await expect(
-        jovial.getByRole("heading", { name: "This is for admins", level: 1 }),
+        janvi.getByRole("heading", { name: "This is for admins", level: 1 }),
       ).toBeVisible();
     });
 
     await test.step("the member logs a leave day and claims a payment", async () => {
-      await go(jovial, "Meals");
-      await expect(jovial.getByRole("heading", { name: "My meals", level: 1 })).toBeVisible();
+      await go(janvi, "Meals");
+      await expect(janvi.getByRole("heading", { name: "My meals", level: 1 })).toBeVisible();
       const leaveDay = aWorkingDayThisMonth();
-      const afterTheDay = leaveDay < (await kitchenToday(jovial, slug));
-      await jovial.getByRole("button", { name: "Skip a meal" }).click();
-      const skip = jovial.getByRole("dialog", { name: "Skip a meal" });
-      await pickDay(jovial, skip.getByLabel("Which day?"), leaveDay);
+      const afterTheDay = leaveDay < (await kitchenToday(janvi, slug));
+      await janvi.getByRole("button", { name: "Skip a meal" }).click();
+      const skip = janvi.getByRole("dialog", { name: "Skip a meal" });
+      await pickDay(janvi, skip.getByLabel("Which day?"), leaveDay);
       await skip.getByRole("button", { name: "Skip", exact: true }).click();
       await expect(skip).toBeHidden();
-      const logged = jovial.getByRole("listitem").filter({ hasText: /Skip/ });
+      const logged = janvi.getByRole("listitem").filter({ hasText: /Skip/ });
       await expect(logged.first()).toBeVisible();
       // After its day an entry is allowed, and shows as late.
-      if (afterTheDay) await expect(jovial.getByText(/Added \d+ days? after/)).toBeVisible();
+      if (afterTheDay) await expect(janvi.getByText(/Added \d+ days? after/)).toBeVisible();
 
-      await go(jovial, /\bPay\b/);
-      await jovial.getByRole("button", { name: "I paid" }).first().click();
-      const claim = jovial.getByRole("dialog", { name: "I paid" });
+      await go(janvi, /\bPay\b/);
+      await janvi.getByRole("button", { name: "I paid" }).first().click();
+      const claim = janvi.getByRole("dialog", { name: "I paid" });
       await claim.getByLabel("Amount").fill("1000");
       await claim.getByLabel("Reference (optional)").fill("UPI-REF-1");
       await claim.getByRole("button", { name: "Send claim" }).click();
       await expect(claim).toBeHidden();
-      await expect(entry(jovial, /Pending/)).toBeVisible();
-      await expectAccessible(jovial, "member payments");
-      await shot(jovial, info, "5-member-payments");
-      await go(jovial, "Home");
+      await expect(entry(janvi, /Pending/)).toBeVisible();
+      await expectAccessible(janvi, "member payments");
+      await shot(janvi, info, "5-member-payments");
+      await go(janvi, "Home");
       await expect(
-        jovial.getByText(/(Waiting for the cook to confirm|You have claimed) ₹1,000/).first(),
+        janvi.getByText(/(Waiting for the cook to confirm|You have claimed) ₹1,000/).first(),
       ).toBeVisible();
     });
 
@@ -334,69 +344,67 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(page.getByText("UPI-REF-1")).toBeVisible();
       // The owner is the admin and the cook, so the admin view confirms in one tap, right on the row.
       await expect(page.getByText(/Only the cook confirms a payment/)).toHaveCount(0);
-      await page.getByRole("button", { name: /^Confirm Jovial/ }).click();
-      await expect(page.getByText(/Confirmed ₹1,000 from Jovial/)).toBeVisible();
+      await page.getByRole("button", { name: /^Confirm Janvi/ }).click();
+      await expect(page.getByText(/Confirmed ₹1,000 from Janvi/)).toBeVisible();
       // The claim leaves the "To confirm" tab (no count left on it) and is on the "Confirmed" one.
       await expect(page.getByRole("tab", { name: /^To confirm$/ })).toBeVisible();
       await page.getByRole("tab", { name: "Confirmed", exact: true }).click();
-      await expect(entry(page, /Jovial.*Confirmed/)).toBeVisible();
+      await expect(entry(page, /Janvi.*Confirmed/)).toBeVisible();
       await go(page, "Home");
       await expect(page.getByRole("region", { name: "This month" })).toContainText(
         /Collected this month\s*₹1,000/,
       );
       await go(page, "Bills");
-      await expect(entry(page, /Jovial/)).toBeVisible();
+      await expect(entry(page, /Janvi/)).toBeVisible();
       await expectAccessible(page, "admin bills");
       await shot(page, info, "6-admin-bills");
       await page.emulateMedia({ colorScheme: "dark" });
       await expectAccessible(page, "admin bills, dark");
       await shot(page, info, "6b-admin-bills-dark");
       await page.emulateMedia({ colorScheme: "light" });
-      await jovial.reload();
-      await openThisMonth(jovial);
-      await expect(jovial.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
+      await janvi.reload();
+      await openThisMonth(janvi);
+      await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
     });
 
     await test.step("the admin removes the member’s leave, and the member can see who did it and when", async () => {
       // The admin's menu has no Meals: what the kitchen logged is at its address, and Today is where it is changed.
       await page.goto(`/w/${slug}/meals`);
-      const row = page.getByRole("listitem").filter({ hasText: /Jovial/ });
-      await row.getByRole("button", { name: /^Actions for .*Jovial/ }).click();
+      const row = page.getByRole("listitem").filter({ hasText: /Janvi/ });
+      await row.getByRole("button", { name: /^Actions for .*Janvi/ }).click();
       await page.getByRole("menuitem", { name: "Remove" }).click();
-      await expect(page.getByRole("listitem").filter({ hasText: /Jovial/ })).toHaveCount(0);
-      await go(jovial, "History");
-      await expect(jovial.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
-      await expect(jovial.getByText(/You logged Skip on /)).toBeVisible();
-      await expect(jovial.getByText(/The admin removed your Skip entry for /)).toBeVisible();
-      await expect(jovial.getByText(/You claimed ₹1,000 for \w{3} \d{4} \(UPI\)\./)).toBeVisible();
+      await expect(page.getByRole("listitem").filter({ hasText: /Janvi/ })).toHaveCount(0);
+      await go(janvi, "History");
+      await expect(janvi.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
+      await expect(janvi.getByText(/You logged Skip on /)).toBeVisible();
+      await expect(janvi.getByText(/The admin removed your Skip entry for /)).toBeVisible();
+      await expect(janvi.getByText(/You claimed ₹1,000 for \w{3} \d{4} \(UPI\)\./)).toBeVisible();
       await expect(
-        jovial.getByText(/The cook confirmed your claim of ₹1,000 for \w{3} \d{4}\./),
+        janvi.getByText(/The cook confirmed your claim of ₹1,000 for \w{3} \d{4}\./),
       ).toBeVisible();
       // Nothing about anyone else, and no name but their own.
-      await expect(jovial.getByRole("main")).not.toContainText(/Owner|Maple|owner@/);
-      await expectAccessible(jovial, "member history");
-      await shot(jovial, info, "5b-member-history");
-      await go(jovial, "Home");
+      await expect(janvi.getByRole("main")).not.toContainText(/Owner|Maple|owner@/);
+      await expectAccessible(janvi, "member history");
+      await shot(janvi, info, "5b-member-history");
+      await go(janvi, "Home");
     });
 
     await test.step("with no signal, the member still sees the last statement", async () => {
       await member.setOffline(false);
       await expect
-        .poll(() =>
-          jovial.evaluate(async () => (await navigator.serviceWorker.ready).active?.state),
-        )
+        .poll(() => janvi.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))
         .toBe("activated");
-      await jovial.reload(); // now served through the service worker, which keeps what it fetches
-      await openThisMonth(jovial);
-      await expect(jovial.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
+      await janvi.reload(); // now served through the service worker, which keeps what it fetches
+      await openThisMonth(janvi);
+      await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
       await member.setOffline(true);
-      await jovial.reload();
+      await janvi.reload();
       await expect(
-        jovial.getByText("You are offline. This is the last statement saved on this device."),
+        janvi.getByText("You are offline. This is the last statement saved on this device."),
       ).toBeVisible();
-      await openThisMonth(jovial);
-      await expect(jovial.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
-      await shot(jovial, info, "7-offline");
+      await openThisMonth(janvi);
+      await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
+      await shot(janvi, info, "7-offline");
       await member.setOffline(false);
     });
 
@@ -424,9 +432,9 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(page.getByRole("region", { name: "This month" })).toContainText(
         /Collected this month\s*₹1,000/,
       );
-      await jovial.goto(`/w/${slug}`);
-      await openThisMonth(jovial);
-      await expect(jovial.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
+      await janvi.goto(`/w/${slug}`);
+      await openThisMonth(janvi);
+      await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
       const left = await admin.query(`SELECT rolname FROM pg_roles WHERE rolname LIKE 'ws\\_%'`);
       expect(left.rowCount).toBeGreaterThan(0); // the old copy is kept for a week, as promised
     });
@@ -457,8 +465,8 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       for (const secret of [
         "Test Kitchen",
         slug,
-        "Jovial",
-        "jovial@example.org",
+        "Janvi",
+        "janvi@example.org",
         "owner@example.org",
       ])
         expect(text).not.toContain(secret);
@@ -472,8 +480,8 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(page.getByText("You are not in a kitchen yet")).toBeVisible();
       await page.goto(`/w/${slug}`);
       await expect(page).not.toHaveURL(/\/signin/);
-      await jovial.goto("/app");
-      await expect(jovial).toHaveURL(/\/signin/);
+      await janvi.goto("/app");
+      await expect(janvi).toHaveURL(/\/signin/);
     });
 
     expect(seen.flat(), "nothing refused by the security policy, nothing thrown").toEqual([]);

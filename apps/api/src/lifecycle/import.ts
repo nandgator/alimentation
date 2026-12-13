@@ -251,7 +251,7 @@ export async function importBundle(
           p.createdBy,
         ]),
       );
-      // A new kitchen starts with Veg and Non veg; the bundle's own diets replace them.
+      // The bundle's own diets replace whatever the new kitchen has.
       if (bundle.diets && bundle.diets.length > 0) {
         await tx.query("DELETE FROM diet_tag");
         await insertMany(

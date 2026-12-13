@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Fixture, makeFixture } from "./support/fixture.ts";
 import { at } from "./support/spec.ts";
 
-/** A kitchen names its diets (Veg and Non veg to begin with); a meal or dish carries one and a person has one. */
+/** A kitchen names its diets (none to begin with: only the kitchen knows what it cooks for); a meal or dish carries one and a person has one. */
 describe("diets", () => {
   let fx: Fixture;
   beforeAll(async () => {
@@ -11,9 +11,19 @@ describe("diets", () => {
   }, 120_000);
   afterAll(async () => fx.close());
 
-  it("starts with Veg and Non veg, and the admin adds Jain", async () => {
-    const start = await fx.svc.listDiets(fx.admin);
-    expect(start.map((d) => d.name)).toEqual(["Veg", "Non veg"]);
+  it("starts with none, so a dish made then carries none, and the admin adds Veg, Non veg and Jain", async () => {
+    expect(await fx.svc.listDiets(fx.admin)).toEqual([]);
+    const early = await fx.svc.addItem(fx.admin, {
+      kind: "dish",
+      name: "Early dal",
+      unit: "bowl",
+      maxQty: 2,
+    });
+    expect(
+      (await fx.svc.listCatalogue(fx.admin)).find((i) => i.id === early.id)?.dietId ?? null,
+    ).toBeNull();
+    await fx.svc.addDiet(fx.admin, { name: "Veg" });
+    await fx.svc.addDiet(fx.admin, { name: "Non veg" });
     const { id } = await fx.svc.addDiet(fx.admin, { name: "Jain" });
     expect((await fx.svc.listDiets(fx.admin)).map((d) => d.name)).toEqual([
       "Veg",
@@ -64,7 +74,7 @@ describe("diets", () => {
   });
 
   it("a person has a diet the admin sets, and clears", async () => {
-    const who = await fx.addConsumer("Jovial");
+    const who = await fx.addConsumer("Janvi");
     const [veg] = await fx.svc.listDiets(fx.admin);
     await fx.svc.updatePerson(fx.admin, who.personId, { dietId: veg?.id as string });
     const boot = await fx.svc.bootstrap(fx.admin, ["admin"]);

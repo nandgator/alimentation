@@ -115,8 +115,8 @@ CREATE FUNCTION workspace_today() RETURNS date
   AS $$ SELECT (now() AT TIME ZONE (SELECT time_zone FROM workspace))::date $$;
 
 -- A diet the kitchen names. A dish or meal carries one and a person has one, so a plate that offers a swap in
--- their diet serves it without being asked. Veg and Non veg are there from the start; the kitchen adds its own
--- (Jain, Egg). Retired like a service, never deleted.
+-- their diet serves it without being asked. A kitchen starts with none and adds its own (the app suggests Veg, Non veg,
+-- Jain and Egg), because only the kitchen knows what it cooks for. Retired like a service, never deleted.
 CREATE TABLE diet_tag (
   id          uuid PRIMARY KEY DEFAULT uuidv7(),
   name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 30),
@@ -126,7 +126,6 @@ CREATE TABLE diet_tag (
   created_by  uuid
 );
 CREATE UNIQUE INDEX diet_tag_name ON diet_tag (lower(name));
-INSERT INTO diet_tag (name, position) VALUES ('Veg', 0), ('Non veg', 1);
 
 CREATE TABLE person (
   id          uuid PRIMARY KEY DEFAULT uuidv7(),
