@@ -10,6 +10,7 @@
  *   the logic is in "@/plates")
  * Hooks are in "@/hooks": usePageTitle, useUrlState, useMonthParam, useDelayedLoading, useIsNarrow, useMediaQuery.
  */
+export { ChoiceCard } from "./ChoiceCard";
 export { ConfirmAction, type ConfirmActionProps } from "./ConfirmAction";
 export { CountInput } from "./CountInput";
 export {

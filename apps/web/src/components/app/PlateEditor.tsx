@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { liveOn } from "@/catalogue";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import {
   type DraftIssue,
@@ -15,6 +15,7 @@ import {
   type PlateDraft,
   plateNeeds,
 } from "@/plates";
+import { ChoiceCard } from "./ChoiceCard";
 import { type ComboOption, CreatableCombobox, CreatableMultiCombobox } from "./CreatableCombobox";
 import { InlineCreate } from "./InlineCreate";
 import { MoneyInput } from "./MoneyInput";
@@ -113,27 +114,33 @@ export function PlateEditor({
   );
 
   return (
-    <div className="flex flex-col gap-4" data-slot="plate-editor">
+    <div className="flex flex-col gap-5" data-slot="plate-editor">
       {withMoney ? (
         <div className="flex flex-col gap-3">
           <RadioGroup
+            className="grid gap-2 sm:grid-cols-2"
             value={draft.pricing}
             onValueChange={(v) => set({ pricing: v as PlateDraft["pricing"] })}
             aria-label={`How ${mealName} is priced`}
           >
-            <Label className="flex items-start gap-2 font-normal">
-              <RadioGroupItem value="plate" />
-              <span>One price for the plate</span>
-            </Label>
-            <Label className="flex items-start gap-2 font-normal">
-              <RadioGroupItem value="sum" />
-              <span>Add up the dishes</span>
-            </Label>
+            <ChoiceCard
+              id={`pricing-plate-${mealId}`}
+              value="plate"
+              title="One price for the plate"
+              hint="A dish is charged only when someone changes it."
+            />
+            <ChoiceCard
+              id={`pricing-sum-${mealId}`}
+              value="sum"
+              title="Add up the dishes"
+              hint="The meal costs what its dishes cost."
+            />
           </RadioGroup>
           {draft.pricing === "plate" ? (
-            <div className="flex flex-wrap items-end gap-4">
-              <div className="w-40">{priceField(mealId, `Price of ${mealName}`)}</div>
-              <Label className="flex items-center gap-2 font-normal">
+            <div className="grid gap-3 sm:grid-cols-[10rem_1fr] sm:items-end">
+              {priceField(mealId, `Price of ${mealName}`)}
+              {/* As tall as the field beside it, so the switch sits on its line. */}
+              <Label className="flex min-h-9 items-center gap-2 font-normal">
                 <Switch
                   checked={draft.lessCredits}
                   onCheckedChange={(v) => set({ lessCredits: v })}
@@ -145,152 +152,163 @@ export function PlateEditor({
         </div>
       ) : null}
 
-      <ul className="flex flex-col gap-3">
-        {draft.lines.map((l, i) => {
-          const own = issues.filter((x) => x.lineKey === l.key);
-          return (
-            <li key={l.key} className="flex flex-col gap-3 rounded-lg border p-3">
-              <div className="flex items-end gap-2">
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <Label htmlFor={`dish-${l.key}`}>Dish</Label>
-                  <CreatableCombobox
-                    id={`dish-${l.key}`}
-                    aria-label="Dish"
-                    value={l.dishId}
-                    onValueChange={(id) => setLine(l.key, { dishId: id })}
-                    options={options}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <h4 className="text-sm font-medium">Dishes</h4>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => set({ lines: [...draft.lines, newLine()] })}
+          >
+            <PlusIcon /> Add dish
+          </Button>
+        </div>
+        {draft.lines.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {withMoney && draft.pricing === "plate"
+              ? "No dishes: the plate is the meal, at its one price."
+              : "No dishes yet."}
+          </p>
+        ) : null}
+        <ul className="flex flex-col gap-3">
+          {draft.lines.map((l, i) => {
+            const own = issues.filter((x) => x.lineKey === l.key);
+            return (
+              <li key={l.key} className="flex flex-col gap-3 rounded-lg border p-3">
+                <div className="flex items-end gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <Label htmlFor={`dish-${l.key}`}>Dish</Label>
+                    <CreatableCombobox
+                      id={`dish-${l.key}`}
+                      aria-label="Dish"
+                      value={l.dishId}
+                      onValueChange={(id) => setLine(l.key, { dishId: id })}
+                      options={options}
+                      archived={archived}
+                      onCreate={makeDish}
+                      onRestore={onRestore}
+                      placeholder="Choose or type a dish"
+                      aria-invalid={own.length > 0}
+                    />
+                  </div>
+                  <div className="flex shrink-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Move ${nameOf(l.dishId) || "this line"} up`}
+                      disabled={i === 0}
+                      onClick={() => move(i, -1)}
+                    >
+                      <ArrowUpIcon />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Move ${nameOf(l.dishId) || "this line"} down`}
+                      disabled={i === draft.lines.length - 1}
+                      onClick={() => move(i, 1)}
+                    >
+                      <ArrowDownIcon />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove ${nameOf(l.dishId) || "this line"}`}
+                      onClick={() => set({ lines: draft.lines.filter((x) => x.key !== l.key) })}
+                    >
+                      <Trash2Icon />
+                    </Button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-end gap-4">
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor={`qty-${l.key}`}>Usually</Label>
+                    <div className="flex items-center gap-2">
+                      <QtyInput
+                        id={`qty-${l.key}`}
+                        className="w-24"
+                        parts={catalogue.find((i) => i.id === l.dishId)?.fractions === true}
+                        value={l.qty}
+                        onChange={(v) => setLine(l.key, { qty: v })}
+                      />
+                      <span className="text-sm text-muted-foreground">{unitOf(l.dishId)}</span>
+                    </div>
+                  </div>
+                  <Label className="flex items-center gap-2 font-normal">
+                    <Switch
+                      checked={l.portion}
+                      onCheckedChange={(v) => setLine(l.key, { portion: v })}
+                    />
+                    Can change how much
+                  </Label>
+                  {l.dishId && needs.has(l.dishId)
+                    ? priceField(l.dishId, `Price of ${nameOf(l.dishId)}`)
+                    : null}
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`swaps-${l.key}`}>Can swap for</Label>
+                  <CreatableMultiCombobox
+                    id={`swaps-${l.key}`}
+                    aria-label="Can swap for"
+                    values={l.swaps}
+                    onValuesChange={(swaps) => setLine(l.key, { swaps })}
+                    options={options.filter((o) => o.value !== l.dishId)}
                     archived={archived}
                     onCreate={makeDish}
                     onRestore={onRestore}
-                    placeholder="Choose or type a dish"
-                    aria-invalid={own.length > 0}
+                    placeholder="Add a dish people can have instead"
                   />
                 </div>
-                <div className="flex shrink-0">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Move ${nameOf(l.dishId) || "this line"} up`}
-                    disabled={i === 0}
-                    onClick={() => move(i, -1)}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Move ${nameOf(l.dishId) || "this line"} down`}
-                    disabled={i === draft.lines.length - 1}
-                    onClick={() => move(i, 1)}
-                  >
-                    <ArrowDownIcon />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remove ${nameOf(l.dishId) || "this line"}`}
-                    onClick={() => set({ lines: draft.lines.filter((x) => x.key !== l.key) })}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-end gap-4">
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor={`qty-${l.key}`}>Usually</Label>
-                  <div className="flex items-center gap-2">
-                    <QtyInput
-                      id={`qty-${l.key}`}
-                      className="w-24"
-                      parts={catalogue.find((i) => i.id === l.dishId)?.fractions === true}
-                      value={l.qty}
-                      onChange={(v) => setLine(l.key, { qty: v })}
-                    />
-                    <span className="text-sm text-muted-foreground">{unitOf(l.dishId)}</span>
-                  </div>
-                </div>
-                <Label className="flex items-center gap-2 font-normal">
-                  <Switch
-                    checked={l.portion}
-                    onCheckedChange={(v) => setLine(l.key, { portion: v })}
-                  />
-                  Can change how much
-                </Label>
-                {l.dishId && needs.has(l.dishId)
-                  ? priceField(l.dishId, `Price of ${nameOf(l.dishId)}`)
-                  : null}
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`swaps-${l.key}`}>Can swap for</Label>
-                <CreatableMultiCombobox
-                  id={`swaps-${l.key}`}
-                  aria-label="Can swap for"
-                  values={l.swaps}
-                  onValuesChange={(swaps) => setLine(l.key, { swaps })}
-                  options={options.filter((o) => o.value !== l.dishId)}
-                  archived={archived}
-                  onCreate={makeDish}
-                  onRestore={onRestore}
-                  placeholder="Add a dish people can have instead"
-                />
-              </div>
-              {l.swaps
-                .filter((s) => needs.has(s))
-                .map((s) => (
-                  <div key={s} className="flex flex-wrap items-end gap-4">
-                    {priceField(s, `Price of ${nameOf(s)}`)}
-                  </div>
+                {l.swaps
+                  .filter((s) => needs.has(s))
+                  .map((s) => (
+                    <div key={s} className="flex flex-wrap items-end gap-4">
+                      {priceField(s, `Price of ${nameOf(s)}`)}
+                    </div>
+                  ))}
+                {own.map((x) => (
+                  <p key={x.message} role="alert" className="text-sm text-destructive">
+                    {x.message}
+                  </p>
                 ))}
-              {own.map((x) => (
-                <p key={x.message} role="alert" className="text-sm text-destructive">
-                  {x.message}
-                </p>
-              ))}
-            </li>
-          );
-        })}
-      </ul>
+              </li>
+            );
+          })}
+        </ul>
 
-      {newItems
-        .filter((n) => n.kind === "dish")
-        .map((n) => (
-          <InlineCreate
-            key={n.ref}
-            item={n}
-            onChange={(next) => onNewItems(newItems.map((x) => (x.ref === n.ref ? next : x)))}
-            price={withMoney ? (draft.prices[n.ref] ?? "") : undefined}
-            onPrice={withMoney && needs.has(n.ref) ? (v) => setPrice(n.ref, v) : undefined}
-            onRemove={() => {
-              onNewItems(newItems.filter((x) => x.ref !== n.ref));
-              set({
-                lines: draft.lines.map((l) => ({
-                  ...l,
-                  dishId: l.dishId === n.ref ? null : l.dishId,
-                  swaps: l.swaps.filter((s) => s !== n.ref),
-                })),
-              });
-            }}
-          />
-        ))}
+        {newItems
+          .filter((n) => n.kind === "dish")
+          .map((n) => (
+            <InlineCreate
+              key={n.ref}
+              item={n}
+              onChange={(next) => onNewItems(newItems.map((x) => (x.ref === n.ref ? next : x)))}
+              price={withMoney ? (draft.prices[n.ref] ?? "") : undefined}
+              onPrice={withMoney && needs.has(n.ref) ? (v) => setPrice(n.ref, v) : undefined}
+              onRemove={() => {
+                onNewItems(newItems.filter((x) => x.ref !== n.ref));
+                set({
+                  lines: draft.lines.map((l) => ({
+                    ...l,
+                    dishId: l.dishId === n.ref ? null : l.dishId,
+                    swaps: l.swaps.filter((s) => s !== n.ref),
+                  })),
+                });
+              }}
+            />
+          ))}
 
-      {issues
-        .filter((x) => x.lineKey === null)
-        .map((x) => (
-          <p key={x.message} role="alert" className="text-sm text-destructive">
-            {x.message}
-          </p>
-        ))}
-      <div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => set({ lines: [...draft.lines, newLine()] })}
-        >
-          <PlusIcon /> Add dish
-        </Button>
+        {issues
+          .filter((x) => x.lineKey === null)
+          .map((x) => (
+            <p key={x.message} role="alert" className="text-sm text-destructive">
+              {x.message}
+            </p>
+          ))}
       </div>
     </div>
   );

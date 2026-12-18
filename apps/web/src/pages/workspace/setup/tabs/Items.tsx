@@ -11,6 +11,7 @@ import { Controller } from "react-hook-form";
 import { z } from "zod";
 import { api, getJson, postJson } from "@/api";
 import {
+  ChoiceCard,
   CountInput,
   type DataColumn,
   DataTable,
@@ -35,15 +36,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldTitle,
-} from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { inOrder, retiredBy, serviceNames, standing } from "../../../../catalogue.ts";
 import { date, money } from "../../../../format.ts";
@@ -189,12 +184,14 @@ function ServiceForm({
             value={form.watch("mode")}
             onValueChange={(v) => form.setValue("mode", v as "everyone" | "request")}
           >
-            <CheckKind
+            <ChoiceCard
+              id="kind-everyone"
               value="everyone"
               title="All members"
               hint="Every member is counted on each day it is served, unless they skip."
             />
-            <CheckKind
+            <ChoiceCard
+              id="kind-request"
               value="request"
               title="Only on request"
               hint="Nobody is counted on a day unless they, the cook or you add them for that day."
@@ -455,8 +452,9 @@ function ItemForm({
             }}
           >
             {KINDS.map((k) => (
-              <CheckKind
+              <ChoiceCard
                 key={k.value}
+                id={`kind-${k.value}`}
                 value={k.value}
                 title={k.title}
                 hint={k.hint}
@@ -513,33 +511,6 @@ function ItemForm({
         />
       ) : null}
     </FormModal>
-  );
-}
-
-/** One radio choice drawn as a row you can press anywhere on. */
-function CheckKind({
-  value,
-  title,
-  hint,
-  disabled,
-}: {
-  value: string;
-  title: string;
-  hint: string;
-  disabled?: boolean;
-}) {
-  const id = `kind-${value}`;
-  return (
-    <label
-      htmlFor={id}
-      className="flex h-full cursor-pointer items-start gap-3 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 rounded-lg border p-2.5 has-data-checked:border-primary/40 has-data-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-    >
-      <RadioGroupItem id={id} value={value} disabled={disabled} />
-      <FieldContent>
-        <FieldTitle>{title}</FieldTitle>
-        <FieldDescription>{hint}</FieldDescription>
-      </FieldContent>
-    </label>
   );
 }
 
