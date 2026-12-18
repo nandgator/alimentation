@@ -132,12 +132,11 @@ it.
 
 A card lies flat on the page, held by a one-pixel border (never a shadow). A table is a `DataTable`
 on TanStack: sorting, a search box, filter chips, a pager that says _1-10 of 42_, a sticky header
-and first column, and a row-actions column whose header is hidden but named _Actions_. A row with
-one action shows it as a button that says what it does, because a menu of one is a click for
-nothing; a row with several gets the **⋯** menu. The column is as wide as its longest button, and
-its contents are centred in the row, so buttons and menus end at the same edge down the table.
-Amounts and counts are right-aligned with tabular numerals. **Below 768px the table becomes a list
-of items**, each row a card with the name first and the figure large.
+and first column, and a row-actions column whose header is hidden but named _Actions_. Every row
+offers its actions in the same **⋯** menu, even a row with only one, so a reader finds them in the
+same place on every row; a row with nothing it can do has no menu. Outside a table, an action is a
+button that says what it does. Amounts and counts are right-aligned with tabular numerals. **Below
+768px the table becomes a list of items**, each row a card with the name first and the figure large.
 
 <div class="demo">
 <div class="tablewrap" tabindex="0" role="region" aria-label="An example table">

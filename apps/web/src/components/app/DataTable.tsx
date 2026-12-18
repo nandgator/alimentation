@@ -147,11 +147,6 @@ function actionsOf(node: ReactNode): ReactNode[] {
   });
 }
 
-const textOf = (node: ReactNode): string =>
-  Children.toArray(node)
-    .map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : ""))
-    .join("");
-
 /**
  * The table (DAT-01, DAT-14), on TanStack: sortable headings, a search box, faceted filters, "1-50 of N" paging, a
  * sticky header and first column with a shadow where more is out of sight, a row-actions menu. Below 768px it is a
@@ -265,51 +260,20 @@ export function DataTable<T extends RowData>({
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure again when the shape changes
   useEffect(measure, [rows.length, narrow, loading, columns]);
 
-  /** The one action a row has, when it has one that can be taken: it is shown as a button, not in a menu. */
-  const loneOf = (r: T) => {
-    const items = rowActions?.(r);
-    if (items == null || items === false) return undefined;
-    const only = actionsOf(items);
-    const lone = only.length === 1 ? only[0] : undefined;
-    return lone && isValidElement<MenuItemProps>(lone) && lone.type === DropdownMenuItem
-      ? lone
-      : undefined;
-  };
-  // Every row's actions end at the same edge: the column is as wide as the longest button in it, so a "…" menu on one
-  // row and a "Delete kitchen" button on the next line up.
-  const longest = rows.reduce((n, row) => {
-    const lone = loneOf(row.original);
-    return lone ? Math.max(n, textOf(lone.props.children).length) : n;
-  }, 0);
-  const actionsWidth = longest ? { minWidth: `calc(${longest}ch + 2rem)` } : undefined;
-
   const actionsFor = (r: T) => {
     const items = rowActions?.(r);
     // A row with nothing to offer gets no menu at all.
     if (items == null || items === false || (Array.isArray(items) && items.length === 0))
       return null;
-    // One action is a button that says what it does, not a menu of one (two taps, and the action hidden); and a menu
-    // of nothing but a disabled line is no menu.
-    if (actionsOf(items).length === 0) return null;
-    const lone = loneOf(r);
-    if (lone) {
-      if (lone.props.disabled) return null;
-      return (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={cn(lone.props.variant === "destructive" && "text-destructive")}
-          aria-label={rowLabel ? `${textOf(lone.props.children)}: ${rowLabel(r)}` : undefined}
-          onClick={(e) => {
-            e.stopPropagation();
-            lone.props.onClick?.(e as never);
-          }}
-        >
-          {lone.props.children}
-        </Button>
-      );
-    }
+    // A menu of nothing but a disabled line is no menu. Even one action stays in the menu, so every row of a list
+    // offers its actions the same way, at the same place.
+    const all = actionsOf(items);
+    const only = all.length === 1 ? all[0] : undefined;
+    if (
+      all.length === 0 ||
+      (isValidElement<MenuItemProps>(only) && only.type === DropdownMenuItem && only.props.disabled)
+    )
+      return null;
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -490,7 +454,7 @@ export function DataTable<T extends RowData>({
                       );
                     })}
                     {rowActions ? (
-                      <TableHead className="w-px" style={actionsWidth}>
+                      <TableHead className="w-px">
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     ) : null}
@@ -522,7 +486,6 @@ export function DataTable<T extends RowData>({
                     {rowActions ? (
                       <TableCell
                         className="w-px whitespace-nowrap text-right"
-                        style={actionsWidth}
                         onClick={(e) => e.stopPropagation()}
                       >
                         {/* A flex box, so the button or the "…" is centred in the row and not set on a text baseline. */}
