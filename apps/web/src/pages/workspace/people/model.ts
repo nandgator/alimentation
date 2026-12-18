@@ -37,6 +37,15 @@ export function showCounts(members: readonly Member[]): Record<Show, number> {
 export const detailLine = (p: PersonDto): string =>
   [p.externalKey, p.contact].filter((x): x is string => !!x).join(" · ");
 
+/**
+ * Whether this person is the only active admin, whose admin role cannot be taken away: the kitchen keeps one
+ * (the server says so too).
+ */
+export const lastAdmin = (m: Member, people: readonly Member[]): boolean =>
+  m.status === "ACTIVE" &&
+  m.roles.includes("admin") &&
+  !people.some((p) => p.id !== m.id && p.status === "ACTIVE" && p.roles.includes("admin"));
+
 /** A person can be invited while they are active and nobody has signed in as them. */
 export const canInvite = (m: Member): boolean => !m.linked && m.status === "ACTIVE";
 

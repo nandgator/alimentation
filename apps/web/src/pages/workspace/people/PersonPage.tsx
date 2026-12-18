@@ -502,7 +502,7 @@ export function PersonPage({ id }: { id: string }) {
               >
                 Enable
               </Button>
-            ) : (
+            ) : member.id === ws.boot.me.personId ? null : (
               <Button
                 type="button"
                 variant="outline"

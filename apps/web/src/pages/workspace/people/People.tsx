@@ -115,12 +115,17 @@ function PeopleList() {
         ),
       },
       {
+        // Only a member eats here, so only a member has a day they eat from; for anyone else it is left empty.
         id: "from",
-        header: "From",
+        header: "Eating from",
         align: "end",
-        sort: (m) => m.activeFrom ?? "",
+        sort: (m) => (m.roles.includes("consumer") ? (m.activeFrom ?? "") : ""),
         cell: (m) =>
-          m.activeFrom ? date(m.activeFrom) : <span className="text-muted-foreground">-</span>,
+          !m.roles.includes("consumer") ? null : m.activeFrom ? (
+            date(m.activeFrom)
+          ) : (
+            <span className="text-muted-foreground">-</span>
+          ),
       },
     ],
     [ws.base, several, eats, dialogs.invites],
@@ -240,7 +245,7 @@ function PeopleList() {
               <DropdownMenuItem disabled={!ws.writable} onClick={() => dialogs.enable(m)}>
                 Enable
               </DropdownMenuItem>
-            ) : (
+            ) : m.id === ws.boot.me.personId ? null : (
               <DropdownMenuItem
                 variant="destructive"
                 disabled={!ws.writable}

@@ -22,7 +22,7 @@ import { inOrder, liveOn, onRequest } from "../../../catalogue.ts";
 import { rowsAfter, type Slot, sameRows, slotOf } from "../../../enrolment.ts";
 import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
-import type { Member } from "./model.ts";
+import { lastAdmin, type Member } from "./model.ts";
 
 const slotSchema = z.object({ on: z.boolean(), from: z.string(), to: z.string() });
 
@@ -98,12 +98,15 @@ function RoleCard({
   hint,
   checked,
   onChange,
+  fixed,
 }: {
   value: Role;
   title: string;
   hint: string;
   checked: boolean;
   onChange: (on: boolean) => void;
+  /** Why this role cannot be changed here, when it cannot. */
+  fixed?: string;
 }) {
   const id = `role-${value}`;
   return (
@@ -111,9 +114,14 @@ function RoleCard({
       <Field orientation="horizontal">
         <FieldContent>
           <FieldTitle>{title}</FieldTitle>
-          <FieldDescription>{hint}</FieldDescription>
+          <FieldDescription>{fixed ?? hint}</FieldDescription>
         </FieldContent>
-        <Checkbox id={id} checked={checked} onCheckedChange={(c) => onChange(c === true)} />
+        <Checkbox
+          id={id}
+          checked={checked}
+          disabled={fixed !== undefined}
+          onCheckedChange={(c) => onChange(c === true)}
+        />
       </Field>
     </FieldLabel>
   );
@@ -177,6 +185,7 @@ function PersonDialogBody({
   // A problem in a field that is folded away would be invisible, so it opens the fold.
   const hidden = !!(errors.contact || errors.key || errors.to);
   const consumer = roles.includes("consumer");
+  const keepAdmin = !!member && lastAdmin(member, ws.boot.people);
   const formId = "person-form";
 
   const submit = async (v: z.output<typeof schema>) => {
@@ -248,6 +257,11 @@ function PersonDialogBody({
               value={r}
               title={ROLE_LABEL[r]}
               checked={roles.includes(r)}
+              fixed={
+                r === "admin" && keepAdmin
+                  ? "The kitchen needs an admin. Make someone else admin first."
+                  : undefined
+              }
               onChange={(on) =>
                 form.setValue(
                   "roles",

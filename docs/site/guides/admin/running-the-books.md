@@ -16,7 +16,9 @@ their name, contact, dates and roles, and **disable** them or **enable** them ag
 hold several roles at once; see [Roles](/guides/start/roles/).
 
 - **Invite** on a member's row makes a one-use link for seven days, tied to the email you type.
-- **Disabling** someone keeps their history and stops new entries. It is not deleting.
+- **Disabling** someone keeps their history and stops new entries. It is not deleting. You cannot
+  disable yourself; another admin can. The kitchen always keeps one admin, so the last admin's Admin
+  role stays on until someone else is made admin.
 - **Eating from** and **Until** are the dates a member is billed between.
 - **Services** (only when the kitchen has two or more) are the ones the member takes, each from a
   date. A new member takes all of them.

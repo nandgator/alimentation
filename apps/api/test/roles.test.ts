@@ -42,14 +42,9 @@ describe("the roles a person holds", () => {
     expect(await fx.svc.rolesOf(fx.admin, asha.personId)).toEqual(["supplier", "consumer"]);
   });
 
-  it("leave the kitchen an admin: the last one cannot be ended or switched off", async () => {
+  it("leave the kitchen an admin: the last one cannot be ended, and nobody switches themselves off", async () => {
     expect(
       String(await thrown(fx.svc.setRoles(fx.admin, fx.admin.personId, ["consumer"]))),
-    ).toMatch(/needs an admin/);
-    expect(
-      String(
-        await thrown(fx.svc.updatePerson(fx.admin, fx.admin.personId, { status: "DISABLED" })),
-      ),
     ).toMatch(/needs an admin/);
     // With a second admin, the first may step down.
     const second = await fx.addConsumer("Second Admin");
@@ -61,6 +56,13 @@ describe("the roles a person holds", () => {
     await fx.svc.setRoles({ personId: second.personId, role: "admin" }, fx.admin.personId, [
       "admin",
     ]);
+    // Nobody switches themselves off, even with another admin there; the other admin can.
+    const asSecond = { personId: second.personId, role: "admin" as const };
+    expect(
+      await thrown(fx.svc.updatePerson(asSecond, second.personId, { status: "DISABLED" })),
+    ).toMatchObject({ status: 409 });
+    await fx.svc.updatePerson(fx.admin, second.personId, { status: "DISABLED" });
+    await fx.svc.updatePerson(fx.admin, second.personId, { status: "ACTIVE" });
   });
 
   it("keep a member on the record when the member role ends: they stop being billed today and are still a member of the months before", async () => {

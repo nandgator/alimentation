@@ -767,6 +767,9 @@ export class WorkspaceService {
   ): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
+    // Switching yourself off would shut you out on the spot; another admin does it, and the last one cannot be.
+    if (input.status === "DISABLED" && id === actor.personId)
+      throw new ApiError(409, "conflict", "You cannot disable yourself. Another admin can.");
     const today = this.local().date;
     await this.run(actor, async (tx, load) => {
       const [row] = await tx.query<R>(
@@ -2066,27 +2069,25 @@ export class WorkspaceService {
         rows.map((r) => r.logged_by),
       );
       return Promise.all(
-        rows.map(
-          async (r): Promise<LogEntryDto> => ({
-            id: r.id,
-            date: r.on_date,
-            personId: r.person_id,
-            allConsumers: r.all_consumers,
-            action: r.action,
-            serviceId: r.service_id ?? null,
-            itemId: r.item_id ?? null,
-            swapTo: r.swap_to ?? null,
-            qty: r.qty,
-            specialId: r.special_id ?? null,
-            requestId: r.request_id ?? null,
-            note: await this.d.cipher.dec("log_entry", "note_enc", r.id, r.note_enc),
-            loggedBy: r.logged_by,
-            loggedAt: r.logged_at,
-            ...(r.changed_at ? { changedAt: r.changed_at as string } : {}),
-            by: whoLabel(r.logged_by, ctx, r.logged_as ?? null),
-            lateByDays: lateByDays(r.on_date, r.logged_at, this.tz),
-          }),
-        ),
+        rows.map(async (r): Promise<LogEntryDto> => ({
+          id: r.id,
+          date: r.on_date,
+          personId: r.person_id,
+          allConsumers: r.all_consumers,
+          action: r.action,
+          serviceId: r.service_id ?? null,
+          itemId: r.item_id ?? null,
+          swapTo: r.swap_to ?? null,
+          qty: r.qty,
+          specialId: r.special_id ?? null,
+          requestId: r.request_id ?? null,
+          note: await this.d.cipher.dec("log_entry", "note_enc", r.id, r.note_enc),
+          loggedBy: r.logged_by,
+          loggedAt: r.logged_at,
+          ...(r.changed_at ? { changedAt: r.changed_at as string } : {}),
+          by: whoLabel(r.logged_by, ctx, r.logged_as ?? null),
+          lateByDays: lateByDays(r.on_date, r.logged_at, this.tz),
+        })),
       );
     });
   }
@@ -2309,32 +2310,30 @@ export class WorkspaceService {
           ORDER BY c.created_at DESC LIMIT 500`,
       );
       return Promise.all(
-        rows.map(
-          async (r): Promise<ClaimDto> => ({
-            id: r.id,
-            consumerId: r.consumer_id,
-            paidAt: r.paid_at,
-            forMonth: monthOf(r.for_month),
-            amount: r.amount,
-            method: r.method as PayMethod,
-            refNote: await this.d.cipher.dec("claim", "ref_note_enc", r.id, r.ref_note_enc),
-            createdAt: r.created_at,
-            status: r.reversed ? "Reversed" : (r.decision ?? "Pending"),
-            decisionNote: await this.d.cipher.dec(
-              "claim_decision",
-              "note_enc",
-              r.id,
-              r.decision_note,
-            ),
-            decidedAt: r.decided_at ?? null,
-            reversalReason: await this.d.cipher.dec(
-              "claim_reversal",
-              "reason_enc",
-              r.id,
-              r.reason_enc,
-            ),
-          }),
-        ),
+        rows.map(async (r): Promise<ClaimDto> => ({
+          id: r.id,
+          consumerId: r.consumer_id,
+          paidAt: r.paid_at,
+          forMonth: monthOf(r.for_month),
+          amount: r.amount,
+          method: r.method as PayMethod,
+          refNote: await this.d.cipher.dec("claim", "ref_note_enc", r.id, r.ref_note_enc),
+          createdAt: r.created_at,
+          status: r.reversed ? "Reversed" : (r.decision ?? "Pending"),
+          decisionNote: await this.d.cipher.dec(
+            "claim_decision",
+            "note_enc",
+            r.id,
+            r.decision_note,
+          ),
+          decidedAt: r.decided_at ?? null,
+          reversalReason: await this.d.cipher.dec(
+            "claim_reversal",
+            "reason_enc",
+            r.id,
+            r.reason_enc,
+          ),
+        })),
       );
     });
   }
@@ -2427,19 +2426,17 @@ export class WorkspaceService {
         "SELECT id, on_date, consumer_id, for_month, type, amount, note_enc, recorded_by, created_at FROM settlement ORDER BY on_date DESC, created_at DESC LIMIT 500",
       );
       return Promise.all(
-        rows.map(
-          async (r): Promise<SettlementDto> => ({
-            id: r.id,
-            date: r.on_date,
-            consumerId: r.consumer_id,
-            forMonth: monthOf(r.for_month),
-            type: r.type as SettlementType,
-            amount: r.amount ?? null,
-            note: await this.d.cipher.dec("settlement", "note_enc", r.id, r.note_enc),
-            recordedBy: r.recorded_by,
-            createdAt: r.created_at,
-          }),
-        ),
+        rows.map(async (r): Promise<SettlementDto> => ({
+          id: r.id,
+          date: r.on_date,
+          consumerId: r.consumer_id,
+          forMonth: monthOf(r.for_month),
+          type: r.type as SettlementType,
+          amount: r.amount ?? null,
+          note: await this.d.cipher.dec("settlement", "note_enc", r.id, r.note_enc),
+          recordedBy: r.recorded_by,
+          createdAt: r.created_at,
+        })),
       );
     });
   }
