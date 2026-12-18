@@ -194,6 +194,18 @@ const defects = [
     "by trigger",
   ],
   [
+    "prices: those in force can be taken back",
+    "owner",
+    patch("guard_rate_card_change()", "IF starts > workspace_today() THEN", "IF true THEN"),
+    "take back prices only until their day",
+  ],
+  [
+    "prices: anyone may take back prices that have not begun",
+    "owner",
+    `ALTER POLICY rate_card_admin_delete ON rate_card USING (true)`,
+    "take back prices only until their day",
+  ],
+  [
     "append-only: no trigger on prices",
     "owner",
     `DROP TRIGGER rate_card_append_only ON rate_card`,

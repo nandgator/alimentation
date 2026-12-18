@@ -1223,6 +1223,14 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     const b = await parse(c, CreateRateCard);
     return saved(c, await svc(c).addRateCard(who(c), b), 201);
   });
+  w.put("/rate-cards/:id", async (c) => {
+    const b = await parse(c, CreateRateCard);
+    return saved(c, await svc(c).changeRateCard(who(c), c.req.param("id"), b));
+  });
+  w.delete("/rate-cards/:id", async (c) => {
+    await svc(c).removeRateCard(who(c), c.req.param("id"));
+    return saved(c, undefined, 204);
+  });
   w.get("/policies", async (c) => c.json(await svc(c).listPolicies(who(c))));
   w.post("/policies", async (c) => {
     const b = await parse(c, CreatePolicy);

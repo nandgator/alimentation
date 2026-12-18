@@ -56,8 +56,9 @@ said.
 ### The plate of a meal
 
 A meal on its own is one thing at one price. To say what is **on** it, give it a **plate**: open the
-meal's row action **Plate…**, or open it on the menu form under **Plates on this menu**. A plate is
-a list of dish lines. For each line you say:
+meal's row action **Plate…**. That is the one place a plate is changed: the menu form only says,
+under **Meals on this menu**, what each meal holds, and a meal made on the menu form starts with no
+dishes, at the price you give it there. A plate is a list of dish lines. For each line you say:
 
 - the **dish** and how many go on the plate by default (_Usually_);
 - whether a person **can change how much** (a smaller or a larger portion);
@@ -151,10 +152,11 @@ closed. Closed months keep the menu they had.
 
 ## Prices
 
-Only a kitchen that tracks money has **Prices**. Choose **Add prices**. The form lists what your
-menus need priced, grouped by meal: the meal's price in one-price mode, or its dishes in add-up
-mode, then the extras, with a **Monthly fee** at the bottom. A special that carries its own price is
-listed read-only.
+Only a kitchen that tracks money has **Prices**. Choose **Change prices**. The form starts from the
+prices in force, and what you save applies from the date you give. The form lists what your menus
+need priced, grouped by meal: the meal's price in one-price mode, or its dishes in add-up mode, then
+the extras, with a **Monthly fee** at the bottom. A special that carries its own price is listed
+read-only.
 
 - If one item costs more in one service (a dinner plate dearer than a lunch plate), open **Different
   price in a service** on its line and give that service its own price.
@@ -167,6 +169,11 @@ listed read-only.
   services on one day has eaten on one day.
 - Every item that needs a price must have one before the kitchen can bill. The dashboard says which
   are missing: **Price 3 items to start billing: ...**.
+
+Prices in force are never changed: bills already made by them keep them, and a change is new prices
+from a later date. Prices whose date is still ahead are marked **Not begun**, and until that day you
+can **Edit** them or **Remove** them, since nothing was billed by them yet. Removing them leaves the
+prices before them in force, so it is refused if those leave something unpriced.
 
 Prices apply from a date and are never edited, like the menu.
 

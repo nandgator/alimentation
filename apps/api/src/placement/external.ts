@@ -274,6 +274,7 @@ export const OUR_FUNCTIONS = [
   "plate_orphans",
   "check_plate_orphans",
   "guard_plate_change",
+  "guard_rate_card_change",
   "guard_menu_change",
   "guard_plate_same_transaction",
   "stamp_plate_version",

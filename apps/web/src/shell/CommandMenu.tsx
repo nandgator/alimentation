@@ -101,7 +101,7 @@ export function CommandMenu({
       if (add) out.push({ label: "Add a person", to: add, words: "consumer cook invite" });
       if (ws.money && s.priced)
         out.push({
-          label: "Add prices",
+          label: "Change prices",
           to: `${ws.base}/setup/prices?action=new`,
           words: "rate card",
         });

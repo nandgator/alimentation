@@ -9,8 +9,9 @@ import { PlusIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { z } from "zod";
-import { getJson, postJson } from "@/api";
+import { api, getJson, postJson } from "@/api";
 import {
+  ConfirmAction,
   DateField,
   EmptyState,
   FormField,
@@ -26,6 +27,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
@@ -85,18 +87,25 @@ function GroupHead({ group }: { group: PriceGroup }) {
  */
 function PricesForm({
   last,
+  replacing,
   menus,
   onClose,
   onDone,
 }: {
   last: RateCard | null;
+  /** Prices that have not begun, changed: what is saved takes their place. */
+  replacing?: RateCard;
   menus: readonly MenuVersion[];
   onClose: () => void;
   onDone: () => void;
 }) {
   const ws = useWorkspace();
   const { boot } = ws;
-  const initial = useRef<Values>({ ...fieldsFrom(last), from: boot.today, note: "" });
+  const initial = useRef<Values>(
+    replacing
+      ? { ...fieldsFrom(replacing), from: replacing.effectiveFrom, note: replacing.note ?? "" }
+      : { ...fieldsFrom(last), from: boot.today, note: "" },
+  );
   // The items to price follow the date, so the schema reads them as they are when the form is checked.
   const itemsNow = useRef<ReturnType<typeof itemsToPrice>>([]);
   const schema = useMemo(
@@ -158,10 +167,16 @@ function PricesForm({
   return (
     <FormModal
       form={form}
-      title="Add prices"
-      description="Prices are never changed after the fact: new prices apply from their date onwards."
-      submitLabel="Add prices"
-      busyLabel="Adding…"
+      title={
+        replacing ? `Change the prices from ${date(replacing.effectiveFrom)}` : "Change prices"
+      }
+      description={
+        replacing
+          ? "These prices have not begun, so nothing was billed by them yet. What you save takes their place."
+          : "Prices in force are never changed after the fact: new prices apply from their date, and earlier bills keep theirs."
+      }
+      submitLabel="Save prices"
+      busyLabel="Saving…"
       onClose={onClose}
       serverFields={{ [ABOUT_DATE]: "from" }}
       onSubmit={async (v) => {
@@ -172,17 +187,19 @@ function PricesForm({
           (id) => serviceName(boot, id),
         );
         if (!body.ok) throw new Error(body.message);
+        const card = {
+          effectiveFrom: v.from,
+          prices: body.prices,
+          monthlyFee: body.monthlyFee,
+          note: v.note.trim() || null,
+        };
         try {
-          await postJson(`${ws.api}/rate-cards`, {
-            effectiveFrom: v.from,
-            prices: body.prices,
-            monthlyFee: body.monthlyFee,
-            note: v.note.trim() || null,
-          });
+          if (replacing) await api.put(`${ws.api}/rate-cards/${replacing.id}`, card);
+          else await postJson(`${ws.api}/rate-cards`, card);
         } catch (e) {
           throw aboutDate(e);
         }
-        toast.success(`Prices added from ${date(v.from)}.`);
+        toast.success(`Prices saved from ${date(v.from)}.`);
         onDone();
       }}
     >
@@ -387,9 +404,17 @@ export function PricesTab() {
   const ws = useWorkspace();
   const cards = useLoad(() => getJson<RateCard[]>(`${ws.api}/rate-cards`), ws.api);
   const menus = useLoad(() => getJson<MenuVersion[]>(`${ws.api}/menus`), ws.api);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<{ replacing?: RateCard } | null>(null);
   const list = [...(cards.data ?? [])].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
-  const [newest, ...older] = list;
+  const newest = list[0];
+  // Prices still ahead can be changed or taken back; the ones in force, and those before, are history.
+  const ahead = list.filter((c) => c.effectiveFrom > ws.boot.today).reverse();
+  const [current, ...older] = list.filter((c) => c.effectiveFrom <= ws.boot.today);
+  const remove = async (c: RateCard) => {
+    await api.del(`${ws.api}/rate-cards/${c.id}`);
+    toast.success(`The prices from ${date(c.effectiveFrom)} are taken back.`);
+    cards.reload();
+  };
   return (
     <div className="flex flex-col gap-4">
       <LoadError
@@ -407,10 +432,10 @@ export function PricesTab() {
           <Button
             type="button"
             disabled={!ws.writable || !menus.data || menus.data.length === 0}
-            onClick={() => setOpen(true)}
+            onClick={() => setOpen({})}
             icon={<PlusIcon />}
           >
-            Add prices
+            Change prices
           </Button>
         }
       >
@@ -421,7 +446,7 @@ export function PricesTab() {
               description={
                 menus.data && menus.data.length === 0
                   ? "Prices come after the menu, which says which items need one."
-                  : "Choose Add prices to start billing. The menu says which items need one."
+                  : "Choose Change prices to start billing. The menu says which items need one."
               }
               action={
                 menus.data && menus.data.length === 0 ? (
@@ -433,10 +458,48 @@ export function PricesTab() {
             />
           ) : (
             <div className="flex flex-col gap-4">
-              {newest ? (
+              {ahead.map((c) => (
+                <div key={c.id} className="flex flex-col gap-3 rounded-lg border p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 font-medium">
+                      From {date(c.effectiveFrom)}
+                      <Badge variant="outline">Not begun</Badge>
+                    </h3>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!ws.writable}
+                        onClick={() => setOpen({ replacing: c })}
+                      >
+                        Edit
+                      </Button>
+                      <ConfirmAction
+                        level="confirm"
+                        title={`Take back the prices from ${date(c.effectiveFrom)}?`}
+                        description={
+                          current
+                            ? `The prices from ${date(current.effectiveFrom)} go on in their place.`
+                            : "Nothing is billed until there are prices again."
+                        }
+                        confirmLabel="Take back"
+                        onConfirm={() => remove(c)}
+                        trigger={
+                          <Button type="button" variant="outline" size="sm" disabled={!ws.writable}>
+                            Remove
+                          </Button>
+                        }
+                      />
+                    </div>
+                  </div>
+                  <CardView card={c} />
+                </div>
+              ))}
+              {current ? (
                 <div className="flex flex-col gap-3">
-                  <h3 className="font-medium">From {date(newest.effectiveFrom)}</h3>
-                  <CardView card={newest} />
+                  <h3 className="font-medium">In force since {date(current.effectiveFrom)}</h3>
+                  <CardView card={current} />
                 </div>
               ) : null}
               {older.length > 0 ? (
@@ -459,8 +522,9 @@ export function PricesTab() {
       {open ? (
         <PricesForm
           last={newest ?? null}
+          replacing={open.replacing}
           menus={menus.data ?? []}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(null)}
           onDone={() => {
             cards.reload();
           }}

@@ -783,8 +783,31 @@ BEGIN
   RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: % is append-only', TG_TABLE_NAME USING ERRCODE = 'P0001';
 END $$;
 
+-- Prices are never edited. A set whose day is still ahead may be taken back (deleted with its prices, and perhaps
+-- written again): until its day comes nothing was billed by it. Once in force it is history.
+CREATE FUNCTION guard_rate_card_change() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  starts date;
+BEGIN
+  IF TG_OP = 'DELETE' AND is_app_session() THEN
+    IF TG_TABLE_NAME = 'rate_card' THEN
+      starts := OLD.effective_from;
+    ELSE
+      SELECT effective_from INTO starts FROM rate_card WHERE id = OLD.card_id;
+    END IF;
+    IF starts > workspace_today() THEN
+      RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: prices that have come into force are history and cannot be changed' USING ERRCODE = 'P0001';
+  END IF;
+  IF TG_OP = 'DELETE' AND NOT is_app_session() AND archive_delete_allowed(TG_TABLE_NAME, to_jsonb(OLD)) THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: % is append-only', TG_TABLE_NAME USING ERRCODE = 'P0001';
+END $$;
 CREATE TRIGGER rate_card_append_only BEFORE UPDATE OR DELETE ON rate_card
-  FOR EACH ROW EXECUTE FUNCTION forbid_change();
+  FOR EACH ROW EXECUTE FUNCTION guard_rate_card_change();
 -- A menu is never changed in place. It is replaced (deleted and written again, in one transaction) while its month
 -- is still open: no consumer's month_close for it exists. Once a month is closed its menu is history.
 CREATE FUNCTION guard_menu_change() RETURNS trigger
@@ -812,7 +835,7 @@ CREATE TRIGGER menu_offer_append_only BEFORE UPDATE OR DELETE ON menu_offer
 CREATE TRIGGER menu_day_append_only BEFORE UPDATE OR DELETE ON menu_day
   FOR EACH ROW EXECUTE FUNCTION guard_menu_change();
 CREATE TRIGGER rate_price_append_only BEFORE UPDATE OR DELETE ON rate_price
-  FOR EACH ROW EXECUTE FUNCTION forbid_change();
+  FOR EACH ROW EXECUTE FUNCTION guard_rate_card_change();
 -- Rules are append-only, with one controlled exception: the version saved today may be replaced today (its rules
 -- and the month its billing rules start), so a small kitchen can correct what it just saved. Its day, its author
 -- and every earlier version stay as they are, and the audit trail keeps what it said before.
@@ -1945,8 +1968,10 @@ CREATE POLICY menu_day_admin_delete ON menu_day FOR DELETE USING (role_may('setu
 
 CREATE POLICY rate_card_read ON rate_card FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY rate_card_admin_insert ON rate_card FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
+CREATE POLICY rate_card_admin_delete ON rate_card FOR DELETE USING (role_may('setup.write') = 'all');
 CREATE POLICY rate_price_read ON rate_price FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY rate_price_admin_insert ON rate_price FOR INSERT WITH CHECK (role_may('setup.write') = 'all');
+CREATE POLICY rate_price_admin_delete ON rate_price FOR DELETE USING (role_may('setup.write') = 'all');
 
 CREATE POLICY holiday_read ON holiday FOR SELECT USING (app_role() IS NOT NULL);
 CREATE POLICY holiday_admin_write ON holiday FOR ALL
@@ -2112,8 +2137,8 @@ SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'person_service');
 SELECT grant_to_app('SELECT, INSERT, DELETE', 'menu');
 SELECT grant_to_app('SELECT, INSERT, DELETE', 'menu_offer');
 SELECT grant_to_app('SELECT, INSERT, DELETE', 'menu_day');
-SELECT grant_to_app('SELECT, INSERT', 'rate_card');
-SELECT grant_to_app('SELECT, INSERT', 'rate_price');
+SELECT grant_to_app('SELECT, INSERT, DELETE', 'rate_card');
+SELECT grant_to_app('SELECT, INSERT, DELETE', 'rate_price');
 SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'holiday');
 SELECT grant_to_app('SELECT, INSERT, UPDATE, DELETE', 'log_entry');
 SELECT grant_to_app('SELECT, INSERT, DELETE', 'plate_version');

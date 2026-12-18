@@ -218,8 +218,8 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await shot(page, info, "2-menu");
 
       await tab(page, "Prices").click();
-      await page.getByRole("button", { name: "Add prices" }).first().click();
-      const dlg = page.getByRole("dialog", { name: "Add prices" });
+      await page.getByRole("button", { name: "Change prices" }).first().click();
+      const dlg = page.getByRole("dialog", { name: "Change prices" });
       await pickDay(page, dlg.getByLabel("Applies from"), firstOfMonth());
       await dlg.getByLabel("Veg, per plate", { exact: true }).fill("150");
       await dlg.getByLabel("Non Veg, per plate").fill("170");
@@ -228,7 +228,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await dlg.getByLabel("Monthly fee").fill("40");
       await expect(dlg.getByText("Different price in a service")).toHaveCount(0);
       await expectAccessible(page, "prices dialog");
-      await dlg.getByRole("button", { name: "Add prices" }).click();
+      await dlg.getByRole("button", { name: "Save prices" }).click();
       await expect(page.getByRole("main").getByText("₹150").first()).toBeVisible();
       await shot(page, info, "2-prices");
 

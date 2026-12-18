@@ -56,7 +56,7 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
     for (const step of ["People", "What you serve", "Menu"])
       await expect(page.getByRole("link", { name: new RegExp(`^${step}`) }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /^Prices/ })).toHaveCount(0);
-    await expect(page.getByText("Add prices to start billing.")).toHaveCount(0);
+    await expect(page.getByText("Change prices to start billing.")).toHaveCount(0);
     await expectAccessible(page, "new kitchen without money");
     await shot(page, info, "m1-new-kitchen");
   });

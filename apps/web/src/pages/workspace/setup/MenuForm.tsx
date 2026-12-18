@@ -10,16 +10,9 @@ import {
   DateField,
   FormField,
   InlineCreate,
-  PlateEditor,
   toast,
   useAppForm,
 } from "@/components/app";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -43,10 +36,10 @@ import {
   unservedDays,
   unservedWords,
 } from "../../../menuGrid.ts";
-import { type NewItemDraft, newItem, type PlateDraft, plateBody } from "../../../plates.ts";
+import { type NewItemDraft, newItem } from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
 import { ABOUT_DATE, aboutDate, FormModal } from "./parts.tsx";
-import { changedPrices, plateProblem, sameDraft, startDraft, typedPrices } from "./plateDrafts.ts";
+import { changedPrices, plateIn, typedPrices } from "./plateDrafts.ts";
 
 const NOT_SERVED = "not-served";
 
@@ -57,9 +50,9 @@ const menuSchema = z.object({
 
 /**
  * A new menu, and everything it needs, in one dialog: the day grid (each cell a meal picked or typed in place), the
- * plate of each meal on it (dishes, what may be swapped, the price or prices), and the extras each service offers. A
- * meal, dish or extra that does not exist yet is made where it is first needed and saved with the menu in one request,
- * so nothing sends the admin to another screen. A kitchen with one service sees one column and no service name.
+ * meals on it (what each holds, said in a line; a new one's unit and price), and the extras each service offers. A
+ * meal or extra that does not exist yet is made where it is first needed and saved with the menu in one request. What
+ * a meal holds is its plate, changed in one place only: Plate… on the meal. A new meal starts with none, one price. A kitchen with one service sees one column and no service name.
  * On a phone the grid is a card for each day, on a wide screen a table.
  */
 export function MenuForm({
@@ -92,20 +85,9 @@ export function MenuForm({
   const initial = useRef<Grid>(gridFrom(last, services, [...meals, ...addOns]));
   const [grid, setGrid] = useState<Grid>(initial.current);
   const [newItems, setNewItems] = useState<NewItemDraft[]>([]);
-  const [edited, setEdited] = useState<Record<string, PlateDraft>>({});
-  const [extraPrices, setExtraPrices] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState<string[]>([]);
-  // Each meal's plate as it starts, kept so the same draft (and its line keys) is shown until it is edited.
-  const starts = useRef(new Map<string, PlateDraft>());
-  const startOf = (id: string): PlateDraft => {
-    let d = starts.current.get(id);
-    if (!d) {
-      d = startDraft(boot.plates, id, start, boot.rateCard);
-      starts.current.set(id, d);
-    }
-    return d;
-  };
-  const draftOf = (id: string): PlateDraft => edited[id] ?? startOf(id);
+  // The prices typed for what the menu makes: a new meal's and a new extra's.
+  const [newPrices, setNewPrices] = useState<Record<string, string>>({});
+  const from = form.watch("from") || start;
 
   const ids = services.map((s) => s.id);
   const days = weekOrder(boot.workspace.locale.weekStart).filter((d) => working.includes(d));
@@ -139,7 +121,6 @@ export function MenuForm({
   const makeMeal = (name: string): string => {
     const made = newItem(refs, "meal", name);
     setNewItems([...newItems, made]);
-    setOpen((o) => [...o, made.ref]);
     return made.ref;
   };
   const makeExtra = (name: string): string => {
@@ -167,16 +148,15 @@ export function MenuForm({
     />
   );
 
-  /** Plates to send: every new meal's, and the plate of an existing meal only when it was changed. */
-  const sentPlates = onGrid.filter((id) => {
-    const e = edited[id];
-    return id.startsWith("new:") || (e !== undefined && !sameDraft(e, startOf(id)));
-  });
   const extraIds = [...new Set(Object.values(grid.extras).flat())];
-  const changed =
-    JSON.stringify(grid) !== JSON.stringify(initial.current) ||
-    newItems.length > 0 ||
-    sentPlates.length > 0;
+  const changed = JSON.stringify(grid) !== JSON.stringify(initial.current) || newItems.length > 0;
+  /** What a meal already made holds from the menu's date, in a line. */
+  const holds = (id: string): string => {
+    const lines = plateIn(boot.plates, id, from)?.lines ?? [];
+    return lines.length > 0
+      ? lines.map((l) => itemName(boot, l.dishId)).join(", ")
+      : "Just the meal, no dishes";
+  };
 
   return (
     <FormModal
@@ -195,44 +175,19 @@ export function MenuForm({
       changed={changed}
       onSubmit={async (v) => {
         if (words) throw new Error(words);
-        const bodies = [];
         const used = new Set<string>([...onGrid, ...extraIds]);
-        const typed: { itemId: string; serviceId: null; amount: number }[] = [];
-        for (const id of sentPlates) {
-          const draft = draftOf(id);
-          const problem = plateProblem(nameOf(id), id, draft, {
-            catalogue: boot.catalogue,
-            newItems,
-            withMoney,
-            card: boot.rateCard,
-          });
-          if (problem) throw new Error(problem);
-          const {
-            effectiveFrom: _from,
-            newItems: _n,
-            prices,
-            ...plate
-          } = plateBody(id, v.from, draft, { newItems, withMoney });
-          bodies.push(plate);
-          for (const l of plate.lines) {
-            used.add(l.dishId);
-            for (const s of l.swaps) used.add(s);
-          }
-          typed.push(...(prices ?? []));
-        }
+        // What the menu makes is billed from its first day, so it needs a price before it is saved.
+        const fresh = [...used].filter((x) => x.startsWith("new:"));
         if (withMoney) {
-          const fresh = extraIds.filter((x) => x.startsWith("new:"));
-          const missing = fresh.find((x) => typedPrices([x], extraPrices).length === 0);
-          if (missing) throw new Error(`${nameOf(missing)}: enter a price.`);
-          typed.push(...typedPrices(extraIds, extraPrices));
+          const missing = fresh.find((x) => typedPrices([x], newPrices).length === 0);
+          if (missing) throw new Error(`${nameOf(missing) || "The new meal"}: enter a price.`);
         }
         try {
           await postJson(
             `${ws.api}/menus`,
             menuBody(grid, ids, days, v.from, v.note, {
-              plates: bodies,
               newItems: newItems.filter((n) => used.has(n.ref)),
-              prices: withMoney ? changedPrices(typed, boot.rateCard) : [],
+              prices: withMoney ? changedPrices(typedPrices(fresh, newPrices), boot.rateCard) : [],
             }),
           );
         } catch (e) {
@@ -320,55 +275,38 @@ export function MenuForm({
       ) : null}
 
       {onGrid.length > 0 ? (
-        <section className="flex flex-col gap-2" aria-labelledby="plates-title">
-          <h3 id="plates-title" className="font-medium">
-            Plates on this menu
+        <section className="flex flex-col gap-2" aria-labelledby="meals-title">
+          <h3 id="meals-title" className="font-medium">
+            Meals on this menu
           </h3>
           <p className="text-sm text-muted-foreground">
-            {withMoney
-              ? "What each meal is made of and what it costs. A meal with no dishes is just one price."
-              : "What each meal is made of. A meal with no dishes is just a meal."}
+            What a meal holds is its plate: change it with Plate… on the meal, under What you serve.
+            A meal made here starts {withMoney ? "as one price" : "as just the meal"}, with no
+            dishes.
           </p>
-          <Accordion
-            multiple
-            className="rounded-lg border px-3"
-            value={open}
-            onValueChange={setOpen}
-          >
+          <ul className="flex flex-col divide-y rounded-lg border">
             {onGrid.map((id) => {
-              const isNew = id.startsWith("new:");
               const made = newItems.find((n) => n.ref === id);
-              const touched = sentPlates.includes(id);
-              return (
-                <AccordionItem key={id} value={id}>
-                  <AccordionTrigger>
-                    <span>
-                      {nameOf(id) || "New meal"}
-                      {isNew || touched ? (
-                        <span className="ml-2 font-normal text-muted-foreground">
-                          {isNew ? "new" : "changed"}
-                        </span>
-                      ) : null}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="flex flex-col gap-3">
-                    {made ? <InlineCreate item={made} onChange={change} /> : null}
-                    <PlateEditor
-                      mealId={id}
-                      mealName={nameOf(id) || "this meal"}
-                      catalogue={boot.catalogue}
-                      today={boot.today}
-                      draft={draftOf(id)}
-                      onDraft={(next) => setEdited({ ...edited, [id]: next })}
-                      newItems={newItems}
-                      onNewItems={setNewItems}
-                      withMoney={withMoney}
-                    />
-                  </AccordionContent>
-                </AccordionItem>
+              return made ? (
+                <li key={id} className="p-3">
+                  <InlineCreate
+                    item={made}
+                    onChange={change}
+                    price={withMoney ? (newPrices[id] ?? "") : undefined}
+                    onPrice={withMoney ? (v) => setNewPrices({ ...newPrices, [id]: v }) : undefined}
+                  />
+                </li>
+              ) : (
+                <li
+                  key={id}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-3 text-sm"
+                >
+                  <span className="font-medium">{nameOf(id)}</span>
+                  <span className="text-muted-foreground">{holds(id)}</span>
+                </li>
               );
             })}
-          </Accordion>
+          </ul>
         </section>
       ) : null}
 
@@ -396,8 +334,8 @@ export function MenuForm({
             key={n.ref}
             item={n}
             onChange={change}
-            price={withMoney ? (extraPrices[n.ref] ?? "") : undefined}
-            onPrice={withMoney ? (v) => setExtraPrices({ ...extraPrices, [n.ref]: v }) : undefined}
+            price={withMoney ? (newPrices[n.ref] ?? "") : undefined}
+            onPrice={withMoney ? (v) => setNewPrices({ ...newPrices, [n.ref]: v }) : undefined}
             onRemove={() => {
               setNewItems(newItems.filter((x) => x.ref !== n.ref));
               setGrid({

@@ -186,13 +186,31 @@ describe("decisions, settlements, prices and rules never change", () => {
         (await dbError(rows(s.admin, `UPDATE ${table} SET ${key} = ${key}`))).code,
         `update ${table}`,
       ).toBe("42501");
-      // The admin replaces a menu by deleting it while its month is open (see the menu tests).
-      if (table !== "menu")
+      // The admin replaces a menu by deleting it while its month is open (see the menu tests), and takes back
+      // prices whose day is still ahead (below).
+      if (table !== "menu" && table !== "rate_card")
         expect((await dbError(rows(s.admin, `DELETE FROM ${table}`))).code, `delete ${table}`).toBe(
           "42501",
         );
     }
     expect((await dbError(rows(s.admin, `DELETE FROM policy_version`))).code).toBe("42501");
+  });
+
+  it("lets the admin take back prices only until their day, and nobody else", async () => {
+    // Prices in force are history, to the admin too.
+    for (const table of ["rate_price", "rate_card"])
+      expect((await dbError(rows(s.admin, `DELETE FROM ${table}`))).message, table).toContain(
+        "ALIMENTATION_IMMUTABLE",
+      );
+    const later = randomUUID();
+    await rows(s.admin, `INSERT INTO rate_card (id, effective_from) VALUES ($1, '2099-01-01')`, [
+      later,
+    ]);
+    const takeBack = (who: Parameters<typeof asActor>[1]) =>
+      rows(who, "DELETE FROM rate_card WHERE id = $1 RETURNING id", [later]);
+    expect(await takeBack(s.supplier)).toEqual([]);
+    expect(await takeBack(s.janvi)).toEqual([]);
+    expect(await takeBack(s.admin)).toEqual([{ id: later }]);
   });
 
   it("refuses them from the owner too, by trigger, so the rule holds even if a privilege is widened", async () => {

@@ -1517,28 +1517,104 @@ export class WorkspaceService {
     this.requireMoney();
     this.assertWritable();
     this.mustBeAdmin(actor);
+    return this.run(actor, async (tx, load) => this.writeRateCard(tx, actor, await load(), input));
+  }
+
+  /**
+   * Prices whose day is still ahead, written again as `input` (which may start on another day): until that day
+   * nothing was billed by them. Prices in force are history; a change to them is a new card from a later day.
+   */
+  async changeRateCard(
+    actor: Actor,
+    id: string,
+    input: {
+      effectiveFrom: string;
+      prices: readonly PriceLine[];
+      monthlyFee: number;
+      note?: string | null;
+    },
+  ): Promise<{ id: string; warnings: Issue[] }> {
+    this.requireMoney();
+    this.assertWritable();
+    this.mustBeAdmin(actor);
     return this.run(actor, async (tx, load) => {
-      const data = await load();
-      const warnings = requireOk(checkRateCard(prepare(data), input));
-      const id = crypto.randomUUID();
-      await tx.query(
-        `INSERT INTO rate_card (id, effective_from, monthly_fee, note, created_by) VALUES ($1,$2,$3,$4,$5)`,
-        [id, input.effectiveFrom, input.monthlyFee, input.note ?? null, actor.personId],
-      );
-      if (input.prices.length > 0)
-        await tx.query(
-          `INSERT INTO rate_price (card_id, item_id, service_id, amount, portions)
-           SELECT $1, i, s, a, p::jsonb FROM unnest($2::uuid[], $3::uuid[], $4::bigint[], $5::text[]) AS t(i, s, a, p)`,
-          [
-            id,
-            input.prices.map((l) => l.itemId),
-            input.prices.map((l) => l.serviceId),
-            input.prices.map((l) => l.amount),
-            input.prices.map((l) => JSON.stringify(l.portions ?? [])),
-          ],
-        );
-      return { id, warnings };
+      const rest = await this.takeBackRateCard(tx, await load(), id);
+      return this.writeRateCard(tx, actor, rest, input);
     });
+  }
+
+  /**
+   * Takes back prices whose day is still ahead. The card before them then runs on in their place, so it must price
+   * what is served over those days too.
+   */
+  async removeRateCard(actor: Actor, id: string): Promise<void> {
+    this.requireMoney();
+    this.assertWritable();
+    this.mustBeAdmin(actor);
+    await this.run(actor, async (tx, load) => {
+      const data = await load();
+      const gone = data.rateCards.find((c) => c.id === id);
+      if (!gone) throw notFound("Prices");
+      const rest = await this.takeBackRateCard(tx, data, id);
+      const before = rest.rateCards
+        .filter((c) => c.effectiveFrom < gone.effectiveFrom)
+        .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))[0];
+      if (before) {
+        const short = checkRateCard(prepare(rest), before).find((i) => i.code === "UNPRICED_ITEM");
+        if (short)
+          throw invalid(
+            `The prices from ${before.effectiveFrom} would then run on, and they leave something unpriced. ${short.message}`,
+            [short],
+          );
+      }
+    });
+  }
+
+  /** Deletes a card that has not begun, and says what the kitchen's data is without it. */
+  private async takeBackRateCard(tx: Tx, data: EngineData, id: string): Promise<EngineData> {
+    const card = data.rateCards.find((c) => c.id === id);
+    if (!card) throw notFound("Prices");
+    if (card.effectiveFrom <= this.local().date)
+      throw new ApiError(
+        409,
+        "conflict",
+        "These prices are in force already, so they are history. Add new prices from a later day instead.",
+      );
+    await tx.query("DELETE FROM rate_price WHERE card_id = $1", [id]);
+    await tx.query("DELETE FROM rate_card WHERE id = $1", [id]);
+    return { ...data, rateCards: data.rateCards.filter((c) => c.id !== id) };
+  }
+
+  private async writeRateCard(
+    tx: Tx,
+    actor: Actor,
+    data: EngineData,
+    input: {
+      effectiveFrom: string;
+      prices: readonly PriceLine[];
+      monthlyFee: number;
+      note?: string | null;
+    },
+  ): Promise<{ id: string; warnings: Issue[] }> {
+    const warnings = requireOk(checkRateCard(prepare(data), input));
+    const id = crypto.randomUUID();
+    await tx.query(
+      `INSERT INTO rate_card (id, effective_from, monthly_fee, note, created_by) VALUES ($1,$2,$3,$4,$5)`,
+      [id, input.effectiveFrom, input.monthlyFee, input.note ?? null, actor.personId],
+    );
+    if (input.prices.length > 0)
+      await tx.query(
+        `INSERT INTO rate_price (card_id, item_id, service_id, amount, portions)
+         SELECT $1, i, s, a, p::jsonb FROM unnest($2::uuid[], $3::uuid[], $4::bigint[], $5::text[]) AS t(i, s, a, p)`,
+        [
+          id,
+          input.prices.map((l) => l.itemId),
+          input.prices.map((l) => l.serviceId),
+          input.prices.map((l) => l.amount),
+          input.prices.map((l) => JSON.stringify(l.portions ?? [])),
+        ],
+      );
+    return { id, warnings };
   }
 
   async listMenus(actor: Actor): Promise<MenuVersion[]> {

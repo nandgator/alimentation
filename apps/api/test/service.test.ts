@@ -148,6 +148,37 @@ describe("the spec, end to end: database, row-level security, encryption and eng
         .code,
     ).toBe("invalid");
   });
+
+  it("changes or takes back prices only until their day: those in force are history", async () => {
+    const cards = async () => await fx.svc.listRateCards(fx.admin);
+    const nov = (await cards()).find((c) => c.effectiveFrom === "2026-11-01")!;
+    const again = card(ids, "2026-11-01", { veg: rupees(1), nonVeg: rupees(1) });
+    expect((await thrown(fx.svc.changeRateCard(fx.admin, nov.id, again))).status).toBe(409);
+    expect((await thrown(fx.svc.removeRateCard(fx.admin, nov.id))).status).toBe(409);
+
+    const { id: dec } = await fx.svc.addRateCard(
+      fx.admin,
+      card(ids, "2026-12-01", { veg: rupees(170), nonVeg: rupees(190) }),
+    );
+    // Only the admin, and the change takes the old card's place: one card on that day, with the new price.
+    expect(
+      (await thrown(fx.svc.removeRateCard({ personId: janvi.personId, role: "consumer" }, dec)))
+        .status,
+    ).toBe(403);
+    const { id: changed } = await fx.svc.changeRateCard(
+      fx.admin,
+      dec,
+      card(ids, "2026-12-01", { veg: rupees(175), nonVeg: rupees(190) }),
+    );
+    const december = (await cards()).filter((c) => c.effectiveFrom === "2026-12-01");
+    expect(december.map((c) => c.id)).toEqual([changed]);
+    expect(december[0]!.prices.find((l) => l.itemId === ids.veg)?.amount).toBe(rupees(175));
+
+    await fx.svc.removeRateCard(fx.admin, changed);
+    expect((await cards()).map((c) => c.effectiveFrom)).not.toContain("2026-12-01");
+    // And November's prices stand as they were.
+    expect((await cards()).find((c) => c.id === nov.id)).toEqual(nov);
+  });
 });
 
 describe("paying: claim, confirm, dispute, reverse", () => {
