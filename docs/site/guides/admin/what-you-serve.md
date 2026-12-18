@@ -34,11 +34,12 @@ takes parts shows its totals in the prep as they are, such as "Rice 3½". It wor
 kitchen that keeps no money. You can switch parts on at any time; once something has been recorded
 in parts it cannot go back to whole units.
 
-The kind, the unit and the largest number **cannot be changed** after the item is made. The name
-can. If the food is different, make a new item: _"new food means a new item"_. Names are not shared
-between kinds: one name cannot be both a meal and a dish.
+The kind, the unit and the largest number **cannot be changed** after the item is made: **Edit…** in
+an item's menu opens the same form with them greyed out. The name, the diet and parts can be changed
+there. If the food is different, make a new item: _"new food means a new item"_. Names are not
+shared between kinds: one name cannot be both a meal and a dish.
 
-> [!TIP] **Rename** fixes a typo or a better name. Old bills and the History show the current name,
+> [!TIP] A new name fixes a typo or reads better. Old bills and the History show the current name,
 > and the amounts do not change, because they follow the item, not its name. **Retire** takes an
 > item out of the pickers from today. Nothing is ever deleted, so a bill from last year can still
 > say what it was for.
@@ -103,8 +104,8 @@ can rename diets, retire them and bring them back. Until a kitchen has a diet, a
 without one and nothing asks for it.
 
 A meal or dish carries one diet, chosen when it is added (once there are diets) and changed later
-with **Change diet…**. An extra may have one or none. Each person has a diet too, set under
-**People** (or none).
+with **Edit…**. An extra may have one or none. Each person has a diet too, set under **People** (or
+none).
 
 When a plate offers a swap, the person is served the one that has their diet without asking. If the
 dish on the plate is already their diet, or no option is, they get the plate as it is. A change they
@@ -113,9 +114,10 @@ all follow the plate they are served.
 
 ## Services
 
-A **service** is a time of day you serve: Lunch, or Breakfast, Lunch and Dinner. A kitchen needs
-one. Open **What you serve** and use **Add a service**; you can rename or retire a service like an
-item.
+A **service** is a time of day you serve: Lunch, or Breakfast, Lunch and Dinner. A kitchen needs one
+before it has a menu. Open **What you serve** and use **Add a service**; **Edit…** renames it, and
+you can retire any service, the last one too, once no menu or special uses it. How a service counts
+people cannot be changed after it is added.
 
 A kitchen with one service shows no service controls anywhere: not in the menu, not in the log, not
 on People. They appear when you add a second service.

@@ -68,6 +68,8 @@ export interface FormDialogProps {
   submitting?: boolean;
   submitDisabled?: boolean;
   cancelLabel?: string;
+  /** Buttons for other things to do with what the form is about, on the left of the footer (Retire, say). */
+  leading?: ReactNode;
   /** True when the form has unsaved changes: closing then asks "Discard changes?". */
   dirty?: boolean;
   /** Called after the person confirms discarding, before the dialog closes. Reset the form here. */
@@ -112,6 +114,7 @@ export function FormDialog({
   submitting = false,
   submitDisabled = false,
   cancelLabel = "Cancel",
+  leading,
   dirty = false,
   onDiscard,
   focusTitle = false,
@@ -197,6 +200,7 @@ export function FormDialog({
   const footer = (
     // design: the footer keeps clear of the home indicator, which only the browser can measure
     <div className="flex flex-row items-center justify-end gap-2 border-t bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {leading ? <div className="mr-auto flex flex-wrap items-center gap-2">{leading}</div> : null}
       {/* Cancel is a secondary button, beside the primary one on a phone too: two stacked bars cost a quarter of the screen. */}
       <Button type="button" variant="secondary" onClick={() => request(false)}>
         {cancelLabel}

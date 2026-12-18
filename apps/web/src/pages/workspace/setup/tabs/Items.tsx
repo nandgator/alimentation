@@ -6,7 +6,7 @@ import {
   type Service,
 } from "@alimentation/core";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Controller } from "react-hook-form";
 import { z } from "zod";
 import { api, getJson, postJson } from "@/api";
@@ -69,7 +69,6 @@ type Target =
 
 const pathOf = (t: Target) =>
   t.what === "service" ? "services" : t.what === "diet" ? "diets" : "catalogue";
-const nameMax = (t: Target) => (t.what === "service" ? 40 : t.what === "diet" ? 30 : 60);
 const NAME_FIELD = { [ABOUT_NAME]: "name" } as const;
 
 /** What a row's badge says, in words and not in colour alone. */
@@ -82,14 +81,33 @@ function Standing({ row, today }: { row: { archivedOn: string | null }; today: s
   return <StatusBadge status="disabled" label={`Retired ${date(s.on)}`} />;
 }
 
+/** The buttons for the other things to do with a row, drawn in the footer of its edit form. They wait for a saved form. */
+type Footer = (dirty: boolean) => ReactNode;
+
 const nameRule = (max: number) =>
   z.string().trim().min(1, "Enter a name").max(max, `Use ${max} characters or fewer`);
 
-/** A new service, such as lunch or dinner. */
-function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+/** A new service, such as lunch or dinner; or, given its row, that service with its name open to change. */
+function ServiceForm({
+  row,
+  footer,
+  onClose,
+  onDone,
+}: {
+  row?: Service;
+  footer?: Footer;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const ws = useWorkspace();
   const form = useAppForm(
     z.object({ name: z.string(), mode: z.enum(["everyone", "request"]) }).superRefine((v, ctx) => {
+      if (row) {
+        const r = nameRule(40).safeParse(v.name);
+        if (!r.success)
+          ctx.addIssue({ code: "custom", path: ["name"], message: r.error.issues[0]?.message });
+        return;
+      }
       const names = serviceNames(v.name);
       if (names.length === 0)
         ctx.addIssue({ code: "custom", path: ["name"], message: "Enter a name." });
@@ -100,19 +118,37 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
           message: "Keep each name to 40 characters or fewer.",
         });
     }),
-    { name: "", mode: "everyone" as const },
+    { name: row?.name ?? "", mode: row?.mode ?? ("everyone" as const) },
   );
   const count = serviceNames(form.watch("name")).length;
   return (
     <FormModal
       form={form}
-      title={count > 1 ? "Add services" : "Add a service"}
-      description="A service is a time of day you serve, such as Breakfast, Lunch or Dinner. Everyone already in the kitchen takes it from the first of this month. You can change who takes what under People."
-      submitLabel={count > 1 ? `Add ${count} services` : "Add service"}
-      busyLabel="Adding…"
+      title={row ? `Edit ${row.name}` : count > 1 ? "Add services" : "Add a service"}
+      description={
+        row
+          ? "The new name shows everywhere, in past months too. Bills do not change: they follow the service, not its name."
+          : "A service is a time of day you serve, such as Breakfast, Lunch or Dinner. Everyone already in the kitchen takes it from the first of this month. You can change who takes what under People."
+      }
+      submitLabel={row ? "Save" : count > 1 ? `Add ${count} services` : "Add service"}
+      busyLabel={row ? "Saving…" : "Adding…"}
       onClose={onClose}
       serverFields={NAME_FIELD}
+      leading={footer?.(form.formState.isDirty)}
       onSubmit={async ({ name, mode }) => {
+        if (row) {
+          const next = name.trim();
+          if (next !== row.name) {
+            try {
+              await api.patch(`${ws.api}/services/${row.id}`, { name: next });
+            } catch (e) {
+              throw aboutName(e);
+            }
+            toast.success(`Renamed to ${next}.`);
+            onDone();
+          }
+          return;
+        }
         const names = serviceNames(name);
         const added: string[] = [];
         for (const one of names) {
@@ -136,15 +172,20 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
       <FormField
         name="name"
         label="Name"
-        description="For example Breakfast, Lunch or Dinner. To add several at once, separate them with commas: Breakfast, Lunch, Dinner."
+        description={
+          row
+            ? undefined
+            : "For example Breakfast, Lunch or Dinner. To add several at once, separate them with commas: Breakfast, Lunch, Dinner."
+        }
       >
-        {(f) => <Input {...f} autoComplete="off" />}
+        {(f) => <Input {...f} maxLength={row ? 40 : undefined} autoComplete="off" />}
       </FormField>
       <GroupField label="Who is counted">
         {(labelId) => (
           <RadioGroup
             aria-labelledby={labelId}
             className="grid gap-2 sm:grid-cols-2"
+            disabled={row !== undefined}
             value={form.watch("mode")}
             onValueChange={(v) => form.setValue("mode", v as "everyone" | "request")}
           >
@@ -156,12 +197,16 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
             <CheckKind
               value="request"
               title="Only on request"
-              hint="Nobody is counted until they, the cook or you add them for a day."
+              hint="Nobody is counted on a day unless they, the cook or you add them for that day."
             />
           </RadioGroup>
         )}
       </GroupField>
-      <p className="text-sm text-muted-foreground">This choice cannot be changed later.</p>
+      <p className="text-sm text-muted-foreground">
+        {row
+          ? "This choice was fixed when the service was added."
+          : "This choice cannot be changed later."}
+      </p>
     </FormModal>
   );
 }
@@ -169,32 +214,52 @@ function AddService({ onClose, onDone }: { onClose: () => void; onDone: () => vo
 /** What a kitchen in India most often names its diets; offered, never added for it. */
 const DIET_SUGGESTIONS = ["Veg", "Non Veg", "Jain", "Egg"];
 
-/** A new diet, such as Jain or Egg. */
-function AddDiet({
+/** A new diet, such as Jain or Egg; or, given its row, that diet with its name open to change. */
+function DietForm({
+  row,
   have,
+  footer,
   onClose,
   onDone,
 }: {
+  row?: DietTag;
+  footer?: Footer;
   /** The names the kitchen already has, so a suggestion is not offered twice. */
   have: readonly string[];
   onClose: () => void;
   onDone: () => void;
 }) {
   const ws = useWorkspace();
-  const form = useAppForm(z.object({ name: nameRule(30) }), { name: "" });
+  const form = useAppForm(z.object({ name: nameRule(30) }), { name: row?.name ?? "" });
   const suggestions = DIET_SUGGESTIONS.filter(
     (n) => !have.some((h) => h.toLowerCase() === n.toLowerCase()),
   );
   return (
     <FormModal
       form={form}
-      title="Add a diet"
-      description="A diet such as Jain or Egg. Meals and dishes carry one, and each person has one, so a plate that offers a swap in their diet serves it without being asked."
-      submitLabel="Add diet"
-      busyLabel="Adding…"
+      title={row ? `Edit ${row.name}` : "Add a diet"}
+      description={
+        row
+          ? "The new name shows everywhere, in past months too."
+          : "A diet such as Jain or Egg. Meals and dishes carry one, and each person has one, so a plate that offers a swap in their diet serves it without being asked."
+      }
+      submitLabel={row ? "Save" : "Add diet"}
+      busyLabel={row ? "Saving…" : "Adding…"}
       onClose={onClose}
       serverFields={NAME_FIELD}
+      leading={footer?.(form.formState.isDirty)}
       onSubmit={async ({ name }) => {
+        if (row) {
+          if (name.trim() === row.name) return;
+          try {
+            await api.patch(`${ws.api}/diets/${row.id}`, { name: name.trim() });
+          } catch (e) {
+            throw aboutName(e);
+          }
+          toast.success(`Renamed to ${name.trim()}.`);
+          onDone();
+          return;
+        }
         try {
           await postJson(`${ws.api}/diets`, { name });
         } catch (e) {
@@ -207,7 +272,7 @@ function AddDiet({
       <FormField name="name" label="Name">
         {(f) => <Input {...f} maxLength={30} autoComplete="off" />}
       </FormField>
-      {suggestions.length > 0 ? (
+      {!row && suggestions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Suggestions">
           <span className="text-sm text-muted-foreground">Suggestions</span>
           {suggestions.map((n) => (
@@ -223,47 +288,6 @@ function AddDiet({
           ))}
         </div>
       ) : null}
-    </FormModal>
-  );
-}
-
-/** The diet of a meal or dish. */
-function ChangeDiet({
-  item,
-  diets,
-  onClose,
-  onDone,
-}: {
-  item: CatalogueItemDto;
-  diets: readonly DietTag[];
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const ws = useWorkspace();
-  const optional = item.kind === "addon";
-  const form = useAppForm(
-    z.object({ dietId: optional ? z.string() : z.string().min(1, "Choose a diet") }),
-    { dietId: item.dietId ?? "" },
-  );
-  return (
-    <FormModal
-      form={form}
-      title={`Diet of ${item.name}`}
-      description={
-        optional
-          ? "An extra is asked for by name, so its diet only says what it is."
-          : "Plates already made keep their dishes. A person on this diet is served it where a plate offers it."
-      }
-      submitLabel="Save"
-      busyLabel="Saving…"
-      onClose={onClose}
-      onSubmit={async ({ dietId }) => {
-        await api.patch(`${ws.api}/catalogue/${item.id}`, { dietId: dietId || null });
-        toast.success(`${item.name} saved.`);
-        onDone();
-      }}
-    >
-      <DietField diets={diets} optional={optional} />
     </FormModal>
   );
 }
@@ -339,37 +363,64 @@ const KINDS: { value: ItemKind; title: string; hint: string; unit: string }[] = 
 
 const kindWord = (k: ItemKind) => KINDS.find((x) => x.value === k)?.title ?? k;
 
-/** A new meal or add-on. Its kind, unit and largest quantity are fixed once it is made. */
-function AddItem({
+/**
+ * A new meal, dish or extra; or, given its row, that item with what can change open: its name, its diet, and whether
+ * it is taken in parts. Its kind, unit and largest quantity are fixed once it is made, and are shown as they are.
+ */
+function ItemForm({
+  row,
   diets,
+  footer,
   onClose,
   onDone,
 }: {
+  row?: CatalogueItemDto;
+  footer?: Footer;
   diets: readonly DietTag[];
   onClose: () => void;
   onDone: () => void;
 }) {
   const ws = useWorkspace();
   const form = useAppForm(itemSchema(diets.length > 0), {
-    kind: "meal",
-    name: "",
-    unit: DEFAULT_NEW.meal.unit,
-    maxQty: String(DEFAULT_NEW.addon.maxQty),
-    fractions: false,
-    dietId: "",
+    kind: row?.kind ?? "meal",
+    name: row?.name ?? "",
+    unit: row?.unit ?? DEFAULT_NEW.meal.unit,
+    maxQty: String(row?.maxQty ?? DEFAULT_NEW.addon.maxQty),
+    fractions: row?.fractions ?? false,
+    dietId: row?.dietId ?? "",
   });
   const kind = form.watch("kind");
   return (
     <FormModal
       form={form}
-      title="Add an item"
+      title={row ? `Edit ${row.name}` : "Add an item"}
       size="wide"
-      description="Its kind, counted-in unit and largest quantity cannot be changed later. Its name can. A dish and a meal cannot share a name."
-      submitLabel="Add item"
-      busyLabel="Adding…"
+      description={
+        row
+          ? "Its kind, counted-in unit and largest quantity were fixed when it was added. The new name shows everywhere, in past months too; bills follow the item, not its name."
+          : "Its kind, counted-in unit and largest quantity cannot be changed later. Its name can. A dish and a meal cannot share a name."
+      }
+      submitLabel={row ? "Save" : "Add item"}
+      busyLabel={row ? "Saving…" : "Adding…"}
       onClose={onClose}
       serverFields={NAME_FIELD}
+      leading={footer?.(form.formState.isDirty)}
       onSubmit={async (v) => {
+        if (row) {
+          const change: { name?: string; dietId?: string | null; fractions?: boolean } = {};
+          if (v.name.trim() !== row.name) change.name = v.name.trim();
+          if (v.dietId !== (row.dietId ?? "")) change.dietId = v.dietId || null;
+          if (row.kind !== "meal" && v.fractions !== row.fractions) change.fractions = v.fractions;
+          if (Object.keys(change).length === 0) return;
+          try {
+            await api.patch(`${ws.api}/catalogue/${row.id}`, change);
+          } catch (e) {
+            throw aboutName(e);
+          }
+          toast.success(`${v.name.trim()} saved.`);
+          onDone();
+          return;
+        }
         try {
           await postJson(`${ws.api}/catalogue`, {
             kind: v.kind,
@@ -391,6 +442,7 @@ function AddItem({
           <RadioGroup
             aria-labelledby={labelId}
             className="grid gap-2 sm:grid-cols-3"
+            disabled={row !== undefined}
             value={kind}
             onValueChange={(v) => {
               const next = v as ItemKind;
@@ -403,7 +455,13 @@ function AddItem({
             }}
           >
             {KINDS.map((k) => (
-              <CheckKind key={k.value} value={k.value} title={k.title} hint={k.hint} />
+              <CheckKind
+                key={k.value}
+                value={k.value}
+                title={k.title}
+                hint={k.hint}
+                disabled={row !== undefined}
+              />
             ))}
           </RadioGroup>
         )}
@@ -413,7 +471,7 @@ function AddItem({
       </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField name="unit" label="Counted in" description="For example plate, piece or cup.">
-          {(f) => <Input {...f} maxLength={20} autoComplete="off" />}
+          {(f) => <Input {...f} maxLength={20} autoComplete="off" disabled={row !== undefined} />}
         </FormField>
         {kind !== "meal" ? (
           <FormField
@@ -425,7 +483,7 @@ function AddItem({
                 : "The most one entry may ask for, from 1 to 99."
             }
           >
-            {(f) => <CountInput {...f} maxLength={2} />}
+            {(f) => <CountInput {...f} maxLength={2} disabled={row !== undefined} />}
           </FormField>
         ) : null}
         {diets.length > 0 ? <DietField diets={diets} optional={kind === "addon"} /> : null}
@@ -459,58 +517,29 @@ function AddItem({
 }
 
 /** One radio choice drawn as a row you can press anywhere on. */
-function CheckKind({ value, title, hint }: { value: string; title: string; hint: string }) {
+function CheckKind({
+  value,
+  title,
+  hint,
+  disabled,
+}: {
+  value: string;
+  title: string;
+  hint: string;
+  disabled?: boolean;
+}) {
   const id = `kind-${value}`;
   return (
     <label
       htmlFor={id}
-      className="flex h-full cursor-pointer items-start gap-3 rounded-lg border p-2.5 has-data-checked:border-primary/40 has-data-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+      className="flex h-full cursor-pointer items-start gap-3 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 rounded-lg border p-2.5 has-data-checked:border-primary/40 has-data-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
     >
-      <RadioGroupItem id={id} value={value} />
+      <RadioGroupItem id={id} value={value} disabled={disabled} />
       <FieldContent>
         <FieldTitle>{title}</FieldTitle>
         <FieldDescription>{hint}</FieldDescription>
       </FieldContent>
     </label>
-  );
-}
-
-function Rename({
-  target,
-  onClose,
-  onDone,
-}: {
-  target: Target;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const ws = useWorkspace();
-  const form = useAppForm(z.object({ name: nameRule(nameMax(target)) }), {
-    name: target.row.name,
-  });
-  return (
-    <FormModal
-      form={form}
-      title={`Rename ${target.row.name}`}
-      description="The new name shows everywhere, in past months too. Bills do not change: they follow the item, not its name."
-      submitLabel="Rename"
-      busyLabel="Renaming…"
-      onClose={onClose}
-      serverFields={NAME_FIELD}
-      onSubmit={async ({ name }) => {
-        try {
-          await api.patch(`${ws.api}/${pathOf(target)}/${target.row.id}`, { name });
-        } catch (e) {
-          throw aboutName(e);
-        }
-        toast.success(`Renamed to ${name}.`);
-        onDone();
-      }}
-    >
-      <FormField name="name" label="Name">
-        {(f) => <Input {...f} maxLength={nameMax(target)} autoComplete="off" />}
-      </FormField>
-    </FormModal>
   );
 }
 
@@ -719,21 +748,7 @@ export function ItemsTab() {
   const { boot } = ws;
   const items = useLoad(() => getJson<CatalogueItemDto[]>(`${ws.api}/catalogue`), ws.api);
   const [adding, setAdding] = useState<"service" | "item" | "diet" | null>(null);
-  const [dietOf, setDietOf] = useState<CatalogueItemDto | null>(null);
-  const [rename, setRename] = useState<Target | null>(null);
-  const setParts = async (item: CatalogueItemDto) => {
-    try {
-      await api.patch(`${ws.api}/catalogue/${item.id}`, { fractions: !item.fractions });
-      toast.success(
-        item.fractions
-          ? `${item.name} is counted in whole units.`
-          : `${item.name} can be taken in parts.`,
-      );
-      done();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "That did not save.");
-    }
-  };
+  const [edit, setEdit] = useState<Target | null>(null);
   // A retired service or item (or one about to be) comes back as it was: the name is reserved for it, so this is the
   // way to use it again.
   const bringBack = async (target: Target) => {
@@ -837,6 +852,57 @@ export function ItemsTab() {
     { id: "status", header: "Status", cell: (d) => <Standing row={d} today={boot.today} /> },
   ];
 
+  /** What else can be done with a row, as buttons in its edit form: they wait until what was typed is saved or dropped. */
+  const footerOf =
+    (t: Target, canRetire: boolean): Footer =>
+    (dirty) => (
+      <>
+        {t.what === "item" && t.row.kind === "meal" && t.row.archivedOn === null ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ws.writable || dirty}
+            onClick={() => {
+              setEdit(null);
+              setPlate(t.row);
+            }}
+          >
+            Plate…
+          </Button>
+        ) : null}
+        {t.row.archivedOn !== null ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!ws.writable || dirty}
+            onClick={() => {
+              setEdit(null);
+              void bringBack(t);
+            }}
+          >
+            Bring back
+          </Button>
+        ) : null}
+        {canRetire ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="text-destructive"
+            disabled={!ws.writable || dirty}
+            onClick={() => {
+              setEdit(null);
+              if (t.what === "diet") void retireDiet(t.row);
+              else setRetire(t);
+            }}
+          >
+            {t.what === "diet" ? "Retire" : "Retire…"}
+          </Button>
+        ) : null}
+      </>
+    );
+  const canRetireRow = (t: Target) =>
+    t.row.archivedOn === null && (t.what !== "diet" || liveDiets.length > 1);
+
   const actions = (target: (row: never) => Target, canRetire: (row: never) => boolean) =>
     ((row: never) => (
       <>
@@ -848,27 +914,9 @@ export function ItemsTab() {
             Plate…
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem disabled={!ws.writable} onClick={() => setRename(target(row))}>
-          Rename
+        <DropdownMenuItem disabled={!ws.writable} onClick={() => setEdit(target(row))}>
+          Edit…
         </DropdownMenuItem>
-        {target(row).what === "item" ? (
-          <DropdownMenuItem
-            disabled={!ws.writable}
-            onClick={() => setDietOf(target(row).row as CatalogueItemDto)}
-          >
-            Change diet…
-          </DropdownMenuItem>
-        ) : null}
-        {target(row).what === "item" && (target(row).row as CatalogueItemDto).kind !== "meal" ? (
-          <DropdownMenuItem
-            disabled={!ws.writable}
-            onClick={() => void setParts(target(row).row as CatalogueItemDto)}
-          >
-            {(target(row).row as CatalogueItemDto).fractions
-              ? "Count in whole units only"
-              : "Allow parts (half, quarter)"}
-          </DropdownMenuItem>
-        ) : null}
         {target(row).row.archivedOn !== null ? (
           <DropdownMenuItem disabled={!ws.writable} onClick={() => void bringBack(target(row))}>
             Bring back
@@ -967,7 +1015,7 @@ export function ItemsTab() {
           rowLabel={(s) => s.name}
           rowActions={actions(
             (s: Service) => ({ what: "service", row: s }),
-            (s: Service) => s.archivedOn === null && liveServices.length > 1,
+            (s: Service) => s.archivedOn === null,
           )}
           mobile={{
             title: (s) => s.name,
@@ -1022,26 +1070,40 @@ export function ItemsTab() {
       </Section>
 
       {adding === "diet" ? (
-        <AddDiet have={diets.map((d) => d.name)} onClose={() => setAdding(null)} onDone={done} />
+        <DietForm have={diets.map((d) => d.name)} onClose={() => setAdding(null)} onDone={done} />
       ) : null}
-      {dietOf ? (
-        <ChangeDiet
-          key={dietOf.id}
-          item={dietOf}
-          diets={liveDiets}
-          onClose={() => setDietOf(null)}
-          onDone={() => {
-            setDietOf(null);
-            done();
-          }}
+      {adding === "service" ? <ServiceForm onClose={() => setAdding(null)} onDone={done} /> : null}
+      {adding === "item" ? (
+        <ItemForm diets={liveDiets} onClose={() => setAdding(null)} onDone={done} />
+      ) : null}
+      {edit?.what === "service" ? (
+        <ServiceForm
+          key={edit.row.id}
+          row={edit.row}
+          footer={footerOf(edit, canRetireRow(edit))}
+          onClose={() => setEdit(null)}
+          onDone={done}
         />
       ) : null}
-      {adding === "service" ? <AddService onClose={() => setAdding(null)} onDone={done} /> : null}
-      {adding === "item" ? (
-        <AddItem diets={liveDiets} onClose={() => setAdding(null)} onDone={done} />
+      {edit?.what === "diet" ? (
+        <DietForm
+          key={edit.row.id}
+          row={edit.row}
+          have={[]}
+          footer={footerOf(edit, canRetireRow(edit))}
+          onClose={() => setEdit(null)}
+          onDone={done}
+        />
       ) : null}
-      {rename ? (
-        <Rename key={rename.row.id} target={rename} onClose={() => setRename(null)} onDone={done} />
+      {edit?.what === "item" ? (
+        <ItemForm
+          key={edit.row.id}
+          row={edit.row}
+          diets={liveDiets}
+          footer={footerOf(edit, canRetireRow(edit))}
+          onClose={() => setEdit(null)}
+          onDone={done}
+        />
       ) : null}
       {plate ? (
         <PlateForm

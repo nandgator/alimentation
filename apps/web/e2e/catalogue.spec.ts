@@ -380,11 +380,11 @@ test("a rename shows everywhere and an item in use cannot be retired out from un
 }, info) => {
   const { slug } = await kitchen(page, `ren-${info.project.name}`, []);
   await page.goto(`/w/${slug}/setup/items`);
-  await rowAction(page, "Veg", "Rename");
-  const dlg = page.getByRole("dialog", { name: "Rename Veg" });
+  await rowAction(page, "Veg", "Edit");
+  const dlg = page.getByRole("dialog", { name: "Edit Veg" });
   await dlg.getByLabel("Name").fill("Dal thali");
   await expectAccessible(page, "rename");
-  await dlg.getByRole("button", { name: "Rename" }).click();
+  await dlg.getByRole("button", { name: "Save" }).click();
   await expect(dlg).toBeHidden();
   await expect(
     page.getByRole("main").getByText("Dal thali", { exact: true }).first(),

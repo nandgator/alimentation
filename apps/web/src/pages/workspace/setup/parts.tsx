@@ -265,6 +265,7 @@ export function FormModal<V extends FieldValues, O = V>({
   changed = false,
   focusTitle,
   size,
+  leading,
   children,
 }: {
   form: UseFormReturn<V, unknown, O>;
@@ -279,6 +280,8 @@ export function FormModal<V extends FieldValues, O = V>({
   changed?: boolean;
   focusTitle?: boolean;
   size?: "default" | "wide" | "sheet";
+  /** Other things to do with what the form is about, in the footer. */
+  leading?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
@@ -306,6 +309,7 @@ export function FormModal<V extends FieldValues, O = V>({
       dirty={form.formState.isDirty || changed}
       focusTitle={focusTitle}
       size={size}
+      leading={leading}
     >
       <AppForm
         id={formId}
