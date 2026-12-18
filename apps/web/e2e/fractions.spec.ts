@@ -79,7 +79,10 @@ test("a kitchen without money counts a part of an item: half a chapati is said a
   await test.step("whole units cannot be restored once something is recorded in parts", async () => {
     await page.goto(`/w/${slug}/setup/items`);
     await page.getByRole("button", { name: "Actions for Chapati" }).click();
-    await page.getByRole("menuitem", { name: /whole units only/ }).click();
-    await expect(page.getByText(/recorded in parts/).first()).toBeVisible();
+    await page.getByRole("menuitem", { name: /Edit/ }).click();
+    const edit = page.getByRole("dialog", { name: "Edit Chapati" });
+    await edit.getByRole("switch", { name: "Can be taken in parts" }).click();
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(edit.getByText(/cannot go back to whole units/)).toBeVisible();
   });
 });
