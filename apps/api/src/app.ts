@@ -516,6 +516,13 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   app.post("/auth/dev-login", async (c) => {
     if (!config.authDev) throw new ApiError(404, "not_found", "Not found.");
     const b = await parse(c, DevLogin);
+    // Asked on every step, the first too, so that without the code nothing is learnt, not even whether an account exists.
+    if (config.authDevCode !== null && !(await sameSecret(b.code ?? "", config.authDevCode)))
+      throw new ApiError(
+        403,
+        "bad_code",
+        "That sign-in code is not right. It is shown where the app was started.",
+      );
     // An address with no account and no name yet is only asked about: nobody is signed in, and nothing is made,
     // until the name comes with the second request. Otherwise a refresh in between would show a half-made account.
     if (b.name === undefined && !(await deps.control.accountByEmail(b.email.toLowerCase())))
@@ -545,6 +552,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     const a = c.get("account");
     const base = {
       authDev: config.authDev,
+      authDevCode: config.authDev && config.authDevCode !== null,
       signInWithProvider: !!deps.oidc,
       moneyAllowed: config.moneyAllowed,
     };

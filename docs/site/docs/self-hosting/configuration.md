@@ -33,6 +33,7 @@ first start and keeps them in the `instance` volume (see `INSTANCE_DIR`).
 | `OIDC_EMAIL_VERIFIED_CLAIM`                           | Which claim says the email is verified: `email_verified` (the default) or `xms_edov`, for [Microsoft Entra](/docs/self-hosting/sign-in-locally/#microsoft), which needs the address of one tenant as the issuer. |
 | `OPERATOR_EMAILS`                                     | Verified emails, comma separated, that may open `/operator` and the platform routes. Compared in lower case.                                                                                                     |
 | `AUTH_DEV`                                            | `1` signs anyone in with any email. For a trial and for tests. The server refuses it when `NODE_ENV=production`.                                                                                                 |
+| `AUTH_DEV_CODE`                                       | With `AUTH_DEV=1`, a code of at least 16 characters that the development sign-in then asks for, so that a trial on the internet (`dev/local.sh tunnel`) is not open to anyone who finds it.                      |
 
 Without a complete OIDC trio the server only starts when `AUTH_DEV=1`. In production that means it
 does not start without an identity provider.

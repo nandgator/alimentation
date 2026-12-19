@@ -32,6 +32,11 @@ const Env = z.object({
   OPERATOR_EMAILS: z.string().default(""),
   /** Development sign-in without an identity provider. Refused in production. */
   AUTH_DEV: z.enum(["0", "1"]).default("0"),
+  /**
+   * With AUTH_DEV=1, a code the development sign-in then asks for. Set when the development app is reachable from
+   * the internet (`dev/local.sh tunnel`): without it, anyone who found the address could sign in as anyone.
+   */
+  AUTH_DEV_CODE: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(16).optional()),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   /** Free-tier numbers, as JSON, to override the defaults when a host changes its terms. */
   FREE_LIMITS_JSON: z.string().optional(),
@@ -87,6 +92,8 @@ export interface Config {
   } | null;
   operators: Set<string>;
   authDev: boolean;
+  /** What the development sign-in asks for, when it asks for something. */
+  authDevCode: string | null;
   production: boolean;
   freeLimits: Limits;
   capacity: CapacityInputs;
@@ -158,6 +165,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
         .filter(Boolean),
     ),
     authDev: e.AUTH_DEV === "1",
+    authDevCode: e.AUTH_DEV_CODE ?? null,
     production,
     freeLimits,
     capacity: capacityInputs(freeLimits, stated),

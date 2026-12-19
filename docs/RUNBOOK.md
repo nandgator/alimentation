@@ -28,6 +28,7 @@ All settings are environment variables (Worker variables and secrets on Cloudfla
 | `INSTANCE_DIR`                                                  | Node only. With `PLACEMENT_ADMIN_URL`, the server makes its keys and control database on first start and keeps them here.                                                                                                                        |
 | `FREE_LIMITS_JSON`, `CAPACITY_JSON`, `HARD_CAP_FACTOR`          | Change the free-tier numbers when a host changes its terms. The meter, the home page and the capacity follow `FREE_LIMITS_JSON`; `CAPACITY_JSON` states the host's side, and `perWorkspaceRequestsPerDay` in it only if that is meant to differ. |
 | `AUTH_DEV`                                                      | `1` signs anyone in with any email. Refused when `NODE_ENV=production`.                                                                                                                                                                          |
+| `AUTH_DEV_CODE`                                                 | With `AUTH_DEV=1`, a code of at least 16 characters that the development sign-in then asks for. `dev/local.sh tunnel` sets one.                                                                                                                  |
 
 The same settings, with what the server refuses, are in the hosted documentation
 (`/docs/self-hosting/configuration/`); a test fails if a setting the server reads is missing from
@@ -72,12 +73,19 @@ on Docker or Podman.
 ```sh
 dev/local.sh up       # builds the server, the web app and the API reference, then runs them on http://localhost:8787 (Ctrl-C stops it)
 dev/local.sh dev      # live reload: the web app on http://localhost:5173, the API itself on :8787 (Ctrl-C stops them)
+dev/local.sh tunnel   # `up` at a temporary https address on the internet, for AI apps that connect from their makers' servers
 dev/local.sh down     # stops the Postgres container; its data is kept
 dev/local.sh reset    # removes the container and its volume, and forgets the keys
 ```
 
 It is a trial: `NODE_ENV=development`, `AUTH_DEV=1` (anyone signs in with any email) and
 `OPERATOR_EMAILS=you@example.com`, unless they are set in the environment, as can any setting above.
+
+`tunnel` needs the Cloudflare CLI, `cf`. It opens a `trycloudflare.com` address that lasts while it
+runs, starts the app with that address as `APP_ORIGIN`, and prints a sign-in code (`AUTH_DEV_CODE`):
+on the internet the development sign-in asks for it, or anyone who found the address could sign in
+as anyone. Open the app at the printed address, not at localhost. It serves the built app, not the
+live one, because the live one is hundreds of modules, each a round trip through the tunnel.
 Postgres is the container `alimentation-local-pg` on `127.0.0.1:55433` (`LOCAL_PG_PORT` moves it),
 its data in the volume of the same name; its password, and the keys and control database address the
 server makes on its first start, are in `dev/.state` (ignored by git). With `PLACEMENT_ADMIN_URL`

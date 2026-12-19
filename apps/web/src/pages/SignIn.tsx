@@ -20,12 +20,26 @@ const nameSchema = z.object({
   name: z.string().trim().min(1, "Enter your name").max(120, "Keep your name under 120 characters"),
 });
 
-type Step = { at: "email" } | { at: "name"; email: string };
+/** The email, and the sign-in code when the server asks for one. */
+const devSchema = (asksCode: boolean) =>
+  emailSchema.extend({
+    code: asksCode ? z.string().trim().min(1, "Enter the sign-in code") : z.string().optional(),
+  });
+
+type Step = { at: "email" } | { at: "name"; email: string; code?: string };
 
 /** The sign-in used while developing: any email, no password. Asks for a name only when the account has none. */
-function DevSignIn({ step, setStep }: { step: Step; setStep: (s: Step) => void }) {
+function DevSignIn({
+  step,
+  setStep,
+  asksCode,
+}: {
+  step: Step;
+  setStep: (s: Step) => void;
+  asksCode: boolean;
+}) {
   const { refresh } = useSession();
-  const emailForm = useAppForm(emailSchema, { email: "" });
+  const emailForm = useAppForm(devSchema(asksCode), { email: "", code: "" });
   const nameForm = useAppForm(nameSchema, { name: "" });
 
   if (step.at === "name")
@@ -33,7 +47,7 @@ function DevSignIn({ step, setStep }: { step: Step; setStep: (s: Step) => void }
       <AppForm
         form={nameForm}
         onSubmit={async (v) => {
-          await postJson("/auth/dev-login", { email: step.email, name: v.name });
+          await postJson("/auth/dev-login", { email: step.email, name: v.name, code: step.code });
           await refresh();
         }}
       >
@@ -61,17 +75,21 @@ function DevSignIn({ step, setStep }: { step: Step; setStep: (s: Step) => void }
     <AppForm
       form={emailForm}
       onSubmit={async (v) => {
+        const code = asksCode ? v.code : undefined;
         const r = await postJson<{ account: { name: string | null } }>("/auth/dev-login", {
           email: v.email,
+          code,
         });
         // A name is asked for only when the account has none yet; everyone else is in.
         if (r.account.name) await refresh();
-        else setStep({ at: "name", email: v.email });
+        else setStep({ at: "name", email: v.email, code });
       }}
     >
       <Alert>
         <AlertDescription>
-          Development sign-in: anyone can enter any email. It is off in production.
+          {asksCode
+            ? "Development sign-in over a tunnel: any email, with the code shown where the app was started."
+            : "Development sign-in: anyone can enter any email. It is off in production."}
         </AlertDescription>
       </Alert>
       <FormField name="email" label="Email" required>
@@ -86,6 +104,13 @@ function DevSignIn({ step, setStep }: { step: Step; setStep: (s: Step) => void }
           />
         )}
       </FormField>
+      {asksCode ? (
+        <FormField name="code" label="Sign-in code" required>
+          {(f) => (
+            <Input {...f} autoCapitalize="none" autoComplete="one-time-code" spellCheck={false} />
+          )}
+        </FormField>
+      ) : null}
       <SubmitButton busy="Signing in…" className="w-full">
         Continue
       </SubmitButton>
@@ -130,7 +155,9 @@ export function SignIn() {
                 Continue with your account
               </Button>
             ) : null}
-            {me?.authDev ? <DevSignIn step={step} setStep={setStep} /> : null}
+            {me?.authDev ? (
+              <DevSignIn step={step} setStep={setStep} asksCode={!!me.authDevCode} />
+            ) : null}
             {me === null ? (
               <>
                 <Alert variant="destructive">

@@ -4,6 +4,9 @@
 #
 #   dev/local.sh up       build, then run it on http://localhost:8787 (in the foreground; Ctrl-C stops it)
 #   dev/local.sh dev      the same with live reload, on http://localhost:5173 (the API itself on :8787)
+#   dev/local.sh tunnel   `up`, reachable from the internet at a temporary https address, so that apps that run on
+#                         their makers' servers (Claude, ChatGPT, Gemini, Le Chat) can connect to it. Needs the
+#                         Cloudflare CLI, cf. Sign-in then asks for a code, printed when it starts.
 #   dev/local.sh down     stop the Postgres container (its data is kept)
 #   dev/local.sh reset    remove it and forget everything (the database, the keys, the kitchens)
 #
@@ -32,7 +35,7 @@ REFERENCE_PORT="${REFERENCE_PORT:-8788}"
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 fail() { printf 'local: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is needed and was not found"; }
-usage() { echo "usage: dev/local.sh <up|dev|down|reset>" >&2; exit 2; }
+usage() { echo "usage: dev/local.sh <up|dev|tunnel|down|reset>" >&2; exit 2; }
 engine() { [ -n "${CONTAINER_ENGINE_READY:-}" ] || { source "$ROOT/scripts/containers.sh"; CONTAINER_ENGINE_READY=1; }; }
 
 pg_start() {
@@ -96,11 +99,31 @@ run_all() {
   trap stop_all EXIT
   trap 'exit 0' INT TERM HUP
 }
+# A temporary trycloudflare.com address in front of the given local one, which it sets as APP_ORIGIN: the app must
+# know its own address before it starts, so the tunnel comes first and says what it is. Development sign-in takes
+# any email, so on the internet it also asks for a code, made anew each start.
+tunnel_open() {
+  mkdir -p "$STATE"
+  : > "$STATE/tunnel.log"
+  start cf tunnels quick-start "$1" >"$STATE/tunnel.log" 2>&1
+  local url="" i
+  for ((i = 0; i < 60; i++)); do
+    url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$STATE/tunnel.log" | head -n 1 || true)"
+    [ -n "$url" ] && break
+    sleep 1
+  done
+  [ -n "$url" ] || { tail -n 20 "$STATE/tunnel.log" >&2; fail "the tunnel did not start (its log: $STATE/tunnel.log)"; }
+  export APP_ORIGIN="$url"
+  export AUTH_DEV_CODE="${AUTH_DEV_CODE:-$(openssl rand -hex 12)}"
+}
 
 cmd="${1:-}"
 case "$cmd" in
-  up)
+  up | tunnel)
+    # Through a tunnel the built app is the one served: it is a few files, where the live one is hundreds of
+    # modules, each a round trip over the internet.
     need node; need bun; need openssl
+    [ "$cmd" = tunnel ] && need cf
     cd "$ROOT"
     port_free "$PORT" "$APP_PORT" "$REFERENCE_PORT"
     [ -d node_modules ] || bun install --frozen-lockfile
@@ -110,14 +133,19 @@ case "$cmd" in
     bun run build:reference >/dev/null
     pg_start
     app_env
-    export APP_ORIGIN="${APP_ORIGIN:-http://localhost:$PORT}"
     run_all
+    [ "$cmd" = tunnel ] && tunnel_open "http://localhost:$PORT"
+    export APP_ORIGIN="${APP_ORIGIN:-http://localhost:$PORT}"
     start env PORT="$APP_PORT" node "$ROOT/apps/api/dist/node.mjs"
     start env PORT="$REFERENCE_PORT" node "$ROOT/apps/reference/serve.mjs"
     start env FRONT_PORT="$PORT" APP_URL="http://127.0.0.1:$APP_PORT" REFERENCE_URL="http://127.0.0.1:$REFERENCE_PORT" \
       node "$ROOT/dev/front.mjs"
     say "Alimentation on $APP_ORIGIN, the API reference on $APP_ORIGIN/reference/"
     say "(sign in with any email; $OPERATOR_EMAILS runs the instance). Ctrl-C stops it."
+    if [ "$cmd" = tunnel ]; then
+      say "Open it at that address, not localhost: sign-in is for it. An AI app connects to $APP_ORIGIN/mcp."
+      say "Sign-in code: $AUTH_DEV_CODE"
+    fi
     wait -n || true
     ;;
   dev)

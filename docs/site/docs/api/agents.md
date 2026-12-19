@@ -146,6 +146,8 @@ from their makers' servers, so the instance must be on https at a name the inter
 instance on `localhost`, `127.0.0.1`, a private address, a `.local` or `.test` name, or plain http
 cannot be reached by them (the page says so), and only Claude Code and VS Code, which run on the
 person's computer, can connect to it. A client document is also fetched only from a public address.
+To try them against a development copy, `dev/local.sh tunnel` puts it on a temporary https address
+(see the runbook).
 
 ## What stays with a person
 

@@ -229,6 +229,8 @@ export interface Me {
     maxWorkspaces: number | null;
   };
   authDev: boolean;
+  /** Development sign-in asks for the code printed where the app was started. */
+  authDevCode?: boolean;
   signInWithProvider: boolean;
   /** False where the instance allows no kitchen that tracks money (`MONEY_ALLOWED=0`). */
   moneyAllowed?: boolean;

@@ -218,6 +218,11 @@ export const ERROR_CODES: { status: number; code: string; meaning: string }[] = 
   },
   {
     status: 403,
+    code: "bad_code",
+    meaning: "Development sign-in asks for a code (AUTH_DEV_CODE), and it was missing or wrong.",
+  },
+  {
+    status: 403,
     code: "signup_closed",
     meaning: "This service is not taking new kitchens: its signup is closed.",
   },
@@ -805,7 +810,7 @@ export const OPERATIONS: Operation[] = [
     who: "Anyone, only when `AUTH_DEV=1`",
     open: true,
     description:
-      "Signs in as any email without an identity provider. The server refuses to start with `AUTH_DEV=1` when `NODE_ENV=production`, and the route answers 404 when it is off.",
+      "Signs in as any email without an identity provider. The server refuses to start with `AUTH_DEV=1` when `NODE_ENV=production`, and the route answers 404 when it is off. When it was started with `AUTH_DEV_CODE` (as `dev/local.sh tunnel` does), every request must carry that `code`, or it answers 403.",
     body: DevLogin,
     ok: {
       status: 200,
@@ -814,7 +819,7 @@ export const OPERATIONS: Operation[] = [
         account: object({ id: uuid(), email: string(), name: { type: ["string", "null"] } }),
       }),
     },
-    errors: [404],
+    errors: [403, 404],
   },
   {
     method: "post",
@@ -913,6 +918,10 @@ export const OPERATIONS: Operation[] = [
             },
           }),
           authDev: { type: "boolean", description: "Development sign-in is on." },
+          authDevCode: {
+            type: "boolean",
+            description: "Development sign-in asks for the code the server was started with.",
+          },
           signInWithProvider: { type: "boolean", description: "An identity provider is set up." },
         },
         ["account", "authDev", "signInWithProvider"],
@@ -3225,13 +3234,15 @@ function codesFor(op: Operation, status: number): string[] {
     case 401:
       return migrate ? only("bad_token") : only("signed_out");
     case 403:
-      return op.path === "/api/workspaces"
-        ? only("forbidden", "signup_closed", "invite_only", "money_not_allowed")
-        : op.path === "/api/waitlist"
-          ? only("signup_closed")
-          : op.path.endsWith("/move") || op.path === "/_migrate/receive"
-            ? only("forbidden", "money_not_allowed")
-            : only("forbidden");
+      return op.path === "/auth/dev-login"
+        ? only("bad_code")
+        : op.path === "/api/workspaces"
+          ? only("forbidden", "signup_closed", "invite_only", "money_not_allowed")
+          : op.path === "/api/waitlist"
+            ? only("signup_closed")
+            : op.path.endsWith("/move") || op.path === "/_migrate/receive"
+              ? only("forbidden", "money_not_allowed")
+              : only("forbidden");
     case 422: {
       const mine = op.path.includes("/retention");
       const base = all.filter(

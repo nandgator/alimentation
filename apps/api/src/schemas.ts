@@ -33,6 +33,8 @@ export const Money = z.number().int().min(0).max(10_000_000_000);
 export const DevLogin = z.object({
   email: z.string().email(),
   name: z.string().max(120).optional(),
+  /** The sign-in code, when the server was started with one (AUTH_DEV_CODE). */
+  code: z.string().max(200).optional(),
 });
 
 export const CreateWorkspace = z.object({

@@ -418,6 +418,29 @@ describe("who may do what, over HTTP", () => {
       await q.destroy();
     }
   });
+
+  it("over a tunnel, signs nobody in without the code, and says nothing about accounts either", async () => {
+    const code = "a-code-of-at-least-sixteen";
+    const q = await makePlatform({ AUTH_DEV_CODE: code });
+    try {
+      const c = q.anonymous();
+      expect((await c.get("/api/me")).json.authDevCode).toBe(true);
+      for (const sent of [undefined, "wrong-code-wrong-code"]) {
+        const r = await c.post("/auth/dev-login", {
+          email: "operator@example.org",
+          name: "Someone",
+          ...(sent ? { code: sent } : {}),
+        });
+        expect(r.status).toBe(403);
+        expect(r.json.error).toMatchObject({ code: "bad_code" });
+      }
+      expect((await c.get("/api/me")).json.account).toBeNull();
+      const ok = await c.post("/auth/dev-login", { email: "new@example.org", name: "New", code });
+      expect(ok.json.account).toMatchObject({ name: "New" });
+    } finally {
+      await q.destroy();
+    }
+  });
 });
 
 describe("[P1] one workspace cannot use up the others' requests", () => {
