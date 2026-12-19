@@ -191,7 +191,10 @@ test("a kitchen with three services has the controls, and each does what it says
     for (const sv of ["Lunch", "Dinner", "Breakfast"])
       await expect(tabs.getByRole("tab", { name: sv })).toBeVisible();
     await tabs.getByRole("tab", { name: "Dinner" }).click();
-    await expect(page.getByText(/^On the menu:/)).toBeVisible();
+    // The panel being left can still be on the page for a moment, so the one asked about is named.
+    await expect(
+      page.getByRole("tabpanel", { name: "Dinner" }).getByText(/^On the menu:/),
+    ).toBeVisible();
     await expectAccessible(page, "today, three services");
     await shot(page, info, "c3-daily");
   });
