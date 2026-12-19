@@ -216,6 +216,10 @@ export default defineConfig({
     proxy: {
       "/api": proxied(api),
       "/auth": proxied(api),
+      // What an app that speaks MCP reaches: the server, its OAuth endpoints and the metadata that says where they are.
+      "/mcp": proxied(api),
+      "/oauth": proxied(api),
+      "/.well-known": proxied(api),
       ...(reference
         ? {
             "^/reference/": {

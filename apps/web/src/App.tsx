@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Home } from "./pages/Home.tsx";
 import { Join } from "./pages/Join.tsx";
 import { NewKitchen } from "./pages/NewKitchen.tsx";
+import { OAuthConsent } from "./pages/OAuthConsent.tsx";
 import { Operator } from "./pages/Operator.tsx";
 import { Places } from "./pages/Places.tsx";
 import { ReceiptPage } from "./pages/Receipt.tsx";
@@ -60,6 +61,7 @@ function outsideTitle(location: string): string | null {
   if (location === "/app") return documentTitle("Your kitchens");
   if (location === "/app/new") return documentTitle("New kitchen");
   if (location === "/app/operator") return documentTitle("Operator");
+  if (location === "/app/oauth/consent") return documentTitle("Connect an app");
   if (location.startsWith("/app/org/")) return documentTitle("Organisation");
   if (location === "/join" || location.startsWith("/join/")) return documentTitle("Join a kitchen");
   if (location.startsWith("/r/")) return documentTitle("Receipt");
@@ -93,6 +95,7 @@ export function App() {
             <Route path="/app" component={Places} />
             <Route path="/app/new" component={NewKitchen} />
             <Route path="/app/operator" component={Operator} />
+            <Route path="/app/oauth/consent" component={OAuthConsent} />
             <Route path="/app/org/:id" component={OrganisationRoute} />
             {KIT && (
               <Route path="/dev/kit">

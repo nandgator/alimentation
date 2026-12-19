@@ -28,6 +28,7 @@ import { useSession } from "../../../session.tsx";
 import { useWorkspace } from "../context.tsx";
 import { HeadOffice } from "../HeadOffice.tsx";
 import { AgentKeys } from "./AgentKeys.tsx";
+import { ConnectedApps } from "./ConnectedApps.tsx";
 import { ActionProblem, Section, saveBlob, useLoad, useRun } from "./parts.tsx";
 
 interface Preview {
@@ -511,6 +512,7 @@ export function YourData() {
         {active ? <ArchiveBanner /> : null}
         <Export />
         {active ? <HeadOffice /> : null}
+        <ConnectedApps />
         <AgentKeys />
         <Section
           title="Danger zone"

@@ -18,6 +18,18 @@ in **one** kitchen, and for as long as the key lasts (ninety days unless the per
 a year at most). The person can end the key at any moment, and it stops that moment. The key is
 shown once, when it is made, and the kitchen keeps no copy of it.
 
+## Connecting an app instead of making a key
+
+Under **Your data**, **Connect an AI app** lists Claude, ChatGPT, Gemini and others, with what to do
+in each. The app sends you back here to a page that asks you: which kitchen, which role you hold
+there, and what it may do (everything is ticked; untick what you do not want). It then acts as you
+in that role, for those things only, and what it does is written in the history the same way.
+**Connected apps**, on the same page, lists them and has **Revoke**, which stops an app at once. A
+key or a connected app can never make keys, connect other apps, or do what needs the kitchen's
+address typed (move, delete, hand older months over). Apps that run on the maker's servers can reach
+a kitchen only when it is on the internet over https; for one on your own computer, only Claude Code
+and VS Code can connect.
+
 ## What it may do
 
 A helper can **read** what its person can read. If the person allows it, it can also **add and

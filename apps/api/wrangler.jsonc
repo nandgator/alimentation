@@ -8,7 +8,7 @@
   "assets": {
     "directory": "../web/dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/auth/*", "/_migrate/*"]
+    "run_worker_first": ["/api/*", "/auth/*", "/_migrate/*", "/mcp", "/oauth/*", "/.well-known/*"]
   },
   // Housekeeping: finishes wipes, removes old copies, drops counts nobody reads.
   "triggers": { "crons": ["17 * * * *"] },

@@ -570,3 +570,24 @@ export const CreateAgentKey = z.object({
     .default([]),
   days: z.number().int().min(1).max(365).default(90),
 });
+
+/**
+ * A person's answer to an app that asks for a kitchen: the app's request as it came (so nothing is kept between the
+ * page and the answer), and, for a yes, the kitchen, the role in it and the permissions to give besides reading.
+ */
+export const OauthDecision = z.object({
+  decision: z.enum(["allow", "deny"]),
+  request: z.object({
+    response_type: z.string().max(40),
+    client_id: z.string().max(2000),
+    redirect_uri: z.string().max(2000),
+    code_challenge: z.string().max(200),
+    code_challenge_method: z.string().max(20),
+    state: z.string().max(1024).optional(),
+    resource: z.string().max(2000),
+    scope: z.string().max(200).optional(),
+  }),
+  slug: z.string().max(60).optional(),
+  role: z.enum(["admin", "supplier", "consumer"]).optional(),
+  permissions: z.array(z.string().max(60)).max(60).optional(),
+});

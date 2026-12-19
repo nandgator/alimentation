@@ -4,11 +4,13 @@ import {
   must,
   type OrganisationDto,
   type OrganisationKitchenDto,
+  ROLE_ACTIONS,
   type Role,
 } from "@alimentation/core";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import * as z from "zod";
+import type { AgentScope } from "./agent-scopes.ts";
 import {
   DEFAULT_KEY_DAYS,
   hashAgentToken,
@@ -18,6 +20,7 @@ import {
   newAgentToken,
   routeFor,
   toolsFor,
+  toolsForGrant,
 } from "./agents.ts";
 import { OidcClient, OidcError } from "./auth/oidc.ts";
 import { SESSION_TTL, type TokenSigner } from "./auth/session.ts";
@@ -62,7 +65,40 @@ import {
   resourceTemplatesFor,
   toolTitle,
 } from "./mcp-content.ts";
-import { schemaOf } from "./openapi.ts";
+import {
+  ACCESS_TTL_SECONDS,
+  authorizationServerMetadata,
+  backTo,
+  type ClientDocument,
+  ClientDocumentError,
+  CODE_TTL_SECONDS,
+  challengeHeader,
+  cleanClientName,
+  DOCUMENT_CACHE_SECONDS,
+  fetchClientDocument,
+  hashSecret,
+  isDocumentAddress,
+  looksLikeAccessToken,
+  looksLikeCode,
+  looksLikeRefreshToken,
+  MAX_ACTIVE_GRANTS,
+  MAX_UNUSED_REGISTRATIONS,
+  mcpUrl,
+  newAccessToken,
+  newCode,
+  newRefreshToken,
+  type ParsedAuthorization,
+  parseAuthorization,
+  permissionsFor,
+  protectedResourceMetadata,
+  REFRESH_TTL_SECONDS,
+  REGISTRATION_TTL_SECONDS,
+  redirectHost,
+  redirectProblem,
+  SCOPE,
+  verifierMatches,
+} from "./oauth.ts";
+import { needMet, schemaOf } from "./openapi.ts";
 import { acceptInvite, claimAutoInvites, createInvite, previewInvite } from "./platform/invites.ts";
 import {
   capacityDetail,
@@ -119,6 +155,7 @@ import {
   Month,
   MoveBody,
   MoveTarget,
+  OauthDecision,
   OrganisationKitchen,
   OrganisationMember,
   PageQuery,
@@ -163,6 +200,8 @@ export interface AppDeps {
   log?: (entry: Record<string, unknown>) => void;
   /** Hosts that run work after the response (Workers' `waitUntil`) can plug in here. */
   schedule?: (p: Promise<unknown>) => void;
+  /** The addresses a name has, where the host can ask (Node): a client's document is fetched only from a public one. */
+  resolveHost?: (host: string) => Promise<string[]>;
 }
 
 interface SessionAccount {
@@ -179,9 +218,32 @@ type Vars = {
   roles: Role[];
   /** The role the page is showing (`x-patch-as`), when a save is made in another role's name. */
   viewer: Actor | null;
-  /** Set when the request came with an agent's key. */
-  agent: AgentKeyRow | null;
+  /** Set when the request came with an agent's key or an access token of a connected app. */
+  agent: Agent | null;
 };
+
+/** What a key or an access token says of who is asking: for one kitchen, as one person, in one role. */
+interface Agent {
+  kind: "key" | "oauth";
+  /** The key's or the grant's id. */
+  id: string;
+  /** What the kitchen's record calls it: the key's name, or what the app calls itself. */
+  label: string;
+  accountId: string;
+  email: string;
+  displayName: string | null;
+  workspaceId: string;
+  role: Role;
+  /** A key's scopes. */
+  scopes: AgentScope[];
+  /** A connected app's permissions: `read` and the ids of what the person ticked. */
+  permissions: string[];
+}
+
+/** Answered for any site, with the CORS headers: the metadata, and the endpoints a client calls with a secret of its own. */
+const CROSS_SITE = /^\/(\.well-known\/|oauth\/(token|register|revoke)$|mcp$)/;
+/** Of those, the ones that take a write. The sign-in's own checks (a session, an Origin) do not apply: there is no session in them. */
+const CROSS_SITE_WRITES = /^\/(oauth\/(token|register|revoke)|mcp)$/;
 
 export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   const { config } = deps;
@@ -201,7 +263,11 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     await next();
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.header(name, value);
     if (config.secure) c.header("strict-transport-security", "max-age=31536000");
-    if (c.req.path.startsWith("/api") || c.req.path.startsWith("/auth"))
+    if (
+      c.req.path.startsWith("/api") ||
+      c.req.path.startsWith("/auth") ||
+      c.req.path.startsWith("/oauth")
+    )
       c.header("cache-control", "no-store");
     deps.log?.({
       t: new Date().toISOString(),
@@ -215,9 +281,31 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     });
   });
 
+  // What an app in a browser needs to read the metadata, register, trade a code or a token, and speak MCP. None of
+  // these reads the session cookie, and none sends credentials of the page: each is answered for whoever asks, or
+  // for the bearer of a secret that is in the request itself.
+  app.use("*", async (c, next) => {
+    if (!CROSS_SITE.test(c.req.path)) return next();
+    const headers = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type, mcp-protocol-version",
+      "access-control-expose-headers": "www-authenticate",
+      "access-control-max-age": "600",
+    };
+    if (c.req.method === "OPTIONS") return c.body(null, 204, headers);
+    await next();
+    for (const [name, value] of Object.entries(headers)) c.header(name, value);
+  });
+
   // A browser sends Origin and Sec-Fetch-Site on writes: refuse any that come from elsewhere.
   app.use("*", async (c, next) => {
-    if (c.req.method !== "GET" && c.req.method !== "HEAD" && c.req.method !== "OPTIONS") {
+    if (
+      c.req.method !== "GET" &&
+      c.req.method !== "HEAD" &&
+      c.req.method !== "OPTIONS" &&
+      !CROSS_SITE_WRITES.test(c.req.path)
+    ) {
       const origin = c.req.header("origin");
       const site = c.req.header("sec-fetch-site");
       if ((origin && origin !== config.appOrigin) || site === "cross-site")
@@ -296,9 +384,13 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
    * Reads a body, stopping as soon as it is larger than `max` bytes. The size is
    * counted as it arrives, not taken from the header, which a sender can leave out.
    */
-  const readBytes = async (c: Context, max: number): Promise<Uint8Array> => {
+  const readBytes = async (
+    c: Context,
+    max: number,
+    from: Request = c.req.raw,
+  ): Promise<Uint8Array> => {
     if (Number(c.req.header("content-length") ?? 0) > max) throw tooLarge();
-    const stream = c.req.raw.body;
+    const stream = from.body;
     if (!stream) throw new ApiError(400, "bad_json", "Send a JSON body.");
     const reader = stream.getReader();
     const parts: Uint8Array[] = [];
@@ -838,36 +930,516 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return c.body(null, 204);
   });
 
+  // --- OAuth: an app asks a person for a kitchen, a role and some permissions -------------------------------
+
+  const oauthJson = (c: Context, body: object, status: 200 | 201 | 400 | 401 | 429 = 200) => {
+    c.header("cache-control", "no-store");
+    c.header("pragma", "no-cache");
+    return c.json(body, status);
+  };
+  const oauthError = (
+    c: Context,
+    error: string,
+    description: string,
+    status: 400 | 401 | 429 = 400,
+  ) => oauthJson(c, { error, error_description: description }, status);
+
+  app.get("/.well-known/oauth-protected-resource", (c) =>
+    c.json(protectedResourceMetadata(config.appOrigin)),
+  );
+  app.get("/.well-known/oauth-protected-resource/mcp", (c) =>
+    c.json(protectedResourceMetadata(config.appOrigin)),
+  );
+  app.get("/.well-known/oauth-authorization-server", (c) =>
+    c.json(authorizationServerMetadata(config.appOrigin)),
+  );
+
+  /** A form (or a JSON object of strings) that a client sends to the token, registration and revocation endpoints. */
+  const readForm = async (c: Context): Promise<URLSearchParams> => {
+    const text = new TextDecoder().decode(await readBytes(c, 16_384));
+    if ((c.req.header("content-type") ?? "").includes("application/json")) {
+      const o = JSON.parse(text) as Record<string, unknown>;
+      return new URLSearchParams(
+        Object.entries(o).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])),
+      );
+    }
+    return new URLSearchParams(text);
+  };
+
+  // Dynamic client registration (RFC 7591), for public clients only. What the app says it is called is its own say-so.
+  app.post("/oauth/register", async (c) => {
+    if (deps.gate.throttle("oauth-register") !== null)
+      return oauthError(
+        c,
+        "temporarily_unavailable",
+        "Too many registrations. Try again soon.",
+        429,
+      );
+    let b: Record<string, unknown>;
+    try {
+      b = JSON.parse(new TextDecoder().decode(await readBytes(c, 16_384)));
+      if (!b || typeof b !== "object" || Array.isArray(b)) throw new Error("not an object");
+    } catch {
+      return oauthError(
+        c,
+        "invalid_client_metadata",
+        "Send the client’s metadata as a JSON object.",
+      );
+    }
+    const uris = b.redirect_uris;
+    if (!Array.isArray(uris) || uris.length < 1 || uris.length > 5)
+      return oauthError(c, "invalid_redirect_uri", "Give one to five redirect_uris.");
+    for (const u of uris) {
+      const why = redirectProblem(u);
+      if (why) return oauthError(c, "invalid_redirect_uri", why);
+    }
+    if (b.token_endpoint_auth_method !== undefined && b.token_endpoint_auth_method !== "none")
+      return oauthError(
+        c,
+        "invalid_client_metadata",
+        "Only public clients are registered here: token_endpoint_auth_method must be none.",
+      );
+    const grants = b.grant_types ?? ["authorization_code"];
+    if (
+      !Array.isArray(grants) ||
+      !grants.includes("authorization_code") ||
+      !grants.every((g) => g === "authorization_code" || g === "refresh_token")
+    )
+      return oauthError(
+        c,
+        "invalid_client_metadata",
+        "grant_types may be authorization_code and refresh_token, and must include authorization_code.",
+      );
+    const responses = b.response_types ?? ["code"];
+    if (!Array.isArray(responses) || responses.length !== 1 || responses[0] !== "code")
+      return oauthError(c, "invalid_client_metadata", 'response_types must be ["code"].');
+    // Registrations nobody used run out; and only so many may wait at once.
+    await deps.control.sweepOauth();
+    if ((await deps.control.countUnusedOauthClients()) >= MAX_UNUSED_REGISTRATIONS)
+      return oauthError(
+        c,
+        "temporarily_unavailable",
+        "Too many registrations are waiting. Try again later.",
+        429,
+      );
+    const made = await deps.control.createOauthClient({
+      name: cleanClientName(b.client_name),
+      redirectUris: [...new Set(uris as string[])],
+      expiresAt: new Date(deps.now().getTime() + REGISTRATION_TTL_SECONDS * 1000),
+    });
+    return oauthJson(
+      c,
+      {
+        client_id: made.id,
+        client_id_issued_at: Math.floor(new Date(made.createdAt).getTime() / 1000),
+        client_name: made.name,
+        redirect_uris: made.redirectUris,
+        token_endpoint_auth_method: "none",
+        grant_types: grants,
+        response_types: ["code"],
+        scope: SCOPE,
+      },
+      201,
+    );
+  });
+
+  const AUTHORIZATION_PARAMS = [
+    "response_type",
+    "client_id",
+    "redirect_uri",
+    "code_challenge",
+    "code_challenge_method",
+    "state",
+    "resource",
+    "scope",
+  ] as const;
+
+  /** An app a request names: what it calls itself and where it may be sent back to. */
+  interface NamedClient {
+    name: string;
+    redirectUris: string[];
+    /** Its row, when it has one: a registered client always, one made from a document once a person has let it in. */
+    rowId?: string;
+    /** The address of its document, for a client that is named by one. */
+    address?: string;
+  }
+  const documents = new Map<string, { at: number; doc: ClientDocument }>();
+
+  /**
+   * The client a `client_id` names: one registered here, or one whose id is the address of its document, which is
+   * fetched (and kept for a couple of minutes) and judged. A document that is not good, or not there, is a problem
+   * said in words, never a reason to go anywhere.
+   */
+  const clientNamed = async (ref: string): Promise<NamedClient | string> => {
+    if (UUID.test(ref)) {
+      const row = await deps.control.oauthClient(ref);
+      return row ? { ...row, rowId: row.id } : "This app is not known here.";
+    }
+    if (!isDocumentAddress(ref)) return "This app is not known here.";
+    const now = deps.now().getTime();
+    let kept = documents.get(ref);
+    if (!kept || now - kept.at > DOCUMENT_CACHE_SECONDS * 1000) {
+      if (documents.size > 200) documents.clear();
+      // Anyone may ask this server to fetch an address: not faster than the registrations are.
+      if (deps.gate.throttle("oauth-document") !== null)
+        return "Too many apps are being checked. Try again soon.";
+      try {
+        kept = {
+          at: now,
+          doc: await fetchClientDocument(ref, {
+            fetch: deps.platform.fetch,
+            resolve: deps.resolveHost,
+          }),
+        };
+      } catch (e) {
+        if (e instanceof ClientDocumentError) return e.message;
+        throw e;
+      }
+      documents.set(ref, kept);
+    }
+    const row = await deps.control.oauthClientByUrl(ref);
+    return { ...kept.doc, rowId: row?.id, address: ref };
+  };
+
+  /** A client a person has let in, by the id it uses with the token endpoint: from the database alone, never from a fetch. */
+  const clientKnown = async (ref: string) => {
+    if (UUID.test(ref)) return deps.control.oauthClient(ref);
+    return isDocumentAddress(ref) ? deps.control.oauthClientByUrl(ref) : undefined;
+  };
+
+  /** An authorization request, judged against the client it names. */
+  const judge = async (
+    get: (name: string) => string | undefined,
+  ): Promise<ParsedAuthorization & { client?: NamedClient }> => {
+    const named = await clientNamed(get("client_id") ?? "");
+    if (typeof named === "string") return { ok: false, error: "invalid_client", message: named };
+    if ((get("state") ?? "").length > 1024)
+      return { ok: false, error: "invalid_request", message: "The state is too long." };
+    return { ...(await parseAuthorization(get, named.redirectUris, resource)), client: named };
+  };
+
+  // Where the app sends the person. Anything wrong with the client or its address is shown here, never followed; any
+  // other fault goes back to the app as OAuth says. A person who is not signed in signs in first, then comes back.
+  app.get("/oauth/authorize", async (c) => {
+    const parsed = await judge((n) => c.req.query(n));
+    if (!parsed.ok) {
+      if (parsed.redirect)
+        return c.redirect(
+          backTo(
+            parsed.redirect.uri,
+            parsed.redirect.state,
+            { error: parsed.error, error_description: parsed.message },
+            config.appOrigin,
+          ),
+          302,
+        );
+      throw invalid(parsed.message);
+    }
+    const kept = new URLSearchParams();
+    for (const n of AUTHORIZATION_PARAMS) {
+      const v = c.req.query(n);
+      if (v !== undefined) kept.set(n, v);
+    }
+    const consent = `/app/oauth/consent?${kept}`;
+    return c.redirect(
+      c.get("account") ? consent : `/signin?next=${encodeURIComponent(consent)}`,
+      302,
+    );
+  });
+
+  // What the consent page shows: the app and the person's own kitchens and roles, and nothing else.
+  app.get("/api/oauth/consent", async (c) => {
+    const a = needAccount(c);
+    const parsed = await judge((n) => c.req.query(n));
+    if (!parsed.ok) throw invalid(parsed.message);
+    const client = must(parsed.client);
+    const mine = await deps.control.workspacesOf(a.id);
+    return c.json({
+      client: { name: client.name, redirectHost: redirectHost(parsed.request.redirectUri) },
+      kitchens: mine
+        .filter((m) => m.workspace.state === "ACTIVE")
+        .map((m) => ({ slug: m.workspace.slug, name: m.workspace.displayName, roles: m.roles })),
+    });
+  });
+
+  app.post("/api/oauth/consent", async (c) => {
+    const a = needAccount(c);
+    const b = await parse(c, OauthDecision);
+    const parsed = await judge((n) => (b.request as Record<string, string | undefined>)[n]);
+    if (!parsed.ok) throw invalid(parsed.message);
+    const req = parsed.request;
+    if (b.decision === "deny")
+      return c.json({
+        redirectTo: backTo(
+          req.redirectUri,
+          req.state,
+          { error: "access_denied", error_description: "The person did not allow it." },
+          config.appOrigin,
+        ),
+      });
+    if (!b.slug || !b.role || !b.permissions)
+      throw invalid("Choose a kitchen, a role and what to allow.");
+    // Only the person's own kitchens and roles, and a role they hold now: asked of the kitchen itself.
+    const kitchen = (await deps.control.workspacesOf(a.id)).find(
+      (m) => m.workspace.slug === b.slug && m.workspace.state === "ACTIVE",
+    );
+    const handle = kitchen ? await deps.directory.bySlug(b.slug) : undefined;
+    if (!kitchen || !handle || !kitchen.roles.includes(b.role))
+      throw forbidden("You are not in that role in that kitchen.");
+    if (!(await resolveActors(handle.appDb, a.id)).some((x) => x.role === b.role))
+      throw forbidden("You are not in that role in that kitchen.");
+    const permissions = permissionsFor(b.role, b.permissions);
+    if (!permissions) throw invalid("That role cannot give one of those permissions.");
+    if ((await deps.control.countActiveOauthGrants(a.id, handle.row.id)) >= MAX_ACTIVE_GRANTS)
+      throw invalid(
+        `You can have ${MAX_ACTIVE_GRANTS} connected apps here at once. Take one away that you no longer use.`,
+      );
+    // An app named by its document is kept the first time a person lets it in, as the document says it is now.
+    const named = must(parsed.client);
+    const clientRowId =
+      named.rowId ??
+      (
+        await deps.control.keepOauthClientFromDocument({
+          url: must(named.address),
+          name: named.name,
+          redirectUris: named.redirectUris,
+        })
+      ).id;
+    const code = newCode();
+    await deps.control.sweepOauth();
+    await deps.control.createOauthCode({
+      codeHash: await hashSecret(code),
+      clientId: clientRowId,
+      accountId: a.id,
+      workspaceId: handle.row.id,
+      role: b.role,
+      permissions,
+      resource: req.resource,
+      redirectUri: req.redirectUri,
+      codeChallenge: req.codeChallenge,
+      expiresAt: new Date(deps.now().getTime() + CODE_TTL_SECONDS * 1000),
+    });
+    await deps.control.keepOauthClient(clientRowId);
+    return c.json({ redirectTo: backTo(req.redirectUri, req.state, { code }, config.appOrigin) });
+  });
+
+  /** A new access token and refresh token, with what is kept of them. */
+  const newPair = async () => {
+    const access = newAccessToken();
+    const refresh = newRefreshToken();
+    const now = deps.now().getTime();
+    return {
+      access,
+      refresh,
+      stored: {
+        accessHash: await hashSecret(access),
+        accessExpires: new Date(now + ACCESS_TTL_SECONDS * 1000),
+        refreshHash: await hashSecret(refresh),
+        refreshExpires: new Date(now + REFRESH_TTL_SECONDS * 1000),
+      },
+    };
+  };
+  const tokenAnswer = (c: Context, pair: { access: string; refresh: string }) =>
+    oauthJson(c, {
+      access_token: pair.access,
+      token_type: "Bearer",
+      expires_in: ACCESS_TTL_SECONDS,
+      refresh_token: pair.refresh,
+      scope: SCOPE,
+    });
+
+  app.post("/oauth/token", async (c) => {
+    let form: URLSearchParams;
+    try {
+      form = await readForm(c);
+    } catch {
+      return oauthError(c, "invalid_request", "Send the request as a form.");
+    }
+    const clientId = form.get("client_id") ?? "";
+    const client = await clientKnown(clientId);
+    if (!client) return oauthError(c, "invalid_client", "This app is not known here.", 401);
+    const asked = form.get("resource");
+    if (asked !== null && asked !== resource)
+      return oauthError(c, "invalid_target", `The resource must be ${resource}.`);
+    const type = form.get("grant_type");
+
+    if (type === "authorization_code") {
+      const code = form.get("code") ?? "";
+      const verifier = form.get("code_verifier") ?? "";
+      const redirectUri = form.get("redirect_uri") ?? "";
+      if (!looksLikeCode(code) || !verifier)
+        return oauthError(c, "invalid_grant", "That code, or its verifier, is not good.");
+      const pair = await newPair();
+      const done = await deps.control.exchangeOauthCode(
+        await hashSecret(code),
+        async (row) =>
+          row.clientId === client.id &&
+          row.redirectUri === redirectUri &&
+          row.resource === resource &&
+          (await verifierMatches(verifier, row.codeChallenge)),
+        pair.stored,
+      );
+      if (done.status === "reused") {
+        // A code is used once. One that comes again was stolen or replayed: what it made is ended.
+        if (done.grantId) {
+          await deps.control.revokeOauthGrant(done.grantId);
+          await deps.control.event("oauth_code_reused", null, { grant: done.grantId });
+        }
+        return oauthError(c, "invalid_grant", "That code was already used.");
+      }
+      if (done.status !== "ok")
+        return oauthError(c, "invalid_grant", "That code, or its verifier, is not good.");
+      await deps.control.event("oauth_grant_made", done.grant.workspaceId, {
+        grant: done.grant.id,
+        role: done.grant.role,
+      });
+      return tokenAnswer(c, pair);
+    }
+
+    if (type === "refresh_token") {
+      const refresh = form.get("refresh_token") ?? "";
+      if (!looksLikeRefreshToken(refresh))
+        return oauthError(c, "invalid_grant", "That refresh token is not good.");
+      const pair = await newPair();
+      const done = await deps.control.rotateOauthRefresh(
+        await hashSecret(refresh),
+        client.id,
+        pair.stored,
+      );
+      if (done.status === "reused") {
+        // A refresh token is used once. One that comes again means two holders: the whole grant ends.
+        await deps.control.revokeOauthGrant(done.grantId);
+        await deps.control.event("oauth_refresh_reused", null, { grant: done.grantId });
+        return oauthError(c, "invalid_grant", "That refresh token was already used.");
+      }
+      if (done.status !== "ok")
+        return oauthError(c, "invalid_grant", "That refresh token is not good.");
+      return tokenAnswer(c, pair);
+    }
+    return oauthError(
+      c,
+      "unsupported_grant_type",
+      "grant_type must be authorization_code or refresh_token.",
+    );
+  });
+
+  // Handing a token back (RFC 7009) ends the whole grant, access and refresh tokens alike. It answers 200 for any token.
+  app.post("/oauth/revoke", async (c) => {
+    let form: URLSearchParams;
+    try {
+      form = await readForm(c);
+    } catch {
+      return oauthError(c, "invalid_request", "Send the request as a form.");
+    }
+    const token = form.get("token") ?? "";
+    if (looksLikeAccessToken(token) || looksLikeRefreshToken(token)) {
+      const found = await deps.control.oauthGrantOfToken(await hashSecret(token));
+      const asked = form.get("client_id");
+      const client = asked === null ? undefined : await clientKnown(asked);
+      if (found && (asked === null || client?.id === found.clientId))
+        await deps.control.revokeOauthGrant(found.grantId);
+    }
+    return c.body(null, 200);
+  });
+
   // --- inside a workspace ------------------------------------------------
 
   const w = new Hono<{ Variables: Vars }>();
 
-  /** The key a request came with, if it came with one: a bad key is refused and never taken for a session. */
-  const keyOf = async (c: Context<{ Variables: Vars }>) => {
+  const resource = mcpUrl(config.appOrigin);
+
+  /** What a request carries as `Authorization: Bearer`: undefined when there is no such header. */
+  const bearerOf = (c: Context): string | undefined => {
     const header = c.req.header("authorization");
-    if (header === undefined) return null;
-    const token = /^Bearer (\S+)$/i.exec(header)?.[1] ?? "";
-    const key = looksLikeAgentToken(token)
-      ? await deps.control.agentKeyByHash(await hashAgentToken(token))
-      : undefined;
-    if (!key)
-      throw new ApiError(
+    return header === undefined ? undefined : (/^Bearer (\S+)$/i.exec(header)?.[1] ?? "");
+  };
+
+  /**
+   * Who a request came as, if it came with a key or an access token: a bad one is refused and never taken for a
+   * session. An access token is good only for the audience it was made for (this server's MCP address), and only
+   * while its grant stands.
+   */
+  const keyOf = async (c: Context<{ Variables: Vars }>): Promise<Agent | null> => {
+    const token = bearerOf(c);
+    if (token === undefined) return null;
+    const refused = () =>
+      new ApiError(
         401,
         "bad_key",
         "That key was not accepted. It may be wrong, or it may have ended.",
       );
-    return key;
+    if (looksLikeAgentToken(token)) {
+      const key = await deps.control.agentKeyByHash(await hashAgentToken(token));
+      if (!key) throw refused();
+      return {
+        kind: "key",
+        id: key.id,
+        label: key.name,
+        accountId: key.accountId,
+        email: key.email,
+        displayName: key.displayName,
+        workspaceId: key.workspaceId,
+        role: key.role,
+        scopes: key.scopes,
+        permissions: [],
+      };
+    }
+    if (looksLikeAccessToken(token)) {
+      const grant = await deps.control.oauthAccessByHash(await hashSecret(token));
+      if (!grant || grant.resource !== resource) throw refused();
+      return {
+        kind: "oauth",
+        id: grant.id,
+        label: grant.clientName,
+        accountId: grant.accountId,
+        email: grant.email,
+        displayName: grant.displayName,
+        workspaceId: grant.workspaceId,
+        role: grant.role,
+        scopes: [],
+        permissions: grant.permissions,
+      };
+    }
+    throw refused();
+  };
+
+  /** The body of a request as JSON without taking it from the handler that reads it, or undefined when it is not JSON. */
+  const peekJson = async (c: Context): Promise<unknown> => {
+    try {
+      return JSON.parse(
+        new TextDecoder().decode(await readBytes(c, MAX_JSON_BYTES, c.req.raw.clone())),
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 413) throw e;
+      return undefined;
+    }
   };
 
   w.use("*", async (c, next) => {
     const slug = c.req.param("slug") ?? "";
     const key = await keyOf(c);
-    // An agent is held to its scopes before anything else is spent on it.
-    if (key) {
+    // An agent is held to its scopes, and a connected app to its permissions, before anything else is spent on it.
+    if (key?.kind === "key") {
       const route = routeFor(c.req.method, c.req.path);
       if (!route?.scope) throw forbidden("An agent cannot do that: it stays with a person.");
       if (!key.scopes.includes(route.scope))
         throw forbidden(`This key does not have the ${route.scope} scope.`);
+    } else if (key) {
+      const need = routeFor(c.req.method, c.req.path)?.need;
+      if (!need) throw forbidden("An app you connected cannot do that: it stays with a person.");
+      const met = needMet(
+        need,
+        new Set(key.permissions),
+        typeof need === "object" && !Array.isArray(need) ? await peekJson(c) : undefined,
+      );
+      if (!met.ok) {
+        const what = ROLE_ACTIONS.find((a) => a.id === met.missing)?.what;
+        throw forbidden(
+          what
+            ? `${key.label} was not allowed to do that. It needs: “${what}”.`
+            : `${key.label} was not allowed to do that.`,
+        );
+      }
     }
     const account = key
       ? { id: key.accountId, email: key.email, name: key.displayName }
@@ -885,7 +1457,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       }
       throw new ApiError(410, "gone", "This workspace has been deleted.");
     });
-    // A key is for one kitchen, and does not say whether another exists.
+    // A key or a token is for one kitchen, and does not say whether another exists.
     if (key && (!handle || key.workspaceId !== handle.row.id))
       throw new ApiError(
         401,
@@ -919,7 +1491,9 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
 
     const cacheKey = `${handle.row.id}|${account.id}`;
     let hit = actorCache.get(cacheKey);
-    if (!hit || deps.now().getTime() - hit.at > 60_000) {
+    // A connected app is checked against the kitchen on every request: a role that ended or a person who was
+    // disabled stops it at once, not within the minute that a signed-in page may go on.
+    if (!hit || key?.kind === "oauth" || deps.now().getTime() - hit.at > 60_000) {
       const actors = await resolveActors(handle.appDb, account.id);
       hit = { at: deps.now().getTime(), actors };
       actorCache.set(cacheKey, hit);
@@ -933,10 +1507,11 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       const as = hit.actors.find((x) => x.role === key.role);
       if (!as) throw forbidden("The person this key is for is no longer in that role here.");
       roles = [key.role];
-      actor = { ...as, via: { agent: { id: key.id, name: key.name } } };
+      actor = { ...as, via: { agent: { id: key.id, name: key.label } } };
       c.set("agent", key);
       c.set("account", account);
-      await deps.control.touchAgentKey(key.id);
+      if (key.kind === "key") await deps.control.touchAgentKey(key.id);
+      else await deps.control.touchOauthGrant(key.id);
     } else {
       const wanted = c.req.header("x-acting-as");
       actor =
@@ -1064,6 +1639,45 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       ));
     if (!ended) throw new ApiError(404, "not_found", "There is no such key, or it has ended.");
     await deps.control.event("agent_key_ended", row.id, { key: id });
+    return c.body(null, 204);
+  });
+
+  // --- apps connected through OAuth: a person's own business, and never an app's --------------
+
+  w.get("/connected-apps", async (c) => {
+    const account = needAccount(c);
+    const admin = who(c).role === "admin";
+    const row = c.get("handle").row;
+    const grants = admin
+      ? await deps.control.oauthGrantsIn(row.id)
+      : await deps.control.oauthGrantsOf(account.id, row.id);
+    return c.json({
+      apps: grants.map((g) => ({
+        id: g.id,
+        name: g.clientName,
+        role: g.role,
+        permissions: g.permissions,
+        createdAt: g.createdAt,
+        lastUsedAt: g.lastUsedAt,
+        revokedAt: g.revokedAt,
+        mine: g.accountId === account.id,
+        ...("ownerEmail" in g && g.accountId !== account.id ? { ownerEmail: g.ownerEmail } : {}),
+      })),
+    });
+  });
+
+  w.delete("/connected-apps/:id", async (c) => {
+    const account = needAccount(c);
+    const row = c.get("handle").row;
+    const id = c.req.param("id") ?? "";
+    const ended =
+      UUID.test(id) &&
+      (await deps.control.revokeOauthGrant(id, {
+        workspaceId: row.id,
+        accountId: who(c).role === "admin" ? undefined : account.id,
+      }));
+    if (!ended) throw new ApiError(404, "not_found", "There is no such app, or it has ended.");
+    await deps.control.event("oauth_grant_ended", row.id, { grant: id });
     return c.body(null, 204);
   });
 
@@ -1552,8 +2166,23 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   );
 
   app.post("/mcp", async (c) => {
-    const key = await keyOf(c);
-    if (!key) throw new ApiError(401, "bad_key", "Send the key as Authorization: Bearer alk_…");
+    // Without a good token the answer says where to learn how to get one (RFC 9728), and that the one sent was no good.
+    let key: Agent | null;
+    try {
+      key = await keyOf(c);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401)
+        c.header("www-authenticate", challengeHeader(config.appOrigin, true));
+      throw e;
+    }
+    if (!key) {
+      c.header("www-authenticate", challengeHeader(config.appOrigin, false));
+      throw new ApiError(
+        401,
+        "bad_key",
+        "Send a key (alk_…) or an access token as Authorization: Bearer …",
+      );
+    }
     const handle = await deps.directory.byId(key.workspaceId);
     if (!handle || key.workspaceId !== handle.row.id)
       throw new ApiError(
@@ -1575,7 +2204,10 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     if (msg.id === undefined) return c.body(null, 202);
 
     const money = handle.info.moneyEnabled;
-    const tools = toolsFor(key.scopes, schemaOf, money);
+    const tools =
+      key.kind === "key"
+        ? toolsFor(key.scopes, schemaOf, money)
+        : toolsForGrant(key.permissions, schemaOf, money);
     const toolNames = tools.map((t) => t.name);
     /** An ordinary request to the kitchen with this key: it is checked, counted and recorded as any other. */
     const asKey = (method: string, pathAndQuery: string, body?: unknown) =>
@@ -1637,7 +2269,11 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
             protocolVersion: MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS[0],
             capabilities: { tools: {}, prompts: {}, resources: {}, completions: {} },
             serverInfo: { name: "alimentation", version: "1" },
-            instructions: `This key is for the kitchen “${handle.row.displayName}”, as its ${key.role}, with the scopes ${key.scopes.join(", ")}. What you do is recorded in the kitchen as done by an agent, for the person who gave you the key. ${money ? "Amounts are in paise (hundredths of a rupee). " : "This kitchen does not track money: it counts meals and has no prices, bills or payments. "}Start with get_bootstrap. The server also has prompts (starting points for common jobs${money ? ": logging meals, reading a balance, saying a payment was made" : ": logging meals"}) and resources (the kitchen guide at alimentation://kitchen/guide, the menu, the holidays and your ${money ? "ledger" : "meal counts"}): read the guide first.`,
+            instructions: `${
+              key.kind === "key"
+                ? `This key is for the kitchen “${handle.row.displayName}”, as its ${key.role}, with the scopes ${key.scopes.join(", ")}. What you do is recorded in the kitchen as done by an agent, for the person who gave you the key.`
+                : `This connection is for the kitchen “${handle.row.displayName}”, as its ${key.role}. You act as the person who connected you, in that role, for the permissions they chose; what they left out is refused. What you do is recorded in the kitchen as done by an agent, ${key.label}, for that person.`
+            } ${money ? "Amounts are in paise (hundredths of a rupee). " : "This kitchen does not track money: it counts meals and has no prices, bills or payments. "}Start with get_bootstrap. The server also has prompts (starting points for common jobs${money ? ": logging meals, reading a balance, saying a payment was made" : ": logging meals"}) and resources (the kitchen guide at alimentation://kitchen/guide, the menu, the holidays and your ${money ? "ledger" : "meal counts"}): read the guide first.`,
           }),
         );
       }
@@ -1652,7 +2288,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
               description: t.description,
               inputSchema: t.inputSchema,
               annotations: {
-                readOnlyHint: t.op.method === "get" || t.scope === "read",
+                readOnlyHint: t.readOnly,
                 destructiveHint: t.op.method === "delete",
               },
             })),

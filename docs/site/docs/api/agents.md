@@ -41,6 +41,112 @@ nothing for `claims` to do, so a key cannot have it (`422 money_not_tracked`), a
 money answer `404 money_not_tracked` whoever asks. The MCP server offers no tool, prompt or resource
 that comes from them (below).
 
+## Connecting an app with OAuth
+
+A key is the plain way. The other way is for an AI app (Claude, ChatGPT, Gemini, Le Chat, an editor)
+to ask the person itself, as the MCP authorization specification
+(`https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization`) describes. The API
+is both the MCP server (the resource) and its own authorization server, so there is nothing to set
+up beyond the address.
+
+The person gives the app a **grant**: one account, one kitchen, one role they hold there, one app,
+and the permissions they ticked. The app then acts **as that person in that role**, for those
+permissions and no further. Everything the kitchen's rules and database refuse the person they
+refuse the app. Keys stay as they are; the two are separate ways in.
+
+### How an app connects
+
+1. The app calls `POST /mcp` with no token and gets **401** with
+   `WWW-Authenticate: Bearer resource_metadata="https://kitchen.example.org/.well-known/oauth-protected-resource"`
+   (and `error="invalid_token"` for a token that is no good).
+2. It reads that document (RFC 9728): `resource` is the MCP address, exactly as a person enters it
+   (the site's address and `/mcp`), and `authorization_servers` is this server. Then it reads
+   `/.well-known/oauth-authorization-server` (RFC 8414) for the endpoints.
+3. It identifies itself in one of two ways. A **Client ID Metadata Document** (the 2025-11-25
+   specification; Claude prefers it): the `client_id` is an https address whose JSON gives
+   `client_name` and `redirect_uris`, and names itself by that same address. The server fetches it
+   from a public address only, without following a redirect, in three seconds, at most 10 kB, keeps
+   it for two minutes, and refuses a document that does not name itself or asks for a secret. Or
+   **dynamic registration** (RFC 7591) at `POST /oauth/register`, for public clients only
+   (`token_endpoint_auth_method` is `none`). A registration no person lets in expires after a day,
+   and only so many wait at once.
+4. It sends the person to `GET /oauth/authorize` with `response_type=code`, `client_id`,
+   `redirect_uri`, `state`, a PKCE `code_challenge` with `code_challenge_method=S256` (plain is
+   refused), and `resource` (RFC 8707), which must be the MCP address. A redirect address is https,
+   or http on `127.0.0.1`, `[::1]` or `localhost` with any port (RFC 8252); it has no fragment, and
+   otherwise must be exactly one the client gave. An address that is not one is shown to the person,
+   never followed. Claude's hosted apps use `https://claude.ai/api/mcp/auth_callback`; there is no
+   list of allowed apps.
+5. The person signs in if they are not, and then sees the **consent page**: what the app calls
+   itself (said to be its own say-so), the host it will be sent back to, a kitchen to choose from
+   their own, the role (if they hold several there), and a checklist of permissions, all ticked, in
+   the words of the roles page, grouped by area. **Allow** sends the app back with a code and the
+   `state`; **Deny** sends it back with `error=access_denied`.
+6. The app trades the code at `POST /oauth/token` (a form, `application/x-www-form-urlencoded`) with
+   its `code_verifier`. The code is good once, for about a minute. The answer has an **access
+   token** (`alo_…`, an hour, for the MCP address only) and a **refresh token** (`alr_…`, thirty
+   days). Every use of a refresh token gives a new pair. A code or a refresh token that comes a
+   second time ends the whole grant. A bad, expired or used code or refresh token is
+   `invalid_grant`.
+7. The app sends the access token as `Authorization: Bearer alo_…` to `/mcp`. `POST /oauth/revoke`
+   (RFC 7009) hands a token back, which ends the whole grant.
+
+Only hashes of codes and tokens are kept, in the control database (`oauth_client`, `oauth_grant`,
+`oauth_code`, `oauth_token`).
+
+### What may be granted
+
+`read` is always given: everything the role can read. Besides it the person ticks from the actions
+of the roles page (`ROLE_ACTIONS` in `packages/core/src/roles.ts`, such as `meals.skip`,
+`meals.plate`, `claim.make`, `setup.write`, `people.manage`). Only an action the chosen role has at
+all is offered. All start ticked; the person unticks what they do not want.
+
+Every route of a kitchen in `apps/api/src/openapi.ts` (`OAUTH_ACCESS`) says what it needs: `read`,
+one action, any of several (withdrawing an entry takes any permission that makes entries), or the
+action that goes with what the body says (a log entry's `action`: `Leave` is `meals.skip`, `Plate`
+is `meals.plate`, and so on, entry by entry in a batch). The reference prints it on each route, and
+a test fails for a route that has none.
+
+On every request the server checks that the grant is not revoked, that the access token is for this
+server's MCP address, and that the person still holds the role and is not disabled; a role that
+ended or a person who was disabled stops the app at once. The person's own limits apply because the
+request runs as them. What it does is recorded as the app's (`audit_log.via`, with the name the app
+gave), and History says "through the agent “Name”".
+
+### What stays with a person
+
+Even with everything granted, an app cannot make or end agent keys, list or revoke connected apps,
+confirm anything that needs the kitchen's address typed (move, wipe, handing older months over, the
+archive cut), take a copy of the kitchen, or share its totals with a head office. Anything about the
+account or signing in is outside a kitchen and is never reachable with a token. These are answered
+403 "stays with a person". The list is `OAUTH_PERSON_ONLY` beside `PERSON_ONLY`.
+
+### Seeing and revoking
+
+Under **Your data** a person sees **Connected apps** (the admin sees everyone's): the app, the
+person and role, what it may do, when it was made and last used, with **Revoke** in the row's menu.
+A revoked app stops at once and can be let in again. A person may have twenty at once in a kitchen.
+
+### Connecting from each app
+
+The same page has **Connect an AI app**, with the apps ordered for the kitchen's country and the
+less used ones under More. The address everywhere is `https://kitchen.example.org/mcp`.
+
+| App             | How                                                                                                                                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude          | A button opens `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=…&connectorUrl=…` with the address filled in; the person confirms in Claude.                                          |
+| ChatGPT         | Settings, Apps, Advanced settings, turn on Developer mode, then create a custom MCP connector with the address and OAuth. Which plans have it varies. OpenAI's help (`https://help.openai.com/en/articles/12584461`). |
+| Gemini          | gemini.google.com, Custom apps, Add a custom app. Google's help (`https://support.google.com/gemini/answer/17209137`).                                                                                                |
+| Mistral Le Chat | Connectors, Add Connector, Custom MCP Connector. Mistral's help (`https://docs.mistral.ai/le-chat/knowledge-integrations/connectors/mcp-connectors`).                                                                 |
+| VS Code         | A `vscode:mcp/install?` link with the server as URL-encoded JSON (`name`, `type: "http"`, `url`). The format was written from memory of VS Code's, not checked against its documentation.                             |
+| Claude Code     | `claude mcp add --transport http alimentation https://kitchen.example.org/mcp`                                                                                                                                        |
+
+**The address must be reachable over the internet.** Claude, ChatGPT, Gemini and Le Chat connect
+from their makers' servers, so the instance must be on https at a name the internet knows. An
+instance on `localhost`, `127.0.0.1`, a private address, a `.local` or `.test` name, or plain http
+cannot be reached by them (the page says so), and only Claude Code and VS Code, which run on the
+person's computer, can connect to it. A client document is also fetched only from a public address.
+
 ## What stays with a person
 
 An agent cannot confirm, dispute or reverse a payment, record a settlement, close or reopen a month,
@@ -74,8 +180,10 @@ it. A person's own entries have none.
 `POST /mcp` is a
 [Model Context Protocol](https://github.com/modelcontextprotocol/modelcontextprotocol) server over
 Streamable HTTP (JSON-RPC 2.0). It offers tools, prompts, resources and argument completion. Send
-the key as `Authorization: Bearer alk_…`. It has no session and no stream, so `GET` and `DELETE`
-are 405.
+the key as `Authorization: Bearer alk_…`, or an app's access token as `Authorization: Bearer alo_…`
+(see Connecting an app with OAuth; a request with neither is 401 with the `WWW-Authenticate` header
+described there). A connected app is offered one tool for each route its permissions open. It has no
+session and no stream, so `GET` and `DELETE` are 405.
 
 - **`tools/list`** returns one tool for each route the key's scopes open, named for the route
   (`get_bootstrap`, `get_catalogue`, `get_services`, `get_menus`, `get_statements`,
@@ -151,6 +259,8 @@ documentation, so they cannot fall behind it. `/reference/openapi.json` is the w
   choice, inside the list above.
 - A screen for a member's own keys. The admin has one, under **Your data**; a member makes theirs
   through the API, as above.
+- Narrowing a grant after it is made. A person revokes the app and lets it in again with other
+  ticks.
 - A separate log of agents' requests for the operator. What an agent did is in the kitchen's record,
   where the people it affected can read it; the platform's own record notes only that a key was made
   or ended, with no names.

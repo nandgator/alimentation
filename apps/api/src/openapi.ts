@@ -1,4 +1,4 @@
-import { must } from "@alimentation/core";
+import { must, ROLE_ACTIONS } from "@alimentation/core";
 import * as z from "zod";
 import type { AgentScope } from "./agent-scopes.ts";
 import {
@@ -42,6 +42,7 @@ import {
   MigrateReceive,
   MoveBody,
   MoveTarget,
+  OauthDecision,
   OrganisationKitchen,
   OrganisationMember,
   PageQuery,
@@ -107,8 +108,10 @@ export interface Operation {
   money?: boolean;
   /** A route of one kitchen, which is counted, rate-limited and may be acted in as a role. */
   kitchen?: boolean;
-  /** Called only with an agent's key, and never with a session. */
+  /** Called only with an agent's key or an app's access token, and never with a session. */
   keyOnly?: boolean;
+  /** Part of the OAuth protocol itself: answered as RFC 6749 says (an `error` and an `error_description`), for any caller. */
+  oauth?: boolean;
 }
 
 export const TAGS: { name: string; description: string }[] = [
@@ -184,6 +187,11 @@ export const TAGS: { name: string; description: string }[] = [
     name: "AI agents",
     description:
       "Keys a person gives an AI agent, and the MCP server it uses them on. An agent acts as that person, in the role the key names, with the scopes the key has, and what it does is marked as an agent’s in the kitchen’s own record.",
+  },
+  {
+    name: "Connecting AI apps",
+    description:
+      "An AI app (Claude, ChatGPT, Gemini, an editor) connects to the MCP server through OAuth 2.1, as the MCP authorization specification says: this server is both the resource and its authorization server. The person signs in, chooses a kitchen, a role they hold there and the permissions to give, and the app then acts as that person in that role, for those permissions and no further. The metadata documents say where each endpoint is; the app finds them from the `401` that `POST /mcp` answers with.",
   },
 ];
 
@@ -541,7 +549,181 @@ export const PERSON_ONLY = new Set([
   "GET /api/w/:slug/agents",
   "POST /api/w/:slug/agents",
   "DELETE /api/w/:slug/agents/:id",
+  "GET /api/w/:slug/connected-apps",
+  "DELETE /api/w/:slug/connected-apps/:id",
 ]);
+
+/**
+ * What an app a person connects through OAuth needs for a route. Such an app acts as the person in one role, so it
+ * can use any route of a kitchen the role can, except what stays with a person (`OAUTH_PERSON_ONLY`), and only for
+ * the permissions the person ticked. A permission is `read` (always given) or the id of an action in `ROLE_ACTIONS`.
+ *
+ * - a string is the one permission it takes;
+ * - a list is any one of them (withdrawing an entry takes any of the permissions that make entries);
+ * - `{ field, map }` is the permission that goes with the value the body has in `field` (`list` names the array
+ *   of such bodies when the request carries several), so that an app allowed to record a skip cannot record a plate.
+ */
+export type Need =
+  | string
+  | string[]
+  | { field: string; map: Record<string, string>; list?: string };
+
+const LOG_NEED: Need = {
+  field: "action",
+  map: {
+    Leave: "meals.skip",
+    Plate: "meals.plate",
+    Join: "meals.plate",
+    Extra: "meals.extra",
+    "Supplier Off": "meals.kitchen-off",
+  },
+};
+
+/** Every route of a kitchen that an OAuth app may use is here, with what it needs, and a test fails for one that is neither here nor in `OAUTH_PERSON_ONLY`. */
+export const OAUTH_ACCESS: Record<string, Need> = {
+  "GET /api/w/:slug/bootstrap": "read",
+  "GET /api/w/:slug/statements": "read",
+  "GET /api/w/:slug/ledger": "read",
+  "GET /api/w/:slug/history": "read",
+  "GET /api/w/:slug/people/:id/roles": "read",
+  "GET /api/w/:slug/catalogue": "read",
+  "GET /api/w/:slug/services": "read",
+  "GET /api/w/:slug/diets": "read",
+  "GET /api/w/:slug/menus": "read",
+  "GET /api/w/:slug/rate-cards": "read",
+  "GET /api/w/:slug/policies": "read",
+  "GET /api/w/:slug/log": "read",
+  "GET /api/w/:slug/plates": "read",
+  "GET /api/w/:slug/plate": "read",
+  "GET /api/w/:slug/specials": "read",
+  "GET /api/w/:slug/standing": "read",
+  "GET /api/w/:slug/requests": "read",
+  "GET /api/w/:slug/prep": "read",
+  "POST /api/w/:slug/log/check": "read",
+  "GET /api/w/:slug/claims": "read",
+  "GET /api/w/:slug/settlements": "read",
+  "GET /api/w/:slug/audit": "read",
+  "GET /api/w/:slug/people/invites": "people.manage",
+  "PUT /api/w/:slug/people/:id/roles": "people.manage",
+  "POST /api/w/:slug/people": "people.manage",
+  "POST /api/w/:slug/people/import": "people.manage",
+  "PATCH /api/w/:slug/people/:id": "people.manage",
+  "POST /api/w/:slug/people/:id/invite": "people.manage",
+  "PUT /api/w/:slug/people/:id/services": "people.manage",
+  "POST /api/w/:slug/catalogue": {
+    field: "kind",
+    map: { meal: "item.add.meal", dish: "item.add.dish", addon: "item.add.extra" },
+  },
+  "PATCH /api/w/:slug/catalogue/:id": "setup.write",
+  "POST /api/w/:slug/diets": "setup.write",
+  "PATCH /api/w/:slug/diets/:id": "setup.write",
+  "POST /api/w/:slug/services": "setup.write",
+  "PATCH /api/w/:slug/services/:id": "setup.write",
+  "POST /api/w/:slug/rate-cards": "setup.write",
+  "PUT /api/w/:slug/rate-cards/:id": "setup.write",
+  "DELETE /api/w/:slug/rate-cards/:id": "setup.write",
+  "POST /api/w/:slug/menus": "setup.write",
+  "POST /api/w/:slug/policies": "setup.write",
+  "PATCH /api/w/:slug/locale": "setup.write",
+  "POST /api/w/:slug/holidays": "setup.write",
+  "POST /api/w/:slug/holidays/bulk": "setup.write",
+  "PATCH /api/w/:slug/holidays/:id": "setup.write",
+  "DELETE /api/w/:slug/holidays/:id": "setup.write",
+  "POST /api/w/:slug/plates": "plate.edit",
+  "POST /api/w/:slug/specials": "special.write",
+  "PATCH /api/w/:slug/specials/:id": "special.write",
+  "DELETE /api/w/:slug/specials/:id": "special.write",
+  "POST /api/w/:slug/log": LOG_NEED,
+  "POST /api/w/:slug/log/batch": { ...LOG_NEED, list: "entries" } as Need,
+  // Withdrawing an entry takes any permission that makes or corrects entries; whose entry it may be is the role's.
+  "DELETE /api/w/:slug/log/:id": [
+    "meals.skip",
+    "meals.plate",
+    "meals.extra",
+    "meals.kitchen-off",
+    "meals.correct",
+    "meals.correct-plates",
+  ],
+  "POST /api/w/:slug/service-days": "meals.days",
+  "DELETE /api/w/:slug/service-days/:personId/:serviceId/:date": "meals.days",
+  "POST /api/w/:slug/standing": "standing.set",
+  "PATCH /api/w/:slug/standing/:id": "standing.end",
+  "DELETE /api/w/:slug/standing/:id": "standing.end",
+  "POST /api/w/:slug/requests": "request.make",
+  "POST /api/w/:slug/requests/:id/decide": "request.decide",
+  "POST /api/w/:slug/requests/:id/withdraw": "request.withdraw",
+  "POST /api/w/:slug/requests/:id/void": "request.void",
+  "POST /api/w/:slug/claims": "claim.make",
+  "DELETE /api/w/:slug/claims/:id": "claim.make",
+  "POST /api/w/:slug/claims/:id/decision": "claim.decide",
+  "POST /api/w/:slug/claims/:id/reversal": "claim.reverse",
+  "POST /api/w/:slug/settlements": "settlement.record",
+  "POST /api/w/:slug/closes": "month.close",
+  "DELETE /api/w/:slug/closes/:month/:consumerId": "month.close",
+};
+
+/**
+ * What stays with a person even when an app has been given everything: keys for agents and connected apps, taking a
+ * copy of the kitchen, the actions that are confirmed by typing (moving, wiping, handing older months over) and the
+ * kitchen's sharing of its totals with an organisation. Anything about the account or signing in is outside a
+ * kitchen and is never reachable by an app.
+ */
+export const OAUTH_PERSON_ONLY = new Set([
+  "GET /api/w/:slug/agents",
+  "POST /api/w/:slug/agents",
+  "DELETE /api/w/:slug/agents/:id",
+  "GET /api/w/:slug/connected-apps",
+  "DELETE /api/w/:slug/connected-apps/:id",
+  "POST /api/w/:slug/organisation",
+  "DELETE /api/w/:slug/organisation",
+  "GET /api/w/:slug/export",
+  "GET /api/w/:slug/retention",
+  "POST /api/w/:slug/retention/window",
+  "POST /api/w/:slug/retention/prepare",
+  "POST /api/w/:slug/retention/confirm",
+  "POST /api/w/:slug/retention/apply",
+  "POST /api/w/:slug/retention/cancel",
+  "POST /api/w/:slug/move/preview",
+  "POST /api/w/:slug/move",
+  "POST /api/w/:slug/wipe",
+]);
+
+export const needOf = (op: Pick<Operation, "method" | "path">): Need | null =>
+  OAUTH_ACCESS[accessKey(op)] ?? null;
+
+/** The permissions a need could be met by, for listing tools and for naming what is missing. */
+export const needChoices = (need: Need): string[] =>
+  typeof need === "string" ? [need] : Array.isArray(need) ? need : Object.values(need.map);
+
+/**
+ * Whether the permissions given meet a need, for a request with this body (parsed, or undefined when it has none).
+ * `missing` names what was not given, in the words of `ROLE_ACTIONS` where it is one.
+ */
+export function needMet(
+  need: Need,
+  given: ReadonlySet<string>,
+  body: unknown,
+): { ok: true } | { ok: false; missing: string } {
+  if (typeof need === "string")
+    return given.has(need) ? { ok: true } : { ok: false, missing: need };
+  if (Array.isArray(need))
+    return need.some((n) => given.has(n)) ? { ok: true } : { ok: false, missing: need[0] ?? "" };
+  const bodies =
+    need.list === undefined
+      ? [body]
+      : Array.isArray((body as Record<string, unknown> | null)?.[need.list])
+        ? ((body as Record<string, unknown>)[need.list] as unknown[])
+        : [];
+  if (bodies.length === 0) return { ok: false, missing: Object.values(need.map)[0] ?? "" };
+  for (const b of bodies) {
+    const value = (b as Record<string, unknown> | null)?.[need.field];
+    const wanted = typeof value === "string" ? need.map[value] : undefined;
+    // A value the route does not know is for the route to refuse; what it would need is any one of them.
+    if (wanted === undefined) return { ok: false, missing: Object.values(need.map)[0] ?? "" };
+    if (!given.has(wanted)) return { ok: false, missing: wanted };
+  }
+  return { ok: true };
+}
 
 export const accessKey = (op: Pick<Operation, "method" | "path">) =>
   `${op.method.toUpperCase()} ${op.path}`;
@@ -2625,10 +2807,10 @@ export const OPERATIONS: Operation[] = [
     path: "/mcp",
     tag: "AI agents",
     summary: "The MCP server",
-    who: "An agent, with its key",
+    who: "An agent, with its key, or an app a person has connected, with its access token",
     keyOnly: true,
     description:
-      "The Model Context Protocol, over Streamable HTTP, JSON-RPC 2.0: `initialize`, `ping`, `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`, `resources/templates/list` and `resources/read`; and `completion/complete`. There is one tool for each route that the key’s scopes allow (each marked on its route in this reference), named for the route (`get_bootstrap`, `post_log`), and none for what stays with a person, each with a plain title beside its name. The prompts (starting points such as logging meals or saying a payment was made) are listed only when the key’s scopes can do all they ask, and a resource (the kitchen guide, the menu, the holidays, your ledger for a month) is read as the equivalent ordinary request. A call is an ordinary request to the kitchen the key is for, as the person and role it is for, so it is checked, counted against the kitchen’s day and recorded the same way. A request without a key is 401.",
+      "The Model Context Protocol, over Streamable HTTP, JSON-RPC 2.0: `initialize`, `ping`, `tools/list` and `tools/call`; `prompts/list` and `prompts/get`; `resources/list`, `resources/templates/list` and `resources/read`; and `completion/complete`. There is one tool for each route that the key’s scopes allow (each marked on its route in this reference), named for the route (`get_bootstrap`, `post_log`), and none for what stays with a person, each with a plain title beside its name. The prompts (starting points such as logging meals or saying a payment was made) are listed only when the key’s scopes can do all they ask, and a resource (the kitchen guide, the menu, the holidays, your ledger for a month) is read as the equivalent ordinary request. A call is an ordinary request to the kitchen the key is for, as the person and role it is for, so it is checked, counted against the kitchen’s day and recorded the same way. A request without a key or a token is 401, with a `WWW-Authenticate` header that points to the protected resource metadata, which is where an app learns how to get a token. A connected app has one tool for each route its permissions open (each route says which permission it needs), and none for what stays with a person.",
     bodyNote: 'A JSON-RPC 2.0 message: `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`.',
     ok: {
       status: 200,
@@ -2658,6 +2840,211 @@ export const OPERATIONS: Operation[] = [
     open: true,
     description: "The server keeps no session between requests: 405.",
     ok: { status: 405, description: "No session." },
+  },
+
+  // --- connecting AI apps (OAuth) ------------------------------------------------------------------
+  {
+    method: "get",
+    path: "/.well-known/oauth-protected-resource",
+    tag: "Connecting AI apps",
+    summary: "What the MCP server is, and who authorizes it (RFC 9728)",
+    who: "Anyone",
+    open: true,
+    oauth: true,
+    description:
+      "`resource` is the MCP address, exactly as people enter it (the site’s address and `/mcp`), `authorization_servers` is this server, and tokens go in the `Authorization` header. The same document is at `/.well-known/oauth-protected-resource/mcp`. It is what the `WWW-Authenticate` header of a `401` from `POST /mcp` points to.",
+    ok: {
+      status: 200,
+      description: "The metadata.",
+      schema: free("RFC 9728 protected resource metadata."),
+    },
+  },
+  {
+    method: "get",
+    path: "/.well-known/oauth-protected-resource/mcp",
+    tag: "Connecting AI apps",
+    summary: "The same, at the address built from the MCP path",
+    who: "Anyone",
+    open: true,
+    oauth: true,
+    ok: {
+      status: 200,
+      description: "The metadata.",
+      schema: free("RFC 9728 protected resource metadata."),
+    },
+  },
+  {
+    method: "get",
+    path: "/.well-known/oauth-authorization-server",
+    tag: "Connecting AI apps",
+    summary: "Where the OAuth endpoints are (RFC 8414)",
+    who: "Anyone",
+    open: true,
+    oauth: true,
+    description:
+      "The endpoints, and what they take: the authorization code flow with PKCE (`S256` only), public clients (`none`), refresh tokens, revocation, dynamic registration, and clients named by the address of their metadata document (`client_id_metadata_document_supported`).",
+    ok: {
+      status: 200,
+      description: "The metadata.",
+      schema: free("RFC 8414 authorization server metadata."),
+    },
+  },
+  {
+    method: "post",
+    path: "/oauth/register",
+    tag: "Connecting AI apps",
+    summary: "Register an app (RFC 7591)",
+    who: "Anyone",
+    open: true,
+    oauth: true,
+    description:
+      "For an app that has no document to be named by. Public clients only (`token_endpoint_auth_method` is `none`), one to five `redirect_uris` (https, or http on `127.0.0.1`, `[::1]` or `localhost`, with no fragment). What the app calls itself (`client_name`) is its own say-so, and the consent page says so. A registration that no person has let in expires after a day, and only so many wait at once.",
+    bodyNote: "The client metadata, as JSON.",
+    ok: {
+      status: 201,
+      description: "The client, with its `client_id`.",
+      schema: free("RFC 7591 client information."),
+    },
+    errors: [400, 429],
+  },
+  {
+    method: "get",
+    path: "/oauth/authorize",
+    tag: "Connecting AI apps",
+    summary: "Where an app sends the person",
+    who: "A person, in a browser, sent by an app",
+    open: true,
+    oauth: true,
+    description:
+      "Takes `response_type=code`, `client_id` (what registration gave, or the address of the app’s metadata document), `redirect_uri` (one the app gave, or on the machine itself with any port), `code_challenge` with `code_challenge_method=S256`, `state`, and `resource` (the MCP address, required: RFC 8707). A client or address that is not good is shown, never followed; any other fault goes back to the app as an `error`. Then the person is sent to the consent page, by way of sign-in if they are not signed in.",
+    ok: { status: 302, description: "To the consent page, or back to the app with an error." },
+  },
+  {
+    method: "get",
+    path: "/api/oauth/consent",
+    tag: "Connecting AI apps",
+    summary: "What the consent page shows",
+    who: "A signed-in person",
+    description:
+      "Judges the app’s request (the same parameters as `GET /oauth/authorize`, in the query) and answers with what it calls itself, the host it will be sent back to, and the person’s own active kitchens with the roles they hold in each.",
+    query: z.object({
+      response_type: z.string(),
+      client_id: z.string(),
+      redirect_uri: z.string(),
+      code_challenge: z.string(),
+      code_challenge_method: z.string(),
+      state: z.string().optional(),
+      resource: z.string(),
+    }),
+    ok: {
+      status: 200,
+      description: "The app and the person’s kitchens.",
+      schema: object({
+        client: object({ name: string(), redirectHost: string() }),
+        kitchens: {
+          type: "array",
+          items: object({
+            slug: string(),
+            name: string(),
+            roles: { type: "array", items: { enum: ["admin", "supplier", "consumer"] } },
+          }),
+        },
+      }),
+    },
+    errors: [422],
+  },
+  {
+    method: "post",
+    path: "/api/oauth/consent",
+    tag: "Connecting AI apps",
+    summary: "Say yes or no to an app",
+    who: "A signed-in person, for a kitchen they are in and a role they hold there",
+    description:
+      "`deny` sends the person back to the app with `error=access_denied`. `allow` names the kitchen, the role and the permissions to give besides `read` (which is always given); it makes a code, good for about a minute and once, and answers with the address to send the person to. Only an action the role has at all can be given. Nothing is made but the code: the grant is made when the app trades it.",
+    body: OauthDecision,
+    ok: {
+      status: 200,
+      description: "Where to send the person.",
+      schema: object({ redirectTo: string() }),
+    },
+    errors: [403, 422],
+  },
+  {
+    method: "post",
+    path: "/oauth/token",
+    tag: "Connecting AI apps",
+    summary: "Trade a code or a refresh token for tokens",
+    who: "The app",
+    open: true,
+    oauth: true,
+    description:
+      "A form (`application/x-www-form-urlencoded`). `grant_type=authorization_code` takes `code`, `code_verifier` (checked against the S256 challenge), `redirect_uri` and `client_id`; `grant_type=refresh_token` takes `refresh_token` and `client_id`. An access token lasts an hour and is for the MCP address only. A refresh token is used once and each use gives a new pair; a refresh token or a code that comes a second time ends the whole grant. A code, a verifier or a refresh token that is not good, has expired or was used is `invalid_grant`.",
+    bodyNote: "A form, as above.",
+    ok: {
+      status: 200,
+      description: "The tokens: `access_token` (`alo_…`), `refresh_token` (`alr_…`), `expires_in`.",
+      schema: free("RFC 6749 token response."),
+    },
+    errors: [400, 401],
+  },
+  {
+    method: "post",
+    path: "/oauth/revoke",
+    tag: "Connecting AI apps",
+    summary: "Hand a token back (RFC 7009)",
+    who: "The app",
+    open: true,
+    oauth: true,
+    description:
+      "Ends the whole grant the token belongs to, access and refresh tokens alike. It answers 200 for any token, known or not.",
+    bodyNote: "A form with `token`, and `client_id`.",
+    ok: { status: 200, description: "Done, or nothing to do." },
+    errors: [400],
+  },
+  {
+    method: "get",
+    path: "/api/w/:slug/connected-apps",
+    tag: "Connecting AI apps",
+    summary: "The apps you have let into this kitchen",
+    who: "Any role: your own. The admin: everyone’s",
+    kitchen: true,
+    description:
+      "Each with what it may do, when it was made and last used, and whether it has been revoked. Never a token.",
+    ok: {
+      status: 200,
+      description: "The apps, newest first.",
+      schema: object({
+        apps: {
+          type: "array",
+          items: object(
+            {
+              id: uuid(),
+              name: string("What the app calls itself."),
+              role: { enum: ["admin", "supplier", "consumer"] },
+              permissions: { type: "array", items: { type: "string" } },
+              createdAt: string(undefined, { format: "date-time" }),
+              lastUsedAt: { type: ["string", "null"] },
+              revokedAt: { type: ["string", "null"] },
+              mine: { type: "boolean" },
+              ownerEmail: string("Only for the admin, and only for apps that are not their own."),
+            },
+            ["id", "name", "role", "permissions", "createdAt", "lastUsedAt", "revokedAt", "mine"],
+          ),
+        },
+      }),
+    },
+  },
+  {
+    method: "delete",
+    path: "/api/w/:slug/connected-apps/:id",
+    tag: "Connecting AI apps",
+    summary: "Revoke an app",
+    who: "Whoever let it in, or the admin",
+    kitchen: true,
+    description:
+      "Its tokens stop working at once, and it cannot get new ones: the person lets it in again if they want it back.",
+    params: { id: "The grant’s id (a UUID)." },
+    ok: { status: 204, description: "Revoked." },
   },
 
   // --- leaving -----------------------------------------------------------------------------------
@@ -2901,10 +3288,27 @@ function errorResponse(op: Operation, status: number): Json {
 function agentLine(op: Operation): string {
   if (!op.kitchen) return "";
   const scope = agentScopeOf(op);
-  if (!scope) return "\n\n**Agents:** no. This stays with a person.";
-  return scope === "read"
-    ? "\n\n**Agents:** yes, with any key (the `read` scope)."
-    : `\n\n**Agents:** yes, with a key that has the \`${scope}\` scope.`;
+  const keys = !scope
+    ? "no. This stays with a person."
+    : scope === "read"
+      ? "yes, with any key (the `read` scope)."
+      : `yes, with a key that has the \`${scope}\` scope.`;
+  return `\n\n**Agents:** ${keys}\n\n**Connected apps:** ${appLine(op)}`;
+}
+
+const words = (id: string): string =>
+  id === "read" ? "read" : `“${ROLE_ACTIONS.find((a) => a.id === id)?.what ?? id}”`;
+
+/** What this route says about an app a person has connected: the permission it needs, or that it is a person’s alone. */
+function appLine(op: Operation): string {
+  const need = needOf(op);
+  if (!need) return "no. This stays with a person.";
+  if (need === "read") return "yes, with any grant (the `read` permission, always given).";
+  if (typeof need === "string") return `yes, if given the permission ${words(need)}.`;
+  const list = needChoices(need).map(words);
+  return Array.isArray(need)
+    ? `yes, if given any of the permissions ${list.join(", ")}.`
+    : `yes, if given the permission for what the \`${need.field}\` says: ${list.join(", ")}.`;
 }
 
 function operationObject(op: Operation): Json {
@@ -2930,12 +3334,21 @@ function operationObject(op: Operation): Json {
     },
   };
   const statuses = new Set<number>(op.errors ?? []);
+  if (op.oauth) {
+    // The protocol's own endpoints answer in its words, not the kitchen's codes.
+    for (const s of [...statuses].sort((a, b) => a - b))
+      responses[String(s)] = {
+        description: `An \`error\` and an \`error_description\`, as RFC 6749 gives them (${STATUS_NAMES[s] ?? "error"}).`,
+        content: { "application/json": { schema: { type: "object" } } },
+      };
+    statuses.clear();
+  }
   if (!op.open) statuses.add(401);
   if (op.kitchen) for (const s of [403, 404, 410, 429]) statuses.add(s);
   if (op.body) for (const s of [400, 413, 422]) statuses.add(s);
   if (op.query) statuses.add(422);
-  if (op.method !== "get" && !op.path.startsWith("/_migrate")) statuses.add(403);
-  statuses.add(500);
+  if (op.method !== "get" && !op.path.startsWith("/_migrate") && !op.oauth) statuses.add(403);
+  if (!op.oauth) statuses.add(500);
   for (const s of [...statuses].sort((a, b) => a - b)) {
     if (s === op.ok.status) continue;
     responses[String(s)] =
@@ -2962,9 +3375,15 @@ function operationObject(op: Operation): Json {
     description: `**Who:** ${op.who}.${op.description ? `\n\n${op.description}` : ""}${agentLine(op)}`,
     ...(op.open ? { security: [] } : {}),
     ...(op.keyOnly
-      ? { security: [{ agentKey: [] }] }
-      : op.kitchen && agentScopeOf(op)
-        ? { security: [{ session: [] }, { agentKey: [] }] }
+      ? { security: [{ agentKey: [] }, { connectedApp: [] }] }
+      : op.kitchen && (agentScopeOf(op) || needOf(op))
+        ? {
+            security: [
+              { session: [] },
+              ...(agentScopeOf(op) ? [{ agentKey: [] }] : []),
+              ...(needOf(op) ? [{ connectedApp: [] }] : []),
+            ],
+          }
         : {}),
     ...(parameters.length ? { parameters } : {}),
     ...(op.body
@@ -3151,7 +3570,12 @@ Sign-in is **OpenID Connect** (authorisation code with PKCE). \`GET /auth/login\
 
 There are no passwords. The API is written for the web app, with a browser’s cookie and origin rules, so a script that wants to call it must send the cookie and, for any write, either no \`Origin\` header or the site’s own. For the same reason this reference cannot send requests for you: it is a different site from the API.
 
-The one other way in is a **key a person gives an AI agent** (see *AI agents*): \`Authorization: Bearer alk_…\`, valid only inside the one kitchen it was made for and on \`POST /mcp\`. It acts as that person in the role it names, for the scopes it has (\`read\`, \`log\`, \`claims\`), and what it does is marked as an agent’s in the kitchen’s own record.
+The other ways in are for AI agents, and each is valid only inside the one kitchen it was made for:
+
+- **A key a person gives an AI agent** (see *AI agents*): \`Authorization: Bearer alk_…\`. It acts as that person in the role it names, for the scopes it has (\`read\`, \`log\`, \`claims\`).
+- **An app a person connects through OAuth** (see *Connecting AI apps*): \`Authorization: Bearer alo_…\`. It acts as that person in a role they hold, for the permissions they gave.
+
+What either does is marked as an agent’s in the kitchen’s own record.
 
 ## Requests from other sites
 
@@ -3253,6 +3677,12 @@ export function buildOpenApi(options: { version: string }): Json {
           scheme: "bearer",
           description:
             "A key a person gave an AI agent: `alk_…`. It works in one kitchen, as one person in one role, for the scopes it has, and on `POST /mcp`.",
+        },
+        connectedApp: {
+          type: "http",
+          scheme: "bearer",
+          description:
+            "The access token of an app a person connected through OAuth: `alo_…`. It works in one kitchen, as one person in one role, for the permissions that person gave, and for the MCP address only.",
         },
         session: {
           type: "apiKey",

@@ -103,6 +103,18 @@ Add `AND workspace_id = '…'` for one kitchen. Nothing else needs to change: th
 key finds it ended. What an agent did is in each kitchen's own record, not here; the platform's
 record notes only that a key was made or ended, with no names.
 
+Apps connected through OAuth are in `oauth_grant` (with `oauth_client`, `oauth_code` and
+`oauth_token`), also only as hashes. To cut them all off, as the database's owner:
+
+```sql
+UPDATE oauth_grant SET revoked_at = now() WHERE revoked_at IS NULL;
+```
+
+The hosted assistants (Claude, ChatGPT, Gemini, Le Chat) reach `/mcp` from their makers' servers, so
+the instance must be on https at a public name, and your proxy must pass `/mcp`, `/oauth/*` and
+`/.well-known/*` to the API (the Cloudflare config does). `APP_ORIGIN` must be the address people
+use, because it is the MCP address the tokens are bound to.
+
 ## Housekeeping
 
 It finishes interrupted deletions, removes kitchens seven days after they moved away, clears the old

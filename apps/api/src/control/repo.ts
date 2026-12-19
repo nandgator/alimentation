@@ -170,6 +170,43 @@ const toAgentKey = (r: R): AgentKeyRow => ({
   revokedAt: r.revoked_at ?? null,
 });
 
+export interface OauthClientRow {
+  id: string;
+  name: string;
+  redirectUris: string[];
+}
+
+export interface OauthGrantRow {
+  id: string;
+  clientId: string;
+  clientName: string;
+  accountId: string;
+  workspaceId: string;
+  role: Role;
+  permissions: string[];
+  resource: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+const toGrant = (r: R): OauthGrantRow => ({
+  id: r.id,
+  clientId: r.client_id,
+  clientName: r.client_name,
+  accountId: r.account_id,
+  workspaceId: r.workspace_id,
+  role: r.role,
+  permissions: r.permissions,
+  resource: r.resource,
+  createdAt: r.created_at,
+  lastUsedAt: r.last_used_at ?? null,
+  revokedAt: r.revoked_at ?? null,
+});
+
+/** A grant with the name of its client, which a list and a check both want. */
+const GRANT_WITH_CLIENT = `SELECT g.*, c.name AS client_name FROM oauth_grant g JOIN oauth_client c ON c.id = g.client_id`;
+
 const WITH_ORGANISATION = `SELECT w.*, o.name AS organisation_name FROM workspace w
   LEFT JOIN organisation_kitchen k ON k.workspace_id = w.id
   LEFT JOIN organisation o ON o.id = k.organisation_id`;
@@ -927,6 +964,326 @@ export class ControlRepo {
         )
       ).length === 1
     );
+  }
+
+  // --- apps connected through OAuth -------------------------------------------
+
+  /** Takes away what has run out: registrations nobody used, codes and tokens past their time. */
+  async sweepOauth(): Promise<void> {
+    const now = this.stamp();
+    await this.db.tx(async (tx) => {
+      await tx.query(`DELETE FROM oauth_client WHERE expires_at IS NOT NULL AND expires_at < $1`, [
+        now,
+      ]);
+      await tx.query(`DELETE FROM oauth_code WHERE expires_at < $1`, [now]);
+      await tx.query(`DELETE FROM oauth_token WHERE expires_at < $1`, [now]);
+    });
+  }
+
+  async countUnusedOauthClients(): Promise<number> {
+    return Number(
+      must(
+        await this.one<R>(
+          `SELECT count(*)::int AS n FROM oauth_client WHERE expires_at IS NOT NULL AND expires_at > $1`,
+          [this.stamp()],
+        ),
+      ).n,
+    );
+  }
+
+  async createOauthClient(c: {
+    name: string;
+    redirectUris: string[];
+    expiresAt: Date;
+  }): Promise<OauthClientRow & { createdAt: string }> {
+    const r = must(
+      await this.one<R>(
+        `INSERT INTO oauth_client (name, redirect_uris, created_at, expires_at) VALUES ($1,$2,$3,$4) RETURNING *`,
+        [c.name, c.redirectUris, this.stamp(), c.expiresAt.toISOString()],
+      ),
+    );
+    return { id: r.id, name: r.name, redirectUris: r.redirect_uris, createdAt: r.created_at };
+  }
+
+  /** The client, if there is one and its registration has not run out unused. */
+  async oauthClient(id: string): Promise<OauthClientRow | undefined> {
+    const r = await this.one<R>(
+      `SELECT * FROM oauth_client WHERE id = $1 AND (expires_at IS NULL OR expires_at > $2)`,
+      [id, this.stamp()],
+    );
+    return r && { id: r.id, name: r.name, redirectUris: r.redirect_uris };
+  }
+
+  /** The client made from this document address, if a person has let it in before. */
+  async oauthClientByUrl(url: string): Promise<OauthClientRow | undefined> {
+    const r = await this.one<R>(`SELECT * FROM oauth_client WHERE metadata_url = $1`, [url]);
+    return r && { id: r.id, name: r.name, redirectUris: r.redirect_uris };
+  }
+
+  /** Keeps what a client's document said when a person lets it in: its name and addresses as they are now. */
+  async keepOauthClientFromDocument(c: {
+    url: string;
+    name: string;
+    redirectUris: string[];
+  }): Promise<OauthClientRow> {
+    const r = must(
+      await this.one<R>(
+        `INSERT INTO oauth_client (metadata_url, name, redirect_uris, created_at) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (metadata_url) DO UPDATE SET name = excluded.name, redirect_uris = excluded.redirect_uris
+         RETURNING *`,
+        [c.url, c.name, c.redirectUris, this.stamp()],
+      ),
+    );
+    return { id: r.id, name: r.name, redirectUris: r.redirect_uris };
+  }
+
+  /** A person said yes to this client: its registration no longer runs out. */
+  async keepOauthClient(id: string): Promise<void> {
+    await this.many(`UPDATE oauth_client SET expires_at = NULL WHERE id = $1`, [id]);
+  }
+
+  async createOauthCode(c: {
+    codeHash: Bytes;
+    clientId: string;
+    accountId: string;
+    workspaceId: string;
+    role: Role;
+    permissions: string[];
+    resource: string;
+    redirectUri: string;
+    codeChallenge: string;
+    expiresAt: Date;
+  }): Promise<void> {
+    await this.many(
+      `INSERT INTO oauth_code (code_hash, client_id, account_id, workspace_id, role, permissions, resource,
+         redirect_uri, code_challenge, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        c.codeHash,
+        c.clientId,
+        c.accountId,
+        c.workspaceId,
+        c.role,
+        c.permissions,
+        c.resource,
+        c.redirectUri,
+        c.codeChallenge,
+        c.expiresAt.toISOString(),
+      ],
+    );
+  }
+
+  /**
+   * Uses a code, once: the code's content and the grant and tokens it makes are written together, and only if
+   * nobody used the code first. A code used before, even a minute ago, says "reused" with the grant it made, which
+   * the caller revokes. A code past its time, or one that was never made, says "none".
+   */
+  async exchangeOauthCode(
+    codeHash: Bytes,
+    check: (code: {
+      clientId: string;
+      redirectUri: string;
+      codeChallenge: string;
+      resource: string;
+    }) => boolean | Promise<boolean>,
+    tokens: { accessHash: Bytes; accessExpires: Date; refreshHash: Bytes; refreshExpires: Date },
+  ): Promise<
+    | { status: "ok"; grant: OauthGrantRow }
+    | { status: "reused"; grantId: string | null }
+    | { status: "none" | "mismatch" }
+  > {
+    return this.db.tx(async (tx) => {
+      const taken = await tx.query<R>(
+        `UPDATE oauth_code SET used_at = $2 WHERE code_hash = $1 AND used_at IS NULL AND expires_at > $2 RETURNING *`,
+        [codeHash, this.stamp()],
+      );
+      const code = taken[0];
+      if (!code) {
+        const old = (
+          await tx.query<R>(`SELECT used_at, grant_id FROM oauth_code WHERE code_hash = $1`, [
+            codeHash,
+          ])
+        )[0];
+        return old?.used_at
+          ? { status: "reused" as const, grantId: (old.grant_id as string | null) ?? null }
+          : { status: "none" as const };
+      }
+      const good = await check({
+        clientId: code.client_id,
+        redirectUri: code.redirect_uri,
+        codeChallenge: code.code_challenge,
+        resource: code.resource,
+      });
+      // The code is spent either way: a wrong try with it does not leave it to be tried again.
+      if (!good) return { status: "mismatch" as const };
+      const made = must(
+        (
+          await tx.query<R>(
+            `INSERT INTO oauth_grant (client_id, account_id, workspace_id, role, permissions, resource, created_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+            [
+              code.client_id,
+              code.account_id,
+              code.workspace_id,
+              code.role,
+              code.permissions,
+              code.resource,
+              this.stamp(),
+            ],
+          )
+        )[0],
+      );
+      await tx.query(`UPDATE oauth_code SET grant_id = $2 WHERE code_hash = $1`, [
+        codeHash,
+        made.id,
+      ]);
+      await tx.query(
+        `INSERT INTO oauth_token (token_hash, grant_id, kind, created_at, expires_at) VALUES ($1,$3,'access',$5,$2), ($4,$3,'refresh',$5,$6)`,
+        [
+          tokens.accessHash,
+          tokens.accessExpires.toISOString(),
+          made.id,
+          tokens.refreshHash,
+          this.stamp(),
+          tokens.refreshExpires.toISOString(),
+        ],
+      );
+      const grant = must((await tx.query<R>(`${GRANT_WITH_CLIENT} WHERE g.id = $1`, [made.id]))[0]);
+      return { status: "ok" as const, grant: toGrant(grant) };
+    });
+  }
+
+  /**
+   * Trades a refresh token for the next pair, once. A refresh token that was used before and comes again says
+   * "reused" (the caller revokes the grant); one that has run out, or whose grant was revoked, says "none".
+   */
+  async rotateOauthRefresh(
+    refreshHash: Bytes,
+    clientId: string,
+    next: { accessHash: Bytes; accessExpires: Date; refreshHash: Bytes; refreshExpires: Date },
+  ): Promise<
+    | { status: "ok"; grant: OauthGrantRow }
+    | { status: "reused"; grantId: string }
+    | { status: "none" }
+  > {
+    return this.db.tx(async (tx) => {
+      const row = (
+        await tx.query<R>(
+          `SELECT t.grant_id, t.used_at, t.expires_at, g.revoked_at, g.client_id FROM oauth_token t
+             JOIN oauth_grant g ON g.id = t.grant_id WHERE t.token_hash = $1 AND t.kind = 'refresh'`,
+          [refreshHash],
+        )
+      )[0];
+      if (!row || row.client_id !== clientId || row.revoked_at) return { status: "none" as const };
+      if (row.used_at) return { status: "reused" as const, grantId: row.grant_id as string };
+      if (new Date(row.expires_at) <= this.now()) return { status: "none" as const };
+      const used = await tx.query<R>(
+        `UPDATE oauth_token SET used_at = $2 WHERE token_hash = $1 AND used_at IS NULL RETURNING grant_id`,
+        [refreshHash, this.stamp()],
+      );
+      // Two requests with the same token at once: only one gets the use, and the other is a reuse.
+      if (!used[0]) return { status: "reused" as const, grantId: row.grant_id as string };
+      await tx.query(
+        `INSERT INTO oauth_token (token_hash, grant_id, kind, created_at, expires_at) VALUES ($1,$3,'access',$5,$2), ($4,$3,'refresh',$5,$6)`,
+        [
+          next.accessHash,
+          next.accessExpires.toISOString(),
+          row.grant_id,
+          next.refreshHash,
+          this.stamp(),
+          next.refreshExpires.toISOString(),
+        ],
+      );
+      const grant = must(
+        (await tx.query<R>(`${GRANT_WITH_CLIENT} WHERE g.id = $1`, [row.grant_id]))[0],
+      );
+      return { status: "ok" as const, grant: toGrant(grant) };
+    });
+  }
+
+  /** The grant an access token belongs to, with the account it acts for, if the token is good and the grant not revoked. */
+  async oauthAccessByHash(
+    hash: Bytes,
+  ): Promise<(OauthGrantRow & { email: string; displayName: string | null }) | undefined> {
+    const r = await this.one<R>(
+      `SELECT g.*, c.name AS client_name, a.email, a.display_name FROM oauth_token t
+         JOIN oauth_grant g ON g.id = t.grant_id
+         JOIN oauth_client c ON c.id = g.client_id
+         JOIN account a ON a.id = g.account_id
+        WHERE t.token_hash = $1 AND t.kind = 'access' AND t.expires_at > $2 AND g.revoked_at IS NULL`,
+      [hash, this.stamp()],
+    );
+    return r && { ...toGrant(r), email: r.email, displayName: r.display_name ?? null };
+  }
+
+  /** Says when a grant was last used, at most once in five minutes. */
+  async touchOauthGrant(id: string): Promise<void> {
+    await this.many(
+      `UPDATE oauth_grant SET last_used_at = $2 WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < $3)`,
+      [id, this.stamp(), new Date(this.now().getTime() - 5 * 60_000).toISOString()],
+    );
+  }
+
+  async oauthGrantsOf(accountId: string, workspaceId: string): Promise<OauthGrantRow[]> {
+    return (
+      await this.many<R>(
+        `${GRANT_WITH_CLIENT} WHERE g.account_id = $1 AND g.workspace_id = $2 ORDER BY g.created_at DESC`,
+        [accountId, workspaceId],
+      )
+    ).map(toGrant);
+  }
+
+  async oauthGrantsIn(workspaceId: string): Promise<(OauthGrantRow & { ownerEmail: string })[]> {
+    return (
+      await this.many<R>(
+        `SELECT g.*, c.name AS client_name, a.email FROM oauth_grant g
+           JOIN oauth_client c ON c.id = g.client_id JOIN account a ON a.id = g.account_id
+          WHERE g.workspace_id = $1 ORDER BY g.created_at DESC`,
+        [workspaceId],
+      )
+    ).map((r) => ({ ...toGrant(r), ownerEmail: r.email }));
+  }
+
+  async countActiveOauthGrants(accountId: string, workspaceId: string): Promise<number> {
+    return Number(
+      must(
+        await this.one<R>(
+          `SELECT count(*)::int AS n FROM oauth_grant WHERE account_id = $1 AND workspace_id = $2 AND revoked_at IS NULL`,
+          [accountId, workspaceId],
+        ),
+      ).n,
+    );
+  }
+
+  /** Ends a grant, and with it every token it made. With a workspace or an account named, only if it is theirs. */
+  async revokeOauthGrant(
+    id: string,
+    scope: { workspaceId?: string; accountId?: string; clientId?: string } = {},
+  ): Promise<boolean> {
+    return (
+      (
+        await this.many(
+          `UPDATE oauth_grant SET revoked_at = $2 WHERE id = $1 AND revoked_at IS NULL
+             AND ($3::uuid IS NULL OR workspace_id = $3) AND ($4::uuid IS NULL OR account_id = $4)
+             AND ($5::uuid IS NULL OR client_id = $5) RETURNING id`,
+          [
+            id,
+            this.stamp(),
+            scope.workspaceId ?? null,
+            scope.accountId ?? null,
+            scope.clientId ?? null,
+          ],
+        )
+      ).length === 1
+    );
+  }
+
+  /** The grant a token (access or refresh) was made for, to end it when the token is handed back. */
+  async oauthGrantOfToken(hash: Bytes): Promise<{ grantId: string; clientId: string } | undefined> {
+    const r = await this.one<R>(
+      `SELECT t.grant_id, g.client_id FROM oauth_token t JOIN oauth_grant g ON g.id = t.grant_id WHERE t.token_hash = $1`,
+      [hash],
+    );
+    return r && { grantId: r.grant_id, clientId: r.client_id };
   }
 
   // --- members and invitations -------------------------------------------

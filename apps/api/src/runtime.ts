@@ -21,6 +21,7 @@ export interface RuntimeOptions {
   fetch?: typeof fetch;
   log?: AppDeps["log"];
   schedule?: AppDeps["schedule"];
+  resolveHost?: AppDeps["resolveHost"];
 }
 
 const noPlacement: Placement = {
@@ -84,6 +85,7 @@ export async function createRuntime(o: RuntimeOptions) {
     now,
     log: o.log,
     schedule: o.schedule,
+    resolveHost: o.resolveHost,
   };
   return { app: buildApp(deps), deps, config };
 }

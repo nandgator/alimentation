@@ -256,3 +256,22 @@ export const ROLE_ACTIONS: readonly RoleAction[] = [
     enforced: true,
   },
 ];
+
+/**
+ * What an app that a person connects may be given, besides reading. Reading is always given (everything the role
+ * can read), so the actions that only read are not listed; nor is the right to change a closed month, which is not
+ * a thing an app is asked about. Each of the others is ticked or not by the person, and only those the role has
+ * at all (its scope is not "none") are offered.
+ */
+export const READ_ACTIONS: readonly string[] = [
+  "people.read",
+  "books.read",
+  "history.read",
+  "audit.read",
+];
+const NOT_ASKED: readonly string[] = ["month.write-closed"];
+
+export const grantableActions = (role: Role): RoleAction[] =>
+  ROLE_ACTIONS.filter(
+    (a) => a.scope[role] !== "none" && !READ_ACTIONS.includes(a.id) && !NOT_ASKED.includes(a.id),
+  );

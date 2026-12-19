@@ -566,6 +566,34 @@ scopes are the person's choice, inside the list above), and a screen for a membe
 a member makes through the API. Neither is a technical step from here; each is a decision about who
 may let software act for them.
 
+- **Connecting with OAuth (decided with the owner).** The owner asked for "MCP over OAuth 2.0, where
+  the agent effectively gets the role of the user and can do everything the user does, however
+  during authorization the user can choose which permissions to grant". Keys stay; OAuth is a second
+  way in. The API is the MCP resource server and its own OAuth 2.1 authorization server (MCP
+  authorization specification 2025-06-18, compatible with 2025-11-25): protected resource metadata
+  (RFC 9728) with a `401` and `WWW-Authenticate` from `/mcp`, authorization server metadata (RFC
+  8414), clients named by a Client ID Metadata Document or registered dynamically (RFC 7591, public
+  clients only, capped and expiring), authorization code with PKCE `S256` only, the `resource`
+  parameter (RFC 8707) required and equal to the MCP address, single-use codes of about a minute,
+  access tokens of an hour bound to that audience, refresh tokens that rotate and end the grant when
+  one is reused, and revocation (RFC 7009). Tokens are opaque and only hashes are kept (control
+  database). Choices made: a **grant** is one account, one kitchen, one role the person holds there
+  and one client, with the permissions ticked: `read` always, and each `ROLE_ACTIONS` id the role
+  has at all, all ticked by default. The app acts as the person in that role, **intersected** with
+  the grant, so the role's own limits still apply, and each kitchen route names its permission
+  (`OAUTH_ACCESS`, a test fails for a route with none; a log entry needs the permission of its own
+  action). The role, the person's standing and the grant are re-checked on every request, bypassing
+  the minute-long cache that signed-in pages use. What stays with a person even when everything is
+  granted: keys, connected apps, the account and sign-in, and what needs the kitchen's address typed
+  (move, wipe, the archive cut) (`OAUTH_PERSON_ONLY`). It is recorded as an agent's, with the app's
+  name as it gave it, shown as its own say-so on the consent page beside the host it will be sent
+  back to. A person may hold twenty grants in a kitchen. A client document is fetched only from a
+  public https address (names are resolved where the host can, no redirect, 3 seconds, 10 kB) and is
+  cached two minutes; a hosted app cannot reach an instance that is not on the internet, which the
+  Connect panel says. There is no allowlist of apps: the redirect rules are what bind a code to its
+  app. Not done: narrowing a grant in place (revoke and connect again), and scopes finer than the
+  role's actions.
+
 ### 5.14 People by the file (ADR-15)
 
 A kitchen that keeps its people in another list needs to bring them in, and to bring a corrected

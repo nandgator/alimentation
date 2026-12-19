@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { serve } from "@hono/node-server";
@@ -22,6 +23,8 @@ const { app, deps } = await createRuntime({
   openDb: nodeOpenDb(),
   placement,
   log: (line) => console.log(JSON.stringify(line)),
+  // A client's document is fetched only from a public address, which means knowing what a name points to.
+  resolveHost: async (host) => (await lookup(host, { all: true })).map((a) => a.address),
 });
 
 const root = new Hono();
@@ -35,7 +38,7 @@ if (env.WEB_AT) {
   const at = env.WEB_AT;
   root.get("*", (c) => {
     const url = new URL(c.req.url);
-    if (/^\/(api|auth)(\/|$)/.test(url.pathname)) return c.notFound();
+    if (/^\/(api|auth|oauth|mcp|\.well-known)(\/|$)/.test(url.pathname)) return c.notFound();
     return c.redirect(new URL(url.pathname + url.search, at).href, 302);
   });
 } else if (existsSync(webDir)) {

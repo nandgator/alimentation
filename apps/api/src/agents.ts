@@ -1,7 +1,14 @@
 import { LOG_ACTIONS, must } from "@alimentation/core";
 import { AGENT_SCOPES, type AgentScope } from "./agent-scopes.ts";
 import { type Bytes, randomBytes, toBase64Url } from "./crypto/aead.ts";
-import { agentScopeOf, OPERATIONS, type Operation } from "./openapi.ts";
+import {
+  agentScopeOf,
+  type Need,
+  needChoices,
+  needOf,
+  OPERATIONS,
+  type Operation,
+} from "./openapi.ts";
 
 /**
  * The parts of agent access that are not the request itself: what a key looks like, which routes a scope
@@ -9,6 +16,9 @@ import { agentScopeOf, OPERATIONS, type Operation } from "./openapi.ts";
  */
 
 export const TOKEN_PREFIX = "alk_";
+/** What an app connected through OAuth holds: an access token, and the refresh token that gets the next one. */
+export const ACCESS_PREFIX = "alo_";
+export const REFRESH_PREFIX = "alr_";
 export const DEFAULT_KEY_DAYS = 90;
 export const MAX_ACTIVE_KEYS = 5;
 
@@ -26,13 +36,17 @@ const matchers = KITCHEN.map((op) => ({
   method: op.method.toUpperCase(),
   re: new RegExp(`^${op.path.replace(/:[A-Za-z]+/g, "[^/]+")}$`),
   scope: agentScopeOf(op),
+  need: needOf(op),
 }));
 
-/** The route a request is for, and the scope it takes, which is null when it is a person's alone. */
+/**
+ * The route a request is for, the scope a key needs for it (null when it is a person's alone), and what an app
+ * connected through OAuth needs (null when it stays with a person whatever was given).
+ */
 export function routeFor(
   method: string,
   path: string,
-): { op: Operation; scope: AgentScope | null } | undefined {
+): { op: Operation; scope: AgentScope | null; need: Need | null } | undefined {
   return matchers.find((m) => m.method === method.toUpperCase() && m.re.test(path));
 }
 
@@ -41,7 +55,8 @@ export interface McpTool {
   description: string;
   inputSchema: Record<string, unknown>;
   op: Operation;
-  scope: AgentScope;
+  /** True for a tool that only reads. */
+  readOnly: boolean;
   /** The names of the arguments that go in the path, in the query, and in the body. */
   parts: { path: string[]; query: string[]; body: string[] | "whole" | null };
 }
@@ -122,9 +137,33 @@ export function toolsFor(
   schemaOf: (s: NonNullable<Operation["body"]>) => JsonSchema,
   moneyEnabled = true,
 ): McpTool[] {
+  return buildTools((m) => !!m.scope && scopes.includes(m.scope), schemaOf, moneyEnabled);
+}
+
+/**
+ * The tools for an app connected through OAuth that was given these permissions: one for each route whose need
+ * they meet (for a route that takes one of several, any of them), and none for what stays with a person.
+ */
+export function toolsForGrant(
+  permissions: readonly string[],
+  schemaOf: (s: NonNullable<Operation["body"]>) => JsonSchema,
+  moneyEnabled = true,
+): McpTool[] {
+  return buildTools(
+    (m) => !!m.need && needChoices(m.need).some((n) => permissions.includes(n)),
+    schemaOf,
+    moneyEnabled,
+  );
+}
+
+function buildTools(
+  open: (m: (typeof matchers)[number]) => boolean,
+  schemaOf: (s: NonNullable<Operation["body"]>) => JsonSchema,
+  moneyEnabled: boolean,
+): McpTool[] {
   const out: McpTool[] = [];
   for (const m of matchers) {
-    if (!m.scope || !scopes.includes(m.scope)) continue;
+    if (!open(m)) continue;
     if (m.op.money && !moneyEnabled) continue;
     const properties: Record<string, Record<string, unknown>> = {};
     const required: string[] = [];
@@ -178,7 +217,7 @@ export function toolsFor(
         additionalProperties: false,
       },
       op: m.op,
-      scope: m.scope,
+      readOnly: m.op.method === "get" || m.scope === "read" || m.need === "read",
       parts: { path: pathNames, query: queryNames, body },
     });
   }
