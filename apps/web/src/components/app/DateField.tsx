@@ -38,6 +38,7 @@ export function DateField({
   label = "Choose a date",
   isClosed,
   className,
+  textClassName,
   ...props
 }: {
   value: string;
@@ -51,6 +52,8 @@ export function DateField({
   label?: string;
   /** Days to mark as not working (shown struck through, still pickable): a weekly off or a holiday. */
   isClosed?: (iso: string) => boolean;
+  /** For the date's text in the button: `sr-only` makes the button its icon alone, still named by the date. */
+  textClassName?: string;
 } & Omit<ComponentProps<typeof Button>, "value" | "onChange" | "children">) {
   const [open, setOpen] = useState(false);
   const narrow = useIsNarrow();
@@ -113,7 +116,7 @@ export function DateField({
       {...props}
       icon={<CalendarIcon />}
     >
-      {value ? showDate(value) : placeholder}
+      <span className={textClassName}>{value ? showDate(value) : placeholder}</span>
     </Button>
   );
 

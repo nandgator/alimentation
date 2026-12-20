@@ -259,6 +259,8 @@ function Move() {
       <ToggleGroup
         aria-label="Where to"
         variant="outline"
+        // design: the two choices share the card's width and wrap their words inside it (P-DATA-01)
+        className="w-full max-w-lg"
         value={[kind]}
         onValueChange={(v) => {
           const next = v[0];
@@ -268,8 +270,18 @@ function Move() {
           }
         }}
       >
-        <ToggleGroupItem value="database">My own database</ToggleGroupItem>
-        <ToggleGroupItem value="instance">My own instance</ToggleGroupItem>
+        <ToggleGroupItem
+          value="database"
+          className="h-auto min-h-11 min-w-0 flex-1 shrink whitespace-normal pointer-fine:min-h-9"
+        >
+          My own database
+        </ToggleGroupItem>
+        <ToggleGroupItem
+          value="instance"
+          className="h-auto min-h-11 min-w-0 flex-1 shrink whitespace-normal pointer-fine:min-h-9"
+        >
+          My own instance
+        </ToggleGroupItem>
       </ToggleGroup>
       <AppForm
         form={form}
@@ -286,9 +298,12 @@ function Move() {
               : "Address of your instance"
           }
           description={
-            kind === "database"
-              ? "postgres://user:password@host/database?sslmode=require"
-              : "https://kitchen.example.org"
+            // An address has no spaces to break at, so it may break anywhere rather than run past the card.
+            <span className="[overflow-wrap:anywhere]">
+              {kind === "database"
+                ? "postgres://user:password@host/database?sslmode=require"
+                : "https://kitchen.example.org"}
+            </span>
           }
           required
         >

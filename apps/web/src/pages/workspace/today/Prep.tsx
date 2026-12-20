@@ -12,52 +12,55 @@ import { prepGroups, prepSummary } from "./roll.ts";
  */
 export function Prep({ prep, words }: { prep: PrepService; words: Words }) {
   const groups = prepGroups(prep, words);
+  const summary = (
+    <p className="text-sm text-muted-foreground tabular-nums">
+      <span className="sr-only">To cook: </span>
+      {prepSummary(prep, words)}
+    </p>
+  );
+  if (groups.length === 0) return summary;
   return (
-    <div className="flex flex-col">
-      <p className="text-sm text-muted-foreground tabular-nums">
-        <span className="sr-only">To cook: </span>
-        {prepSummary(prep, words)}
-      </p>
-      {groups.length > 0 ? (
-        <Collapsible>
-          <CollapsibleTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="group/prep -ml-2 h-8 text-muted-foreground"
-              />
-            }
-          >
-            Details
-            <ChevronDownIcon
-              aria-hidden="true"
-              data-icon="inline-end"
-              className="transition-transform group-aria-expanded/prep:rotate-180"
+    <Collapsible>
+      {/* design: Details sits at the end of the summary's line, not on a line of its own */}
+      <div className="flex flex-wrap items-center gap-x-1">
+        {summary}
+        <CollapsibleTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="group/prep text-muted-foreground pointer-fine:h-8"
             />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="grid gap-4 pt-2 sm:grid-cols-2">
-              {groups.map((g) => (
-                <section key={g.title} aria-label={g.title}>
-                  <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                    {g.title}
-                  </h3>
-                  <ul className="mt-1 flex flex-col gap-0.5 text-sm">
-                    {g.lines.map((l) => (
-                      <li key={l.text} className="flex justify-between gap-3 tabular-nums">
-                        <span>{l.text}</span>
-                        <span className="font-medium">{l.label}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      ) : null}
-    </div>
+          }
+        >
+          Details
+          <ChevronDownIcon
+            aria-hidden="true"
+            data-icon="inline-end"
+            className="transition-transform group-aria-expanded/prep:rotate-180"
+          />
+        </CollapsibleTrigger>
+      </div>
+      <CollapsibleContent>
+        <div className="grid gap-4 pt-2 sm:grid-cols-2">
+          {groups.map((g) => (
+            <section key={g.title} aria-label={g.title}>
+              <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {g.title}
+              </h3>
+              <ul className="mt-1 flex flex-col gap-0.5 text-sm">
+                {g.lines.map((l) => (
+                  <li key={l.text} className="flex justify-between gap-3 tabular-nums">
+                    <span>{l.text}</span>
+                    <span className="font-medium">{l.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

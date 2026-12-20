@@ -14,13 +14,17 @@ export function StatCard({
   caption,
   href,
   className,
+  figureClassName,
 }: {
   label: string;
   /** The figure. */
   children: ReactNode;
   caption?: ReactNode;
   href?: string;
+  /** For the card, or the link around it: what places it in a grid. */
   className?: string;
+  /** For the figure: a card half a phone wide draws it smaller. */
+  figureClassName?: string;
 }) {
   const body = (
     <Card
@@ -28,16 +32,18 @@ export function StatCard({
         "h-full gap-1 px-4",
         href &&
           "transition-colors hover:bg-muted/50 group-focus-visible:ring-3 group-focus-visible:ring-ring/50",
-        className,
+        !href && className,
       )}
     >
       <p className="text-sm font-medium text-muted-foreground">{label}</p>
-      <p className="text-3xl font-[650] tabular-nums tracking-tight">{children}</p>
+      <p className={cn("text-3xl font-[650] tabular-nums tracking-tight", figureClassName)}>
+        {children}
+      </p>
       {caption ? <p className="text-xs text-muted-foreground">{caption}</p> : null}
     </Card>
   );
   return href ? (
-    <Link href={href} className="group block rounded-xl outline-none">
+    <Link href={href} className={cn("group block rounded-xl outline-none", className)}>
       {body}
     </Link>
   ) : (

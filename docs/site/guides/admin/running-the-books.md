@@ -166,8 +166,9 @@ money hands months over the same way and carries no balances.
 ## Audit
 
 **Audit** is the raw record of every change in the kitchen, written by the database: what, who and
-when. Names and notes appear as "(encrypted)". Members and the cook have their own plain-language
-**History**.
+when. Names and notes appear as "(encrypted)". Search it, or narrow it by person, action, kind of
+record and dates; on a phone those are behind **Filters**, which counts what is set. Tap a row for
+the entry in full. Members and the cook have their own plain-language **History**.
 
 ## Your data
 

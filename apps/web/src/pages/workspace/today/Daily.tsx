@@ -9,6 +9,7 @@ import {
 } from "@alimentation/core";
 import {
   BellIcon,
+  CalendarOffIcon,
   CheckSquareIcon,
   PlusIcon,
   SearchIcon,
@@ -24,6 +25,7 @@ import {
   EmptyState,
   PageHeader,
   PageSkeleton,
+  ScrollStrip,
   ScrollTabs,
   toast,
 } from "@/components/app";
@@ -512,88 +514,104 @@ export function Daily() {
           <RequestBar service={s} date={date} onChanged={afterWrite} />
         ) : null}
         {s.kitchenOff ? null : (
-          <div className="flex flex-col gap-2">
-            {s.replace ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-                <span>
-                  Special: <span className="font-medium">{itemName(boot, s.replace.mealId)}</span>{" "}
-                  instead of {itemName(boot, s.mealId)}
-                </span>
-                {s.replace.late ? <Badge variant="outline">Everyone may skip free</Badge> : null}
-                {maySpecial ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-2"
-                    aria-label={`Take ${itemName(boot, s.replace.mealId)} off the day`}
-                    onClick={() => s.replace && void removeSpecial(s.replace)}
-                    icon={<XIcon />}
-                  >
-                    Remove
-                  </Button>
-                ) : null}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                On the menu:{" "}
-                <span className="font-medium text-foreground">{itemName(boot, s.mealId)}</span>
-              </p>
-            )}
-            {s.optIns.map((sp) => (
-              <div key={sp.id} className="flex flex-wrap items-center gap-2 text-sm">
-                <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-                <span>
-                  <span className="font-medium">{itemName(boot, sp.mealId)}</span> for those who
-                  sign up
-                  {p?.optIns[sp.id] ? ` · ${p.optIns[sp.id]} joined` : ""}
-                </span>
-                {maySpecial ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-2"
-                    aria-label={`Take ${itemName(boot, sp.mealId)} off the day`}
-                    onClick={() => void removeSpecial(sp)}
-                    icon={<XIcon />}
-                  >
-                    Remove
-                  </Button>
-                ) : null}
-              </div>
-            ))}
-            {maySpecial ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-start"
-                onClick={() => setSpecialFor(s.service.id)}
-                icon={<PlusIcon />}
-              >
-                Add a special
-              </Button>
-            ) : null}
-            <p
-              className="flex items-center gap-2 text-lg font-semibold tabular-nums"
-              aria-live="polite"
-            >
-              <UsersIcon aria-hidden="true" className="size-5 text-muted-foreground" />
-              {headcount(s)}
-            </p>
-            {prepLine.length > 0 ? (
-              <div className="flex flex-col gap-0.5 text-sm" data-testid="prep-summary">
-                {prepLine.map(([label, text]) => (
-                  <p key={label}>
-                    <span className="font-medium">{label}: </span>
-                    {text}
+          // design: two lines on a phone (what is served, with Add a special beside it; then the count and the
+          // plates), one line from a 42rem column
+          <div className="flex flex-col gap-2 @2xl:flex-row @2xl:flex-wrap @2xl:items-center @2xl:gap-x-8">
+            <div className="flex items-center justify-between gap-3 @2xl:justify-start">
+              <div className="flex min-w-0 flex-col gap-1">
+                {s.replace ? (
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                    <span>
+                      Special:{" "}
+                      <span className="font-medium">{itemName(boot, s.replace.mealId)}</span>{" "}
+                      instead of {itemName(boot, s.mealId)}
+                    </span>
+                    {s.replace.late ? (
+                      <Badge variant="outline">Everyone may skip free</Badge>
+                    ) : null}
+                    {maySpecial ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-2"
+                        aria-label={`Take ${itemName(boot, s.replace.mealId)} off the day`}
+                        onClick={() => s.replace && void removeSpecial(s.replace)}
+                        icon={<XIcon />}
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    On the menu:{" "}
+                    <span className="font-medium text-foreground">{itemName(boot, s.mealId)}</span>
                   </p>
+                )}
+                {s.optIns.map((sp) => (
+                  <div key={sp.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                    <span>
+                      <span className="font-medium">{itemName(boot, sp.mealId)}</span> for those who
+                      sign up
+                      {p?.optIns[sp.id] ? ` · ${p.optIns[sp.id]} joined` : ""}
+                    </span>
+                    {maySpecial ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-2"
+                        aria-label={`Take ${itemName(boot, sp.mealId)} off the day`}
+                        onClick={() => void removeSpecial(sp)}
+                        icon={<XIcon />}
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
                 ))}
               </div>
-            ) : null}
-            {p ? <Prep prep={p} words={words} /> : null}
+              {maySpecial ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 self-start"
+                  onClick={() => setSpecialFor(s.service.id)}
+                  icon={<PlusIcon />}
+                >
+                  Add a special
+                </Button>
+              ) : null}
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <p
+                  className="flex items-center gap-2 text-lg font-semibold tabular-nums"
+                  aria-live="polite"
+                >
+                  <UsersIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+                  {headcount(s)}
+                </p>
+                {prepLine.length > 0 ? (
+                  <div
+                    className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm"
+                    data-testid="prep-summary"
+                  >
+                    {prepLine.map(([label, text]) => (
+                      <p key={label}>
+                        <span className="font-medium">{label}: </span>
+                        {text}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              {p ? <Prep prep={p} words={words} /> : null}
+            </div>
           </div>
         )}
         {s.kitchenOff ? (
@@ -630,8 +648,9 @@ export function Daily() {
           />
         ) : (
           <>
+            {/* design: the search keeps the line's room and the buttons sit beside it, on a phone too */}
             <div className="flex flex-wrap items-center gap-2">
-              <InputGroup className="w-full sm:max-w-xs">
+              <InputGroup className="w-auto min-w-0 flex-1 basis-40 @2xl:max-w-xs">
                 <InputGroupAddon>
                   <SearchIcon aria-hidden="true" />
                 </InputGroupAddon>
@@ -670,7 +689,8 @@ export function Daily() {
                 {onlyChanged && !q ? "No one has a change." : `No one matches “${query}”.`}
               </p>
             ) : (
-              <ul className="divide-y rounded-xl border bg-card">
+              // design: two columns of people from a 56rem column (a tablet on its side, a desktop)
+              <ul className="grid rounded-xl border bg-card @4xl:grid-cols-2 @4xl:gap-x-4 [&>li]:border-t [&>li:first-child]:border-t-0 @4xl:[&>li:nth-child(2)]:border-t-0">
                 {rows.map((r) => (
                   <RollRowView
                     key={r.person.id}
@@ -728,6 +748,8 @@ export function Daily() {
 
   const current = roll?.services.find((s) => s.service.id === mealParam) ?? roll?.services[0];
   const near = [-1, 0, 1].map((n) => addDays(today, n));
+  // Tabs only for a day of several meals that is open and served; one meal is its panel alone.
+  const meals = roll?.day.open === true && roll.services.length > 1;
   const dayOpen = roll?.day.open === true;
   const serving = dayOpen && roll.services.some((s) => !s.kitchenOff);
   const nextDay = nextWorkingDay(addDays(date, 1), boot.policy.workingDays);
@@ -763,7 +785,14 @@ export function Daily() {
   const pickable = current ? current.rows.filter((r) => r.state === "eating") : [];
 
   return (
-    <div className="flex flex-col">
+    <Tabs
+      value={current?.service.id ?? null}
+      onValueChange={(v) => {
+        setMeal(String(v));
+        setPicked(new Set());
+      }}
+      className="flex flex-col gap-0"
+    >
       <PageHeader
         title={date === today ? "Today" : relativeDay(date, today)}
         documentTitle="Today"
@@ -771,37 +800,62 @@ export function Daily() {
         actions={headerActions}
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          variant="outline"
-          aria-label="Day"
-          value={near.includes(date) ? [date] : []}
-          onValueChange={(v: string[]) => v[0] && setDate(v[0])}
-        >
-          {near.map((d) => {
-            const off = offDay(d, boot.policy, boot.holidays);
-            return (
-              <ToggleGroupItem
-                key={d}
-                value={d}
-                aria-label={off ? `${relativeDay(d, today)}, closed: ${off}` : undefined}
-                title={off ? `Closed: ${off}` : undefined}
-                className={off ? "text-muted-foreground line-through" : undefined}
-              >
-                {relativeDay(d, today)}
-              </ToggleGroupItem>
-            );
-          })}
-        </ToggleGroup>
-        <DateField
-          value={date}
-          onChange={(d) => setDate(d)}
-          today={today}
-          presets={false}
-          label="Choose a day"
-          isClosed={(d) => offDay(d as IsoDate, boot.policy, boot.holidays) !== null}
-          className="w-auto"
-        />
+      {/* design: the day and the meal are one line from a 42rem column; on a phone the days scroll in theirs */}
+      <div className="mb-4 flex flex-col gap-2 @2xl:flex-row @2xl:items-end @2xl:gap-6">
+        <ScrollStrip active={date} className="shrink-0 border-b-0 @2xl:mx-0 @2xl:px-0">
+          <div className="flex w-max items-center gap-2 @2xl:pb-1">
+            <ToggleGroup
+              variant="outline"
+              aria-label="Day"
+              value={near.includes(date) ? [date] : []}
+              onValueChange={(v: string[]) => v[0] && setDate(v[0])}
+            >
+              {near.map((d) => {
+                const off = offDay(d, boot.policy, boot.holidays);
+                return (
+                  <ToggleGroupItem
+                    key={d}
+                    value={d}
+                    aria-label={off ? `${relativeDay(d, today)}, closed: ${off}` : undefined}
+                    title={off ? `Closed: ${off}` : undefined}
+                    className={off ? "not-data-pressed:text-muted-foreground" : undefined}
+                  >
+                    {off ? (
+                      // A closed day is a muted chip with the closed-day icon, not struck through: the struck
+                      // label was hard to read when chosen, and the page says why the day is closed (P-TODAY-04).
+                      <CalendarOffIcon aria-hidden="true" data-icon="inline-start" />
+                    ) : null}
+                    {relativeDay(d, today)}
+                  </ToggleGroupItem>
+                );
+              })}
+            </ToggleGroup>
+            <DateField
+              value={date}
+              onChange={(d) => setDate(d)}
+              today={today}
+              presets={false}
+              label="Choose a day"
+              isClosed={(d) => offDay(d as IsoDate, boot.policy, boot.holidays) !== null}
+              // design: an icon on a phone, the date beside it from a 28rem column
+              className="relative w-auto @max-md:w-11 @max-md:justify-center @max-md:gap-0 @max-md:p-0! pointer-fine:@max-md:w-9"
+              textClassName="sr-only @md:not-sr-only"
+            />
+          </div>
+        </ScrollStrip>
+        {meals && roll ? (
+          <ScrollTabs
+            value={current?.service.id}
+            aria-label="Meals"
+            className="@2xl:mx-0 @2xl:min-w-0 @2xl:flex-1 @2xl:px-0"
+          >
+            {roll.services.map((s) => (
+              <TabsTrigger key={s.service.id} value={s.service.id}>
+                {serviceName(boot, s.service.id)}
+              </TabsTrigger>
+            ))}
+          </ScrollTabs>
+        ) : null}
       </div>
 
       {log.error ? (
@@ -860,29 +914,14 @@ export function Daily() {
                 ) : undefined
               }
             />
-          ) : roll.services.length === 1 && current ? (
+          ) : !meals && current ? (
             panel(current)
           ) : (
-            <Tabs
-              value={current?.service.id}
-              onValueChange={(v) => {
-                setMeal(String(v));
-                setPicked(new Set());
-              }}
-            >
-              <ScrollTabs value={current?.service.id} aria-label="Meals">
-                {roll.services.map((s) => (
-                  <TabsTrigger key={s.service.id} value={s.service.id}>
-                    {serviceName(boot, s.service.id)}
-                  </TabsTrigger>
-                ))}
-              </ScrollTabs>
-              {roll.services.map((s) => (
-                <TabsContent key={s.service.id} value={s.service.id} className="pt-2">
-                  {panel(s)}
-                </TabsContent>
-              ))}
-            </Tabs>
+            roll.services.map((s) => (
+              <TabsContent key={s.service.id} value={s.service.id}>
+                {panel(s)}
+              </TabsContent>
+            ))
           )
         ) : null}
       </PageSkeleton>
@@ -1024,6 +1063,6 @@ export function Daily() {
         />
       ) : null}
       <AsksSheet open={asksOpen} onOpenChange={setAsksOpen} onDone={afterWrite} />
-    </div>
+    </Tabs>
   );
 }

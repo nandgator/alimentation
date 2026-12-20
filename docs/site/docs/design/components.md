@@ -115,7 +115,8 @@ looks: the message, a _Try again_ button, and the last data kept on screen.
 `Money` is the only way to draw an amount: ₹0 for zero (never a dash), a true minus (−) for a
 negative number, and _Credit ₹580_ where a balance is in the person's favour. A column of amounts
 uses the same number of decimals in every row. A stat card is a figure and its name; the few that
-answer _where do I stand?_ sit larger and above the rest.
+answer _where do I stand?_ sit larger and above the rest. A row of three takes the page's width on a
+phone as one across and two under it, and a row has as many columns as it has figures.
 
 <div class="demo">
 <div class="ds-stat"><div class="k">You owe</div><div class="v">₹1,250</div></div>
@@ -141,7 +142,10 @@ header stays in view; under a finger the page scrolls as one. Outside a table, a
 that says what it does. Amounts and counts are right-aligned with tabular numerals. **Below 768px
 the table becomes a list of items**, each row a card: the name with its figure at the end of the
 line, then the description with its badge, and the menu at the top right. The figure and the badge
-take only their own width, and a row that opens something opens from a press anywhere on its card.
+take only their own width, and a row that opens something opens from a press anywhere on its card;
+from 768px such a row opens from a press anywhere on it, and is 44px tall under a finger. A list of
+filters that fills a phone's first screen goes behind one **Filters** button, which opens a sheet
+and counts what is set; the search stays beside it.
 
 <div class="demo">
 <div class="tablewrap" tabindex="0" role="region" aria-label="An example table">
@@ -224,12 +228,13 @@ primary action, and its tabs. On a phone held upright a page's primary action ma
 bar fixed above the bottom bar (`data-page-action`); the page then keeps room for it, so its end can
 be scrolled into view. Every row of tabs is a `ScrollTabs` strip (the hubs' links use its
 `ScrollStrip`): it scrolls inside its column and never widens the page, fades the edge that has
-more, brings the open tab into view, and each tab is 44px tall under a finger. A page with nothing
-to show uses an `EmptyState`: an icon, one sentence, and the action that fills it; on a phone it is
-compact (no minimum height, 32px above and below), so its action is on the first screen. While data
-is on its way a page shows a skeleton of its own layout, after 150ms and for at least 300ms, never
-the text _Loading…_. A refused page, a missing page and a kitchen the person is not in all use
-`NotAvailable`, with a reason and a way home.
+more, brings the open tab (or the pressed chip) into view, and each tab is 44px tall under a finger.
+Today's day chips are a `ScrollStrip` too, and share a line with the meal tabs from a 42rem column.
+A page with nothing to show uses an `EmptyState`: an icon, one sentence, and the action that fills
+it; on a phone it is compact (no minimum height, 32px above and below), so its action is on the
+first screen. While data is on its way a page shows a skeleton of its own layout, after 150ms and
+for at least 300ms, never the text _Loading…_. A refused page, a missing page and a kitchen the
+person is not in all use `NotAvailable`, with a reason and a way home.
 
 ## Theme choice
 

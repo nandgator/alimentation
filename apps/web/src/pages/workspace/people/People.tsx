@@ -98,7 +98,7 @@ function PeopleList() {
             {
               id: "eats",
               header: "Eats",
-              className: "max-w-56 whitespace-normal",
+              className: "whitespace-nowrap",
               cell: (m: Member) => eats(m) || <span className="text-muted-foreground">-</span>,
             } satisfies DataColumn<Member>,
           ]
@@ -143,8 +143,10 @@ function PeopleList() {
         )
       }
       icon={<DownloadIcon />}
+      // design: beside the chips on a phone, as its icon alone; the words from a 28rem column
+      className="@max-md:w-11 @max-md:gap-0 @max-md:p-0! pointer-fine:@max-md:w-7"
     >
-      Export CSV
+      <span className="sr-only @md:not-sr-only">Export CSV</span>
     </Button>
   );
 
@@ -171,14 +173,14 @@ function PeopleList() {
         }
       />
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <ToggleGroup
           aria-label="Show"
           variant="outline"
           size="sm"
           spacing={1}
           // One row that scrolls, so a chip never wraps alone onto a second line.
-          className="max-w-full flex-nowrap overflow-x-auto"
+          className="min-w-0 flex-nowrap overflow-x-auto"
           value={[show]}
           onValueChange={(v) => setShow(((v[0] as Show | undefined) ?? "all") as string)}
         >

@@ -134,28 +134,32 @@ export function WeekdayToggles({
   id?: string;
 }) {
   return (
-    <ToggleGroup
-      multiple
-      variant="outline"
-      spacing={1}
-      id={id}
-      aria-labelledby={labelledBy}
-      aria-label={label}
-      value={value.map(String)}
-      onValueChange={(next) => onChange(next.map(Number))}
-      className="grid w-full grid-cols-7"
-    >
-      {weekOrder(weekStart).map((d) => (
-        <ToggleGroupItem
-          key={d}
-          value={String(d)}
-          aria-label={dayName(d as Weekday)}
-          className="min-w-0 px-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground"
-        >
-          {dayName(d as Weekday)}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+    // In a narrow box (a 320px phone) the days go four and three to a row, each wider, rather than seven of 38px.
+    <div className="@container w-full">
+      <ToggleGroup
+        multiple
+        variant="outline"
+        spacing={1}
+        id={id}
+        aria-labelledby={labelledBy}
+        aria-label={label}
+        value={value.map(String)}
+        onValueChange={(next) => onChange(next.map(Number))}
+        // design: seven 44px days need 20.75rem with their gaps, so below it they wrap (P-NEW-01)
+        className="grid w-full grid-cols-7 @max-[20.75rem]:grid-cols-4"
+      >
+        {weekOrder(weekStart).map((d) => (
+          <ToggleGroupItem
+            key={d}
+            value={String(d)}
+            aria-label={dayName(d as Weekday)}
+            className="min-w-0 px-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground"
+          >
+            {dayName(d as Weekday)}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
   );
 }
 

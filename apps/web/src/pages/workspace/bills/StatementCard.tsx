@@ -28,6 +28,8 @@ import { billRows, dueOf, monthShort, rateOf, statusFor } from "./figures.ts";
 export function StatementFrame({
   title,
   subtitle,
+  note,
+  headingClassName,
   badge,
   actions,
   children,
@@ -35,6 +37,10 @@ export function StatementFrame({
 }: {
   title: string;
   subtitle?: ReactNode;
+  /** A line under the title that stays when the title is hidden: what kind of figures these are. */
+  note?: ReactNode;
+  /** For the title and subtitle: a page whose own header already says them hides them here on a phone. */
+  headingClassName?: string;
   badge?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -44,8 +50,11 @@ export function StatementFrame({
     <Card className={cn("gap-0 print:shadow-none print:ring-0", className)}>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b px-4 pb-4">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          {subtitle ? <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p> : null}
+          <div className={headingClassName}>
+            <h2 className="text-lg font-semibold">{title}</h2>
+            {subtitle ? <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p> : null}
+          </div>
+          {note ? <p className="mt-0.5 text-sm text-muted-foreground">{note}</p> : null}
         </div>
         {badge}
       </header>
@@ -280,23 +289,23 @@ export function StatementCard({
   statement: s,
   name,
   className,
+  headingClassName,
 }: {
   statement: StatementDto;
   /** Whose bill it is. */
   name: string;
   className?: string;
+  /** For the name and month at the top of the card (see `StatementFrame`). */
+  headingClassName?: string;
 }) {
   const projected = s.basis === "Projected";
   return (
     <StatementFrame
       className={className}
       title={name}
-      subtitle={
-        <>
-          Bill for {monthShort(s.month)}
-          {projected ? ". Figures to date plus the rest of the month as planned" : ""}
-        </>
-      }
+      subtitle={`Bill for ${monthShort(s.month)}`}
+      note={projected ? "Figures to date plus the rest of the month as planned." : undefined}
+      headingClassName={headingClassName}
       badge={<StatementBadges statement={s} />}
       actions={<StatementActions statement={s} name={name} />}
     >

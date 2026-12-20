@@ -17,6 +17,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { figuresOf, isRunning, type KitchenFigures, soleKitchen, totalsOf } from "../kitchens.ts";
 import { useSession } from "../session.tsx";
 import { initials } from "../shell/account.tsx";
@@ -111,6 +112,9 @@ export function Places() {
     several && counted.length === Object.keys(figures).length && counted.length === active.length
       ? totalsOf(counted)
       : null;
+  const figureCount = totals
+    ? (totals.running.kitchens > 0 ? 2 : 0) + (totals.owe.kitchens > 0 ? 1 : 0)
+    : 0;
   const runsMany = adminOf.length >= 2 || organisations.length > 0 || !!me?.operator;
   const [privateInstance, setPrivate] = useState(false);
   useEffect(() => {
@@ -162,7 +166,14 @@ export function Places() {
               <h2 className="text-sm font-medium text-muted-foreground">
                 Across your {counted.length} kitchens
               </h2>
-              <div className="grid gap-3 sm:grid-cols-3">
+              {/* design: as many columns as there are figures, so two do not leave a third empty (T-PLACES-01) */}
+              <div
+                className={cn(
+                  "grid gap-3",
+                  figureCount === 2 && "sm:grid-cols-2",
+                  figureCount === 3 && "sm:grid-cols-3",
+                )}
+              >
                 {totals.running.kitchens > 0 ? (
                   <>
                     <StatCard label="Owed to your kitchens">
@@ -189,7 +200,13 @@ export function Places() {
           {list.length > 0 ? (
             <ItemGroup className="gap-2">
               {list.map((w) => (
-                <Item key={w.slug} variant="outline" role="listitem">
+                // The whole row opens the kitchen: its Open link's ::after covers it (T-PLACES-01).
+                <Item
+                  key={w.slug}
+                  variant="outline"
+                  role="listitem"
+                  className="relative has-[a:hover]:bg-muted/50"
+                >
                   <ItemMedia>
                     <Avatar>
                       <AvatarFallback>{initials(w.name)}</AvatarFallback>
@@ -219,6 +236,7 @@ export function Places() {
                         size="sm"
                         nativeButton={false}
                         aria-label={`Open ${w.name} at its new address`}
+                        className="after:absolute after:inset-0 after:rounded-lg"
                         render={<a href={w.movedTo} />}
                       >
                         Open at its new address
@@ -229,6 +247,7 @@ export function Places() {
                         size="sm"
                         nativeButton={false}
                         aria-label={`Open ${w.name}`}
+                        className="after:absolute after:inset-0 after:rounded-lg"
                         render={<Link href={`/w/${w.slug}`} />}
                       >
                         Open

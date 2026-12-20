@@ -24,10 +24,14 @@ portion, an extra, a special they joined. **With changes** shows only those. On 
   There is nothing to dispute: the member or the admin can take it off.
 - **Join**: sign them up to a special that is for those who sign up.
 
+On a phone, **Plate** and **Extra** are the two icon buttons beside **Eating** and **Skip**; on the
+smallest phones they are under the **⋯** button at the row's end. On a tablet held on its side, the
+roll is two columns of people.
+
 Each acts at once and shows an **Undo**. To change many people, turn on **Select**, tick the people
-(or **Select all**), and use **Change plate**, **Skip**, **Extra** or **Join** for all of them. If
-any of them cannot take the change (a closed month, a dish not on their plate), nothing is saved and
-the page says who.
+(a tap anywhere on a row ticks it, or **Select all**), and use **Change plate**, **Skip**, **Extra**
+or **Join** for all of them. If any of them cannot take the change (a closed month, a dish not on
+their plate), nothing is saved and the page says who.
 
 ## Specials
 

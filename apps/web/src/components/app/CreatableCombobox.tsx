@@ -227,7 +227,8 @@ export function CreatableMultiCombobox({
             {labelOf(v)}
             <Combobox.ChipRemove
               aria-label={`Remove ${labelOf(v)}`}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+              // Under a finger the 24px button takes a 44px press (P-MENU-01).
+              className="touch-target flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
             >
               <XIcon className="size-3.5" aria-hidden="true" />
             </Combobox.ChipRemove>

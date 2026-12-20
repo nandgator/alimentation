@@ -2,6 +2,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   FileUpIcon,
+  ListFilterIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
@@ -14,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetContent,
@@ -30,6 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { date } from "@/format";
 import { useIsNarrow } from "@/hooks/use-media-query";
 import { useUrlState } from "@/hooks/use-url-state";
 import { cn } from "@/lib/utils";
@@ -162,6 +163,7 @@ export function Audit() {
   const [to, setTo] = useUrlState("to");
   const [pageText, setPage] = useUrlState("page", "1");
   const [open, setOpen] = useState<AuditEntry | null>(null);
+  const [filtering, setFiltering] = useState(false);
 
   // The newest entries first; "Show older" asks for the ones before the last seen.
   const [before, setBefore] = useState<number | null>(null);
@@ -224,6 +226,75 @@ export function Audit() {
     for (const s of [setQ, setPerson, setAction, setEntity, setFrom, setTo, setPage]) s("");
   };
 
+  /** What is chosen besides the search: the count on the phone's Filters button. */
+  const chosen = [person, action, entity, from, to].filter(Boolean).length;
+  // design: on a tablet and a desktop the selects and the two dates are one row under the search, named for
+  // assistive technology rather than labelled on screen (T-AUDIT-01); on a phone the same go in the Filters sheet
+  const pickers = (
+    <>
+      <Dropdown
+        aria-label="Person"
+        className="w-auto"
+        value={person}
+        onChange={(e) => set(setPerson)(e.target.value)}
+      >
+        <option value="">Everyone</option>
+        {actors.map((id) => (
+          <option key={id} value={id}>
+            {ws.nameOf(id)}
+          </option>
+        ))}
+        {hasSystem ? <option value={SYSTEM}>System</option> : null}
+      </Dropdown>
+      <Dropdown
+        aria-label="Action"
+        className="w-auto"
+        value={action}
+        onChange={(e) => set(setAction)(e.target.value)}
+      >
+        <option value="">Any action</option>
+        {ACTIONS.map((a) => (
+          <option key={a.key} value={a.key}>
+            {a.label}
+          </option>
+        ))}
+      </Dropdown>
+      <Dropdown
+        aria-label="Kind of record"
+        className="w-auto"
+        value={entity}
+        onChange={(e) => set(setEntity)(e.target.value)}
+      >
+        <option value="">Any record</option>
+        {entities.map((t) => (
+          <option key={t} value={t}>
+            {entityWords(t)}
+          </option>
+        ))}
+      </Dropdown>
+      <DateField
+        label="From date"
+        aria-label={`From ${from ? date(from) : "any day"}`}
+        value={from}
+        max={to || undefined}
+        today={today}
+        placeholder="From any day"
+        onChange={set(setFrom)}
+        className="w-auto"
+      />
+      <DateField
+        label="To date"
+        aria-label={`To ${to ? date(to) : "any day"}`}
+        value={to}
+        min={from || undefined}
+        today={today}
+        placeholder="To any day"
+        onChange={set(setTo)}
+        className="w-auto"
+      />
+    </>
+  );
+
   return (
     <>
       <PageHeader
@@ -239,93 +310,87 @@ export function Audit() {
           />
         ) : (
           <div className="flex flex-col gap-4">
-            <div role="search" aria-label="Filter the audit trail" className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <InputGroup className="w-full sm:max-w-xs">
-                  <InputGroupAddon>
-                    <SearchIcon aria-hidden="true" />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    type="search"
-                    aria-label="Search the trail"
-                    placeholder="Search the trail…"
-                    value={q}
-                    onChange={(e) => set(setQ)(e.target.value)}
-                  />
-                </InputGroup>
-                <Dropdown
-                  aria-label="Person"
-                  className="w-auto"
-                  value={person}
-                  onChange={(e) => set(setPerson)(e.target.value)}
+            <div
+              role="search"
+              aria-label="Filter the audit trail"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <InputGroup className={narrow ? "w-auto min-w-0 flex-1" : "w-full sm:max-w-xs"}>
+                <InputGroupAddon>
+                  <SearchIcon aria-hidden="true" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  aria-label="Search the trail"
+                  placeholder="Search the trail…"
+                  value={q}
+                  onChange={(e) => set(setQ)(e.target.value)}
+                />
+              </InputGroup>
+              {narrow ? (
+                // design: on a phone the search stays and the rest is one button, which opens a sheet and counts
+                // what is set (P-AUDIT-01)
+                <Button
+                  type="button"
+                  variant={chosen > 0 ? "secondary" : "outline"}
+                  onClick={() => setFiltering(true)}
+                  icon={<ListFilterIcon />}
+                  aria-label={chosen > 0 ? `Filters, ${chosen} set` : "Filters"}
                 >
-                  <option value="">Everyone</option>
-                  {actors.map((id) => (
-                    <option key={id} value={id}>
-                      {ws.nameOf(id)}
-                    </option>
-                  ))}
-                  {hasSystem ? <option value={SYSTEM}>System</option> : null}
-                </Dropdown>
-                <Dropdown
-                  aria-label="Action"
-                  className="w-auto"
-                  value={action}
-                  onChange={(e) => set(setAction)(e.target.value)}
-                >
-                  <option value="">Any action</option>
-                  {ACTIONS.map((a) => (
-                    <option key={a.key} value={a.key}>
-                      {a.label}
-                    </option>
-                  ))}
-                </Dropdown>
-                <Dropdown
-                  aria-label="Kind of record"
-                  className="w-auto"
-                  value={entity}
-                  onChange={(e) => set(setEntity)(e.target.value)}
-                >
-                  <option value="">Any record</option>
-                  {entities.map((t) => (
-                    <option key={t} value={t}>
-                      {entityWords(t)}
-                    </option>
-                  ))}
-                </Dropdown>
-              </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="flex min-w-40 flex-1 flex-col gap-1.5 sm:max-w-48 sm:flex-none">
-                  <Label htmlFor="audit-from">From</Label>
-                  <DateField
-                    id="audit-from"
-                    label="From date"
-                    value={from}
-                    max={to || undefined}
-                    today={today}
-                    placeholder="Any day"
-                    onChange={set(setFrom)}
-                  />
-                </div>
-                <div className="flex min-w-40 flex-1 flex-col gap-1.5 sm:max-w-48 sm:flex-none">
-                  <Label htmlFor="audit-to">To</Label>
-                  <DateField
-                    id="audit-to"
-                    label="To date"
-                    value={to}
-                    min={from || undefined}
-                    today={today}
-                    placeholder="Any day"
-                    onChange={set(setTo)}
-                  />
-                </div>
-                {filtered ? (
-                  <Button type="button" variant="ghost" onClick={clear}>
-                    Clear filters
-                  </Button>
-                ) : null}
-              </div>
+                  Filters
+                  {chosen > 0 ? (
+                    <Badge className="ml-0.5 tabular-nums" aria-hidden="true">
+                      {chosen}
+                    </Badge>
+                  ) : null}
+                </Button>
+              ) : (
+                <>
+                  {pickers}
+                  {filtered ? (
+                    <Button type="button" variant="ghost" onClick={clear}>
+                      Clear filters
+                    </Button>
+                  ) : null}
+                </>
+              )}
             </div>
+            {narrow ? (
+              <Sheet open={filtering} onOpenChange={setFiltering}>
+                <SheetContent
+                  side="bottom"
+                  className="max-h-[90dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]"
+                >
+                  <SheetHeader>
+                    <SheetTitle>Filters</SheetTitle>
+                    <SheetDescription className="sr-only">
+                      Narrow the trail by who, what and when.
+                    </SheetDescription>
+                  </SheetHeader>
+                  <div className="flex flex-col gap-3 px-4 [&_[data-slot=button]]:w-full [&_[data-slot=select-trigger]]:w-full">
+                    {pickers}
+                  </div>
+                  <div className="flex gap-2 px-4 pb-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="flex-1"
+                      disabled={chosen === 0}
+                      onClick={() => {
+                        for (const f of [setPerson, setAction, setEntity, setFrom, setTo]) f("");
+                        setPage("1");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                    <Button type="button" className="flex-1" onClick={() => setFiltering(false)}>
+                      Show {matching.length}
+                      {more ? "+" : ""}
+                    </Button>
+                  </div>
+                </SheetContent>
+              </Sheet>
+            ) : null}
 
             {matching.length === 0 ? (
               <EmptyState
@@ -387,7 +452,13 @@ export function Audit() {
                     {groups.map((g) => (
                       <GroupRows key={g.day} day={dayWords(g.day, today)}>
                         {g.entries.map((e) => (
-                          <TableRow key={e.id}>
+                          // The whole row opens the entry, as a DataTable row does; the button in it is for the
+                          // keyboard (T-AUDIT-01).
+                          <TableRow
+                            key={e.id}
+                            className="h-11 cursor-pointer pointer-fine:h-auto"
+                            onClick={() => setOpen(e)}
+                          >
                             <TableCell className="tabular-nums text-muted-foreground">
                               {timeWords(e.at, tz)}
                             </TableCell>

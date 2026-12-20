@@ -36,17 +36,26 @@ export function MealsOverview({ eating }: { eating: number }) {
   if (mine.length === 0) return null;
   return (
     <div className="flex flex-col gap-4">
-      <section aria-label="This month" className="grid gap-3 sm:grid-cols-3">
+      {/* design: on a phone the first figure is across the page and the other two share a row under it (P-HOME-01) */}
+      <section aria-label="This month" className="grid grid-cols-2 gap-3 @xl:grid-cols-3">
         <StatCard
           label="Meals this month"
+          className="col-span-2 @xl:col-span-1"
           caption={
             mine.every((s) => s.basis === "Projected") ? "Projected to month end" : undefined
           }
         >
           {sum(mine, (s) => s.counts.meals)}
         </StatCard>
-        <StatCard label="Skipped days">{sum(mine, (s) => s.counts.leave)}</StatCard>
-        <StatCard label="Eating today" href={`${ws.base}/today`} caption="People with a meal">
+        <StatCard label="Skipped days" figureClassName="text-2xl @xl:text-3xl">
+          {sum(mine, (s) => s.counts.leave)}
+        </StatCard>
+        <StatCard
+          label="Eating today"
+          href={`${ws.base}/today`}
+          caption="People with a meal"
+          figureClassName="text-2xl @xl:text-3xl"
+        >
           {eating}
         </StatCard>
       </section>

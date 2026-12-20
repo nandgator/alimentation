@@ -1,5 +1,6 @@
+import { UNLIMITED } from "@alimentation/core";
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { z } from "zod";
 import { api, postJson } from "@/api";
 import {
@@ -399,7 +400,18 @@ const RETENTION = {
   overdue: { status: "overdue", label: "Overdue" },
 } as const;
 
+/**
+ * A kitchen's requests today, and its daily limit where it has one: "463 of 5,000". A kitchen with no limit (a
+ * dedicated instance's, a placeholder of a billion) has only the count (P-OP-01).
+ */
+function requestWords(w: Row): string {
+  return w.limits.requestsPerDay >= UNLIMITED.requestsPerDay
+    ? count(w.requestsToday)
+    : `${count(w.requestsToday)} of ${count(w.limits.requestsPerDay)}`;
+}
+
 function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }) {
+  const [, go] = useLocation();
   const [editing, setEditing] = useState<Row | null>(null);
   const [wiping, setWiping] = useState<Row | null>(null);
   const release = useRun();
@@ -429,6 +441,7 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
             cell: (w) => (
               <Link
                 href={`/w/${w.slug}`}
+                onClick={(e) => e.stopPropagation()}
                 className="font-medium underline-offset-4 hover:underline"
               >
                 {w.slug}
@@ -453,7 +466,7 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
             header: "Requests today",
             align: "end",
             sort: (w) => w.requestsToday,
-            cell: (w) => `${w.requestsToday} / ${w.limits.requestsPerDay}`,
+            cell: (w) => requestWords(w),
           },
           {
             id: "over",
@@ -482,8 +495,7 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
         ]}
         mobile={{
           title: (w) => w.slug,
-          description: (w) =>
-            `${w.placement} · ${w.requestsToday} / ${w.limits.requestsPerDay} requests today`,
+          description: (w) => `${w.placement} · ${requestWords(w)} requests today`,
           badge: (w) => (
             <StatusBadge
               status={STATE[w.state]?.status ?? "projected"}
@@ -492,6 +504,8 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
           ),
         }}
         rowLabel={(w) => w.slug}
+        // The whole row opens the kitchen, as its address does (T-OP-01).
+        onRowClick={(w) => go(`/w/${w.slug}`)}
         rowActions={(w) => (
           <>
             {w.state === "ACTIVE" && !data.capacity.dedicated ? (

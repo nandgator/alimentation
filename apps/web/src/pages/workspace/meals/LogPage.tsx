@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
+import { cn } from "@/lib/utils";
 import { type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
 import type { PlateRule } from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
@@ -115,7 +116,12 @@ export function LogPage() {
       />
 
       {intents.length > 0 ? (
-        <div className="mb-6 grid gap-2 sm:flex sm:flex-wrap" role="group" aria-label="Log">
+        // design: two to a row on a phone, the first (the primary) across both when the count is odd (P-MMEALS-01)
+        <div
+          className="mb-6 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+          role="group"
+          aria-label="Log"
+        >
           {intents.map((i, n) => {
             const Icon = intentIcon(i);
             return (
@@ -124,6 +130,7 @@ export function LogPage() {
                 variant={n === 0 ? "default" : "outline"}
                 disabled={!ws.writable}
                 onClick={() => setDialog(i)}
+                className={cn("min-w-0", n === 0 && intents.length % 2 === 1 && "col-span-2")}
               >
                 <Icon aria-hidden="true" data-icon="inline-start" />
                 {INTENT_COPY[i].action}

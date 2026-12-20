@@ -80,7 +80,7 @@ const CLAIM_STATUS: Record<ClaimDto["status"], { status: Status; label?: string 
 
 function Details({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
-    <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_1fr]">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm @lg:grid-cols-[10rem_minmax(0,1fr)] @lg:gap-x-6">
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-muted-foreground">{k}</dt>

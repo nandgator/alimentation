@@ -514,7 +514,8 @@ export function DataTable<T extends RowData>({
                 {rows.map((row) => (
                   <TableRow
                     key={row.id}
-                    className={cn(onRowClick && "cursor-pointer")}
+                    // A row that opens is a target: 44px tall under a finger (T-BILLS-01).
+                    className={cn(onRowClick && "h-11 cursor-pointer pointer-fine:h-auto")}
                     onClick={onRowClick ? () => onRowClick(row.original) : undefined}
                   >
                     {columns.map((col, i) => (

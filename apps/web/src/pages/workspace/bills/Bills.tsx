@@ -179,7 +179,8 @@ function BillsPage() {
         <div className="flex flex-col gap-6">
           <section
             aria-label="This month"
-            className="flex flex-wrap gap-x-8 gap-y-2 rounded-xl border bg-card px-4 py-3"
+            // design: the three figures share the card's width, not its left edge (T-BILLS-01)
+            className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border bg-card px-4 py-3 @xs:grid-cols-3 @2xl:gap-x-8"
           >
             <p className="flex flex-col">
               <span className="text-sm text-muted-foreground">Billed</span>
@@ -294,7 +295,7 @@ function BillsPage() {
       )}
 
       <Sheet open={selected !== null} onOpenChange={(o) => (o ? null : setOpen(null))}>
-        <SheetContent side="right" className="overflow-y-auto sm:max-w-xl">
+        <SheetContent side="right" className="overflow-y-auto data-[side=right]:sm:max-w-xl">
           {selected ? (
             <>
               <SheetHeader>

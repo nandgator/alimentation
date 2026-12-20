@@ -20,16 +20,20 @@ function StatementPage({ personId }: { personId: string }) {
   const one = (res.data ?? []).filter(isMoneyStatement).find((s) => s.personId === personId);
   const name = ws.nameOf(personId);
   return (
-    <>
+    // design: the header and the bill share one column of a printed page's width, so the card's edge meets the
+    // button above it (T-BILL-01)
+    <div className="max-w-2xl">
       <PageHeader
         title={name}
         documentTitle={`${name} · Bills · ${monthShort(month)}`}
         description={`Bill for ${monthShort(month)}`}
         actions={
+          // A phone's top bar has a back arrow to the bills, so the button is only on the desktop.
           <Button
             variant="outline"
             render={<Link href={`${ws.base}/bills?month=${month}`} />}
             nativeButton={false}
+            className="in-[.phone-shell]:hidden"
           >
             All bills
           </Button>
@@ -48,14 +52,19 @@ function StatementPage({ personId }: { personId: string }) {
       {res.loading ? (
         <PageSkeleton loading variant="form" />
       ) : one ? (
-        <StatementCard statement={one} name={name} className="max-w-2xl" />
+        // On a phone the page's header already names the person and the month, so the card does not say them again.
+        <StatementCard
+          statement={one}
+          name={name}
+          headingClassName="in-[.phone-shell]:hidden print:block"
+        />
       ) : res.error ? null : (
         <EmptyState
           title={`No bill for ${monthShort(month)}`}
           description={`${name} was not eating in this month.`}
         />
       )}
-    </>
+    </div>
   );
 }
 

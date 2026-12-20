@@ -44,9 +44,11 @@ export function AdminHome() {
         <SharesTotals />
         <SetupChecklist />
         {ws.money && money.length > 0 ? (
-          <section aria-label="This month" className="grid gap-3 sm:grid-cols-3">
+          // design: on a phone the first figure is across the page and the other two share a row under it (P-HOME-01)
+          <section aria-label="This month" className="grid grid-cols-2 gap-3 @xl:grid-cols-3">
             <StatCard
               label="Owed to the kitchen"
+              className="col-span-2 @xl:col-span-1"
               href={`${ws.base}/bills`}
               caption={
                 projected
@@ -58,10 +60,19 @@ export function AdminHome() {
             >
               <Money paise={totals.owed} />
             </StatCard>
-            <StatCard label="Collected this month" caption="Confirmed payments">
+            <StatCard
+              label="Collected this month"
+              caption="Confirmed payments"
+              figureClassName="text-2xl @xl:text-3xl"
+            >
               <Money paise={totals.paid} />
             </StatCard>
-            <StatCard label="Eating today" href={`${ws.base}/today`} caption="People with a meal">
+            <StatCard
+              label="Eating today"
+              href={`${ws.base}/today`}
+              caption="People with a meal"
+              figureClassName="text-2xl @xl:text-3xl"
+            >
               {eating}
             </StatCard>
           </section>

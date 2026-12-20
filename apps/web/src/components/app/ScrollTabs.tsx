@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 
 /** How far in from an edge the strip fades, and how far in it keeps the active tab: 2rem. */
 const FADE = 32;
-/** The active tab of a strip: a tab of `Tabs`, or the link of the page that is open. */
-const ACTIVE = "[aria-selected=true], [aria-current=page]";
+/** The active entry of a strip: a tab of `Tabs`, the link of the page that is open, or a pressed toggle. */
+const ACTIVE = "[aria-selected=true], [aria-current=page], [aria-pressed=true]";
 
 type Fade = "start" | "end" | "both" | undefined;
 
@@ -38,8 +38,9 @@ export function ScrollStrip({
   // Only when it is out of view (or under a fade), and then just enough: centring it pushed the first tab off.
   const reveal = useCallback(() => {
     const el = strip.current;
-    const here = el?.querySelector<HTMLElement>(ACTIVE);
-    if (!el || !here) return;
+    if (!el) return;
+    const here = el.querySelector<HTMLElement>(ACTIVE);
+    if (!here) return measure();
     const box = el.getBoundingClientRect();
     const tab = here.getBoundingClientRect();
     if (tab.left < box.left + FADE) el.scrollLeft -= box.left + FADE - tab.left;
