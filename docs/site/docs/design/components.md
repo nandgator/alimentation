@@ -72,7 +72,9 @@ ring while the value is invalid (`aria-invalid`).
 The kit has the inputs a kitchen needs: `MoneyInput` (a ₹ prefix, the decimal keyboard, tidied when
 you leave it), `CountInput` (the numeric keyboard, never `type="number"`), `DateField` (a calendar
 in a popover on a desktop, in a sheet on a phone, with _Today_ and _Yesterday_ chips) and
-`MonthPicker` (written "November 2026", kept in the address as `?month=2026-11`).
+`MonthPicker` (written "November 2026", kept in the address as `?month=2026-11`). A file to read is
+a `FileDrop`: a dashed box to drop it on, with a _Choose a file_ button, that shows the name of the
+file once it is read.
 
 `AppForm` and `FormField` check on leaving a field, then on every change. An error sits under its
 field, says what is wrong and what to do, and is joined to the control with `aria-describedby`. A

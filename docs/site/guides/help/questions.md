@@ -74,7 +74,7 @@ when you logged or last changed it, not by its date. See
 ## I asked to change my plate. Why has nothing happened?
 
 Your kitchen's rule is that people ask and the cook answers. The ask shows as _Asked, waiting_ on
-**Home** and in **My log** until the cook accepts or declines it. You can **Withdraw** it. If it is
+**Home** and in **Meals** until the cook accepts or declines it. You can **Withdraw** it. If it is
 not answered in time it lapses.
 
 ## Does a leave day cost anything?

@@ -40,7 +40,7 @@ was on leave, or any note, and it does not become a member of your kitchen.
 - **Your kitchen joins only if you say so.** The head office makes a link and sends it to you. In
   **Your data** you paste it, see whose it is, and choose to share. If you run both the kitchen and
   the head office, you can add the kitchen from the head office's page.
-- **Everyone in your kitchen is told.** The dashboard says who receives the totals.
+- **Everyone in your kitchen is told.** **Home** says who receives the totals.
 - **You can stop whenever you like**, from **Your data**. The head office can stop receiving them
   too, kitchen by kitchen, or **end the organisation** at the foot of its page (you type its name to
   confirm). Ending it touches no kitchen: each keeps its own people, meals and books and simply

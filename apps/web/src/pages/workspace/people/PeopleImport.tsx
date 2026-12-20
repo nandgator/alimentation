@@ -6,7 +6,7 @@ import {
   type PersonImportRow,
   peopleCsvTemplate,
 } from "@alimentation/core";
-import { FileTextIcon, TriangleAlertIcon, UploadIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import { postCsv } from "@/api";
@@ -14,6 +14,7 @@ import {
   AppForm,
   type DataColumn,
   DataTable,
+  FileDrop,
   FormDialog,
   FormField,
   type Status,
@@ -35,7 +36,6 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { plural } from "@/format";
-import { cn } from "@/lib/utils";
 import { liveOn } from "../../../catalogue.ts";
 import { useWorkspace } from "../context.tsx";
 
@@ -64,21 +64,6 @@ export function downloadCsv(filename: string, text: string): void {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-/**
- * Asks the browser for a file without a native control on the page (the design rules keep those inside the kit).
- * TODO(WP1): a FileDrop in the kit would replace this.
- */
-function pickFile(accept: string, then: (file: File) => void) {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = accept;
-  input.onchange = () => {
-    const f = input.files?.[0];
-    if (f) then(f);
-  };
-  input.click();
 }
 
 const schema = z.object({
@@ -141,7 +126,6 @@ function ImportBody({ onOpenChange }: { onOpenChange: (open: boolean) => void })
   const form = useAppForm(schema, { text: "", mode: "merge" as PersonImportMode });
   const [preview, setPreview] = useState<PersonImportResult | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
-  const [over, setOver] = useState(false);
   const mode = form.watch("mode") as PersonImportMode;
   const several = liveOn(ws.boot.services, ws.boot.today).length >= 2;
   const refused = preview?.summary.error ?? 0;
@@ -300,52 +284,21 @@ function ImportBody({ onOpenChange }: { onOpenChange: (open: boolean) => void })
               )}
             </FormField>
 
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the button inside does the same by keyboard */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setOver(true);
-              }}
-              onDragLeave={() => setOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(false);
-                const f = e.dataTransfer.files[0];
-                if (f) readFile(f);
-              }}
-              className={cn(
-                "flex flex-col items-center gap-2 rounded-lg border border-dashed border-input p-4 text-center",
-                over && "border-primary bg-accent",
-              )}
+            <FileDrop
+              label="File of people"
+              accept=".csv,.tsv,.txt,text/csv,text/plain"
+              fileName={fileName}
+              onFile={readFile}
             >
-              {fileName ? (
-                <p className="flex items-center gap-2 text-sm">
-                  <FileTextIcon aria-hidden="true" className="size-4" />
-                  {fileName}
-                </p>
-              ) : (
-                <p className="text-sm text-muted-foreground">Drop a file here, or</p>
-              )}
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => pickFile(".csv,.tsv,.txt,text/csv,text/plain", readFile)}
-                  icon={<UploadIcon />}
-                >
-                  Choose a file
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => downloadCsv("people-template.csv", peopleCsvTemplate())}
-                >
-                  Download a template
-                </Button>
-              </div>
-            </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => downloadCsv("people-template.csv", peopleCsvTemplate())}
+              >
+                Download a template
+              </Button>
+            </FileDrop>
 
             <FieldSet>
               <FieldLegend variant="label">If a person is already there</FieldLegend>

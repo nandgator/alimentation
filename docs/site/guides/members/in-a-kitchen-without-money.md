@@ -14,13 +14,11 @@ amount in rupees.
 ## What stays the same
 
 - **You are counted for the day's meal unless you say otherwise.** Tell the kitchen about a leave, a
-  plate change, a special to join, or extras in **My log**, in the same way, with the same cut-off
-  if your kitchen has one. An entry that comes after its day is marked late for everyone to see.
-- **Daily** shows your month, day by day: the meal, any extras, and whether the day was a leave, a
-  holiday or a day the kitchen was off.
+  plate change, a special to join, or extras in **Meals**, in the same way, with the same cut-off if
+  your kitchen has one. An entry that comes after its day is marked late for everyone to see.
 - **History** says, in words, what was done to your records and when.
-- The **Dashboard** shows your meals, leave days and extras for the month, and how many meals you
-  had in each of the last few months.
+- **Home** says how many meals you had this month, with your skipped days, extras, plate changes and
+  the specials you joined, and shows your next three days of meals.
 
 ## Extras are counted
 

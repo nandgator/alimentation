@@ -3,7 +3,7 @@
  *
  *   PageHeader, NotAvailable, EmptyState, PageSkeleton (+ Stats/Table/List/FormSkeleton)
  *   StatusBadge, Money, MoneyInput, CountInput, DateField, MonthPicker, UrlMonthPicker
- *   DataTable, FormDialog, ConfirmAction, ScrollTabs (+ ScrollStrip)
+ *   DataTable, FormDialog, ConfirmAction, ScrollTabs (+ ScrollStrip), FileDrop
  *   useAppForm, AppForm, FormField, SubmitButton, mapServerError
  *   toast
  *   CreatableCombobox, InlineCreate, PlateEditor, PlateSheet, SpecialFields, PlateSummary, RequestList (the plate kit;
@@ -23,6 +23,7 @@ export {
 export { type DataColumn, DataTable, type DataTableProps, type MobileRow } from "./DataTable";
 export { DateField, dateOf, isoOf } from "./DateField";
 export { EmptyState } from "./EmptyState";
+export { FileDrop } from "./FileDrop";
 export { FormDialog, type FormDialogProps } from "./FormDialog";
 export {
   AppForm,
@@ -56,7 +57,4 @@ export {
 } from "./skeletons";
 export { toast } from "./toast";
 
-// The /dev/kit page is not exported here, so it stays out of the main bundle. Mount it lazily, in development or in a
-// build with VITE_KIT=1: TODO(WP2) in App.tsx:
-//   const KitPage = lazy(() => import("@/components/app/dev/KitPage").then((m) => ({ default: m.KitPage })));
-//   {(import.meta.env.DEV || import.meta.env.VITE_KIT === "1") && <Route path="/dev/kit" component={KitPage} />}
+// The /dev/kit page is not exported here, so it stays out of the main bundle: App.tsx mounts it lazily.

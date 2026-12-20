@@ -1,6 +1,6 @@
 import type { Holiday, HolidayImportMode, HolidayImportResult } from "@alimentation/core";
 import { PlusIcon, TriangleAlertIcon, UploadIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { api, postJson } from "@/api";
 import {
@@ -9,6 +9,7 @@ import {
   DataTable,
   DateField,
   EmptyState,
+  FileDrop,
   FormField,
   StatusBadge,
   toast,
@@ -176,7 +177,6 @@ function ImportHolidays({ onClose }: { onClose: () => void }) {
   );
   const [preview, setPreview] = useState<HolidayImportResult | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
-  const picker = useRef<HTMLInputElement>(null);
   const csv = form.watch("csv");
   const mode = form.watch("mode");
   const partial = form.watch("partial");
@@ -184,8 +184,7 @@ function ImportHolidays({ onClose }: { onClose: () => void }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: these are what the preview was made from
   useEffect(() => setPreview(null), [csv, mode]);
   const refused = preview?.summary.error ?? 0;
-  const take = (file: File | undefined) => {
-    if (!file) return;
+  const take = (file: File) => {
     setFileName(file.name);
     void file.text().then((t) => form.setValue("csv", t, { shouldDirty: true }));
   };
@@ -222,41 +221,13 @@ function ImportHolidays({ onClose }: { onClose: () => void }) {
         toast.success(`${done.summary.create + done.summary.replace} holidays added.`);
       }}
     >
-      <div
-        role="group"
-        aria-label="File to import"
-        className="flex flex-col items-start gap-2 rounded-lg border border-dashed p-4"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          take(e.dataTransfer.files[0]);
-        }}
-      >
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => picker.current?.click()}
-          icon={<UploadIcon />}
-        >
-          Choose a file
-        </Button>
-        <p className="text-sm text-muted-foreground">
-          {fileName ? `Read ${fileName}.` : "A CSV or TSV file, or drop it here."}
-        </p>
-        {/* TODO(WP1): a FileButton in the app kit, so no native file input is needed outside it. */}
-        <input
-          ref={picker}
-          type="file"
-          hidden
-          tabIndex={-1}
-          aria-hidden="true"
-          accept=".csv,.tsv,.txt,text/csv,text/plain"
-          onChange={(e) => {
-            take(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-      </div>
+      <FileDrop
+        label="File to import"
+        accept=".csv,.tsv,.txt,text/csv,text/plain"
+        fileName={fileName}
+        hint="A CSV or TSV file, or drop it here."
+        onFile={take}
+      />
       <FormField
         name="csv"
         label="Or paste them here"

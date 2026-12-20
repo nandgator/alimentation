@@ -11,9 +11,9 @@ of payments to decide.
 
 ## What you see
 
-Your **Dashboard** shows every member's bill for the month: meals, leave, the bill, what is paid,
-the balance and a status, with the total **receivable** at the foot. You can read every member's
-entries and claims, because the bills depend on them. You cannot change a member's entries.
+Your Home is **Today**: who eats each meal. **Payments** holds the claims to decide, and **Meals**
+what every member has logged, because the bills depend on both. The bills themselves, with the total
+**receivable**, are the admin's, under **Bills**.
 
 ## To confirm
 

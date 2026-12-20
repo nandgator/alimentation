@@ -22,9 +22,9 @@ in **Start a kitchen**:
 Starting a kitchen asks for your **meal times** (only lunch, breakfast and dinner, all three meals,
 or set them up later) and the **days the kitchen cooks**, Monday to Friday unless you change them.
 The meal times add only the services: what you serve and the menu are yours to add next, and the
-days are the kitchen's first rules, which you can change under Rules. You land on the dashboard. It
-tells you what is missing: **Add what you serve**, then the menu, then **Price 4 items to start
-billing**, then **Add the people you feed**.
+days are the kitchen's first rules, which you can change under Rules. You land on **Home**. Its
+**Set up your kitchen** list says what is missing: the people you feed, what you serve, the menu and
+the prices, each a link to the screen where you add it.
 
 > [!NOTE] Starting a kitchen asks one question: **Track money in this kitchen**. Leave it ticked to
 > set prices and bill people. Untick it and the kitchen only counts meals. You choose once, and it

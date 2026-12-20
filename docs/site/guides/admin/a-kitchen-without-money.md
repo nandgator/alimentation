@@ -34,7 +34,7 @@ Everything about who eats and when:
 - holidays, working days, the **catalogue** of what you serve, your services and the **menu**;
 - leave, plate changes, joins, and the days the cook is off, with the cut-off you set;
 - extras, as **counts**: how many of each were asked for, never what they cost;
-- the Dashboard and Daily screens, as numbers of meals (by item), leave days and extras;
+- **Home** and **Today**, as numbers of meals (by item), skipped days and extras;
 - the history of what was done, the audit trail, your data, moving and deleting;
 - keys for helpers that read and log;
 - closing a month, as a **lock**: after it, nobody changes that month's meals, leave and extras. It
@@ -42,11 +42,11 @@ Everything about who eats and when:
 
 ## What it leaves out
 
-Prices, bills, claims, confirming payments, corrections, balances, and every figure of money on the
-dashboard, the lists and the head office pages. The rules that are about money (what a leave day is
+Prices, bills, claims, confirming payments, corrections, balances, and every figure of money on
+Home, the lists and the head office pages. The rules that are about money (what a leave day is
 charged, the monthly fee, how payments are recorded, how far back prices may start) are not shown.
-The **Payments**, **Prices** and **Corrections** screens are not in the menu. A helper cannot be
-given the right to say a payment was made.
+The **Payments**, **Bills**, **Prices** and **Corrections** screens are not in the menu. A helper
+cannot be given the right to say a payment was made.
 
 This is not just hidden: the kitchen's own database refuses to hold a price, a claim or a payment,
 so it cannot appear by mistake.

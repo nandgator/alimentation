@@ -7,8 +7,8 @@ description:
 
 # Telling the kitchen what is different
 
-Open **My log**, pick the date and what to do. You only log what is different from the day's meal.
-The choices come from your kitchen's own menu, so they use its words.
+Open **Meals**, choose what to do, then the date. You only log what is different from the day's
+meal. The choices come from your kitchen's own menu, so they use its words.
 
 | Action               | What it does                                                                                               |
 | -------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -56,7 +56,7 @@ late, you may skip it free. Otherwise the leave charge is on the menu meal, as b
 
 ## Taking an entry back
 
-In **My log**, **Remove** takes back an entry of yours, while the month is still open. Removing is
+In **Meals**, **Remove** takes back an entry of yours, while the month is still open. Removing is
 written down too, and shows in your [History](/guides/members/history/).
 
 ## Adding something after its day

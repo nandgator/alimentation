@@ -1,6 +1,6 @@
 ---
 title: Your bill and your days
-description: What the dashboard shows, what a projection is, and how to read your days.
+description: What Home shows, what a projection is, and how to read your bill.
 ---
 
 # Your bill and your days
@@ -8,26 +8,25 @@ description: What the dashboard shows, what a projection is, and how to read you
 You eat at the kitchen. Alimentation shows you what you owe and how it adds up. You do not need to
 do anything for a normal day: **you are billed for the day's meal unless you say otherwise.**
 
-## Your dashboard
+## Your Home
 
-The dashboard opens on the current month. The three large figures are the ones that matter:
+**Home** opens on the current month. At the top, one line says where you stand: _You owe ₹…_,
+_You're all paid up_, or _Waiting for the cook to confirm ₹…_ once you have said you paid. Under it
+is what it includes from earlier months and what you have claimed that the cook has not decided on
+yet, with **I paid** (or **Pay**) to tell the kitchen you have paid.
 
-- **Bill**: what you owe for the month.
-- **Paid**: what has been confirmed as paid.
-- **Balance**: the bill less what you have paid.
+**This month** is the bill itself: each item with how many, the rate and the amount, then the
+subtotal, your payments, anything unpaid from earlier months, and the **Balance due** in bold. On a
+phone it is folded; tap it to open it.
 
-Below them are **Actual to date** (the part of the bill for days already gone), **Claimed** (money
-you have said you paid that the cook has not yet decided on), **Earlier unpaid** (what is left from
-earlier months) and your **Status**.
-
-> [!NOTE] A figure in _italics_ is a **projection**: the month has not ended, so the days still to
+> [!NOTE] A bill marked **Projected** is not final: the month has not ended, so the days still to
 > come are counted at the meal the menu says. It becomes **actual** when the month ends.
 
-## Daily
+## Your days
 
-**Daily** lists each working day with the meal, any extras and the cost (a line for each service, if
-the kitchen has more than one). Days that have not happened yet are greyed. If a day is wrong, say
-so under [telling the kitchen](/guides/members/telling-the-kitchen/).
+Home also shows your next three days of meals, each with **Skip**. What you have logged is in
+**Meals**, a day at a time. If a day is wrong, say so under
+[telling the kitchen](/guides/members/telling-the-kitchen/).
 
 ## Why a bill moves
 

@@ -167,8 +167,8 @@ read-only.
 - The monthly fee is one amount for the kitchen. It is charged once a month to a member who ate on
   at least the number of **days** your rules say (the first day, by default). A member who eats two
   services on one day has eaten on one day.
-- Every item that needs a price must have one before the kitchen can bill. The dashboard says which
-  are missing: **Price 3 items to start billing: ...**.
+- Every item that needs a price must have one before the kitchen can bill. Until they all have one,
+  Home's **Set up your kitchen** list shows **Prices**, and the menu says which items need one.
 
 Prices in force are never changed: bills already made by them keep them, and a change is new prices
 from a later date. Prices whose date is still ahead are marked **Not begun**, and until that day you
@@ -180,8 +180,9 @@ Prices apply from a date and are never edited, like the menu.
 ## Moving from a kitchen without money
 
 A kitchen that only counts meals has its items, services and menu already. When it is moved into a
-kitchen that tracks money, they arrive as they were, and the dashboard asks you to price exactly
-those items. See [A kitchen without money](/guides/admin/a-kitchen-without-money/).
+kitchen that tracks money, they arrive as they were, and Home's **Set up your kitchen** list asks
+you to price exactly those items. See
+[A kitchen without money](/guides/admin/a-kitchen-without-money/).
 
 ## Specials
 

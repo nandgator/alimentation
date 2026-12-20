@@ -14,7 +14,8 @@ import { ALL_KITCHENS } from "../kitchens.ts";
  * The answer to every address that is not for the person: a page that is not there, a screen of another
  * role, a kitchen they are not in. A page of its own, with the way out.
  */
-// TODO(WP1): swap for components/app/NotAvailable once it is published; the words are the plan's (§5).
+// Not the kit's NotAvailable, which sits inside a page: this one stands for the page, so it can offer to try again and
+// the list of kitchens, as the shell's own failures need (sign-in, a page that broke, a kitchen not reached).
 export function Unavailable({
   title,
   reason,
