@@ -32,12 +32,20 @@ export function DayChoice({
   describedBy?: string | undefined;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div role="group" aria-label="Days" className="flex flex-wrap gap-2">
+    <div className="@container flex flex-col gap-2">
+      {/* Rows of equal chips, as many to a row as fit "Tomorrow", so no day is left alone on a row of its own: three
+          in a phone's sheet at 320, four from 352px (a phone at 390, a dialog), and all eight in one row from 768. */}
+      {/* design: 22rem is the narrowest a row of four "Tomorrow"-wide chips fits */}
+      <div
+        role="group"
+        aria-label="Days"
+        className="grid grid-cols-3 gap-2 @[22rem]:grid-cols-4 @3xl:grid-cols-8"
+      >
         {dayChips(today, 8).map((c) => (
           <Button
             key={c.iso}
             type="button"
+            className="px-2"
             variant={value === c.iso ? "default" : "outline"}
             aria-pressed={value === c.iso}
             disabled={value !== c.iso && closedReason(c.iso) !== null}

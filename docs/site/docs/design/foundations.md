@@ -143,7 +143,7 @@ utility, not as a pixel value.
 <div class="ruler"><code>1</code><i class="sp-1"></i><span>4px</span></div>
 <div class="ruler"><code>2</code><i class="sp-2"></i><span>8px</span></div>
 <div class="ruler"><code>3</code><i class="sp-3"></i><span>12px</span></div>
-<div class="ruler"><code>4</code><i class="sp-4"></i><span>16px, also the page gutter</span></div>
+<div class="ruler"><code>4</code><i class="sp-4"></i><span>16px, also the page gutter on a phone (24px from 768px)</span></div>
 <div class="ruler"><code>6</code><i class="sp-5"></i><span>24px</span></div>
 <div class="ruler"><code>8</code><i class="sp-6"></i><span>32px</span></div>
 <div class="ruler"><code>12</code><i class="sp-7"></i><span>48px</span></div>
@@ -159,12 +159,14 @@ small toggles, tabs, the days of a date picker and the items of the search menu 
 text (_See all_, a link in a sentence) keeps its look and takes a press 44px around it under a
 finger (`touch-target`).
 
-| Where            | Size                                                               |
-| ---------------- | ------------------------------------------------------------------ |
-| Phone top bar    | 56px, with the safe-area inset at the top.                         |
-| Phone bottom bar | 64px plus the safe-area inset; each item 48px wide.                |
-| Desktop sidebar  | Shown from 1024px; folded to a rail up to 1279px.                  |
-| Folded rail      | 56px under a mouse; 72px under a finger, each icon named under it. |
+| Where             | Size                                                               |
+| ----------------- | ------------------------------------------------------------------ |
+| Phone top bar     | 56px, with the safe-area inset at the top.                         |
+| Phone bottom bar  | 64px plus the safe-area inset; each item 48px wide.                |
+| Tablet bottom bar | Every page, centred, each item at most 128px wide.                 |
+| Short screen bars | The top bar scrolls away; the bottom bar is 48px, label beside.    |
+| Desktop sidebar   | Shown from 1024px; folded to a rail up to 1279px.                  |
+| Folded rail       | 56px under a mouse; 72px under a finger, each icon named under it. |
 
 ### Reading
 
@@ -246,8 +248,19 @@ documentation pages have two of their own, at 960 and 1200.
 | ---------- | ---------------------------------------------------------------------------------------------- |
 | 768        | A table becomes a list of items. A dialog becomes a bottom sheet below this width.             |
 | 768        | A page's primary action moves from a bar above the bottom bar into the page header.            |
+| 768        | The bottom bar holds every page and the top bar has the search; the gutter grows to 24px.      |
 | 1024       | The phone's top bar and bottom bar give way to the sidebar, which folds to an icon rail.       |
 | 1280       | The sidebar opens expanded the first time; below this it opens folded to its rail.             |
 | 960 / 1200 | These pages: below 960 the contents is behind a button, and from 1200 it sits beside the page. |
+
+A screen at most 500px high, which is a phone on its side, is a phone whatever its width: forms are
+bottom sheets and tables are lists (under a finger), the top bar scrolls away with the page, the
+bottom bar is 48px with each label beside its icon, and a page's primary action is in its header.
+Every bar and the page keep clear of the safe-area insets on all four sides, so nothing sits under a
+notch or the status bar of an installed app.
+
+A layout of two columns (Home, a person) splits by the width of the page's column, not of the
+screen: the column is a container, and the split is at 42rem (`@2xl:`). So a portrait tablet's 720px
+column has two columns, and a phone's never does.
 
 Write the narrow layout first, then add what a wider screen can use.

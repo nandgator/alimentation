@@ -67,7 +67,7 @@ export function AdminHome() {
           </section>
         ) : null}
         {!ws.money && boot.statements.length > 0 ? <MealsOverview eating={eating} /> : null}
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 @2xl:grid-cols-2">
           <NeedsYou />
           <TodayStrip log={log} />
         </div>

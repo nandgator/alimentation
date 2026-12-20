@@ -109,7 +109,7 @@ function Overview({ member, invites }: { member: Member; invites: readonly Invit
   const bill = st && isMoney(st) ? st : undefined;
   const p = member;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 @2xl:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Details</CardTitle>

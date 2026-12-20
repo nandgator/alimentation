@@ -23,7 +23,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // Top-centre on a phone, under the top bar, so a toast never covers the bottom bar or a sheet that rises from
       // it; bottom-right on a wide screen.
       position={phone ? "top-center" : "bottom-right"}
-      offset={phone ? { top: "4rem" } : undefined}
+      offset={phone ? { top: "calc(3.5rem + env(safe-area-inset-top) + 0.5rem)" } : undefined}
       mobileOffset={{ top: "calc(3.5rem + env(safe-area-inset-top) + 0.5rem)" }}
       icons={{
         success: <CircleCheckIcon className="size-4" />,

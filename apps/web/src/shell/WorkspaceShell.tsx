@@ -10,6 +10,7 @@ import { ALL_KITCHENS } from "../kitchens.ts";
 import { type Workspace, WorkspaceProvider } from "../pages/workspace/context.tsx";
 import { homeOf, ROLE_LABEL, switchTarget } from "../pages/workspace/sections.ts";
 import { forgetKitchen } from "../pwa.ts";
+import { CommandMenu, useCommandMenu } from "./CommandMenu.tsx";
 import { DesktopShell } from "./DesktopShell.tsx";
 import { PageBoundary } from "./PageBoundary.tsx";
 import { PhoneShell } from "./PhoneShell.tsx";
@@ -47,16 +48,19 @@ function Frame() {
         s.ws.boot.workspace.name,
       )
     : documentTitle("Not found", s.ws.boot.workspace.name);
+  // The search over the kitchen is the same in both shells: Ctrl/Cmd+K or "/" opens it, and so does each shell's button.
+  const menu = useCommandMenu();
   const Shell = wide ? DesktopShell : PhoneShell;
   return (
     <KitchenTitle.Provider value={s.ws.boot.workspace.name}>
       <RouteEffects title={title} />
       <ProgressBar active={s.ws.refreshing} />
-      <Shell>
+      <Shell onSearch={menu.toggle}>
         <PageBoundary home={homeOf(s.ws.base, s.ws.role)}>
           <WorkspaceRoutes />
         </PageBoundary>
       </Shell>
+      <CommandMenu open={menu.open} onOpenChange={menu.setOpen} />
     </KitchenTitle.Provider>
   );
 }

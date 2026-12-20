@@ -46,9 +46,10 @@
 }
 
 /*
- * The phone shell: a top bar of 56px and a bottom bar of 64px plus the inset of the screen. The height of
- * the bottom bar is a variable, so a page can put its own sticky action just above it, and the page keeps
- * clear of both.
+ * The phone shell: a top bar of 56px and a bottom bar of 64px, each with the inset of the screen on its side. The
+ * height of the bottom bar is a variable, so a page can put its own sticky action just above it, and the page keeps
+ * clear of both. On a short screen (a phone on its side) the top bar scrolls away with the page and the bottom bar is
+ * 48px, so the two do not take a third of the height.
  */
 @layer components {
   .phone-shell {
@@ -64,7 +65,7 @@
   }
   /* Scrolling to something (a focused field, a button) keeps it out from under the two bars and the action. */
   html:has(.phone-shell) {
-    scroll-padding-top: 3.5rem;
+    scroll-padding-top: calc(3.5rem + env(safe-area-inset-top));
     scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom));
   }
   html:has(.phone-shell [data-page-action]) {
@@ -74,12 +75,34 @@
     height: var(--bottom-bar);
     padding-bottom: env(safe-area-inset-bottom);
   }
+  @media (max-height: 500px) {
+    .phone-shell {
+      --bottom-bar: calc(3rem + env(safe-area-inset-bottom));
+    }
+    html:has(.phone-shell) {
+      scroll-padding-top: env(safe-area-inset-top);
+      scroll-padding-bottom: calc(3rem + env(safe-area-inset-bottom));
+    }
+  }
 }
 
 @layer components {
-  /* A bottom sheet of the shell: never taller than most of the screen, and clear of the home indicator. */
+  /* A bottom sheet of the shell: never taller than most of the screen, clear of the home indicator and of a notch
+     at either side. From 768px it is a column in the middle, not a band across a tablet. */
   .shell-sheet {
     max-height: 85svh;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+  @media (max-width: 767px) {
+    .shell-sheet {
+      padding-right: env(safe-area-inset-right);
+      padding-left: env(safe-area-inset-left);
+    }
+  }
+  @media (min-width: 768px) {
+    .shell-sheet {
+      max-width: 36rem;
+      margin-inline: auto;
+    }
   }
 }

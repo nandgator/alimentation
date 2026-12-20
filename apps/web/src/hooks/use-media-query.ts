@@ -15,5 +15,9 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
-/** Below 768px, where dialogs become sheets and tables become lists. */
-export const useIsNarrow = () => useMediaQuery("(max-width: 767px)");
+/**
+ * A phone, where dialogs become sheets and tables become lists: below 768px wide, or a touch screen at most 500px
+ * high, which is a phone on its side (844 by 390). A tablet is at least 768px each way, so it is never one.
+ */
+const NARROW = "(max-width: 767px), (max-height: 500px) and (pointer: coarse)";
+export const useIsNarrow = () => useMediaQuery(NARROW);

@@ -28,7 +28,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { hrefOf } from "../pages/workspace/sections.ts";
 import { NavUser } from "./account.tsx";
-import { CommandButton, CommandMenu, useCommandMenu } from "./CommandMenu.tsx";
+import { CommandButton } from "./CommandMenu.tsx";
 import { KitchenSwitcher } from "./kitchens.tsx";
 import { SkipLink } from "./SkipLink.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -133,14 +133,20 @@ function Crumbs() {
 }
 
 /** The shell from 1024px up: the sidebar of sidebar-07, which folds to a rail of icons, and a bar over the page. */
-export function DesktopShell({ children }: { children: React.ReactNode }) {
+export function DesktopShell({
+  children,
+  onSearch,
+}: {
+  children: React.ReactNode;
+  onSearch: () => void;
+}) {
   const s = useShellNav();
-  const menu = useCommandMenu();
   return (
     <SidebarProvider defaultOpen={wasOpen()}>
       <SkipLink />
       <Sidebar collapsible="icon">
-        <SidebarHeader>
+        {/* design: an app installed on a tablet runs under the status bar */}
+        <SidebarHeader className="pt-[max(--spacing(2),env(safe-area-inset-top))]">
           <SidebarMenu>
             <SidebarMenuItem>
               <KitchenSwitcher />
@@ -187,12 +193,13 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
         <SidebarRail />
       </Sidebar>
       <div className="flex min-w-0 flex-1 flex-col bg-background">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
+        {/* design: an app installed on a tablet runs under the status bar */}
+        <header className="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b bg-background px-4 pt-[env(safe-area-inset-top)]">
           <Trigger />
           <Separator orientation="vertical" className="mr-1 h-4" />
           <Crumbs />
           <div className="ml-auto">
-            <CommandButton onClick={menu.toggle} />
+            <CommandButton onClick={onSearch} />
           </div>
         </header>
         <StatusBar />
@@ -201,10 +208,10 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
           tabIndex={-1}
           className="min-w-0 flex-1 p-6 outline-none [--gutter:--spacing(6)] [view-transition-name:page]"
         >
-          <div className="mx-auto w-full max-w-6xl">{children}</div>
+          {/* The page's column is a container, so a layout splits by its width, not by the screen's. */}
+          <div className="@container mx-auto w-full max-w-6xl">{children}</div>
         </main>
       </div>
-      <CommandMenu open={menu.open} onOpenChange={menu.setOpen} />
     </SidebarProvider>
   );
 }

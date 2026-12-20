@@ -787,7 +787,7 @@ export function ConsumerHome() {
         ) : (
           <MealsHero statement={mine && !isMoneyStatement(mine) ? mine : undefined} />
         )}
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-4 @2xl:grid-cols-2">
           <div className="flex flex-col gap-4">
             <Specials {...own} />
             <OnRequest {...own} />

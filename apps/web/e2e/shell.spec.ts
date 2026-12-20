@@ -103,6 +103,29 @@ test.describe("the phone shell", () => {
     }
     await member.close();
   });
+
+  test("an upright tablet has every screen in the bar, and the search", async ({
+    page,
+    browser,
+  }, info) => {
+    const member: BrowserContext = await browser.newContext({ ...info.project.use });
+    const mp = await member.newPage();
+    const { slug } = await seed(page, mp, "tablet");
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto(`/w/${slug}`);
+    const bar = sections(page);
+    for (const name of ["Home", "Today", "Payments", "People", "Bills", "Setup", "Books"])
+      await expect(bar.getByRole("link", { name })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "More" })).toHaveCount(0);
+    await expectNoSidewaysScroll(page, "768px");
+
+    await page.getByRole("button", { name: /^Search/ }).click();
+    const search = page.getByRole("dialog", { name: "Search this kitchen" });
+    await expect(search).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(search).toBeHidden();
+    await member.close();
+  });
 });
 
 test.describe("the desktop shell", () => {

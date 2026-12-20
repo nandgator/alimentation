@@ -10,9 +10,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { hrefOf } from "../pages/workspace/sections.ts";
 import { AccountPanel, initials, useAccount } from "./account.tsx";
+import { CommandButton } from "./CommandMenu.tsx";
 import { KitchenPanel } from "./kitchens.tsx";
 import { SkipLink } from "./SkipLink.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -42,7 +44,7 @@ function BottomSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="shell-sheet gap-2 rounded-t-xl"
+        className="shell-sheet gap-2 rounded-t-xl max-md:[&>[data-slot=sheet-close]]:right-[calc(--spacing(3)+env(safe-area-inset-right))]"
         finalFocus={() => openedAt.current === where}
       >
         <div
@@ -59,13 +61,19 @@ function BottomSheet({
   );
 }
 
+// design: on a short screen (a phone on its side) the label sits beside the icon, so the bar is 48px, not 64px
 const tab =
-  "relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-5";
+  "relative flex min-h-12 min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:max-w-32 short:min-h-11 short:flex-row short:gap-1.5 [&_svg]:size-5";
 
-/** The shell below 1024px: a top bar with the page's title, a bar of icons at the bottom, and More as a sheet. */
-export function PhoneShell({ children }: { children: ReactNode }) {
+/**
+ * The shell below 1024px: a top bar, a bar of icons at the bottom, and the rest behind More. On a phone the top bar
+ * carries the page's title and the bottom bar the main screens. From 768px (a tablet upright) every screen is in the
+ * bottom bar, centred, and the top bar names the kitchen and has the search, as the sidebar's shell does.
+ */
+export function PhoneShell({ children, onSearch }: { children: ReactNode; onSearch: () => void }) {
   const s = useShellNav();
   const a = useAccount();
+  const tablet = useMediaQuery("(min-width: 768px)");
   const [more, setMore] = useState(false);
   const [kitchens, setKitchens] = useState(false);
   const [account, setAccount] = useState(false);
@@ -77,14 +85,16 @@ export function PhoneShell({ children }: { children: ReactNode }) {
     setKitchens(false);
     setAccount(false);
   }, [s.location]);
-  const moreHere = s.nav.more.some((m) => s.isActive(m));
+  const behindMore = tablet ? [] : s.nav.more;
+  const moreHere = behindMore.some((m) => s.isActive(m));
   const section = at?.section;
-  const sections = s.nav.bar;
+  const sections = tablet ? s.nav.side : s.nav.bar;
 
   return (
     <div className="phone-shell flex min-h-svh flex-col bg-background">
       <SkipLink />
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-2">
+      {/* design: the bar keeps clear of a notch and the status bar; on a short screen it scrolls away with the page */}
+      <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b bg-background pt-[env(safe-area-inset-top)] pr-[max(--spacing(2),env(safe-area-inset-right))] pl-[max(--spacing(2),env(safe-area-inset-left))] short:static">
         {s.detail && section ? (
           <Button
             variant="ghost"
@@ -110,9 +120,16 @@ export function PhoneShell({ children }: { children: ReactNode }) {
             </Avatar>
           </Button>
         )}
+        {/* From 768px the page's own heading has room to say what it is, so the bar says where: the kitchen, but not
+            on Home, whose heading is the kitchen's name already. */}
         <p className="min-w-0 flex-1 truncate text-base font-semibold">
-          {s.pageTitle ?? ws.boot.workspace.name}
+          {tablet
+            ? section?.key === "home" && !s.detail
+              ? null
+              : ws.boot.workspace.name
+            : (s.pageTitle ?? ws.boot.workspace.name)}
         </p>
+        {tablet ? <CommandButton onClick={onSearch} /> : null}
         <Button
           variant="ghost"
           size="icon"
@@ -129,15 +146,17 @@ export function PhoneShell({ children }: { children: ReactNode }) {
       <main
         id="main"
         tabIndex={-1}
-        // --gutter is the side padding, for a strip that runs to the screen's edges (ScrollStrip).
+        // --gutter is the side padding, for a strip that runs to the screen's edges (ScrollStrip): 16px on a phone and
+        // 24px from 768px, as in the sidebar's shell, and never under a notch. The page is a container, so a layout
+        // splits by the width of its column, not of the screen.
         // design: the page ends above the bottom bar and a page's fixed action, whose heights are tokens (shell.css)
-        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(var(--bottom-bar)+var(--page-action,0px)+1rem)] outline-none [--gutter:--spacing(4)] [view-transition-name:page]"
+        className="@container min-w-0 flex-1 pt-4 pr-[max(var(--gutter),env(safe-area-inset-right))] pb-[calc(var(--bottom-bar)+var(--page-action,0px)+1rem)] pl-[max(var(--gutter),env(safe-area-inset-left))] outline-none [--gutter:--spacing(4)] [view-transition-name:page] md:pt-6 md:[--gutter:--spacing(6)]"
       >
         {children}
       </main>
       <nav
         aria-label="Sections"
-        className="phone-bottom-bar fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t bg-background px-1"
+        className="phone-bottom-bar fixed inset-x-0 bottom-0 z-30 flex justify-center border-t bg-background pr-[max(--spacing(1),env(safe-area-inset-right))] pl-[max(--spacing(1),env(safe-area-inset-left))]"
       >
         {sections.map((sec) => {
           const here = s.isActive(sec);
@@ -153,7 +172,8 @@ export function PhoneShell({ children }: { children: ReactNode }) {
                   "text-primary before:absolute before:inset-x-3 before:top-0 before:h-0.5 before:bg-highlight",
               )}
             >
-              <span className="relative">
+              {/* On a short screen the label is beside the icon: the badge, which hangs off the icon, keeps clear of it. */}
+              <span className={cn("relative", badge && "short:mr-2.5")}>
                 <sec.icon />
                 {badge ? (
                   <span className="absolute -top-2 -right-4 min-w-4 rounded-full whitespace-nowrap bg-primary px-1 text-center text-xs leading-4 text-primary-foreground tabular-nums">
@@ -166,7 +186,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
             </Link>
           );
         })}
-        {s.nav.more.length > 0 ? (
+        {behindMore.length > 0 ? (
           <button
             type="button"
             aria-haspopup="dialog"
@@ -192,7 +212,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
         description="The rest of the screens of this kitchen."
       >
         <nav aria-label="More sections" className="flex flex-col gap-2 px-3 pb-4">
-          {s.nav.more.map((sec) => (
+          {behindMore.map((sec) => (
             <Link
               key={sec.key}
               href={s.href(sec)}

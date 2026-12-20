@@ -23,7 +23,13 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <Empty className={className ?? "min-h-60 border px-6 py-14"}>
+    <Empty
+      className={
+        // A phone, held either way, gets it compact, so the action under it is on the first screen.
+        className ??
+        "border px-4 py-8 sm:min-h-60 sm:px-6 sm:py-14 short:min-h-0 short:px-4 short:py-8"
+      }
+    >
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <CircleDashedIcon aria-hidden="true" />

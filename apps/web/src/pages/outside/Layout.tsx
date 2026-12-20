@@ -97,8 +97,9 @@ export function OutsideLayout({
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SkipLink />
-      <header className="border-b bg-background print:hidden">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4">
+      {/* design: clear of the status bar of an installed app and of a notch on either side */}
+      <header className="border-b bg-background pt-[env(safe-area-inset-top)] print:hidden">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 pr-[max(--spacing(4),env(safe-area-inset-right))] pl-[max(--spacing(4),env(safe-area-inset-left))]">
           <Link
             href={me?.account ? "/app" : "/"}
             className="flex min-h-11 items-center gap-2 rounded-md font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -124,7 +125,8 @@ export function OutsideLayout({
         id="main"
         tabIndex={-1}
         className={cn(
-          "mx-auto w-full flex-1 px-4 py-6 outline-none [--gutter:--spacing(4)] md:py-8",
+          // design: clear of a notch on either side
+          "mx-auto w-full flex-1 py-6 pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))] outline-none [--gutter:--spacing(4)] md:py-8",
           centred && "flex flex-col items-center justify-center",
           width,
         )}

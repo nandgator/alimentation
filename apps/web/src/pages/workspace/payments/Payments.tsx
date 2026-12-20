@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { money, monthLong } from "@/format";
-import { useIsNarrow } from "@/hooks/use-media-query";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
 import { ClaimsTable } from "./ClaimsTable.tsx";
@@ -46,11 +46,12 @@ const EMPTY_NOTE: Record<TabValue, string> = {
 };
 
 /**
- * The page's one primary action: in the header from 768px (a tablet, in either shell), and on a phone fixed above
- * the bottom bar, where `data-page-action` makes the page keep room for it (shell.css).
+ * The page's one primary action: in the header from 768px wide (a tablet, in either shell, and a phone on its side,
+ * whose height a bar would take), and on a phone held upright fixed above the bottom bar, where `data-page-action`
+ * makes the page keep room for it (shell.css).
  */
 function PrimaryAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
-  const wide = !useIsNarrow();
+  const wide = useMediaQuery("(min-width: 768px), (max-height: 500px)");
   const button = (
     <Button
       type="button"
@@ -65,7 +66,7 @@ function PrimaryAction({ children, onClick }: { children: ReactNode; onClick: ()
   return (
     <div
       data-page-action
-      className="fixed inset-x-0 bottom-[var(--bottom-bar)] z-20 border-t bg-background px-4 py-2"
+      className="fixed inset-x-0 bottom-[var(--bottom-bar)] z-20 border-t bg-background py-2 pr-[max(--spacing(4),env(safe-area-inset-right))] pl-[max(--spacing(4),env(safe-area-inset-left))]"
     >
       {button}
     </div>

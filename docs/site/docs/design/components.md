@@ -155,16 +155,19 @@ take only their own width, and a row that opens something opens from a press any
 ## Dialogs and sheets
 
 `FormDialog` is the one way to ask for something on top of a page. At 768px and wider it is a
-dialog; below that it is a full-height sheet from the bottom. Either way it has a title and a close
-button, a body that scrolls, and a footer that stays in view with the secondary action first and the
-primary after it. A form that has been changed asks _Discard changes?_ before it closes, and the
-Back button closes it instead of leaving the page. A form that is long (the kitchen's rules, with a
-dozen settings in four groups) asks for `size="sheet"` and is a panel from the right on a wide
-screen instead, so it has the whole height and does not scroll inside a box; a short one stays a
-dialog. A dialog keeps at least 16px from each edge of the screen at every width. A popover is for
-one or two small controls beside what they change, never a form. The form is drawn closed first and
-then opens, and on the way out it is closed first and removed after (`LEAVE_MS`), so the exit is
-seen; a parent that removes a form must wait that long, or use `FormModal`, which does.
+dialog; on a phone (below that, or on its side) it is a sheet from the bottom, the full height of
+the screen whatever the length of the form. Either way it has a title and a close button, a body
+that scrolls, and a footer that stays in view with the secondary action first and the primary after
+it. The description is the first line of the body and scrolls away with it, so the form, not the
+words about it, has the height. A form that has been changed asks _Discard changes?_ before it
+closes, and the Back button closes it instead of leaving the page. A form that is long (the
+kitchen's rules, with a dozen settings in four groups) asks for `size="sheet"` and is a panel from
+the right on a wide screen instead, so it has the whole height and does not scroll inside a box; a
+short one stays a dialog. A dialog keeps at least 16px from each edge of the screen at every width.
+A popover is for one or two small controls beside what they change, never a form. The form is drawn
+closed first and then opens, and on the way out it is closed first and removed after (`LEAVE_MS`),
+so the exit is seen; a parent that removes a form must wait that long, or use `FormModal`, which
+does.
 
 `ConfirmAction` is the ladder of seriousness for an action, from the lightest to the heaviest:
 
@@ -201,10 +204,14 @@ the role's pages in one flat group, and the account menu at the foot. It folds t
 shortcut is Ctrl or Cmd with B), and it opens folded below 1280px until the person opens it, so a
 landscape tablet keeps its width for the page. Under a finger the rail's buttons are 44px and each
 page is named under its icon, as a tooltip needs a hover. A search menu opens with Cmd or Ctrl and
-K, or `/`. **On a phone** a 56px top bar carries the page title, and a 64px bottom bar carries the
-pages, with the active one marked in the brand colour and a saffron bar. A badge in the bottom bar
-is a number only, so it does not cover its icon; the word is read out. **More** opens a bottom sheet
-that traps focus and closes with Escape or Back.
+K, or `/`, in either shell. **On a phone** a 56px top bar carries the page title, and a 64px bottom
+bar carries the pages, with the active one marked in the brand colour and a saffron bar. A badge in
+the bottom bar is a number only, so it does not cover its icon; the word is read out. **More** opens
+a bottom sheet that traps focus and closes with Escape or Back. **On a tablet held upright** (768px
+to 1023px) the bottom bar holds every page of the role, centred, and there is no More; the top bar
+names the kitchen and has the search button, since the page's heading names the page; the gutter is
+24px, and the Kitchens and Account sheets are a 36rem column in the middle. **On a phone on its
+side** the top bar scrolls away and the bottom bar is 48px, each label beside its icon.
 
 On every route change the page's title is set to _Page · Kitchen · Alimentation_, focus moves to the
 page's heading, the page scrolls to the top (unless it was Back or Forward), and a polite live
@@ -213,14 +220,15 @@ region announces the title. A _Skip to content_ link is the first thing the keyb
 ## Page header, empty states and skeletons
 
 Every page starts with a `PageHeader`: its name as the one `h1`, a line saying what it is for, one
-primary action, and its tabs. Below 768px a page's primary action may instead sit in a bar fixed
-above the bottom bar (`data-page-action`); the page then keeps room for it, so its end can be
-scrolled into view. Every row of tabs is a `ScrollTabs` strip (the hubs' links use its
+primary action, and its tabs. On a phone held upright a page's primary action may instead sit in a
+bar fixed above the bottom bar (`data-page-action`); the page then keeps room for it, so its end can
+be scrolled into view. Every row of tabs is a `ScrollTabs` strip (the hubs' links use its
 `ScrollStrip`): it scrolls inside its column and never widens the page, fades the edge that has
 more, brings the open tab into view, and each tab is 44px tall under a finger. A page with nothing
-to show uses an `EmptyState`: an icon, one sentence, and the action that fills it. While data is on
-its way a page shows a skeleton of its own layout, after 150ms and for at least 300ms, never the
-text _Loading…_. A refused page, a missing page and a kitchen the person is not in all use
+to show uses an `EmptyState`: an icon, one sentence, and the action that fills it; on a phone it is
+compact (no minimum height, 32px above and below), so its action is on the first screen. While data
+is on its way a page shows a skeleton of its own layout, after 150ms and for at least 300ms, never
+the text _Loading…_. A refused page, a missing page and a kitchen the person is not in all use
 `NotAvailable`, with a reason and a way home.
 
 ## Theme choice

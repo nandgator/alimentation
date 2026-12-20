@@ -28,7 +28,7 @@ export function ShellSkeleton() {
           <Skeleton className="h-4 w-32" />
           <Skeleton className="ml-auto size-8 rounded-full" />
         </div>
-        <div className="flex flex-col gap-4 p-4 lg:p-6">
+        <div className="flex flex-col gap-4 p-4 md:p-6">
           <Skeleton className="h-8 w-48" />
           <Skeleton className="h-4 w-72 max-w-full" />
           <Skeleton className="h-32 w-full" />

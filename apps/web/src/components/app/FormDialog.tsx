@@ -96,10 +96,12 @@ if (typeof window !== "undefined")
   });
 
 /**
- * A form in a dialog (FRM-04, FRM-17, NAV-16). On ≥768px a Dialog; below it a full-height bottom Sheet. Either way:
- * a header with a close button, a body that scrolls, and a footer that stays in view with the secondary action first
- * and the primary last. A dirty form asks "Discard changes?" before it closes by any route (Esc, the scrim, Cancel,
- * the close button, the Back button). Opening adds a history entry, so Back closes it rather than leaving the page.
+ * A form in a dialog (FRM-04, FRM-17, NAV-16). On ≥768px a Dialog; on a phone (below 768px, or on its side) a
+ * full-height bottom Sheet. Either way: a header with the title and a close button, a body that scrolls, with the
+ * description as its first line so the form gets the height, and a footer that stays in view with the secondary
+ * action first and the primary last. A dirty form asks "Discard changes?" before it closes by any route (Esc, the
+ * scrim, Cancel, the close button, the Back button). Opening adds a history entry, so Back closes it rather than
+ * leaving the page.
  * On a phone, focus starts on the title, so the keyboard does not open until a field is chosen.
  */
 export function FormDialog({
@@ -199,7 +201,7 @@ export function FormDialog({
 
   const footer = (
     // design: the footer keeps clear of the home indicator, which only the browser can measure
-    <div className="flex flex-row items-center justify-end gap-2 border-t bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="flex flex-row items-center justify-end gap-2 border-t bg-popover p-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]">
       {leading ? <div className="mr-auto flex flex-wrap items-center gap-2">{leading}</div> : null}
       {/* Cancel is a secondary button, beside the primary one on a phone too: two stacked bars cost a quarter of the screen. */}
       <Button type="button" variant="secondary" onClick={() => request(false)}>
@@ -248,16 +250,26 @@ export function FormDialog({
         <Sheet open={shown} onOpenChange={request}>
           <SheetContent
             side={narrow ? "bottom" : "right"}
-            className={narrow ? "h-dvh max-h-dvh gap-0" : "gap-0 data-[side=right]:sm:max-w-xl"}
+            // Every form on a phone is the full height, whatever its length (the sheet's own `h-auto` is keyed to its
+            // side, so the height must be too), and keeps clear of a notch at the top and on either side.
+            className={
+              narrow
+                ? "gap-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] data-[side=bottom]:h-dvh data-[side=bottom]:max-h-dvh [&>[data-slot=sheet-close]]:top-[calc(--spacing(3)+env(safe-area-inset-top))] [&>[data-slot=sheet-close]]:right-[calc(--spacing(3)+env(safe-area-inset-right))]"
+                : "gap-0 data-[side=right]:sm:max-w-xl"
+            }
             initialFocus={titleRef}
           >
             <SheetHeader className="border-b">
               <SheetTitle ref={titleRef} tabIndex={-1} className="pr-10 text-lg outline-none">
                 {title}
               </SheetTitle>
-              {description ? <SheetDescription>{description}</SheetDescription> : null}
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {description ? (
+                <SheetDescription className="mb-4">{description}</SheetDescription>
+              ) : null}
+              {children}
+            </div>
             {footer}
           </SheetContent>
         </Sheet>
@@ -274,9 +286,13 @@ export function FormDialog({
               <DialogTitle ref={titleRef} tabIndex={-1} className="pr-10 text-lg outline-none">
                 {title}
               </DialogTitle>
-              {description ? <DialogDescription>{description}</DialogDescription> : null}
             </DialogHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+              {description ? (
+                <DialogDescription className="mb-4">{description}</DialogDescription>
+              ) : null}
+              {children}
+            </div>
             {footer}
           </DialogContent>
         </Dialog>
