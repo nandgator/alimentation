@@ -154,13 +154,17 @@ utility, not as a pixel value.
 
 Every control is **44px high on a touch screen** (`h-11`) and **36px under a mouse or trackpad**
 (`h-9`, applied under `@media (pointer: fine)`). A touch target is never smaller than 44 by 44. The
-two sizes are decided by the pointer, not by the width of the window.
+two sizes are decided by the pointer, not by the width of the window. That holds for menu items,
+small toggles, tabs, the days of a date picker and the items of the search menu too. A link that is
+text (_See all_, a link in a sentence) keeps its look and takes a press 44px around it under a
+finger (`touch-target`).
 
-| Where            | Size                                                |
-| ---------------- | --------------------------------------------------- |
-| Phone top bar    | 56px, with the safe-area inset at the top.          |
-| Phone bottom bar | 64px plus the safe-area inset; each item 48px wide. |
-| Desktop sidebar  | Folds to an icon rail, shown from 1024px wide.      |
+| Where            | Size                                                               |
+| ---------------- | ------------------------------------------------------------------ |
+| Phone top bar    | 56px, with the safe-area inset at the top.                         |
+| Phone bottom bar | 64px plus the safe-area inset; each item 48px wide.                |
+| Desktop sidebar  | Shown from 1024px; folded to a rail up to 1279px.                  |
+| Folded rail      | 56px under a mouse; 72px under a finger, each icon named under it. |
 
 ### Reading
 
@@ -241,7 +245,9 @@ documentation pages have two of their own, at 960 and 1200.
 | Width (px) | What changes                                                                                   |
 | ---------- | ---------------------------------------------------------------------------------------------- |
 | 768        | A table becomes a list of items. A dialog becomes a bottom sheet below this width.             |
+| 768        | A page's primary action moves from a bar above the bottom bar into the page header.            |
 | 1024       | The phone's top bar and bottom bar give way to the sidebar, which folds to an icon rail.       |
+| 1280       | The sidebar opens expanded the first time; below this it opens folded to its rail.             |
 | 960 / 1200 | These pages: below 960 the contents is behind a button, and from 1200 it sits beside the page. |
 
 Write the narrow layout first, then add what a wider screen can use.

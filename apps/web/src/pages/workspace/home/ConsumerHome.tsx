@@ -704,7 +704,7 @@ function Recent() {
         )}
         <Link
           href={`${ws.base}/history`}
-          className="self-start text-sm underline-offset-4 hover:underline"
+          className="touch-target self-start text-sm underline-offset-4 hover:underline"
         >
           See all
         </Link>

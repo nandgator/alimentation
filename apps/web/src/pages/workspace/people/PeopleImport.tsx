@@ -259,7 +259,7 @@ function ImportBody({ onOpenChange }: { onOpenChange: (open: boolean) => void })
                       : null}
                   </>
                 ),
-                trailing: (r) => <StatusBadge {...ACTION[r.action]} />,
+                badge: (r) => <StatusBadge {...ACTION[r.action]} />,
               }}
             />
             <div>

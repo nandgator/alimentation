@@ -10,6 +10,7 @@ import {
   NotAvailable,
   PageHeader,
   PageSkeleton,
+  ScrollTabs,
   StatusBadge,
   toast,
 } from "@/components/app";
@@ -17,9 +18,9 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { money, monthLong } from "@/format";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useIsNarrow } from "@/hooks/use-media-query";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
 import { ClaimsTable } from "./ClaimsTable.tsx";
@@ -44,9 +45,12 @@ const EMPTY_NOTE: Record<TabValue, string> = {
   all: "Payments appear here once someone says they paid.",
 };
 
-/** The page's one primary action: in the header on a wide screen, above the bottom bar on a phone. */
+/**
+ * The page's one primary action: in the header from 768px (a tablet, in either shell), and on a phone fixed above
+ * the bottom bar, where `data-page-action` makes the page keep room for it (shell.css).
+ */
 function PrimaryAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
-  const wide = useMediaQuery("(min-width: 1024px)");
+  const wide = !useIsNarrow();
   const button = (
     <Button
       type="button"
@@ -59,7 +63,10 @@ function PrimaryAction({ children, onClick }: { children: ReactNode; onClick: ()
   );
   if (wide) return button;
   return (
-    <div className="fixed inset-x-0 bottom-[var(--bottom-bar)] z-20 border-t bg-background px-4 py-2">
+    <div
+      data-page-action
+      className="fixed inset-x-0 bottom-[var(--bottom-bar)] z-20 border-t bg-background px-4 py-2"
+    >
       {button}
     </div>
   );
@@ -286,16 +293,9 @@ function PaymentsScreen() {
           ) : null
         }
         tabs={
-          <TabsList
-            variant="line"
-            className="w-full justify-start overflow-x-auto rounded-none border-b p-0"
-          >
+          <ScrollTabs value={tab} aria-label="Payments">
             {TABS.map((t) => (
-              <TabsTrigger
-                key={t.value}
-                value={t.value}
-                className="h-full flex-none px-3 after:bottom-0!"
-              >
+              <TabsTrigger key={t.value} value={t.value}>
                 {t.label}
                 {t.value === "to-confirm" && waiting.length > 0 ? (
                   <Badge variant="secondary">
@@ -305,7 +305,7 @@ function PaymentsScreen() {
                 ) : null}
               </TabsTrigger>
             ))}
-          </TabsList>
+          </ScrollTabs>
         }
       />
       {failed}

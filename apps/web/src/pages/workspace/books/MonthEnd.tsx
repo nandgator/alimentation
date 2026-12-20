@@ -317,7 +317,7 @@ export function CloseMonths() {
                     the month is closed. What happens to entries made after the close is set under{" "}
                     <Link
                       href={`${ws.base}/setup/rules`}
-                      className="text-primary underline underline-offset-4"
+                      className="touch-target text-primary underline underline-offset-4"
                     >
                       Entries after close in Rules
                     </Link>
@@ -366,7 +366,7 @@ export function CloseMonths() {
                         ? `Billed ${money(s.billed)}`
                         : `Live total ${money(s.liveTotal)}`
                       : `${plural(s.counts.meals, "meal")}`),
-                  trailing: (s) =>
+                  badge: (s) =>
                     s.closed ? (
                       <StatusBadge status="confirmed" label={ws.money ? "Closed" : "Locked"} />
                     ) : (

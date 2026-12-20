@@ -129,8 +129,9 @@ export function PhoneShell({ children }: { children: ReactNode }) {
       <main
         id="main"
         tabIndex={-1}
-        // design: the page ends above the bottom bar, whose height is a token
-        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(var(--bottom-bar)+1rem)] outline-none [view-transition-name:page]"
+        // --gutter is the side padding, for a strip that runs to the screen's edges (ScrollStrip).
+        // design: the page ends above the bottom bar and a page's fixed action, whose heights are tokens (shell.css)
+        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(var(--bottom-bar)+var(--page-action,0px)+1rem)] outline-none [--gutter:--spacing(4)] [view-transition-name:page]"
       >
         {children}
       </main>

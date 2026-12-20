@@ -78,6 +78,8 @@ export function ClaimsTable({
             cell: (c: ClaimDto) => <span className="font-medium">{name(c)}</span>,
             sort: name,
             search: (c: ClaimDto) => `${name(c)} ${c.refNote ?? ""}`,
+            // A long name wraps rather than widen the table past its column (T-F05).
+            className: "min-w-28 whitespace-normal",
           },
         ]
       : []),
@@ -96,13 +98,14 @@ export function ClaimsTable({
         <>
           {c.method}
           {c.refNote ? (
-            <span className="block text-xs [overflow-wrap:anywhere] text-muted-foreground">
+            <span className="block max-w-48 text-xs [overflow-wrap:anywhere] text-muted-foreground">
               {c.refNote}
             </span>
           ) : null}
         </>
       ),
       facet: { label: "Method", value: (c) => c.method, all: "All methods" },
+      className: "min-w-28 whitespace-normal",
     },
     {
       id: "paidAt",
@@ -113,6 +116,8 @@ export function ClaimsTable({
     {
       id: "status",
       header: "Status",
+      // The reasons under the badge wrap; the badge itself does not.
+      className: "min-w-32 whitespace-normal",
       cell: (c) => {
         const b = badgeOf(c);
         return (
@@ -152,13 +157,9 @@ export function ClaimsTable({
               <Notes c={c} />
             </>
           ),
-          trailing: (c) => (
-            <span className="flex flex-col items-end gap-1">
-              <Money paise={c.amount} fraction className="font-medium" />
-              <StatusBadge {...badgeOf(c)} />
-              {confirmButton(c)}
-            </span>
-          ),
+          figure: (c) => <Money paise={c.amount} fraction />,
+          badge: (c) => <StatusBadge {...badgeOf(c)} />,
+          trailing: (c) => confirmButton(c),
         }}
         rowActions={
           ws.writable

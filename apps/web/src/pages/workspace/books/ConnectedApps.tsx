@@ -319,8 +319,7 @@ export function ConnectedApps() {
             title: (a) => a.name,
             description: (a) =>
               `${a.mine ? "You" : (a.ownerEmail ?? "Someone")}, as ${ROLE_LABEL[a.role]} · ${allowedWords(a)}`,
-            trailing: (a) =>
-              a.revokedAt ? <StatusBadge status="disabled" label="Revoked" /> : null,
+            badge: (a) => (a.revokedAt ? <StatusBadge status="disabled" label="Revoked" /> : null),
           }}
         />
         <ConfirmAction

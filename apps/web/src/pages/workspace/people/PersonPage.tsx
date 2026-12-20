@@ -15,6 +15,7 @@ import {
   Money,
   NotAvailable,
   PageHeader,
+  ScrollTabs,
   type Status,
   StatusBadge,
   UrlMonthPicker,
@@ -23,7 +24,7 @@ import { shiftMonth } from "@/components/app/MonthPicker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { date, month, monthLong } from "@/format";
 import { useUrlState } from "@/hooks/use-url-state";
 import { describeEntry, onRequest, serviceName } from "../../../catalogue.ts";
@@ -338,7 +339,7 @@ function Payments({ personId }: { personId: string }) {
         mobile={{
           title: (c) => `${month(c.forMonth)} · ${c.method}`,
           description: (c) => date(c.paidAt.slice(0, 10)),
-          trailing: (c) => <StatusBadge {...CLAIM_STATUS[c.status]} />,
+          badge: (c) => <StatusBadge {...CLAIM_STATUS[c.status]} />,
         }}
       />
     </div>
@@ -416,7 +417,7 @@ function Bill({ personId }: { personId: string }) {
       mobile={{
         title: (s) => month(s.month),
         description: (s) => (s.balance < 0 ? "Credit" : "Balance"),
-        trailing: (s) => <Money paise={Math.abs(s.balance)} credit={s.balance < 0} fraction />,
+        figure: (s) => <Money paise={Math.abs(s.balance)} credit={s.balance < 0} fraction />,
       }}
     />
   );
@@ -516,13 +517,13 @@ export function PersonPage({ id }: { id: string }) {
         }
         tabs={
           tabs.length > 1 ? (
-            <TabsList variant="line" aria-label={`${member.name}, sections`}>
+            <ScrollTabs value={tab} aria-label={`${member.name}, sections`}>
               {tabs.map((t) => (
                 <TabsTrigger key={t.value} value={t.value}>
                   {t.label}
                 </TabsTrigger>
               ))}
-            </TabsList>
+            </ScrollTabs>
           ) : null
         }
       />

@@ -21,6 +21,25 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* A mouse or a trackpad: controls are 36px high there and 44px under a finger. */
 @custom-variant pointer-fine (@media (pointer: fine));
+/* A finger: for what a touch screen needs on top, such as a label that a mouse gets as a tooltip. */
+@custom-variant pointer-coarse (@media (pointer: coarse));
+
+/* A link that is text (a "See all", a link in a sentence): under a finger it takes a press 44px around its text,
+   without moving the text or anything beside it. */
+@utility touch-target {
+  position: relative;
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
 
 @theme inline {
   --font-sans: var(--font-stack);
@@ -326,6 +345,44 @@
   pre,
   samp {
     font-family: var(--font-mono-stack);
+  }
+}
+
+/*
+ * A toast's close button sits inside the card at its top right, not hung off the corner. The place is set by the
+ * library's own variables (components/ui/sonner.tsx); these rules are unlayered and name the toaster's theme, so
+ * they win over the library's sheet, which the page loads after this one. Under a finger the button is 44px.
+ */
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled="true"]
+  [data-close-button] {
+  top: 0.25rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted-foreground);
+}
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled="true"]:hover
+  [data-close-button]:hover {
+  border: 0;
+  background: var(--muted);
+  color: var(--foreground);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-close-button]) {
+  padding-right: 2.5rem;
+}
+@media (pointer: coarse) {
+  [data-sonner-toaster][data-sonner-theme]
+    [data-sonner-toast][data-styled="true"]
+    [data-close-button] {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-close-button]) {
+    padding-right: 3.25rem;
   }
 }
 

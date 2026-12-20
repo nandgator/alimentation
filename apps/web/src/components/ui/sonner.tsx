@@ -38,6 +38,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          // The close button inside the card's top right corner, not hung off its top left (theme.css sizes it).
+          "--toast-close-button-start": "unset",
+          "--toast-close-button-end": "0.25rem",
+          "--toast-close-button-transform": "none",
         } as React.CSSProperties
       }
       toastOptions={{

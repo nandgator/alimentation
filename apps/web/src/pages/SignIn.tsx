@@ -179,7 +179,7 @@ export function SignIn() {
           </CardContent>
         </Card>
         <p className="text-center text-sm text-muted-foreground">
-          <Link href="/" className="underline underline-offset-4">
+          <Link href="/" className="touch-target underline underline-offset-4">
             Back to the home page
           </Link>
         </p>

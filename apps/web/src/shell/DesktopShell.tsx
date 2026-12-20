@@ -25,6 +25,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { hrefOf } from "../pages/workspace/sections.ts";
 import { NavUser } from "./account.tsx";
 import { CommandButton, CommandMenu, useCommandMenu } from "./CommandMenu.tsx";
@@ -37,22 +38,36 @@ import { type Badge, useShellNav } from "./useShellNav.ts";
 export function CountBadge({ badge }: { badge: Badge }) {
   return (
     <span className="ml-auto min-w-5 rounded-md bg-primary px-1.5 text-center text-xs font-medium text-primary-foreground tabular-nums group-data-[collapsible=icon]:hidden">
-      {badge.text}
-      {badge.sr ? <span className="sr-only"> {badge.sr}</span> : null}
+      {badge.wide ?? badge.text}
+      {badge.sr && !badge.wide ? <span className="sr-only"> {badge.sr}</span> : null}
     </span>
   );
 }
 
 const SIDEBAR_COOKIE = "sidebar_state";
 
-/** Whether the menu was left open: kept by the sidebar in a cookie, read once on the way in. */
+/**
+ * Whether the menu opens open: as it was left, which the sidebar keeps in a cookie, read once on the way in. With no
+ * cookie, folded to its rail below 1280px, so a landscape tablet keeps its width for the page (T-F01).
+ */
 function wasOpen(): boolean {
   try {
-    return !document.cookie.split("; ").includes(`${SIDEBAR_COOKIE}=false`);
+    const cookies = document.cookie.split("; ");
+    if (cookies.includes(`${SIDEBAR_COOKIE}=false`)) return false;
+    if (cookies.includes(`${SIDEBAR_COOKIE}=true`)) return true;
+    return window.matchMedia("(min-width: 1280px)").matches;
   } catch {
     return true;
   }
 }
+
+/**
+ * Under a finger the folded rail names each section under its icon, as a tooltip needs a hover a finger cannot give;
+ * each entry is then the rail's width and at least 44px tall.
+ */
+const RAIL_LABEL =
+  // design: the label under an icon of the rail is 10px, so the longest name fits in its 72px
+  "pointer-coarse:group-data-[collapsible=icon]:h-auto! pointer-coarse:group-data-[collapsible=icon]:min-h-11 pointer-coarse:group-data-[collapsible=icon]:w-full! pointer-coarse:group-data-[collapsible=icon]:flex-col pointer-coarse:group-data-[collapsible=icon]:justify-center pointer-coarse:group-data-[collapsible=icon]:gap-0.5 pointer-coarse:group-data-[collapsible=icon]:px-0.5! pointer-coarse:group-data-[collapsible=icon]:py-1.5! pointer-coarse:group-data-[collapsible=icon]:text-[0.625rem] pointer-coarse:group-data-[collapsible=icon]:leading-tight";
 
 function Trigger() {
   const { state } = useSidebar();
@@ -145,7 +160,7 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
                         <SidebarMenuButton
                           tooltip={s.label(sec)}
                           isActive={here}
-                          className="h-11 pointer-fine:h-9"
+                          className={cn("h-11 pointer-fine:h-9", RAIL_LABEL)}
                           render={
                             <Link href={s.href(sec)} aria-current={here ? "page" : undefined} />
                           }
@@ -184,7 +199,7 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
         <main
           id="main"
           tabIndex={-1}
-          className="min-w-0 flex-1 p-6 outline-none [view-transition-name:page]"
+          className="min-w-0 flex-1 p-6 outline-none [--gutter:--spacing(6)] [view-transition-name:page]"
         >
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>

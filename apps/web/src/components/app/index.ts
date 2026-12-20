@@ -3,7 +3,7 @@
  *
  *   PageHeader, NotAvailable, EmptyState, PageSkeleton (+ Stats/Table/List/FormSkeleton)
  *   StatusBadge, Money, MoneyInput, CountInput, DateField, MonthPicker, UrlMonthPicker
- *   DataTable, FormDialog, ConfirmAction
+ *   DataTable, FormDialog, ConfirmAction, ScrollTabs (+ ScrollStrip)
  *   useAppForm, AppForm, FormField, SubmitButton, mapServerError
  *   toast
  *   CreatableCombobox, InlineCreate, PlateEditor, PlateSheet, SpecialFields, PlateSummary, RequestList (the plate kit;
@@ -44,6 +44,7 @@ export { PlateSummary } from "./PlateSummary";
 export { QtyInput } from "./QtyInput";
 export { RegionFields, regionParts, regionSummary } from "./RegionFields";
 export { RequestList } from "./RequestList";
+export { ScrollStrip, ScrollTabs } from "./ScrollTabs";
 export { SpecialFields } from "./SpecialFields";
 export { type Status, StatusBadge } from "./StatusBadge";
 export {

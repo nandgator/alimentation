@@ -74,11 +74,19 @@ export interface DataColumn<T> {
   className?: string;
 }
 
-/** How one row looks as an item on a phone, where the table becomes a list (DAT-14). */
+/**
+ * How one row looks as an item on a phone, where the table becomes a list (DAT-14): the title with the figure at the
+ * end of its line, then the description with the badge at the end of its line, and the row's menu at the top right.
+ * The figure and the badge take only their own width, so the title and the description keep the rest of the row.
+ */
 export interface MobileRow<T> {
   title: (row: T) => ReactNode;
   description?: (row: T) => ReactNode;
-  /** Right side: usually the amount or a StatusBadge. */
+  /** The row's number, at the end of the title's line: an amount, a count. */
+  figure?: (row: T) => ReactNode;
+  /** The row's state, at the end of the description's line: a StatusBadge. */
+  badge?: (row: T) => ReactNode;
+  /** A button of the row's own, beside its menu (Approve, Confirm). Not for text: it takes a column of its own. */
   trailing?: (row: T) => ReactNode;
 }
 
@@ -101,7 +109,7 @@ export interface DataTableProps<T extends RowData> {
   rowActions?: (row: T) => ReactNode;
   /** Names a row for its actions button ("Actions for Janvi"). */
   rowLabel?: (row: T) => string;
-  /** Opens a row. On a phone it is the row's title that is pressed; on desktop the whole row also takes a click, so keep a real link or button in the first cell for the keyboard. */
+  /** Opens a row. On a phone the whole item takes the press (its title is the button); on desktop the whole row also takes a click, so keep a real link or button in the first cell for the keyboard. */
   onRowClick?: (row: T) => void;
   /** What a row is, for the count under the table: "4 people". Default "item". */
   noun?: { one: string; other: string };
@@ -114,6 +122,13 @@ export interface DataTableProps<T extends RowData> {
   /** Initial sort: a column id, descending or not. */
   initialSort?: { id: string; desc?: boolean };
 }
+
+/**
+ * A pinned cell's hover and open-menu tint: the row's own see-through muted laid over the page, made solid so the cells
+ * scrolling under it stay hidden.
+ */
+const ROW_TINT =
+  "group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] group-has-aria-expanded/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
 
 /** "All methods", "All statuses": the choice that clears a filter, from the filter's label. */
 const allOf = (label: string) => {
@@ -358,33 +373,60 @@ export function DataTable<T extends RowData>({
         <ItemGroup className="gap-2" aria-label={caption}>
           {rows.map((row) => {
             const r = row.original;
+            const title = <ItemTitle className="min-w-0">{mobile.title(r)}</ItemTitle>;
+            const figure = mobile.figure?.(r);
+            const badge = mobile.badge?.(r);
+            const trailing = mobile.trailing?.(r);
+            const actions = actionsFor(r);
+            // A menu on its own sits in the top right corner, beside the title's line only, so the description and
+            // its badge have the whole width under it. A row with a button of its own keeps both in a column.
+            const corner = actions && !trailing;
             return (
-              <Item key={row.id} variant="outline" size="sm" role="listitem">
-                <ItemContent>
-                  {onRowClick ? (
-                    <button
-                      type="button"
-                      className="flex flex-col gap-0.5 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                      onClick={() => onRowClick(r)}
-                    >
-                      <ItemTitle>{mobile.title(r)}</ItemTitle>
-                      {mobile.description ? (
-                        <ItemDescription>{mobile.description(r)}</ItemDescription>
+              <Item
+                key={row.id}
+                variant="outline"
+                size="sm"
+                role="listitem"
+                className="relative flex-nowrap items-start"
+              >
+                <ItemContent className="min-w-0">
+                  <div className={cn("flex items-start justify-between gap-3", corner && "pr-10")}>
+                    {onRowClick ? (
+                      // The title is the button, and its ::after covers the whole item, so a press anywhere on it
+                      // opens the row; the menu and any button of the row sit above it (z-10).
+                      <button
+                        type="button"
+                        className="min-w-0 rounded-md text-left outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                        onClick={() => onRowClick(r)}
+                      >
+                        {title}
+                      </button>
+                    ) : (
+                      title
+                    )}
+                    {figure != null && figure !== false ? (
+                      <span className="shrink-0 text-right font-medium tabular-nums">{figure}</span>
+                    ) : null}
+                  </div>
+                  {mobile.description || (badge != null && badge !== false) ? (
+                    <div className="flex items-start justify-between gap-3">
+                      <ItemDescription className="min-w-0">
+                        {mobile.description?.(r)}
+                      </ItemDescription>
+                      {badge != null && badge !== false ? (
+                        <span className="shrink-0">{badge}</span>
                       ) : null}
-                    </button>
-                  ) : (
-                    <>
-                      <ItemTitle>{mobile.title(r)}</ItemTitle>
-                      {mobile.description ? (
-                        <ItemDescription>{mobile.description(r)}</ItemDescription>
-                      ) : null}
-                    </>
-                  )}
+                    </div>
+                  ) : null}
                 </ItemContent>
-                <ItemActions>
-                  {mobile.trailing?.(r)}
-                  {actionsFor(r)}
-                </ItemActions>
+                {corner ? (
+                  <div className="absolute top-1 right-1 z-10">{actions}</div>
+                ) : trailing ? (
+                  <ItemActions className="relative z-10 -my-1 shrink-0">
+                    {trailing}
+                    {actions}
+                  </ItemActions>
+                ) : null}
               </Item>
             );
           })}
@@ -394,7 +436,9 @@ export function DataTable<T extends RowData>({
           <div
             ref={scroller}
             onScroll={measure}
-            className="max-h-[70dvh] overflow-auto rounded-xl"
+            // Under a mouse a long table scrolls in its own box, so its header stays in view; under a finger the page
+            // scrolls as one, as two scrolls one inside the other fight a swipe (T-F06), and paging keeps it short.
+            className="overflow-auto rounded-xl pointer-fine:max-h-[70dvh]"
             // A scrollable region is reachable by keyboard so it can be scrolled without a pointer.
             tabIndex={0}
             role="region"
@@ -454,7 +498,12 @@ export function DataTable<T extends RowData>({
                       );
                     })}
                     {rowActions ? (
-                      <TableHead className="w-px">
+                      <TableHead
+                        className={cn(
+                          "sticky right-0 z-20 w-px bg-card",
+                          edges.right && "shadow-[-1px_0_0_var(--border)]",
+                        )}
+                      >
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     ) : null}
@@ -473,9 +522,8 @@ export function DataTable<T extends RowData>({
                         key={col.id}
                         className={cn(
                           col.align === "end" && "text-right tabular-nums",
-                          stickyFirst &&
-                            i === 0 &&
-                            "sticky left-0 z-[1] bg-background group-hover/row:bg-muted",
+                          stickyFirst && i === 0 && "sticky left-0 z-[1] bg-background",
+                          ROW_TINT,
                           edges.left && i === 0 && "shadow-[1px_0_0_var(--border)]",
                           col.className,
                         )}
@@ -484,8 +532,13 @@ export function DataTable<T extends RowData>({
                       </TableCell>
                     ))}
                     {rowActions ? (
+                      // The menu stays on screen when the table scrolls sideways (T-F05).
                       <TableCell
-                        className="w-px whitespace-nowrap text-right"
+                        className={cn(
+                          "sticky right-0 z-[1] w-px whitespace-nowrap bg-background text-right",
+                          ROW_TINT,
+                          edges.right && "shadow-[-1px_0_0_var(--border)]",
+                        )}
                         onClick={(e) => e.stopPropagation()}
                       >
                         {/* A flex box, so the button or the "…" is centred in the row and not set on a text baseline. */}
@@ -499,7 +552,8 @@ export function DataTable<T extends RowData>({
               </TableBody>
             </table>
           </div>
-          {edges.right ? (
+          {/* With a menu column, its own edge marks that there is more; a shade would lie over the menu. */}
+          {edges.right && !rowActions ? (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 right-0 w-6 rounded-r-xl bg-gradient-to-l from-foreground/10 to-transparent"

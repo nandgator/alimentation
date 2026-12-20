@@ -134,9 +134,14 @@ A card lies flat on the page, held by a one-pixel border (never a shadow). A tab
 on TanStack: sorting, a search box, filter chips, a pager that says _1-10 of 42_, a sticky header
 and first column, and a row-actions column whose header is hidden but named _Actions_. Every row
 offers its actions in the same **⋯** menu, even a row with only one, so a reader finds them in the
-same place on every row; a row with nothing it can do has no menu. Outside a table, an action is a
-button that says what it does. Amounts and counts are right-aligned with tabular numerals. **Below
-768px the table becomes a list of items**, each row a card with the name first and the figure large.
+same place on every row; a row with nothing it can do has no menu, and the menu column stays in view
+when a wide table scrolls sideways. A long name or note wraps in its cell rather than widen the
+table past its column. Under a mouse a long table scrolls in a box of 70% of the screen, so its
+header stays in view; under a finger the page scrolls as one. Outside a table, an action is a button
+that says what it does. Amounts and counts are right-aligned with tabular numerals. **Below 768px
+the table becomes a list of items**, each row a card: the name with its figure at the end of the
+line, then the description with its badge, and the menu at the top right. The figure and the badge
+take only their own width, and a row that opens something opens from a press anywhere on its card.
 
 <div class="demo">
 <div class="tablewrap" tabindex="0" role="region" aria-label="An example table">
@@ -156,10 +161,10 @@ primary after it. A form that has been changed asks _Discard changes?_ before it
 Back button closes it instead of leaving the page. A form that is long (the kitchen's rules, with a
 dozen settings in four groups) asks for `size="sheet"` and is a panel from the right on a wide
 screen instead, so it has the whole height and does not scroll inside a box; a short one stays a
-dialog. A popover is for one or two small controls beside what they change, never a form. The form
-is drawn closed first and then opens, and on the way out it is closed first and removed after
-(`LEAVE_MS`), so the exit is seen; a parent that removes a form must wait that long, or use
-`FormModal`, which does.
+dialog. A dialog keeps at least 16px from each edge of the screen at every width. A popover is for
+one or two small controls beside what they change, never a form. The form is drawn closed first and
+then opens, and on the way out it is closed first and removed after (`LEAVE_MS`), so the exit is
+seen; a parent that removes a form must wait that long, or use `FormModal`, which does.
 
 `ConfirmAction` is the ladder of seriousness for an action, from the lightest to the heaviest:
 
@@ -175,9 +180,10 @@ A dialog says what will happen and has a button that names it: _Retire Curd_, no
 
 A short note that something happened, from sonner: `toast.success`, `toast.error`, `toast.info` and
 `toast.undo(message, fn)`. It stays six seconds, pauses while it is pointed at or focused, and has a
-close button. It sits at the bottom right on a desktop and at the bottom centre, above the bar, on a
-phone. A toast is never the only record of something important: the thing it reports is also visible
-on the page.
+close button inside its top right corner, 44px under a finger. It sits at the bottom right on a
+desktop and at the top centre, under the top bar, on a phone, so it covers neither the bottom bar
+nor a sheet. A toast is never the only record of something important: the thing it reports is also
+visible on the page.
 
 ## Navigation
 
@@ -192,10 +198,13 @@ roles are _Admin_, _Cook_ and _Consumer_.
 
 **On a desktop (1024px and wider)** the shell is the shadcn sidebar: a kitchen switcher at the head,
 the role's pages in one flat group, and the account menu at the foot. It folds to an icon rail (the
-shortcut is Ctrl or Cmd with B), and a search menu opens with Cmd or Ctrl and K, or `/`. **On a
-phone** a 56px top bar carries the page title, and a 64px bottom bar carries the pages, with the
-active one marked in the brand colour and a saffron bar. **More** opens a bottom sheet that traps
-focus and closes with Escape or Back.
+shortcut is Ctrl or Cmd with B), and it opens folded below 1280px until the person opens it, so a
+landscape tablet keeps its width for the page. Under a finger the rail's buttons are 44px and each
+page is named under its icon, as a tooltip needs a hover. A search menu opens with Cmd or Ctrl and
+K, or `/`. **On a phone** a 56px top bar carries the page title, and a 64px bottom bar carries the
+pages, with the active one marked in the brand colour and a saffron bar. A badge in the bottom bar
+is a number only, so it does not cover its icon; the word is read out. **More** opens a bottom sheet
+that traps focus and closes with Escape or Back.
 
 On every route change the page's title is set to _Page · Kitchen · Alimentation_, focus moves to the
 page's heading, the page scrolls to the top (unless it was Back or Forward), and a polite live
@@ -204,10 +213,15 @@ region announces the title. A _Skip to content_ link is the first thing the keyb
 ## Page header, empty states and skeletons
 
 Every page starts with a `PageHeader`: its name as the one `h1`, a line saying what it is for, one
-primary action, and its tabs. A page with nothing to show uses an `EmptyState`: an icon, one
-sentence, and the action that fills it. While data is on its way a page shows a skeleton of its own
-layout, after 150ms and for at least 300ms, never the text _Loading…_. A refused page, a missing
-page and a kitchen the person is not in all use `NotAvailable`, with a reason and a way home.
+primary action, and its tabs. Below 768px a page's primary action may instead sit in a bar fixed
+above the bottom bar (`data-page-action`); the page then keeps room for it, so its end can be
+scrolled into view. Every row of tabs is a `ScrollTabs` strip (the hubs' links use its
+`ScrollStrip`): it scrolls inside its column and never widens the page, fades the edge that has
+more, brings the open tab into view, and each tab is 44px tall under a finger. A page with nothing
+to show uses an `EmptyState`: an icon, one sentence, and the action that fills it. While data is on
+its way a page shows a skeleton of its own layout, after 150ms and for at least 300ms, never the
+text _Loading…_. A refused page, a missing page and a kitchen the person is not in all use
+`NotAvailable`, with a reason and a way home.
 
 ## Theme choice
 

@@ -12,6 +12,7 @@ import {
   NotAvailable,
   PageHeader,
   PageSkeleton,
+  ScrollTabs,
   StatusBadge,
   SubmitButton,
   toast,
@@ -22,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlState } from "@/hooks";
 import { count } from "../format.ts";
 import { forgetKitchen } from "../pwa.ts";
@@ -423,6 +424,8 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
             header: "Address",
             sort: (w) => w.slug,
             search: (w) => w.slug,
+            // A long address breaks rather than widen the table past its column (T-F05).
+            className: "min-w-28 whitespace-normal [overflow-wrap:anywhere]",
             cell: (w) => (
               <Link
                 href={`/w/${w.slug}`}
@@ -461,6 +464,7 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
           {
             id: "older",
             header: "Older months",
+            className: "min-w-40 whitespace-normal",
             cell: (w) => (
               <span className="flex flex-col items-start gap-1">
                 <StatusBadge
@@ -480,7 +484,7 @@ function KitchensTab({ data, onChange }: { data: Listing; onChange: () => void }
           title: (w) => w.slug,
           description: (w) =>
             `${w.placement} · ${w.requestsToday} / ${w.limits.requestsPerDay} requests today`,
-          trailing: (w) => (
+          badge: (w) => (
             <StatusBadge
               status={STATE[w.state]?.status ?? "projected"}
               label={STATE[w.state]?.label ?? w.state}
@@ -734,24 +738,12 @@ export function Operator() {
               <PageSkeleton loading={list.loading} variant="table">
                 {list.data ? (
                   <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-                    <TabsList
-                      variant="line"
-                      aria-label="Operator"
-                      className="w-full justify-start sm:w-fit"
-                    >
-                      <TabsTrigger value="kitchens" className="flex-none px-4">
-                        Kitchens
-                      </TabsTrigger>
-                      <TabsTrigger value="people" className="flex-none px-4">
-                        People
-                      </TabsTrigger>
-                      <TabsTrigger value="organisations" className="flex-none px-4">
-                        Organisations
-                      </TabsTrigger>
-                      <TabsTrigger value="settings" className="flex-none px-4">
-                        Settings
-                      </TabsTrigger>
-                    </TabsList>
+                    <ScrollTabs value={tab} aria-label="Operator">
+                      <TabsTrigger value="kitchens">Kitchens</TabsTrigger>
+                      <TabsTrigger value="people">People</TabsTrigger>
+                      <TabsTrigger value="organisations">Organisations</TabsTrigger>
+                      <TabsTrigger value="settings">Settings</TabsTrigger>
+                    </ScrollTabs>
                     <TabsContent value="kitchens" className="flex flex-col gap-4 pt-4">
                       <KitchensTab data={list.data} onChange={list.reload} />
                     </TabsContent>

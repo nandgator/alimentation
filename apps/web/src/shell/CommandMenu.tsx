@@ -60,7 +60,7 @@ export function CommandButton({ onClick }: { onClick: () => void }) {
     >
       <SearchIcon />
       Search
-      <Kbd>⌘K</Kbd>
+      <Kbd className="pointer-coarse:hidden">⌘K</Kbd>
     </Button>
   );
 }

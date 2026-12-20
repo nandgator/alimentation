@@ -951,7 +951,7 @@ export function ItemsTab() {
               [kindOf(i), i.fractions ? `${i.unit} · in parts` : i.unit, priceOf(i)]
                 .filter((x) => x !== null && x !== "")
                 .join(" · "),
-            trailing: (i) => <Standing row={i} today={boot.today} />,
+            badge: (i) => <Standing row={i} today={boot.today} />,
           }}
           empty={
             <EmptyState
@@ -990,7 +990,7 @@ export function ItemsTab() {
           )}
           mobile={{
             title: (s) => s.name,
-            trailing: (s) => <Standing row={s} today={boot.today} />,
+            badge: (s) => <Standing row={s} today={boot.today} />,
           }}
           empty={
             <EmptyState
@@ -1029,7 +1029,7 @@ export function ItemsTab() {
           )}
           mobile={{
             title: (d) => d.name,
-            trailing: (d) => <Standing row={d} today={boot.today} />,
+            badge: (d) => <Standing row={d} today={boot.today} />,
           }}
           empty={
             <EmptyState

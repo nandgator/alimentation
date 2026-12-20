@@ -101,7 +101,7 @@ export function OutsideLayout({
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4">
           <Link
             href={me?.account ? "/app" : "/"}
-            className="flex items-center gap-2 rounded-md font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex min-h-11 items-center gap-2 rounded-md font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <Mark />
             <span className="text-foreground">Alimentation</span>
@@ -124,7 +124,7 @@ export function OutsideLayout({
         id="main"
         tabIndex={-1}
         className={cn(
-          "mx-auto w-full flex-1 px-4 py-6 outline-none md:py-8",
+          "mx-auto w-full flex-1 px-4 py-6 outline-none [--gutter:--spacing(4)] md:py-8",
           centred && "flex flex-col items-center justify-center",
           width,
         )}

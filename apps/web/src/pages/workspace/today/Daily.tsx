@@ -19,11 +19,18 @@ import {
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { api, getJson, postJson } from "@/api";
-import { DateField, EmptyState, PageHeader, PageSkeleton, toast } from "@/components/app";
+import {
+  DateField,
+  EmptyState,
+  PageHeader,
+  PageSkeleton,
+  ScrollTabs,
+  toast,
+} from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
 import { itemName, menuIn, serviceName, severalServices, type Words } from "../../../catalogue.ts";
@@ -863,17 +870,13 @@ export function Daily() {
                 setPicked(new Set());
               }}
             >
-              <TabsList
-                variant="line"
-                aria-label="Meals"
-                className="w-full justify-start overflow-x-auto sm:w-fit"
-              >
+              <ScrollTabs value={current?.service.id} aria-label="Meals">
                 {roll.services.map((s) => (
-                  <TabsTrigger key={s.service.id} value={s.service.id} className="flex-none px-4">
+                  <TabsTrigger key={s.service.id} value={s.service.id}>
                     {serviceName(boot, s.service.id)}
                   </TabsTrigger>
                 ))}
-              </TabsList>
+              </ScrollTabs>
               {roll.services.map((s) => (
                 <TabsContent key={s.service.id} value={s.service.id} className="pt-2">
                   {panel(s)}

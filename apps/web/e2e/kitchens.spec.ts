@@ -296,6 +296,11 @@ test("the operator's page has its kitchens, people and settings, and is not for 
   await expect(page.getByRole("heading", { name: "Capacity" })).toBeVisible();
   await expectAccessible(page, "operator settings");
   await expectNoSidewaysScroll(page, "operator settings");
+  // On the narrowest phone the four tabs are wider than the column: they scroll in their strip, never the page,
+  // and the open one is brought into view.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expectNoSidewaysScroll(page, "operator settings at 320px");
+  await expect(page.getByRole("tab", { name: "Settings" })).toBeInViewport({ ratio: 1 });
 
   // Anyone else is told it is not theirs, in words, with a way out.
   const other = await browser.newContext();

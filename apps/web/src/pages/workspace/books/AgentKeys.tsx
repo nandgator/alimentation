@@ -274,7 +274,7 @@ export function AgentKeys() {
           title: (k) => k.name,
           description: (k) =>
             `${k.mine ? "You" : (k.ownerEmail ?? "Someone")}, as ${k.role} · ${k.scopes.join(", ")}`,
-          trailing: (k) =>
+          badge: (k) =>
             isEnded(k) ? (
               <StatusBadge status="disabled" label={k.revokedAt ? "Ended" : "Expired"} />
             ) : (

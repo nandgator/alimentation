@@ -459,7 +459,7 @@ export function HolidaysTab() {
           mobile={{
             title: (h) => h.name,
             description: (h) => date(h.date),
-            trailing: (h) => (
+            badge: (h) => (
               <StatusBadge
                 status={h.confirmed ? "confirmed" : "pending"}
                 label={h.confirmed ? "Confirmed" : "Tentative"}

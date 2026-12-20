@@ -241,7 +241,7 @@ export function Settlements() {
             title: (s) => ws.nameOf(s.consumerId),
             description: (s) =>
               `${s.type} · ${monthLabel(s.forMonth)} · ${date(s.date)}${s.note ? ` · ${s.note}` : ""}`,
-            trailing: (s) => (s.amount === null ? null : money(s.amount)),
+            figure: (s) => (s.amount === null ? null : money(s.amount)),
           }}
         />
       </PageSkeleton>

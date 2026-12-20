@@ -15,6 +15,7 @@ import {
   NotAvailable,
   PageHeader,
   PageSkeleton,
+  ScrollTabs,
   StatusBadge,
   SubmitButton,
   toast,
@@ -33,7 +34,7 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlState } from "@/hooks";
 import { month as monthLabel, plural } from "../format.ts";
 import { sumOrganisation } from "../kitchens.ts";
@@ -228,7 +229,7 @@ function KitchensTable({ data, onChange }: { data: OrganisationDto; onChange: ()
               : k.unavailable
                 ? WHY[k.unavailable]
                 : "",
-          trailing: (k) =>
+          figure: (k) =>
             moneyOf(k) ? (
               <Money paise={moneyOf(k)?.owed ?? 0} currency={moneyOf(k)?.currency} />
             ) : null,
@@ -536,18 +537,10 @@ export function Organisation() {
               <PageSkeleton loading={org.loading} variant="table">
                 {org.data ? (
                   <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-                    <TabsList
-                      variant="line"
-                      aria-label="Organisation"
-                      className="w-full justify-start sm:w-fit"
-                    >
-                      <TabsTrigger value="kitchens" className="flex-none px-4">
-                        Kitchens
-                      </TabsTrigger>
-                      <TabsTrigger value="people" className="flex-none px-4">
-                        People
-                      </TabsTrigger>
-                    </TabsList>
+                    <ScrollTabs value={tab} aria-label="Organisation">
+                      <TabsTrigger value="kitchens">Kitchens</TabsTrigger>
+                      <TabsTrigger value="people">People</TabsTrigger>
+                    </ScrollTabs>
                     <TabsContent value="kitchens" className="flex flex-col gap-6 pt-4">
                       {/* On a phone the kitchens come first and the figures after, so the list is not below the fold. */}
                       <div className="max-lg:order-2">

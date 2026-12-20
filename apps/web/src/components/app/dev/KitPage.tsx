@@ -355,7 +355,7 @@ export function KitPage() {
           mobile={{
             title: (r) => r.name,
             description: (r) => r.plan,
-            trailing: (r) => <StatusBadge status={r.status} />,
+            badge: (r) => <StatusBadge status={r.status} />,
           }}
         />
       </Section>

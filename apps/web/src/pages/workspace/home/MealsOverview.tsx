@@ -166,7 +166,7 @@ export function MealsOverview({ eating }: { eating: number }) {
             title: (s) => s.name,
             description: (s) =>
               `${s.counts.leave} skipped · ${extrasOf(s)} extra${extrasOf(s) === 1 ? "" : "s"}`,
-            trailing: (s) => (
+            figure: (s) => (
               <span className="text-lg font-semibold tabular-nums">{s.counts.meals}</span>
             ),
           }}

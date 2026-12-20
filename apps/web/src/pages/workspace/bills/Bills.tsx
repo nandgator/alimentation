@@ -253,7 +253,7 @@ function BillsPage() {
               mobile={{
                 title: (s) => s.name,
                 description: (s) => <StatusOf s={s} />,
-                trailing: (s) => <Balance s={s} big />,
+                figure: (s) => <Balance s={s} big />,
               }}
               empty={<EmptyState title="No bills yet" />}
             />

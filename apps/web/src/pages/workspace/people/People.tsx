@@ -223,7 +223,7 @@ function PeopleList() {
             [m.roles.map((r) => ROLE_LABEL[r]).join(", "), several ? eats(m) : ""]
               .filter(Boolean)
               .join(" · "),
-          trailing: (m) => (
+          badge: (m) => (
             <StatusBadge
               status={accountStatus(m, dialogs.invites)}
               label={accountLabel(m, dialogs.invites)}

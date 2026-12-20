@@ -17,9 +17,15 @@ export interface Badge {
   text: string;
   /** Said after the count to a screen reader, unless the count says it all. */
   sr: string;
+  /** What a menu with room shows instead, the word included, as "1 due". */
+  wide?: string;
 }
 
-/** The count beside an entry: claims to confirm for the admin and the cook, what a consumer owes as "1 due". */
+/**
+ * The count beside an entry: claims to confirm for the admin and the cook, the bills a consumer owes on. Only the
+ * number shows in the bottom bar, so the badge does not cover the icon, and the word is read out; the sidebar, with room
+ * to spare, shows `wide` where there is one.
+ */
 export function badgeFor(section: Section, ws: Workspace): Badge | null {
   if (section.key !== "payments") return null;
   if (ws.role === "admin" || ws.role === "supplier") {
@@ -30,7 +36,7 @@ export function badgeFor(section: Section, ws: Workspace): Badge | null {
     const due = ws.boot.statements.filter(
       (s) => s.personId === ws.boot.me.personId && "balance" in s && s.balance > 0,
     ).length;
-    return due > 0 ? { text: `${due} due`, sr: "" } : null;
+    return due > 0 ? { text: String(due), sr: "due", wide: `${due} due` } : null;
   }
   return null;
 }

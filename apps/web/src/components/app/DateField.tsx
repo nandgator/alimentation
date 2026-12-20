@@ -94,7 +94,8 @@ export function DateField({
           ...(min ? [{ before: dateOf(min) }] : []),
           ...(max ? [{ after: dateOf(max) }] : []),
         ]}
-        className={cn("mx-auto bg-transparent p-0", narrow && "[--cell-size:--spacing(11)]")}
+        // Days are 44px under a finger, on a tablet's popover as on a phone's sheet, and 28px under a mouse.
+        className="mx-auto bg-transparent p-0 [--cell-size:--spacing(11)] pointer-fine:[--cell-size:--spacing(7)]"
       />
     </div>
   );

@@ -54,13 +54,21 @@
   .phone-shell {
     --bottom-bar: calc(4rem + env(safe-area-inset-bottom));
   }
-  .phone-shell > main {
-    padding-bottom: calc(var(--bottom-bar) + 1rem);
+  /* A page's own fixed action above the bottom bar (`data-page-action`, the 44px button, its padding and its
+     border): the page keeps room for it too, so its end can still be scrolled into view. */
+  .phone-shell:has([data-page-action]) {
+    --page-action: calc(3.75rem + 1px);
   }
-  /* Scrolling to something (a focused field, a button) keeps it out from under the two bars. */
+  .phone-shell > main {
+    padding-bottom: calc(var(--bottom-bar) + var(--page-action, 0px) + 1rem);
+  }
+  /* Scrolling to something (a focused field, a button) keeps it out from under the two bars and the action. */
   html:has(.phone-shell) {
     scroll-padding-top: 3.5rem;
     scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  html:has(.phone-shell [data-page-action]) {
+    scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom) + 3.75rem + 1px);
   }
   .phone-bottom-bar {
     height: var(--bottom-bar);
@@ -74,22 +82,4 @@
     max-height: 85svh;
     padding-bottom: env(safe-area-inset-bottom);
   }
-}
-
-/* Unlayered, with the toaster in the selector, so it beats the library's own sheet. A toast's close button sits inside the card at its top right, not hung off the corner. */
-[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
-  top: 0.5rem;
-  right: 0.5rem;
-  left: auto;
-  transform: none;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-[data-sonner-toaster] [data-sonner-toast] [data-close-button]:hover {
-  background: var(--muted);
-  color: var(--foreground);
-}
-[data-sonner-toaster] [data-sonner-toast]:has([data-close-button]) {
-  padding-right: 2.5rem;
 }
