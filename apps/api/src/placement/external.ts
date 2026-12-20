@@ -311,7 +311,6 @@ export const OUR_FUNCTIONS = [
   "schema_version",
   "grant_to_app",
   "keep_caps",
-  "keep_external_key",
   "record_person_import",
   "archive_row_month",
   "archive_delete_allowed",

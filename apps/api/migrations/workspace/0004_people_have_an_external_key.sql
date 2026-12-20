@@ -9,8 +9,9 @@
 --     it to letters, digits and a few marks so that none of those fits. It is in the audit trail as it is,
 --     and so in a copy of the workspace taken to move it.
 --   * It is unique within the kitchen (one database is one kitchen), and several people may have none.
---   * Once set it never changes and is never cleared, so that a file cannot quietly point at someone else.
---     Setting it on a person who has none is allowed, once.
+--   * The admin can change or clear it, as people change rooms. A file never does: it only finds people by
+--     their key or gives one to a person it adds, so it cannot quietly point a key at someone else. Each
+--     change is in the trail with the row.
 --
 -- The audit trigger of the person table copies the row as it is, so the code is in the trail without a
 -- change here, and the read-only trigger of the table refuses every write to the column while the
@@ -20,17 +21,6 @@ ALTER TABLE person ADD COLUMN external_key text
   CONSTRAINT person_external_key_form CHECK (external_key ~ '^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,63}$');
 
 CREATE UNIQUE INDEX person_external_key ON person (external_key) WHERE external_key IS NOT NULL;
-
-CREATE FUNCTION keep_external_key() RETURNS trigger
-  LANGUAGE plpgsql AS $$
-BEGIN
-  IF OLD.external_key IS NOT NULL AND NEW.external_key IS DISTINCT FROM OLD.external_key THEN
-    RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: a person''s key cannot be changed once it is set' USING ERRCODE = 'P0001';
-  END IF;
-  RETURN NEW;
-END $$;
-CREATE TRIGGER person_keep_external_key BEFORE UPDATE ON person
-  FOR EACH ROW EXECUTE FUNCTION keep_external_key();
 
 -- One line in the audit trail for a whole import, beside the rows it changed: how it was meant to be read
 -- (merge or overwrite), how many people it added and changed, and a hash of the file. The file itself is

@@ -346,12 +346,6 @@ const defects = [
     "keeps a key to a code",
   ],
   [
-    "key: a code can be changed or cleared once set",
-    "owner",
-    `DROP TRIGGER person_keep_external_key ON person`,
-    "keeps a key once it is set",
-  ],
-  [
     "key: anyone may record an import in the trail",
     "owner",
     `CREATE OR REPLACE FUNCTION record_person_import(p_detail jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$ BEGIN IF is_app_session() AND (SELECT read_only FROM workspace) THEN RAISE EXCEPTION 'ALIMENTATION_RULE: this workspace is read-only while it is moved' USING ERRCODE = 'P0001'; END IF; INSERT INTO audit_log (table_name, row_id, action, actor, via, before, after) VALUES ('person_import', coalesce(p_detail ->> 'fileHash', ''), 'IMPORT', app_person(), app_via(), NULL, p_detail); END $$`,

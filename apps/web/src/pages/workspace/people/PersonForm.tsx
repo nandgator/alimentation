@@ -156,7 +156,6 @@ function PersonDialogBody({
   const today = ws.boot.today;
   // The row that carries the dates, the key and the services: the consumer's, else the main one.
   const target = member ? member : null;
-  const keyFixed = !!target?.externalKey;
   const standing = new Set(ws.boot.services.filter((s) => !onRequest(s)).map((s) => s.id));
   const mine = ws.boot.enrolments.filter(
     (e) => e.personId === target?.id && standing.has(e.serviceId),
@@ -199,7 +198,7 @@ function PersonDialogBody({
           ? { activeFrom: v.from || null, activeTo: v.to || null }
           : {}),
         ...(consumer && askDiet ? { dietId: v.diet === "none" ? null : v.diet } : {}),
-        ...(v.key && !keyFixed ? { externalKey: v.key } : {}),
+        externalKey: v.key || null,
       });
       // A role taken away ends; what the person did in it stays on the record.
       if (v.roles.slice().sort().join() !== member.roles.slice().sort().join())
@@ -409,17 +408,12 @@ function PersonDialogBody({
               <FormField
                 name="key"
                 label="Key (optional)"
-                description={
-                  keyFixed
-                    ? "Your own code for them. It is fixed once set."
-                    : "Your own code for the person, such as a member or staff number. It matches them when you import a list, so once set it cannot change."
-                }
+                description="Your own code for the person, such as a room or staff number. A list you import finds them by it, so change it here when theirs changes."
               >
                 {(f) => (
                   <Input
                     {...f}
                     maxLength={64}
-                    readOnly={keyFixed}
                     autoComplete="off"
                     autoCapitalize="none"
                     spellCheck={false}

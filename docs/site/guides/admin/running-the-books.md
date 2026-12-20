@@ -24,9 +24,10 @@ hold several roles at once; see [Roles](/guides/start/roles/).
   date. A new member takes all of them.
 - **Contact** is yours alone, and is stored encrypted.
 - **Key** is your own code for a person, such as a room or staff number. It is optional, it must be
-  unique in the kitchen, and once it is set it cannot be changed. Use a code you already have, not a
-  name, an email address or a phone number: letters, digits and `. _ : / # -` only. Unlike a name or
-  a contact, a key is not encrypted (it has to be compared), and only you are shown it.
+  unique in the kitchen, and you can change or clear it when theirs changes. Use a code you already
+  have, not a name, an email address or a phone number: letters, digits and `. _ : / # -` only.
+  Unlike a name or a contact, a key is not encrypted (it has to be compared), and only you are shown
+  it.
 
 ### Bringing many people in from a file
 
@@ -43,7 +44,8 @@ S-1,Example Cook,cook,,,
 ```
 
 A row **with a key** finds the person who has it: if there is one, they are changed; if not, they
-are added. A row **without a key** always adds a new person, so bring a file without keys twice and
+are added. If you changed someone's key, the file must carry the new one: the old key no longer
+finds them. A row **without a key** always adds a new person, so bring a file without keys twice and
 you have everyone twice. Anyone who is not in the file is left exactly as they are: an import never
 removes or disables anybody, and never changes a role (that row is refused).
 

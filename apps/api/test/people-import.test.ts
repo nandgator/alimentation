@@ -403,13 +403,16 @@ describe("people brought in by a file, matched on the kitchen's own code", () =>
     ).toBe("invalid");
 
     await fx.svc.updatePerson(fx.admin, a.id, { externalKey: "H-1", name: "By Hand Renamed" });
-    for (const key of ["H-2", null, ""]) {
-      const e = await thrown(fx.svc.updatePerson(fx.admin, a.id, { externalKey: key }));
-      expect([e.status, e.code], String(key)).toEqual([409, "immutable"]);
-    }
     expect((await thrown(fx.svc.updatePerson(fx.admin, b.id, { externalKey: "H-1" }))).code).toBe(
       "conflict",
     );
+    // A person moves room: the key changes, and the old one is free for the next person.
+    await fx.svc.updatePerson(fx.admin, a.id, { externalKey: "H-2" });
+    await fx.svc.updatePerson(fx.admin, b.id, { externalKey: "H-1" });
+    await fx.svc.updatePerson(fx.admin, a.id, { externalKey: "" });
+    expect(
+      (await thrown(fx.svc.updatePerson(fx.admin, a.id, { externalKey: "a@b.org" }))).code,
+    ).toBe("invalid");
     await fx.svc.updatePerson(fx.admin, b.id, { externalKey: "H-3" });
     expect((await people()).find((p) => p.name === "Later Keyed")?.key).toBe("H-3");
     // An update that does not mention it does not touch it.
@@ -662,7 +665,7 @@ describe("importing people over HTTP", () => {
     ).toBe(422);
   });
 
-  it("keeps a key from changing over the API too", async () => {
+  it("changes a key over the API, and a file then finds the person by the new one only", async () => {
     const id = (
       await owner.post(`${W}/people`, {
         name: "Keyed Example",
@@ -670,18 +673,25 @@ describe("importing people over HTTP", () => {
         externalKey: "API-1",
       })
     ).json.id;
-    const change = await owner.req("PATCH", `${W}/people/${id}`, { externalKey: "API-2" });
-    expect([change.status, change.json.error.code]).toEqual([409, "immutable"]);
-    expect(
-      (await owner.req("PATCH", `${W}/people/${id}`, { externalKey: "API-1", contact: "k@home" }))
-        .status,
-    ).toBe(204);
+    expect((await owner.req("PATCH", `${W}/people/${id}`, { externalKey: "API-2" })).status).toBe(
+      204,
+    );
     const twin = await owner.post(`${W}/people`, {
       name: "Twin Example",
       roles: ["consumer"],
-      externalKey: "API-1",
+      externalKey: "API-2",
     });
     expect([twin.status, twin.json.error.code]).toEqual([409, "conflict"]);
+    // The file with the new key changes the same person; nobody is added.
+    const again = await owner.post(`${W}/people/import`, {
+      mode: "merge",
+      dryRun: false,
+      rows: [{ externalKey: "API-2", name: "Keyed Example", role: "consumer", contact: "k@home" }],
+    });
+    expect(again.status, JSON.stringify(again.json)).toBe(200);
+    expect(again.json).toMatchObject({ summary: { create: 0 } });
+    const keyed = (await peopleOf()).filter((p) => p.name === "Keyed Example");
+    expect(keyed.map((p) => [p.externalKey, p.contact])).toEqual([["API-2", "k@home"]]);
   });
 });
 

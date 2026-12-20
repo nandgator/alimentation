@@ -89,9 +89,10 @@ and the plate editor work in a kitchen that keeps none.
   closed month follow the same lock.
 - **Caps.** People and rows (entries, claims, settlements, decisions) are counted by triggers
   against the workspace's caps; null means no cap.
-- **A person's key is fixed.** `person.external_key` is unique where it is set, held to a short code
-  by a `CHECK`, and a trigger refuses to change or clear it once set. `record_person_import` is the
-  one way the application writes a `person_import` line to `audit_log`, for the admin only. See
+- **A person's key.** `person.external_key` is unique where it is set and held to a short code by a
+  `CHECK`. The admin can change or clear it; an import only finds people by it or gives it to a
+  person it adds, and the trail keeps every change with the row. `record_person_import` is the one
+  way the application writes a `person_import` line to `audit_log`, for the admin only. See
   [Importing people](/docs/api/people-import/).
 - **A kitchen without money holds no money.** `workspace.money_enabled` is set when the row is made
   and `keep_money_enabled` refuses any later change, from the application and from the owner. In a

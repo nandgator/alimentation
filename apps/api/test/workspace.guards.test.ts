@@ -639,34 +639,30 @@ describe("the kitchen's own code for a person", () => {
     await addAs(s.admin, "Room-12/b#3.a:z_9");
   });
 
-  it("keeps a key once it is set: it can be set on a person who has none, and then never changes", async () => {
+  it("lets the admin change or clear a key, the trail keeping the one it had", async () => {
     const id = randomUUID();
     await ws.owner.query(
       `WITH p AS (INSERT INTO person (id, name_enc) VALUES ($1, $2) RETURNING id) INSERT INTO person_role (person_id, role) SELECT id, 'consumer' FROM p`,
-      [id, fakeEnc("Keyed later")],
+      [id, fakeEnc("Moves room")],
     );
-    const set = (as: "app" | "owner", value: string | null) =>
-      as === "owner"
-        ? ws.owner.query(`UPDATE person SET external_key = $2 WHERE id = $1`, [id, value])
-        : asActor(ws.app, s.admin, (c) =>
-            c.query(`UPDATE person SET external_key = $2 WHERE id = $1`, [id, value]),
-          );
-    await set("app", "SET-ONCE");
-    // The same value again, with the rest of the row changing, is no change.
-    await asActor(ws.app, s.admin, (c) =>
-      c.query(`UPDATE person SET external_key = 'SET-ONCE', status = 'DISABLED' WHERE id = $1`, [
-        id,
-      ]),
-    );
-    for (const as of ["app", "owner"] as const)
-      for (const value of ["OTHER", null]) {
-        const e = await dbError(set(as, value));
-        expect(e.message, `${as} ${value}`).toContain("ALIMENTATION_IMMUTABLE");
-      }
-    expect(
-      (await ws.owner.query(`SELECT external_key FROM person WHERE id = $1`, [id])).rows[0]!
-        .external_key,
-    ).toBe("SET-ONCE");
+    const set = (value: string | null) =>
+      asActor(ws.app, s.admin, (c) =>
+        c.query(`UPDATE person SET external_key = $2 WHERE id = $1`, [id, value]),
+      );
+    await set("ROOM-1");
+    await set("ROOM-2");
+    await set(null);
+    const trail = (
+      await ws.owner.query(
+        `SELECT before ->> 'external_key' AS was, after ->> 'external_key' AS now FROM audit_log WHERE table_name = 'person' AND row_id = $1 AND action = 'UPDATE' ORDER BY id`,
+        [id],
+      )
+    ).rows.map((r) => [r.was, r.now]);
+    expect(trail).toEqual([
+      [null, "ROOM-1"],
+      ["ROOM-1", "ROOM-2"],
+      ["ROOM-2", null],
+    ]);
   });
 
   it("is in the audit trail with the rest of the row", async () => {

@@ -114,16 +114,17 @@ test("people come in from a file after a preview, a second run changes nothing, 
   await openPerson(page, "Example Member");
   await expect(page.getByText("new@example.org").first()).toBeVisible();
 
-  // The key is fixed once it is set.
+  // The key can be changed, as people change rooms.
   await page.getByRole("button", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: "Edit Example Member" });
   // The fold is already open for a person with a key or a contact; open it only if it is shut.
   const more = edit.getByRole("button", { name: "More details" });
   if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "true");
-  await expect(edit.getByLabel("Key (optional)")).toHaveJSProperty("readOnly", true);
-  await page.keyboard.press("Escape");
+  await edit.getByLabel("Key (optional)").fill("A-204");
+  await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();
+  await expect(page.getByText("A-204").first()).toBeVisible();
   await page.goBack();
 
   // And out again as a file, safe to open in a spreadsheet.
@@ -137,7 +138,7 @@ test("people come in from a file after a preview, a second run changes nothing, 
   for await (const c of stream) chunks.push(c as Buffer);
   const text = Buffer.concat(chunks).toString("utf8").replace(/^﻿/, "");
   expect(text.split("\r\n")[0]).toBe("externalKey,name,role,contact,activeFrom,activeTo");
-  expect(text).toContain("A-101,Example Member,consumer,new@example.org,2026-04-01,");
+  expect(text).toContain("A-204,Example Member,consumer,new@example.org,2026-04-01,");
 
   expect(seen, "nothing refused by the security policy, nothing thrown").toEqual([]);
 });

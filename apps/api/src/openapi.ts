@@ -1724,7 +1724,7 @@ export const OPERATIONS: Operation[] = [
     who: "Admin",
     kitchen: true,
     description:
-      "`externalKey` can be given to a person who has none, or repeated as it is. Changing or clearing a key that is set is refused (`immutable`).",
+      "`externalKey` sets, changes or (as `null` or empty) clears the person's key. A key another person has is refused (`conflict`).",
     params: { id: ID },
     body: UpdatePerson,
     ok: { status: 204, description: "Changed." },

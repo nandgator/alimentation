@@ -813,19 +813,16 @@ export class WorkspaceService {
         set("diet_id", input.dietId);
       }
       if (input.externalKey !== undefined) {
-        // Given as it already is, it is no change. Otherwise it can be set once, on a person who has none.
+        // Set, changed or cleared by the admin, as people change rooms; given as it already is, it is no change.
+        // The trail keeps the key it had.
         const want = input.externalKey?.trim() || null;
         const has = (row.external_key as string | null) ?? null;
         if (want !== has) {
-          if (has !== null || want === null)
-            throw new ApiError(
-              409,
-              "immutable",
-              "A person’s key cannot be changed once it is set.",
-            );
-          const badKey = checkExternalKey(want);
-          if (badKey) throw invalid(badKey);
-          await this.mustBeFreeKey(tx, want);
+          if (want !== null) {
+            const badKey = checkExternalKey(want);
+            if (badKey) throw invalid(badKey);
+            await this.mustBeFreeKey(tx, want);
+          }
           set("external_key", want);
         }
       }
