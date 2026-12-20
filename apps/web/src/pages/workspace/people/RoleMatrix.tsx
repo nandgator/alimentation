@@ -73,7 +73,8 @@ export function RoleMatrix() {
         <CollapsibleContent>
           <div className="flex flex-col gap-4 @xl:hidden">
             {areas.map((area) => (
-              <section key={area} aria-label={area}>
+              // Named by its heading: a label as well would make each area ("Meals") read like a control.
+              <section key={area}>
                 <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   {area}
                 </h3>
