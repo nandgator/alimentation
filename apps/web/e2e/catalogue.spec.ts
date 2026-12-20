@@ -203,7 +203,7 @@ test("a kitchen with three services has the controls, and each does what it says
     await page.goto(`/w/${slug}/people`);
     if (info.project.name !== "phone")
       await expect(page.getByRole("columnheader", { name: "Eats" })).toBeVisible();
-    await expect(entry(page, /Asha/)).toContainText("Lunch, Dinner, Breakfast");
+    await expect(entry(page, /Asha/)).toContainText("Every meal");
     await rowAction(page, "Asha", "Edit");
     const dlg = page.getByRole("dialog", { name: "Edit Asha" });
     await expect(dlg.getByText("Services", { exact: true })).toBeVisible();

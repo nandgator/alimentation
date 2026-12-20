@@ -154,8 +154,10 @@ export function RollRowView({
           </div>
         ) : null}
         {act && may.skip ? (
+          // design: Eating and Skip are one joined control, as a two-way choice is elsewhere, so the name keeps the room
           <ToggleGroup
             variant="outline"
+            spacing={0}
             aria-label={person.name}
             value={[state]}
             onValueChange={(v: string[]) => {

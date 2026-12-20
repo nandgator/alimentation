@@ -50,6 +50,9 @@ export function useEats() {
       ),
       ws.boot.today,
     );
+    // Every meal a person can be counted in, when there are several, is said in two words, not a list of them all.
+    const counted = ws.boot.services.filter((s) => s.archivedOn === null && !onRequest(s));
+    if (counted.length >= 2 && counted.every((s) => ids.includes(s.id))) return "Every meal";
     return ids.map((id) => serviceName(ws.boot, id)).join(", ") || "None";
   };
 }
