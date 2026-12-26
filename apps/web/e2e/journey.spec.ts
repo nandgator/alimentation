@@ -390,7 +390,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await go(janvi, "Home");
     });
 
-    await test.step("with no signal, the member still sees the last statement", async () => {
+    await test.step("with no signal, the member still sees what they last saw, and cannot change it", async () => {
       await member.setOffline(false);
       await expect
         .poll(() => janvi.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))
@@ -401,7 +401,9 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await member.setOffline(true);
       await janvi.reload();
       await expect(
-        janvi.getByText("You are offline. This is the last statement saved on this device."),
+        janvi.getByText(
+          "You are offline. This is what you last saw here, kept on this device. Nothing can be changed until you are back online.",
+        ),
       ).toBeVisible();
       await openThisMonth(janvi);
       await expect(janvi.getByRole("row", { name: /^Paid\s+[−-]₹1,000/ })).toBeVisible();

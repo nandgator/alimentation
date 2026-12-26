@@ -12,7 +12,7 @@ export function StatusBar() {
   const note = fromDevice
     ? {
         icon: CloudOffIcon,
-        text: "You are offline. This is the last statement saved on this device.",
+        text: "You are offline. This is what you last saw here, kept on this device. Nothing can be changed until you are back online.",
       }
     : state === "MIGRATING"
       ? {

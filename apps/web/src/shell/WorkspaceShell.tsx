@@ -111,7 +111,9 @@ function Loaded({
     base,
     boot,
     role: boot.me.role,
-    writable: boot.workspace.state === "ACTIVE",
+    // A page served from the device's copy, with no signal, can be read but not changed: a change would not reach
+    // the kitchen, so nothing offers one.
+    writable: boot.workspace.state === "ACTIVE" && !fromDevice,
     money: boot.workspace.moneyEnabled,
     fromDevice,
     api: `/api/w/${slug}`,
