@@ -194,7 +194,13 @@
  * never shows through half-way; each part with a name of its own in a transition (the app's page, the home page's
  * bar) dissolves the same way and at the same pace, and does not slide. Unlayered, so it wins over the app's page
  * transitions, which are for moving between pages and not for this.
+ *
+ * While the theme fades, nothing keeps a name of its own: the screen is one picture. A part with a name is drawn
+ * above that picture, so the app's page covered the account menu it was chosen from while it faded.
  */
+:root.theme-fading * {
+  view-transition-name: none !important;
+}
 @media (prefers-reduced-motion: no-preference) {
   :root.theme-fading::view-transition-group(*) {
     animation-duration: var(--dur-4);
