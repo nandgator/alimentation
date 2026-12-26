@@ -252,6 +252,11 @@ function PeopleList() {
                 {accountState(m, dialogs.invites) === "link-made" ? "New link" : "Invite"}
               </DropdownMenuItem>
             ) : null}
+            {accountState(m, dialogs.invites) === "link-made" ? (
+              <DropdownMenuItem disabled={!ws.writable} onClick={() => dialogs.cancelInvite(m)}>
+                Cancel link
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             {isDisabled(m) ? (
               <DropdownMenuItem disabled={!ws.writable} onClick={() => dialogs.enable(m)}>

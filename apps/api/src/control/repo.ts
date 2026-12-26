@@ -9,6 +9,14 @@ import { ApiError } from "../workspace/errors.ts";
 // biome-ignore lint/suspicious/noExplicitAny: rows come back from the driver as untyped JSON
 type R = Record<string, any>;
 
+/**
+ * The links still out for a person: not used, and made by an admin (one made for a kitchen that moved here is bound at
+ * sign-in, and is not a link anyone holds). A used one stays, as the record of who joined. Gone, a link is refused like
+ * any unknown one.
+ */
+const CANCEL_INVITES =
+  "DELETE FROM invite WHERE workspace_id = $1 AND person_id = $2 AND accepted_at IS NULL AND NOT auto RETURNING id";
+
 export interface AccountRow {
   id: string;
   email: string;
@@ -1339,17 +1347,26 @@ export class ControlRepo {
     expiresAt: Date;
     createdBy: string;
   }): Promise<void> {
-    await this.many(
-      `INSERT INTO invite (workspace_id, person_id, email, token_hash, expires_at, created_by) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [
-        i.workspaceId,
-        i.personId,
-        i.email.toLowerCase(),
-        Buffer.from(i.tokenHash),
-        i.expiresAt.toISOString(),
-        i.createdBy,
-      ],
-    );
+    // Only the newest link for a person works: making one takes back the ones still out, in the same transaction.
+    await this.db.tx(async (tx) => {
+      await tx.query(CANCEL_INVITES, [i.workspaceId, i.personId]);
+      await tx.query(
+        `INSERT INTO invite (workspace_id, person_id, email, token_hash, expires_at, created_by) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          i.workspaceId,
+          i.personId,
+          i.email.toLowerCase(),
+          Buffer.from(i.tokenHash),
+          i.expiresAt.toISOString(),
+          i.createdBy,
+        ],
+      );
+    });
+  }
+
+  /** Takes back the links still out for a person, so none of them works. Says how many there were. */
+  async cancelInvites(workspaceId: string, personId: string): Promise<number> {
+    return (await this.many(CANCEL_INVITES, [workspaceId, personId])).length;
   }
 
   async inviteByHash(hash: Uint8Array): Promise<

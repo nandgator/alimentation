@@ -92,7 +92,7 @@ function InviteDialog({
       title={title}
       description={
         earlier
-          ? `A link made for ${earlier.email} is out and works until ${date(earlier.expiresAt.slice(0, 10))}. A new link works as well, and the old one keeps working.`
+          ? `A link made for ${earlier.email} is out and works until ${date(earlier.expiresAt.slice(0, 10))}. Making a new link stops that one working.`
           : "They sign in with this address."
       }
       formId="invite-form"
@@ -130,10 +130,14 @@ function InviteDialog({
   );
 }
 
-type Open = { kind: "add" } | { kind: "edit" | "invite" | "disable"; member: Member } | null;
+type Open =
+  | { kind: "add" }
+  | { kind: "edit" | "invite" | "cancelInvite" | "disable"; member: Member }
+  | null;
 
 /**
- * The dialogs a person can be opened in, shared by the list and the person's page: add, edit, invite and disable.
+ * The dialogs a person can be opened in, shared by the list and the person's page: add, edit, invite, cancel a link
+ * and disable.
  * Render `node` once; call the openers from a button or a menu.
  */
 export function usePersonDialogs(): {
@@ -141,6 +145,8 @@ export function usePersonDialogs(): {
   add: () => void;
   edit: (m: Member) => void;
   invite: (m: Member) => void;
+  /** Takes back the link that is out for them, after asking. */
+  cancelInvite: (m: Member) => void;
   disable: (m: Member) => void;
   enable: (m: Member) => void;
   /** The invitations with a link out: empty for anyone but the admin, who alone is told. */
@@ -177,6 +183,26 @@ export function usePersonDialogs(): {
           onMade={found.reload}
         />
       ) : null}
+      {open?.kind === "cancelInvite" ? (
+        <ConfirmAction
+          level="confirm"
+          open
+          onOpenChange={(o) => !o && close()}
+          title={`Cancel the link for ${open.member.name}?`}
+          description={(() => {
+            const out = inviteOf(open.member, found.data ?? []);
+            return `${out ? `The link made for ${out.email}` : "Their link"} stops working. Whoever has it is told to ask for a new one. You can make a new link at any time.`;
+          })()}
+          confirmLabel="Cancel link"
+          cancelLabel="Keep it"
+          onConfirm={async () => {
+            const m = open.member;
+            await api.del(`${ws.api}/people/${m.id}/invite`);
+            found.reload();
+            toast.success(`The link for ${m.name} is cancelled.`);
+          }}
+        />
+      ) : null}
       {open?.kind === "disable" ? (
         <ConfirmAction
           level="confirm"
@@ -200,6 +226,7 @@ export function usePersonDialogs(): {
     add: () => setOpen({ kind: "add" }),
     edit: (member) => setOpen({ kind: "edit", member }),
     invite: (member) => setOpen({ kind: "invite", member }),
+    cancelInvite: (member) => setOpen({ kind: "cancelInvite", member }),
     disable: (member) => setOpen({ kind: "disable", member }),
     enable,
     invites: found.data ?? [],

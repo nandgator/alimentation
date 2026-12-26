@@ -505,6 +505,7 @@ export const PERSON_ONLY = new Set([
   "POST /api/w/:slug/people/import",
   "PATCH /api/w/:slug/people/:id",
   "POST /api/w/:slug/people/:id/invite",
+  "DELETE /api/w/:slug/people/:id/invite",
   "GET /api/w/:slug/people/invites",
   "PUT /api/w/:slug/people/:id/roles",
   "PUT /api/w/:slug/people/:id/services",
@@ -614,6 +615,7 @@ export const OAUTH_ACCESS: Record<string, Need> = {
   "POST /api/w/:slug/people/import": "people.manage",
   "PATCH /api/w/:slug/people/:id": "people.manage",
   "POST /api/w/:slug/people/:id/invite": "people.manage",
+  "DELETE /api/w/:slug/people/:id/invite": "people.manage",
   "PUT /api/w/:slug/people/:id/services": "people.manage",
   "POST /api/w/:slug/catalogue": {
     field: "kind",
@@ -1746,7 +1748,8 @@ export const OPERATIONS: Operation[] = [
     summary: "Invite a person to sign in as themselves",
     who: "Admin",
     kitchen: true,
-    description: "The link works once, for seven days, and only with that email.",
+    description:
+      "The link works once, for seven days, and only with that email. Making one takes back any link still out for the person, so only the newest works.",
     params: { id: ID },
     body: InvitePerson,
     ok: {
@@ -1758,6 +1761,19 @@ export const OPERATIONS: Operation[] = [
         roles: { type: "array", items: { enum: ["admin", "supplier", "consumer"] } },
       }),
     },
+  },
+  {
+    method: "delete",
+    path: "/api/w/:slug/people/:id/invite",
+    tag: "People, prices and rules",
+    summary: "Cancel a person's invitation link",
+    who: "Admin",
+    kitchen: true,
+    description:
+      "Takes back the link still out for the person, so it no longer works: whoever holds it is told it is not valid and to ask for a new one. A link already used is kept. `not_found` when no link is out.",
+    params: { id: ID },
+    ok: { status: 204, description: "Cancelled." },
+    errors: [404],
   },
   {
     method: "put",

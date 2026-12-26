@@ -1800,6 +1800,15 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     );
   });
 
+  // Takes back the person's link, so it no longer works; a new one can be made after.
+  w.delete("/people/:id/invite", async (c) => {
+    if (!c.get("roles").includes("admin")) throw forbidden("Only an admin can do that.");
+    needAccount(c);
+    const n = await deps.control.cancelInvites(c.get("handle").row.id, c.req.param("id"));
+    if (n === 0) throw new ApiError(404, "not_found", "There is no link out for that person.");
+    return c.body(null, 204);
+  });
+
   w.put("/people/:id/services", async (c) => {
     const b = await parse(c, SetEnrolments);
     await svc(c).setEnrolments(who(c), c.req.param("id"), b.services);

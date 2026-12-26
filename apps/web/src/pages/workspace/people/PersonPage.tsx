@@ -5,7 +5,7 @@ import type {
   Role,
   StatementDto,
 } from "@alimentation/core";
-import { PencilIcon, SendIcon } from "lucide-react";
+import { Link2OffIcon, PencilIcon, SendIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "wouter";
 import {
@@ -462,6 +462,17 @@ export function PersonPage({ id }: { id: string }) {
                 icon={<SendIcon />}
               >
                 {accountState(member, dialogs.invites) === "link-made" ? "New link" : "Invite"}
+              </Button>
+            ) : null}
+            {accountState(member, dialogs.invites) === "link-made" ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!ws.writable}
+                onClick={() => dialogs.cancelInvite(member)}
+                icon={<Link2OffIcon />}
+              >
+                Cancel link
               </Button>
             ) : null}
             <Button

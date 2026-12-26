@@ -303,6 +303,48 @@ describe("invitations", () => {
     expect((await other.get("/api/w/inv-list/people/invites")).status).toBeGreaterThanOrEqual(403);
   });
 
+  it("keeps only the newest link working, and a cancelled one works no more", async () => {
+    p.clock.now = new Date("2026-10-24T06:00:00Z");
+    const owner = await p.signIn("owner4@example.org");
+    await owner.post("/api/workspaces", { slug: "inv-cancel", name: "Invites four" });
+    const person = (
+      await owner.post("/api/w/inv-cancel/people", { name: "Nisha", roles: ["consumer"] })
+    ).json.id;
+    const make = async () =>
+      (
+        (
+          await owner.post(`/api/w/inv-cancel/people/${person}/invite`, {
+            email: "nisha@example.org",
+          })
+        ).json.link as string
+      ).split("#")[1]!;
+    const first = await make();
+    const second = await make();
+    const nisha = await p.signIn("nisha@example.org", "Nisha");
+    // A new link takes the old one back: whoever was sent the first can no longer join with it.
+    expect((await nisha.post("/api/invites/accept", { token: first })).status).toBe(410);
+    expect((await owner.get("/api/w/inv-cancel/people/invites")).json).toHaveLength(1);
+
+    // Cancelled, the newest is refused too, and the list says nothing is out.
+    expect((await owner.req("DELETE", `/api/w/inv-cancel/people/${person}/invite`)).status).toBe(
+      204,
+    );
+    expect((await nisha.post("/api/invites/accept", { token: second })).status).toBe(410);
+    expect((await owner.get("/api/w/inv-cancel/people/invites")).json).toEqual([]);
+    expect((await owner.req("DELETE", `/api/w/inv-cancel/people/${person}/invite`)).status).toBe(
+      404,
+    );
+    expect(
+      (await nisha.req("DELETE", `/api/w/inv-cancel/people/${person}/invite`)).status,
+    ).toBeGreaterThanOrEqual(403);
+
+    // A link made after a cancel works, and once used it stays: cancelling leaves the record of who joined.
+    expect((await nisha.post("/api/invites/accept", { token: await make() })).status).toBe(200);
+    expect((await owner.req("DELETE", `/api/w/inv-cancel/people/${person}/invite`)).status).toBe(
+      404,
+    );
+  });
+
   it("refuses an invitation from anyone but the admin, and a malformed address", async () => {
     p.clock.now = new Date("2026-10-24T06:00:00Z");
     const owner = await p.signIn("owner2@example.org");
