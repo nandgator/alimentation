@@ -83,7 +83,8 @@ const SECTION_LINKS: { id: (typeof CHAPTERS)[number]; name: string }[] = [
 
 export function Home() {
   const { me } = useSession();
-  const [cap, setCap] = useState<Capacity | null>(null);
+  // Undefined while it is asked for; null when it could not be had.
+  const [cap, setCap] = useState<Capacity | null | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   useReveal(root);
   // What moves by itself: steam over the first screen's lids, and a light that follows a pointer over the name.
@@ -121,6 +122,9 @@ export function Home() {
   // Where kitchens are by invitation, the way in is to request a place; where none are taken, there is none to offer.
   const invite = !signedIn && cap?.dedicated === false && cap.signup === "invite";
   const closed = !signedIn && cap?.dedicated === false && cap.signup === "closed";
+  // Until it is known who this is and who may start a kitchen, the button keeps its place but says nothing, so it
+  // never offers one thing and then swaps to another.
+  const deciding = me === undefined || (!signedIn && cap === undefined);
   const start = signedIn
     ? "/app"
     : invite
@@ -165,7 +169,9 @@ export function Home() {
                   <Button
                     size="lg"
                     nativeButton={false}
-                    className="btn-field"
+                    className={deciding ? "btn-field invisible" : "btn-field"}
+                    aria-hidden={deciding || undefined}
+                    tabIndex={deciding ? -1 : undefined}
                     render={<Link href={start} />}
                   >
                     {signedIn
