@@ -118,7 +118,14 @@ export function Home() {
     getJson<Capacity>("/api/public/capacity").then(setCap, () => setCap(null));
   }, []);
   const signedIn = !!me?.account;
-  const start = signedIn ? "/app" : "/signin";
+  // Where kitchens are by invitation, the way in is to request a place; where none are taken, there is none to offer.
+  const invite = !signedIn && cap?.dedicated === false && cap.signup === "invite";
+  const closed = !signedIn && cap?.dedicated === false && cap.signup === "closed";
+  const start = signedIn
+    ? "/app"
+    : invite
+      ? `/signin?next=${encodeURIComponent("/app/new")}`
+      : "/signin";
 
   return (
     <div className="home" ref={root}>
@@ -154,14 +161,20 @@ export function Home() {
                 every payment, and what each person still owes.
               </p>
               <div className="actions load" style={cssVars({ "--d": "500ms" })}>
-                <Button
-                  size="lg"
-                  nativeButton={false}
-                  className="btn-field"
-                  render={<Link href={start} />}
-                >
-                  {signedIn ? "Open your kitchen" : "Start your kitchen"}
-                </Button>
+                {closed ? null : (
+                  <Button
+                    size="lg"
+                    nativeButton={false}
+                    className="btn-field"
+                    render={<Link href={start} />}
+                  >
+                    {signedIn
+                      ? "Open your kitchen"
+                      : invite
+                        ? "Request a place"
+                        : "Start your kitchen"}
+                  </Button>
+                )}
                 <a href="#try" className="textlink">
                   See how it works
                 </a>
@@ -170,6 +183,10 @@ export function Home() {
                 {cap ? (
                   cap.dedicated ? (
                     <>This is a private copy of Alimentation, with no free-tier limits.</>
+                  ) : invite ? (
+                    <>New kitchens are by invitation for now. Sign in to request one.</>
+                  ) : closed ? (
+                    <>This service is not taking new kitchens right now.</>
                   ) : cap.open ? (
                     <>
                       {count(cap.used)} of {count(cap.capacity)} free kitchens taken

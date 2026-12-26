@@ -110,6 +110,8 @@ export async function capacityNow(p: Pick<PlatformDeps, "control" | "config">): 
   open: boolean;
   binding: string;
   dedicated: boolean;
+  /** Who may start a kitchen, so the home page does not offer one where only an invitation gives it. */
+  signup: Config["signup"];
 }> {
   const plan = capacityPlan(p.config.capacity);
   const used = await p.control.countWorkspaces();
@@ -121,6 +123,7 @@ export async function capacityNow(p: Pick<PlatformDeps, "control" | "config">): 
     open: dedicated || canAdmit(plan, used),
     binding: dedicated ? "dedicated" : plan.binding,
     dedicated,
+    signup: p.config.signup,
   };
 }
 
@@ -227,7 +230,7 @@ export async function assertMayStart(p: PlatformDeps, account: AccountRow): Prom
     throw new ApiError(
       403,
       "invite_only",
-      "New kitchens here are by invitation. You can ask for a place, and start one once it is given.",
+      "New kitchens here are by invitation. You can request a place, and start one once it is given.",
     );
   if (refusal === "limit") throw limitError(must(p.config.maxWorkspacesPerAccount));
 }

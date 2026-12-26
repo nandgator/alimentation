@@ -95,7 +95,7 @@ instance inside Neon's and Cloudflare's free plans. Without it the instance coun
 those plans (by default 80: 100 Neon projects less 2 kept back, and 100,000 Worker requests a day
 less a fifth kept for the system, at 1,000 a kitchen), and holds each kitchen to the free limits.
 New kitchens are by invitation: you and the other operators may start one, and anyone else who signs
-in may ask for a place, which you approve on the Operator page. `SIGNUP` and
+in may request a place, which you approve on the Operator page. `SIGNUP` and
 `MAX_WORKSPACES_PER_ACCOUNT` in [the settings](/docs/self-hosting/configuration/) change that.
 
 ## 6. Prove it

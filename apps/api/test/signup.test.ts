@@ -219,13 +219,15 @@ describe("signup is by invitation", () => {
     const r = await a.post("/api/workspaces", { ...NEW, slug: "stranger-one" });
     expect(r.status).toBe(403);
     expect(r.json.error.code).toBe("invite_only");
-    expect(r.json.error.message).toMatch(/ask for a place/i);
+    expect(r.json.error.message).toMatch(/request a place/i);
     expect((await a.get("/api/me")).json.signup).toMatchObject({
       mode: "invite",
       refusal: "invite_only",
       requested: false,
       maxWorkspaces: 2,
     });
+    // And the home page, asking before anyone signs in, is told so: it offers to request a place, not to start one.
+    expect((await p.anonymous().get("/api/public/capacity")).json.signup).toBe("invite");
     expect(await p.runtime.deps.control.countWorkspaces()).toBe(0);
   });
 

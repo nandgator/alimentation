@@ -159,14 +159,14 @@ function AskForAPlace({ requested }: { requested: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm">
-        New kitchens here are by invitation, to keep the service from filling up. Ask for a place
+        New kitchens here are by invitation, to keep the service from filling up. Request a place
         with the email you signed in with, and whoever runs the service will approve it. Come back
         here once they have: this page will then let you start your kitchen.
       </p>
       {requested ? (
         <Alert role="status">
           <AlertDescription>
-            You have asked for a place. There is nothing more to do until it is approved.
+            You have requested a place. There is nothing more to do until it is approved.
           </AlertDescription>
         </Alert>
       ) : (
@@ -174,20 +174,22 @@ function AskForAPlace({ requested }: { requested: boolean }) {
           type="button"
           className="self-start"
           loading={busy}
-          loadingText="Asking…"
+          loadingText="Requesting…"
           onClick={() => {
             setBusy(true);
             setError(null);
             postJson("/api/waitlist")
               .then(async () => {
                 await refresh();
-                toast.success("Asked. You will be able to start a kitchen once it is approved.");
+                toast.success(
+                  "Requested. You will be able to start a kitchen once it is approved.",
+                );
               })
               .catch((e) => setError(sayError(e)))
               .finally(() => setBusy(false));
           }}
         >
-          Ask for a place
+          Request a place
         </Button>
       )}
       {error ? (

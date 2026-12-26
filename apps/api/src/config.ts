@@ -51,7 +51,7 @@ const Env = z.object({
   MIGRATION_TOKEN: z.string().min(24).optional(),
   /**
    * Who may make a kitchen: `open` (anyone signed in), `invite` (only emails an operator has approved; anyone
-   * else may ask for a place) or `closed` (no one). Unset: `invite` on a shared instance, `open` on a dedicated
+   * else may request a place) or `closed` (no one). Unset: `invite` on a shared instance, `open` on a dedicated
    * one, where only operators make kitchens anyway.
    */
   SIGNUP: z.preprocess(

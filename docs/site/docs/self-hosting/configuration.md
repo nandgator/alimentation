@@ -71,7 +71,7 @@ money keeps and does not have.
 
 | Setting                      | What it is                                                                                                                                                                                                                                                |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SIGNUP`                     | `open`: anyone signed in may start a kitchen. `invite`: only the operators and the emails they approve; anyone else signed in can ask for a place. `closed`: no one, operators included. Unset: `invite` on a shared instance, `open` on a dedicated one. |
+| `SIGNUP`                     | `open`: anyone signed in may start a kitchen. `invite`: only the operators and the emails they approve; anyone else signed in can request a place. `closed`: no one, operators included. Unset: `invite` on a shared instance, `open` on a dedicated one. |
 | `MAX_WORKSPACES_PER_ACCOUNT` | A whole number from 1 to 1000, or `unlimited`. The most kitchens one account may have started and not wiped. Unset: 3 on a shared instance, unlimited on a dedicated one.                                                                                 |
 
 An approval does not run out: it lets that email start kitchens up to `MAX_WORKSPACES_PER_ACCOUNT`.

@@ -244,4 +244,6 @@ export interface Capacity {
   open: boolean;
   binding: string;
   dedicated: boolean;
+  /** Who may start a kitchen. A dedicated instance lets only its operators, whatever this says. */
+  signup: "open" | "invite" | "closed";
 }

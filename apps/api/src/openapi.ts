@@ -860,6 +860,11 @@ export const OPERATIONS: Operation[] = [
         open: { type: "boolean" },
         binding: string("What limits it, or `dedicated`."),
         dedicated: { type: "boolean" },
+        signup: {
+          enum: ["open", "invite", "closed"],
+          description:
+            "Who may start a kitchen: anyone signed in, the operators and the emails they approve, or no one.",
+        },
       }),
     },
   },
@@ -980,7 +985,7 @@ export const OPERATIONS: Operation[] = [
     method: "post",
     path: "/api/waitlist",
     tag: "The platform",
-    summary: "Ask for a place",
+    summary: "Request a place",
     who: "Signed in",
     description:
       "Where kitchens are by invitation, adds the caller’s own verified email to the list an operator approves from. The email is never taken from the body. Asking again changes nothing. Where signup is open there is nothing to ask for, and where it is closed there is no list. It passes the same rate limit as any request.",
