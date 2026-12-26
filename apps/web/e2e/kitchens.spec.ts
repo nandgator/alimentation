@@ -63,7 +63,7 @@ test("a person in several kitchens sees each one with its figures, and the figur
     page.getByRole("listitem").filter({ has: page.getByRole("heading", { name, level: 3 }) });
   // The address of a kitchen is not shown: the list is by name.
   await expect(page.getByText(`/w/${north}`)).toHaveCount(0);
-  await expect(card("North Mess")).toContainText(/₹[\d,]+(\.\d\d)? owed/);
+  await expect(card("North Mess")).toContainText(/₹[\d,]+(\.\d\d)? unpaid/);
   await expect(card("South Mess")).toContainText("Needs setting up");
   await expect(card("South Mess")).toContainText("Nothing unpaid");
   await expect(card("North Mess")).toContainText("Admin");
