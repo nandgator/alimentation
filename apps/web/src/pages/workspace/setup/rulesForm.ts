@@ -2,10 +2,13 @@ import {
   addMonths,
   DEFAULT_POLICY,
   dayName,
+  isMoneyStatement,
+  type MealStatementDto,
   type Month,
   monthStart,
   type Policy,
   type PolicyView,
+  type StatementDto,
   type Weekday,
 } from "@alimentation/core";
 
@@ -27,19 +30,34 @@ export const BILLING_FIELDS = [
 ] as const satisfies readonly (keyof RulesFields)[];
 
 /**
- * The firsts of a month the rules that change a bill may start from: next month (the choice the form starts on),
- * and this month, unless a version already starts billing on its first or later. The server has the last word:
- * it refuses this month when it is closed.
+ * The firsts of a month the rules that change a bill may start from: next month, and this month unless a version
+ * already starts billing on its first or later. The form starts on this month while nothing has been recorded in it
+ * (`untouched`), as a kitchen's first menu does, so a kitchen set up mid-month bills its first month under the rules
+ * it chose; once the month is in use, on next month. The server has the last word: it refuses this month when it is
+ * closed.
  */
 export function billingStarts(
   versions: readonly { billingFrom: string }[],
   month: Month,
-): { next: string; thisMonth: string | null } {
+  untouched: boolean,
+): { next: string; thisMonth: string | null; start: string } {
   const first = monthStart(month);
-  return {
-    next: monthStart(addMonths(month, 1)),
-    thisMonth: versions.some((v) => v.billingFrom >= first) ? null : first,
-  };
+  const next = monthStart(addMonths(month, 1));
+  const thisMonth = versions.some((v) => v.billingFrom >= first) ? null : first;
+  return { next, thisMonth, start: thisMonth && untouched ? thisMonth : next };
+}
+
+/**
+ * Whether nothing has been recorded against this month's bills: no leave, no payment, claim or query, and no month
+ * closed. The bills it is read from are the month's, one per person fed.
+ */
+export function monthUntouched(statements: readonly (StatementDto | MealStatementDto)[]): boolean {
+  return statements.every(
+    (s) =>
+      !s.closed &&
+      s.counts.leave === 0 &&
+      (!isMoneyStatement(s) || (s.paid === 0 && s.claimedPending === 0 && s.openQueries === 0)),
+  );
 }
 
 /** What the rules form holds: every value as the person types or picks it. */

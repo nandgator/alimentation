@@ -40,6 +40,7 @@ import { RegionSection } from "../RegionSection.tsx";
 import {
   billingStarts,
   LEAVE_BASIS,
+  monthUntouched,
   PLATE_WHO,
   type RulesFields,
   ruleCards,
@@ -95,8 +96,17 @@ function RulesForm({
   const starts = billingStarts(
     versions.filter((x) => x.effectiveFrom !== ws.boot.today),
     ws.boot.currentMonth as Month,
+    monthUntouched(ws.boot.statements),
   );
-  const form = useAppForm(schema, rulesFields(current, starts.next));
+  const form = useAppForm(schema, rulesFields(current, starts.start));
+  const months = [
+    { value: starts.next, label: `Next month, ${date(starts.next)}` },
+    ...(starts.thisMonth
+      ? [{ value: starts.thisMonth, label: `This month, ${date(starts.thisMonth)}` }]
+      : []),
+  ];
+  // The month the form starts on comes first.
+  if (months[0]?.value !== starts.start) months.reverse();
   const v = form.watch();
   const set = <K extends keyof RulesFields>(key: K, value: RulesFields[K]) =>
     form.setValue(key, value as never, {
@@ -145,13 +155,7 @@ function RulesForm({
               labelledBy={labelId}
               value={v.from}
               onChange={(x) => set("from", x)}
-              options={[
-                { value: starts.next, label: `Next month, ${date(starts.next)}` },
-                {
-                  value: starts.thisMonth as string,
-                  label: `This month, ${date(starts.thisMonth as string)}`,
-                },
-              ]}
+              options={months}
             />
           ) : (
             <p className="text-sm font-medium">{date(starts.next)}</p>

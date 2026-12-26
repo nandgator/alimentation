@@ -18,9 +18,10 @@ not:
   change these again the same day: the second save replaces the first, and History shows both.
 - **From the first of a month.** Meal days, holidays, the charge on a leave day, the monthly fee and
   when exceptions are due. A month is billed under one set of these, so a change never reaches back
-  into a bill that month already has. The dialog starts them on next month. It also offers this
-  month, when the month is still open for everyone and no change to these rules already starts on
-  its first; otherwise they start next month.
+  into a bill that month already has. The dialog offers this month when the month is still open for
+  everyone and no change to these rules already starts on its first; otherwise they start next
+  month. It starts on this month while nothing has been recorded in it yet (no leave, payment, query
+  or closed month), as in a kitchen set up mid-month, and on next month once the month is in use.
 
 Earlier months keep the rules they were billed under. A kitchen without money has no leave charge or
 monthly fee, and its months are counted rather than billed.

@@ -9,6 +9,7 @@ import {
   BILLING_FIELDS,
   billingStarts,
   daysWords,
+  monthUntouched,
   parsePercent,
   ruleCards,
   rulesDoc,
@@ -185,14 +186,45 @@ describe("the days of a week in words", () => {
 
 describe("when a change to the rules starts", () => {
   it("offers next month first, and this month unless a version already starts billing on its first or later", () => {
-    expect(billingStarts([], "2026-11")).toEqual({ next: "2026-12-01", thisMonth: "2026-11-01" });
-    expect(billingStarts([{ billingFrom: "2026-10-01" }], "2026-11")).toEqual({
+    expect(billingStarts([], "2026-11", false)).toEqual({
       next: "2026-12-01",
       thisMonth: "2026-11-01",
+      start: "2026-12-01",
     });
-    expect(billingStarts([{ billingFrom: "2026-11-01" }], "2026-11").thisMonth).toBeNull();
-    expect(billingStarts([{ billingFrom: "2026-12-01" }], "2026-11").thisMonth).toBeNull();
-    expect(billingStarts([], "2026-12").next).toBe("2027-01-01");
+    expect(billingStarts([{ billingFrom: "2026-10-01" }], "2026-11", false).thisMonth).toBe(
+      "2026-11-01",
+    );
+    expect(billingStarts([{ billingFrom: "2026-11-01" }], "2026-11", false).thisMonth).toBeNull();
+    expect(billingStarts([{ billingFrom: "2026-12-01" }], "2026-11", false).thisMonth).toBeNull();
+    expect(billingStarts([], "2026-12", false).next).toBe("2027-01-01");
+  });
+
+  it("starts on this month while nothing is recorded in it, so a kitchen set up mid-month bills it as it chose", () => {
+    expect(billingStarts([], "2026-11", true).start).toBe("2026-11-01");
+    // Once a change already starts on its first, this month is not offered, untouched or not.
+    expect(billingStarts([{ billingFrom: "2026-11-01" }], "2026-11", true).start).toBe(
+      "2026-12-01",
+    );
+    const bill = {
+      billed: 0,
+      closed: false,
+      counts: { leave: 0 },
+      paid: 0,
+      claimedPending: 0,
+      openQueries: 0,
+      mealsAmount: 0,
+    };
+    const as = (o: object) => [{ ...bill, ...o }] as never;
+    expect(monthUntouched([])).toBe(true);
+    expect(monthUntouched(as({}))).toBe(true);
+    for (const used of [
+      { counts: { leave: 1 } },
+      { paid: 100 },
+      { claimedPending: 100 },
+      { openQueries: 1 },
+      { closed: true },
+    ])
+      expect(monthUntouched(as(used))).toBe(false);
   });
 
   it("starts the form on the month it is given, and asks for one", () => {
