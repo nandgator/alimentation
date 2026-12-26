@@ -25,7 +25,7 @@ function Row({ children, to, label }: { children: ReactNode; to: string; label: 
 }
 
 /**
- * "Needs you" (the admin's Home): the claims of payment to confirm (the first three), the disputed ones, and the
+ * "To check" (the admin's Home): the claims of payment to confirm (the first three), the disputed ones, and the
  * entries logged after the day they are for. Empty, it says so. A kitchen without money has only the entries.
  */
 export function NeedsYou() {
@@ -47,7 +47,7 @@ export function NeedsYou() {
     <Card aria-labelledby="needs-title">
       <CardHeader>
         <CardTitle>
-          <CardHeading id="needs-title">Needs you</CardHeading>
+          <CardHeading id="needs-title">To check</CardHeading>
         </CardTitle>
         {!loading && !nothing ? (
           <CardDescription>
@@ -57,7 +57,7 @@ export function NeedsYou() {
       </CardHeader>
       <CardContent>
         {loading ? (
-          // The room of "Nothing waiting", the usual answer, so the cards under this one stay where they are.
+          // The room of "Nothing to check", the usual answer, so the cards under this one stay where they are.
           <p className="flex h-5 items-center gap-2 text-sm">
             <LinePlaceholder className="w-40" />
           </p>
@@ -78,7 +78,7 @@ export function NeedsYou() {
         ) : nothing ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <CheckIcon className="size-4 text-success-foreground" aria-hidden="true" />
-            Nothing waiting.
+            Nothing to check.
           </p>
         ) : (
           <ul className="divide-y">

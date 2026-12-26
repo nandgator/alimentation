@@ -110,7 +110,7 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
     const stats = page.getByRole("region", { name: "This month" });
     for (const label of ["Meals this month", "Skipped days", "Eating today"])
       await expect(stats.getByText(label, { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "To check" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
     await expect(page.getByTestId("meals-chart")).toBeVisible();
     // The table is a table on a desktop and a list of items on a phone: either way Asha is in it, with her 3 extras.
@@ -198,7 +198,7 @@ test("a kitchen that tracks money has Payments and Bills from the start, asks fo
     const stats = page.getByRole("region", { name: "This month" });
     for (const label of ["Owed to the kitchen", "Collected this month", "Eating today"])
       await expect(stats.getByText(label, { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "To check" })).toBeVisible();
     const names = await menuNames(page);
     for (const kept of ["Payments", "Bills"]) expect(has(names, kept), kept).toBe(true);
     await expectAccessible(page, "home with money");
