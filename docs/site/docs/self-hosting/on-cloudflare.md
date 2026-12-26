@@ -85,12 +85,18 @@ From `apps/api`, set each of these with `bunx wrangler secret put <NAME>`, which
 | `OPERATOR_EMAILS`      | Your own verified email, and anyone else who runs the instance. |
 | `NEON_API_KEY`         | From step 1.                                                    |
 | `NEON_REGION`          | From step 1.                                                    |
-| `DEDICATED`            | `1`: only operators make kitchens, and there are no free caps.  |
+| `NEON_ORG_ID`          | Only when the Neon API key belongs to an organisation: its id.  |
 
 `NODE_ENV=production` is already set in `wrangler.jsonc`. With it the Worker refuses development
-sign-in and an address that is not `https`. Without `DEDICATED=1`, anyone who signs in may ask for a
-place and start a kitchen once you approve them (`SIGNUP` and `MAX_WORKSPACES_PER_ACCOUNT` in
-[the settings](/docs/self-hosting/configuration/) say how many).
+sign-in and an address that is not `https`.
+
+Do not set `DEDICATED`. It is for a server of your own, and it turns off the guards that keep the
+instance inside Neon's and Cloudflare's free plans. Without it the instance counts its places from
+those plans (by default 80: 100 Neon projects less 2 kept back, and 100,000 Worker requests a day
+less a fifth kept for the system, at 1,000 a kitchen), and holds each kitchen to the free limits.
+New kitchens are by invitation: you and the other operators may start one, and anyone else who signs
+in may ask for a place, which you approve on the Operator page. `SIGNUP` and
+`MAX_WORKSPACES_PER_ACCOUNT` in [the settings](/docs/self-hosting/configuration/) change that.
 
 ## 6. Prove it
 
@@ -100,20 +106,23 @@ project, sets it up, takes a copy, deletes it and prints how long each request t
 
 ```console
 $ APP_URL=https://<the Worker's address> SESSION_SECRETS=... CONTROL_DATABASE_URL=... \
-  NEON_API_KEY=... bunx tsx scripts/smoke-live.mts
+  NEON_API_KEY=... SMOKE_EMAIL=smoke@example.invalid bunx tsx scripts/smoke-live.mts
 ```
+
+Kitchens are by invitation, so approve `smoke@example.invalid` on the Operator page first. Nobody
+can sign in with that address, and it may keep its approval for later runs.
 
 Then open `/api/health`, sign in with Google, and do the checks at the end of
 [Going live](/docs/self-hosting/going-live/).
 
 ## 7. What is not proven yet
 
-- **The free plan's CPU limit.** A Worker on the free plan has 10 ms of CPU a request. Whether a
-  request that signs, decrypts and opens a database connection fits has not been measured. If the
-  smoke test or the app fails with a CPU limit error, Workers Paid (USD 5 a month) removes it.
-- **The live Neon API.** The code that makes and deletes kitchens' projects follows Neon's published
-  API and is tested against a stand-in, not against Neon itself. The smoke test is the first real
-  run.
+- **The free plan's CPU limit.** A Worker on the free plan has 10 ms of CPU a request. On the first
+  live run (26 December 2026) most requests used 15 to 80 ms and all of them were served, so the
+  limit is not applied to each request strictly. If the app starts failing with a CPU limit error,
+  Workers Paid (USD 5 a month) removes it.
+- **How long a request takes.** On that run a kitchen's page took about 5 seconds to load and making
+  a kitchen about 22. That is too slow for daily use, and the cause has not been found yet.
 - **Neon's terms.** Whether Neon's free plan may hold other organisations' kitchens is not settled.
   Read Neon's terms, or ask Neon, before you host kitchens that are not your own.
 

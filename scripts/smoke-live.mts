@@ -4,8 +4,8 @@ import { must as defined } from "@alimentation/core";
 //   APP_URL=https://alimentation.example.workers.dev \
 //   SESSION_SECRETS=... CONTROL_DATABASE_URL=... \
 //   NEON_API_KEY=...            (optional: also checks Neon agrees the project is gone) \
-//   SMOKE_EMAIL=...             (optional: the address to sign in as; on a dedicated instance, where only
-//                                operators make kitchens, one listed in OPERATOR_EMAILS for the run) \
+//   SMOKE_EMAIL=...             (optional: the address to sign in as; where kitchens are by invitation,
+//                                one an operator has approved) \
 //   bunx tsx scripts/smoke-live.mts
 //
 // It makes its own test account in the control database and signs a short session for it, so no
@@ -155,7 +155,11 @@ try {
     "rate card",
   );
   must(
-    await call("POST", `${w}/people`, { name: "Smoke Eater", roles: ["consumer"], activeFrom: day }),
+    await call("POST", `${w}/people`, {
+      name: "Smoke Eater",
+      roles: ["consumer"],
+      activeFrom: day,
+    }),
     201,
     "add a person",
   );
