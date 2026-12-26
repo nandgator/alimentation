@@ -9,7 +9,6 @@ import {
 } from "@alimentation/core";
 import {
   BellIcon,
-  CalendarOffIcon,
   CheckSquareIcon,
   PlusIcon,
   SearchIcon,
@@ -31,6 +30,7 @@ import {
 } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -46,7 +46,7 @@ import {
 } from "../../../catalogue.ts";
 import { plural } from "../../../format.ts";
 import { INTENT_ACTION, type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
-import { PLATE_ROUTES, type PlateRule } from "../../../plates.ts";
+import { editableLines, PLATE_ROUTES, type PlateRule } from "../../../plates.ts";
 import { eatingAgainToast, skippingToast } from "../../../words.ts";
 import { useWorkspace } from "../context.tsx";
 import { BatchDialog, type BatchKind } from "../meals/BatchDialog.tsx";
@@ -160,7 +160,16 @@ export function Daily() {
   };
   const mayOff = ws.writable && intents.includes("off");
   const maySpecial = ws.writable && ws.role !== "consumer";
-  const canSelect = may.skip || may.plate || may.extra || may.join;
+  // Select only when the bar will have something to do: changing plates alone is nothing on a day whose plates
+  // have no dish that can be changed.
+  /** A person skipping by a skip of their own, not one for the whole kitchen, which can be taken back. */
+  const takesBack = (r: RollRow) =>
+    r.state === "leave" &&
+    r.leave !== null &&
+    !r.leave.allConsumers &&
+    r.leave.personId === r.person.id;
+  const canSelectWith = (plates: boolean) =>
+    may.skip || may.extra || may.join || (may.plate && plates);
 
   const specials = useMemo(
     () => [...(data?.specials ?? boot.specials)],
@@ -446,6 +455,44 @@ export function Daily() {
     }
   };
 
+  /** Takes back the skip of every selected person who is skipping, with Undo that skips them again. */
+  const eatPicked = async (s: RollService) => {
+    const rows = s.rows.filter((r) => picked.has(r.person.id) && takesBack(r));
+    if (rows.length === 0) return;
+    const gone: LogEntryDto[] = [];
+    try {
+      for (const r of rows) {
+        const old = r.leave as LogEntryDto;
+        await api.del(`${ws.api}/log/${old.id}`);
+        gone.push(old);
+      }
+      afterWrite();
+      toast.undo(
+        `${plural(gone.length, "person", "people")} eating again${several ? ` ${serviceName(boot, s.service.id)}` : ""}.`,
+        attempt(async () => {
+          await api.post(`${ws.api}${PLATE_ROUTES.batch}`, {
+            entries: gone.map((e) => ({
+              date: e.date,
+              personId: e.personId,
+              allConsumers: false,
+              action: "Leave",
+              serviceId: e.serviceId,
+              itemId: null,
+              qty: null,
+              note: e.note,
+            })),
+          });
+          afterWrite();
+        }),
+      );
+      setPicked(new Set());
+    } catch (e) {
+      // Some may have been taken back before the failure: read the day again so the list says what is so.
+      if (gone.length > 0) afterWrite();
+      toast.error(e instanceof Error ? e.message : "That did not work. Try again.");
+    }
+  };
+
   /** Skips every selected person who is eating, in one batch, with Undo. */
   const skipPicked = async (s: RollService) => {
     if (!data) return;
@@ -520,11 +567,12 @@ export function Daily() {
           <RequestBar service={s} date={date} onChanged={afterWrite} />
         ) : null}
         {s.kitchenOff ? null : (
-          // design: two lines on a phone (what is served, with Add a special beside it; then the count and the
-          // plates), one line from a 42rem column
-          <div className="flex flex-col gap-2 @2xl:flex-row @2xl:flex-wrap @2xl:items-center @2xl:gap-x-8">
-            <div className="flex items-center justify-between gap-3 @2xl:justify-start">
-              <div className="flex min-w-0 flex-col gap-1">
+          // design: one block for the day: what is served, with Add a special at its right; under a line, how many eat
+          // and what to cook, with the details beside it
+          <Card>
+            <CardHeader className="items-center">
+              {/* Both rows of the header, as Add a special takes both: so the line sits level with the button. */}
+              <div className="row-span-2 flex min-w-0 flex-col gap-1 self-center">
                 {s.replace ? (
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -580,44 +628,45 @@ export function Daily() {
                 ))}
               </div>
               {maySpecial ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 self-start"
-                  onClick={() => setSpecialFor(s.service.id)}
-                  icon={<PlusIcon />}
-                >
-                  Add a special
-                </Button>
-              ) : null}
-            </div>
-            <div className="flex flex-col gap-0.5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                <p
-                  className="flex items-center gap-2 text-lg font-semibold tabular-nums"
-                  aria-live="polite"
-                >
-                  <UsersIcon aria-hidden="true" className="size-5 text-muted-foreground" />
-                  {headcount(s)}
-                </p>
-                {prepLine.length > 0 ? (
-                  <div
-                    className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm"
-                    data-testid="prep-summary"
+                <CardAction className="self-center">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSpecialFor(s.service.id)}
+                    icon={<PlusIcon />}
                   >
-                    {prepLine.map(([label, text]) => (
-                      <p key={label}>
-                        <span className="font-medium">{label}: </span>
-                        {text}
-                      </p>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              {p ? <Prep prep={p} words={words} /> : null}
-            </div>
-          </div>
+                    Add a special
+                  </Button>
+                </CardAction>
+              ) : null}
+            </CardHeader>
+            <CardContent className="flex flex-col gap-1 border-t pt-(--card-spacing)">
+              <p
+                // design: the day's count as a label, so it does not compete with the page's title
+                className="flex items-center gap-2 font-medium tabular-nums"
+                aria-live="polite"
+              >
+                <UsersIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                {headcount(s)}
+              </p>
+              {(() => {
+                const lead =
+                  prepLine.length > 0 ? (
+                    <p className="text-sm tabular-nums" data-testid="prep-summary">
+                      <span className="sr-only">To cook: </span>
+                      {prepLine.map(([label, text], i) => (
+                        <span key={label}>
+                          {i > 0 ? <span className="text-muted-foreground"> · </span> : null}
+                          <span className="text-muted-foreground">{label}: </span>
+                          {text}
+                        </span>
+                      ))}
+                    </p>
+                  ) : null;
+                return p ? <Prep prep={p} words={words} lead={lead} /> : lead;
+              })()}
+            </CardContent>
+          </Card>
         )}
         {s.kitchenOff ? (
           <EmptyState
@@ -677,7 +726,12 @@ export function Daily() {
                   With changes ({withChange})
                 </Button>
               ) : null}
-              {canSelect ? (
+              {canSelectWith(
+                s.rows.some((r) => {
+                  const p = r.state === "eating" ? plateAt(r) : null;
+                  return p !== null && editableLines(p).length > 0;
+                }),
+              ) ? (
                 <Button
                   type="button"
                   variant={selecting ? "secondary" : "outline"}
@@ -689,58 +743,63 @@ export function Daily() {
                 </Button>
               ) : null}
             </div>
+            {s.service.id === current?.service.id ? selectBar : null}
             {rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 {onlyChanged && !q ? "No one has a change." : `No one matches “${query}”.`}
               </p>
             ) : (
-              // design: two columns of people from a 56rem column (a tablet on its side, a desktop)
-              <ul className="grid rounded-xl border bg-card @4xl:grid-cols-2 @4xl:gap-x-4 [&>li]:border-t [&>li:first-child]:border-t-0 @4xl:[&>li:nth-child(2)]:border-t-0">
-                {rows.map((r) => (
-                  <RollRowView
-                    key={r.person.id}
-                    row={r}
-                    service={s}
-                    plate={plateAt(r)}
-                    words={words}
-                    today={today}
-                    may={may}
-                    asks={asksOf(r)}
-                    canDecide={ws.role !== "consumer" && ws.writable}
-                    select={
-                      selecting
-                        ? {
-                            checked: picked.has(r.person.id),
-                            onChange: (on) =>
-                              setPicked((cur) => {
-                                const next = new Set(cur);
-                                if (on) next.add(r.person.id);
-                                else next.delete(r.person.id);
-                                return next;
-                              }),
-                          }
-                        : null
-                    }
-                    register={(el) => {
-                      const k = `${r.person.id}|${s.service.id}`;
-                      if (el) chips.current.set(k, el);
-                      else chips.current.delete(k);
-                    }}
-                    onLeave={(on) => void setLeave(r, s, on)}
-                    onPlate={() => setPlateFor({ personId: r.person.id, serviceId: s.service.id })}
-                    onExtra={() =>
-                      open("extra", { personId: r.person.id, serviceIds: [s.service.id] })
-                    }
-                    onRemoveExtra={(itemId) => void removeExtra(r, s, itemId)}
-                    onJoin={(spId, on) => {
-                      const sp = s.optIns.find((x) => x.id === spId);
-                      if (sp) void setJoin(r, s, sp, on);
-                    }}
-                    onAccept={(id) => void asks.accept(id)}
-                    onDecline={(id) => void asks.decline(id, null)}
-                  />
-                ))}
-              </ul>
+              // design: one person a row at every width, a line between rows: two to a row read as one row
+              <Card className="gap-0 py-0">
+                <ul className="[&>li]:border-t [&>li:first-child]:border-t-0">
+                  {rows.map((r) => (
+                    <RollRowView
+                      key={r.person.id}
+                      row={r}
+                      service={s}
+                      plate={plateAt(r)}
+                      words={words}
+                      today={today}
+                      may={may}
+                      asks={asksOf(r)}
+                      canDecide={ws.role !== "consumer" && ws.writable}
+                      select={
+                        selecting
+                          ? {
+                              checked: picked.has(r.person.id),
+                              onChange: (on) =>
+                                setPicked((cur) => {
+                                  const next = new Set(cur);
+                                  if (on) next.add(r.person.id);
+                                  else next.delete(r.person.id);
+                                  return next;
+                                }),
+                            }
+                          : null
+                      }
+                      register={(el) => {
+                        const k = `${r.person.id}|${s.service.id}`;
+                        if (el) chips.current.set(k, el);
+                        else chips.current.delete(k);
+                      }}
+                      onLeave={(on) => void setLeave(r, s, on)}
+                      onPlate={() =>
+                        setPlateFor({ personId: r.person.id, serviceId: s.service.id })
+                      }
+                      onExtra={() =>
+                        open("extra", { personId: r.person.id, serviceIds: [s.service.id] })
+                      }
+                      onRemoveExtra={(itemId) => void removeExtra(r, s, itemId)}
+                      onJoin={(spId, on) => {
+                        const sp = s.optIns.find((x) => x.id === spId);
+                        if (sp) void setJoin(r, s, sp, on);
+                      }}
+                      onAccept={(id) => void asks.accept(id)}
+                      onDecline={(id) => void asks.decline(id, null)}
+                    />
+                  ))}
+                </ul>
+              </Card>
             )}
           </>
         )}
@@ -787,7 +846,96 @@ export function Daily() {
 
   const pickedRows = current ? current.rows.filter((r) => picked.has(r.person.id)) : [];
   const eatingPicked = pickedRows.filter((r) => r.state === "eating");
-  const pickable = current ? current.rows.filter((r) => r.state === "eating") : [];
+  const skippingPicked = pickedRows.filter(takesBack);
+  // Everyone something can be done to: those eating, and those skipping by a skip of their own, which can be taken back.
+  const pickable = current
+    ? current.rows.filter((r) => r.state === "eating" || (may.skip && takesBack(r)))
+    : [];
+  // Whether a person's plate has a dish that can be changed: a plate with none is not offered for changing.
+  const plateCanChange = (r: RollRow) => {
+    const p = data && current ? plateOf(data, r.person, date, current.service.id) : null;
+    return p !== null && editableLines(p).length > 0;
+  };
+  const plateAny = (eatingPicked.length > 0 ? eatingPicked : pickable).some(plateCanChange);
+  const selectBar = (
+    <>
+      {selecting && current ? (
+        // What can be done to the people picked: above the list, as every action is, and only what applies.
+        <div
+          role="toolbar"
+          aria-label="Selected people"
+          className="flex flex-wrap items-center gap-2"
+        >
+          <span className="mr-auto text-sm font-medium tabular-nums">
+            {plural(eatingPicked.length + skippingPicked.length, "person", "people")} selected
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() =>
+              setPicked(
+                picked.size >= pickable.length
+                  ? new Set()
+                  : new Set(pickable.map((r) => r.person.id)),
+              )
+            }
+          >
+            {picked.size >= pickable.length && pickable.length > 0 ? "Select none" : "Select all"}
+          </Button>
+          {may.plate && plateAny ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!eatingPicked.some(plateCanChange)}
+              onClick={() => setBatch("plate")}
+            >
+              Change plate
+            </Button>
+          ) : null}
+          {may.skip ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={eatingPicked.length === 0}
+              onClick={() => void skipPicked(current)}
+            >
+              Skip
+            </Button>
+          ) : null}
+          {may.skip && current.rows.some(takesBack) ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={skippingPicked.length === 0}
+              onClick={() => void eatPicked(current)}
+            >
+              Eating
+            </Button>
+          ) : null}
+          {may.extra ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={eatingPicked.length === 0}
+              onClick={() => setBatch("extra")}
+            >
+              Extra
+            </Button>
+          ) : null}
+          {may.join && current.optIns.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={eatingPicked.length === 0}
+              onClick={() => setBatch("join")}
+            >
+              Join
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
 
   return (
     <Tabs
@@ -801,7 +949,8 @@ export function Daily() {
       <PageHeader
         title={date === today ? "Today" : relativeDay(date, today)}
         documentTitle="Today"
-        description={longDay(date)}
+        // The date once: under Today, Yesterday or Tomorrow, which do not say it; not under a title that is the date.
+        description={near.includes(date) ? longDay(date) : undefined}
         actions={headerActions}
       />
 
@@ -825,12 +974,14 @@ export function Daily() {
                     title={off ? `Closed: ${off}` : undefined}
                     className={off ? "not-data-pressed:text-muted-foreground" : undefined}
                   >
-                    {off ? (
-                      // A closed day is a muted chip with the closed-day icon, not struck through: the struck
-                      // label was hard to read when chosen, and the page says why the day is closed (P-TODAY-04).
-                      <CalendarOffIcon aria-hidden="true" data-icon="inline-start" />
-                    ) : null}
                     {relativeDay(d, today)}
+                    {off ? (
+                      // A closed day says so in a word, muted, not struck through and not by an icon alone: the struck
+                      // label was hard to read when chosen, and an icon said nothing (P-TODAY-04).
+                      <span aria-hidden="true" className="font-normal">
+                        · closed
+                      </span>
+                    ) : null}
                   </ToggleGroupItem>
                 );
               })}
@@ -842,9 +993,9 @@ export function Daily() {
               presets={false}
               label="Choose a day"
               isClosed={(d) => offDay(d as IsoDate, boot.policy, boot.holidays) !== null}
-              // design: an icon on a phone, the date beside it from a 28rem column
-              className="relative w-auto @max-md:w-11 @max-md:justify-center @max-md:gap-0 @max-md:p-0! pointer-fine:@max-md:w-9"
-              textClassName="sr-only @md:not-sr-only"
+              // design: a calendar button; the title already says the day, so the date is not written a third time
+              className="relative w-11 justify-center gap-0 p-0! pointer-fine:w-9"
+              textClassName="sr-only"
             />
           </div>
         </ScrollStrip>
@@ -930,77 +1081,6 @@ export function Daily() {
           )
         ) : null}
       </PageSkeleton>
-
-      {selecting && current ? (
-        <div
-          role="toolbar"
-          aria-label="Selected people"
-          // design: the action bar replaces the tab bar, so it sits just above where the bottom bar is
-          className="sticky bottom-[calc(var(--bottom-bar,0px)+0.75rem)] z-10 mt-6 flex flex-wrap items-center gap-2 rounded-xl border bg-popover p-3 shadow-md"
-        >
-          <span className="mr-auto text-sm font-medium tabular-nums">
-            {plural(eatingPicked.length, "person", "people")} selected
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              setPicked(
-                picked.size >= pickable.length
-                  ? new Set()
-                  : new Set(pickable.map((r) => r.person.id)),
-              )
-            }
-          >
-            {picked.size >= pickable.length && pickable.length > 0 ? "Select none" : "Select all"}
-          </Button>
-          {may.plate ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={eatingPicked.length === 0}
-              onClick={() => setBatch("plate")}
-            >
-              Change plate
-            </Button>
-          ) : null}
-          {may.skip ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={eatingPicked.length === 0}
-              onClick={() => void skipPicked(current)}
-            >
-              Skip
-            </Button>
-          ) : null}
-          {may.extra ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={eatingPicked.length === 0}
-              onClick={() => setBatch("extra")}
-            >
-              Extra
-            </Button>
-          ) : null}
-          {may.join && current.optIns.length > 0 ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={eatingPicked.length === 0}
-              onClick={() => setBatch("join")}
-            >
-              Join
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
 
       {dialog ? (
         <LogDialog

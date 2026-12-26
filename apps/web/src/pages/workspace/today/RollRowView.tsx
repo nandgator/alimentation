@@ -5,8 +5,6 @@ import {
   type ResolvedPlate,
 } from "@alimentation/core";
 import {
-  CalendarOffIcon,
-  CheckCircle2Icon,
   CheckIcon,
   MoreHorizontalIcon,
   PlusIcon,
@@ -14,7 +12,7 @@ import {
   UtensilsCrossedIcon,
   XIcon,
 } from "lucide-react";
-import { PlateSummary } from "@/components/app";
+import { PlateSummary, StatusBadge } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,7 +25,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { itemName, specialName, specialWhat, type Words } from "../../../catalogue.ts";
-import { requestWords } from "../../../plates.ts";
+import { editableLines, requestWords } from "../../../plates.ts";
 import { ACTION_WORD, STATE_WORD } from "../../../words.ts";
 import { plateDiffers } from "../meals/dayPlate.ts";
 import type { RollRow, RollService } from "./roll.ts";
@@ -90,7 +88,10 @@ export function RollRowView({
   const eating = state === "eating";
   const joined = new Set(row.joins.map((e) => e.specialId));
   const act = !select && !service.kitchenOff;
-  const tools = act && eating && (may.plate || may.extra);
+  // Plate only where the plate has a dish that can be changed: a plate with none is not offered, so as not to open
+  // a dialog that says it cannot.
+  const mayPlate = may.plate && plate !== null && editableLines(plate).length > 0;
+  const tools = act && eating && (mayPlate || may.extra);
   const joins = act && eating && may.join ? service.optIns : [];
   const note = eating && plate && plateDiffers(plate) ? plate : null;
   const details =
@@ -106,7 +107,7 @@ export function RollRowView({
       {select ? (
         // In select mode the whole row ticks the person: the box's own ::after, placed against the row rather
         // than the box, covers it, so the name and the space around the 16px box are its target.
-        <div className="flex min-h-11 min-w-0 items-center gap-3">
+        <div className="flex min-h-11 min-w-0 items-center gap-3 pointer-fine:min-h-9">
           <Checkbox
             className="static cursor-pointer after:inset-0"
             aria-label={`Select ${person.name}`}
@@ -116,8 +117,12 @@ export function RollRowView({
           <span className="truncate font-medium">{person.name}</span>
         </div>
       ) : (
-        <p className="truncate font-medium" title={person.name}>
-          {person.name}
+        // design: as tall as a control, so a row is the same height in select mode, with buttons or with a badge only
+        <p
+          className="flex min-h-11 min-w-0 items-center font-medium pointer-fine:min-h-9"
+          title={person.name}
+        >
+          <span className="truncate">{person.name}</span>
         </p>
       )}
       <div
@@ -127,7 +132,7 @@ export function RollRowView({
         {tools ? (
           // design: icons beside the toggle on a phone, words from a 36rem column; the name keeps the rest
           <div className="hidden items-center gap-2 @[22rem]:flex">
-            {may.plate ? (
+            {mayPlate ? (
               <Button
                 type="button"
                 variant="outline"
@@ -168,18 +173,18 @@ export function RollRowView({
             <ToggleGroupItem value="eating">{STATE_WORD.eating}</ToggleGroupItem>
             <ToggleGroupItem value="leave">{ACTION_WORD.Leave}</ToggleGroupItem>
           </ToggleGroup>
-        ) : state === "leave" ? (
-          <Badge variant="outline">
-            <CalendarOffIcon aria-hidden="true" data-icon="inline-start" />
-            {STATE_WORD.skipping}
-          </Badge>
-        ) : state === "off" ? (
-          <Badge variant="outline">{STATE_WORD.off}</Badge>
         ) : (
-          <Badge variant="secondary">
-            <CheckCircle2Icon aria-hidden="true" data-icon="inline-start" />
-            Eating
-          </Badge>
+          // A state the reader may not change is a status, drawn as every status is: an icon and a word.
+          <StatusBadge
+            status={state === "leave" ? "skipping" : state === "off" ? "kitchenOff" : "eating"}
+            label={
+              state === "leave"
+                ? STATE_WORD.skipping
+                : state === "off"
+                  ? STATE_WORD.off
+                  : STATE_WORD.eating
+            }
+          />
         )}
         {tools ? (
           // The narrowest phones (a column under 22rem) have no room for the icons as well: they go in a menu.
@@ -197,7 +202,7 @@ export function RollRowView({
               <MoreHorizontalIcon aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {may.plate ? (
+              {mayPlate ? (
                 <DropdownMenuItem onClick={onPlate}>
                   <UtensilsCrossedIcon aria-hidden="true" />
                   Change the plate

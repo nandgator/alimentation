@@ -1,5 +1,6 @@
 import type { PrepService } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { Words } from "../../../catalogue.ts";
@@ -10,14 +11,26 @@ import { prepGroups, prepSummary } from "./roll.ts";
  * Details the same by kind (the dishes, the changes, who joined, the extras). It is the server's own count of the day,
  * so it follows every change made to a plate.
  */
-export function Prep({ prep, words }: { prep: PrepService; words: Words }) {
+export function Prep({
+  prep,
+  words,
+  lead,
+}: {
+  prep: PrepService;
+  words: Words;
+  /** What the line says before Details, in place of the summary: the page's own live counts. */
+  lead?: ReactNode;
+}) {
   const groups = prepGroups(prep, words);
-  const summary = (
-    <p className="text-sm text-muted-foreground tabular-nums">
-      <span className="sr-only">To cook: </span>
-      {prepSummary(prep, words)}
-    </p>
-  );
+  const summary =
+    lead !== undefined ? (
+      lead
+    ) : (
+      <p className="text-sm text-muted-foreground tabular-nums">
+        <span className="sr-only">To cook: </span>
+        {prepSummary(prep, words)}
+      </p>
+    );
   if (groups.length === 0) return summary;
   return (
     <Collapsible>

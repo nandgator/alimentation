@@ -304,6 +304,19 @@ test.describe("Plates", () => {
     // The plate change's toast is still up; the newest is first.
     await page.getByRole("button", { name: "Undo" }).first().click();
     await expect(page.getByText(/1 person skipping/)).toBeHidden();
+
+    // Select all is everyone: those eating, and those skipping, whose skip Eating takes back.
+    const bar = page.getByRole("toolbar", { name: "Selected people" });
+    await bar.getByRole("button", { name: "Select all" }).click();
+    await expect(page.getByText("4 people selected")).toBeVisible();
+    await bar.getByRole("button", { name: "Skip" }).click();
+    await expect(page.getByText(/4 people skipping/)).toBeVisible();
+    await expect(page.getByText("0 eating · 4 skipping", { exact: true })).toBeVisible();
+    await bar.getByRole("button", { name: "Select all" }).click();
+    await expect(page.getByText("4 people selected")).toBeVisible();
+    await bar.getByRole("button", { name: "Eating" }).click();
+    await expect(page.getByText(/4 people eating again/)).toBeVisible();
+    await expect(page.getByText("4 eating", { exact: true })).toBeVisible();
     await member.close();
   });
 });

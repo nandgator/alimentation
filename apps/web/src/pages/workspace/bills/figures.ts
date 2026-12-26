@@ -7,7 +7,7 @@ import {
   type StatementDto,
   type StatementLine,
 } from "@alimentation/core";
-import type { Status } from "@/components/app";
+import { type Status, statusLabel } from "@/components/app/StatusBadge";
 import { date, month, weekday } from "@/format";
 import { itemName, type Words } from "../../../catalogue.ts";
 
@@ -127,22 +127,9 @@ export function rateOf(qty: number, amount: number): { paise: number; exact: boo
   return { paise, exact: paise * qty === amount * QTY_SCALE };
 }
 
-const WORD: Record<Status, string> = {
-  paid: "Paid",
-  owed: "Still to pay",
-  overdue: "Overdue",
-  pending: "Pending",
-  confirmed: "Confirmed",
-  disputed: "Not received",
-  projected: "Projected",
-  active: "Active",
-  invited: "Invited",
-  disabled: "Disabled",
-};
-
 /** The word a status is drawn with, for sorting and the filter menu; empty when there is no status. */
 export function statusWord(s: { status: Status; label?: string } | null): string {
-  return s ? (s.label ?? WORD[s.status]) : "";
+  return s ? (s.label ?? statusLabel(s.status)) : "";
 }
 
 /** "Wednesday, 25 Nov 2026" from "2026-11-25". */

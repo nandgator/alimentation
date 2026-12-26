@@ -1,5 +1,6 @@
 import {
   BanIcon,
+  CalendarOffIcon,
   CheckCheckIcon,
   CheckCircle2Icon,
   CircleAlertIcon,
@@ -24,7 +25,10 @@ export type Status =
   | "projected"
   | "active"
   | "invited"
-  | "disabled";
+  | "disabled"
+  | "eating"
+  | "skipping"
+  | "kitchenOff";
 
 const STATUS: Record<Status, { label: string; icon: LucideIcon; tone: string }> = {
   paid: { label: "Paid", icon: CheckCircle2Icon, tone: "bg-success-soft text-success-foreground" },
@@ -53,7 +57,17 @@ const STATUS: Record<Status, { label: string; icon: LucideIcon; tone: string }> 
   active: { label: "Active", icon: ZapIcon, tone: "bg-muted text-foreground" },
   invited: { label: "Invited", icon: MailIcon, tone: "bg-info-soft text-info-foreground" },
   disabled: { label: "Disabled", icon: BanIcon, tone: "bg-muted text-muted-foreground" },
+  eating: {
+    label: "Eating",
+    icon: CheckCircle2Icon,
+    tone: "bg-success-soft text-success-foreground",
+  },
+  skipping: { label: "Skipping", icon: CalendarOffIcon, tone: "bg-muted text-muted-foreground" },
+  kitchenOff: { label: "Kitchen off", icon: BanIcon, tone: "bg-muted text-muted-foreground" },
 };
+
+/** The word a status is drawn with. */
+export const statusLabel = (s: Status): string => STATUS[s].label;
 
 /** A status, always an icon and a word, never colour alone and never a dot (DAT-05). */
 export function StatusBadge({
