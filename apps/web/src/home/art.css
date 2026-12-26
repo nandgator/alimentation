@@ -47,9 +47,9 @@
   --board-hi: var(--primary);
   --board-hi-ink: var(--primary-foreground);
   --lift: none;
-  --tile: color-mix(in oklch, var(--primary) 7%, var(--card));
+  --tile: color-mix(in oklch, var(--primary) 13%, var(--card));
   --tile-set: var(--muted);
-  --tile-hover: color-mix(in oklch, var(--primary) 15%, var(--card));
+  --tile-hover: color-mix(in oklch, var(--primary) 20%, var(--card));
   --tile-leave: color-mix(in oklch, var(--foreground) 14%, var(--card));
   --tile-leave-hover: color-mix(in oklch, var(--foreground) 20%, var(--card));
   --tile-line: var(--border);
@@ -64,9 +64,9 @@
     --board-hi: var(--primary);
     --board-hi-ink: var(--primary-foreground);
     --lift: none;
-    --tile: color-mix(in oklch, var(--primary) 7%, var(--card));
+    --tile: color-mix(in oklch, var(--primary) 13%, var(--card));
     --tile-set: var(--muted);
-    --tile-hover: color-mix(in oklch, var(--primary) 15%, var(--card));
+    --tile-hover: color-mix(in oklch, var(--primary) 20%, var(--card));
     --tile-leave: color-mix(in oklch, var(--foreground) 14%, var(--card));
     --tile-leave-hover: color-mix(in oklch, var(--foreground) 20%, var(--card));
     --tile-line: var(--border);
@@ -1687,4 +1687,28 @@ main > section.section:not(.hero) {
   .steps li {
     transition: none;
   }
+}
+/* A choice of view and the way back to today, under the board's title. */
+.board-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* A month on a phone: each day its number and its colour, smaller tiles, and a key under them. */
+.board-compact .day {
+  min-height: 44px;
+}
+.board-compact .day .m,
+.board-compact .day .p,
+.board-compact .day .lock {
+  display: none;
+}
+/* A member's key: the colours of their own tiles. */
+.board-scope .board-key .k-leave {
+  background: var(--tile-leave);
+}
+.board-key .k-off {
+  background: transparent;
+  border: 1px solid var(--tile-line);
 }

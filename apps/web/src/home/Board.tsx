@@ -53,6 +53,8 @@ export function MonthBoard({
   nextLabel = "Next month",
   className,
   reveal,
+  tools,
+  compact = false,
   children,
 }: {
   /** The board's name for a screen reader. */
@@ -73,6 +75,10 @@ export function MonthBoard({
   prevLabel?: string;
   nextLabel?: string;
   className?: string;
+  /** Controls under the title: a choice of view, a way back to today. */
+  tools?: ReactNode;
+  /** Only each day's number and colour, for a month on a phone; the words stay for a screen reader. */
+  compact?: boolean;
   /** The home page's reveal on scroll, by name. */
   reveal?: string;
   /** What follows the days: a key, a bill. */
@@ -81,7 +87,7 @@ export function MonthBoard({
   const cols = { gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` };
   return (
     <section
-      className={`board${className ? ` ${className}` : ""}`}
+      className={`board${compact ? " board-compact" : ""}${className ? ` ${className}` : ""}`}
       aria-label={label}
       data-reveal={reveal}
       data-ui
@@ -109,6 +115,7 @@ export function MonthBoard({
           </button>
         </div>
         {note ? <p>{note}</p> : null}
+        {tools ? <div className="board-tools">{tools}</div> : null}
       </header>
 
       <div className="board-cols" style={cols} aria-hidden="true">

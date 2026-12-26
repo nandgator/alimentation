@@ -26,5 +26,19 @@ export const toast = {
       ...base,
       action: { label: "Undo", onClick: () => void undo() },
     }),
+  /**
+   * One notice for a run of changes made one tap at a time: said again as the run grows rather than stacked, with one
+   * Undo for the whole run, and ten seconds to take it (a run is quick, and its Undo the way back from a slip).
+   * `onEnd` is told when the notice goes, so the next tap starts a new run.
+   */
+  run: (id: string, message: string, undo: () => void | Promise<void>, onEnd: () => void) =>
+    sonner.success(message, {
+      ...base,
+      id,
+      duration: 10_000,
+      action: { label: "Undo", onClick: () => void undo() },
+      onDismiss: onEnd,
+      onAutoClose: onEnd,
+    }),
   dismiss: (id?: string | number) => sonner.dismiss(id),
 };

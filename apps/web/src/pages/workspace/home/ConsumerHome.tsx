@@ -15,7 +15,7 @@ import {
   type Weekday,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   Money,
@@ -28,6 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIsNarrow, useMediaQuery } from "@/hooks/use-media-query";
 import { useRead } from "@/hooks/use-read";
 import { api } from "../../../api.ts";
@@ -484,76 +485,247 @@ function NextMeals({ me, src, rule, only }: Own & { only?: IsoDate | undefined }
   );
 }
 
+/** The body that writes an entry again, as it was: what Undo puts back. */
+const again = (e: LogEntryDto) => ({
+  date: e.date,
+  personId: e.personId,
+  allConsumers: false,
+  action: e.action,
+  serviceId: e.serviceId,
+  itemId: e.itemId,
+  swapTo: e.swapTo,
+  qty: e.qty,
+  specialId: e.specialId,
+  note: e.note,
+});
+
+/** The run of days changed from the board since its notice came up: how many each way, and how to undo them. */
+interface Run {
+  skipped: IsoDate[];
+  back: IsoDate[];
+  undo: (() => Promise<void>)[];
+}
+const RUN_TOAST = "board-run";
+
 /**
- * The person's days as a board, the one the home page shows with a sample month, and the day chosen on it beside it
- * (under it on a phone and a tablet), with what can still be done about that day. On a wide screen it is the month;
- * on a phone and a tablet two weeks, from the week of the next working day, so the tiles are not crammed. It opens
- * on the first day from today the person has something to do with, and looks from last month to next.
+ * The person's days as a board, the one the home page shows with a sample month, and the day last tapped beside it
+ * (under it on a phone and a tablet), with what else can be done about it. Two weeks or the month, as chosen: two
+ * weeks on a phone and a tablet to start, so the tiles are not crammed, and the month on a wide screen; a month on a
+ * phone is each day's number and colour, with a key. A tap on a day still open to change skips it, or has it back;
+ * the taps of a run share one notice with one Undo. A day gone by, or past the cut-off, only opens.
  */
 function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
   const ws = useWorkspace();
   const { boot } = ws;
   const today = boot.today as IsoDate;
   const wide = useMediaQuery("(min-width: 1024px)");
+  const narrow = useIsNarrow();
   const workDays = boot.policy.workingDays as readonly Weekday[];
   const current = boot.currentMonth as Month;
   const lo = monthStart(addMonths(current, -1));
   const hi = monthEnd(addMonths(current, 1));
+  const [view, setView] = useState<"weeks" | "month">(wide ? "month" : "weeks");
+  const startWeeks = () => mondayOf(nextWorkingDay(today, boot.policy.workingDays));
   const [month, setMonth] = useState<Month>(current);
-  const [from, setFrom] = useState<IsoDate>(() =>
-    mondayOf(nextWorkingDay(today, boot.policy.workingDays)),
-  );
-  const rows = wide ? weeks(month, workDays) : fortnight(from, workDays);
+  const [from, setFrom] = useState<IsoDate>(startWeeks);
+  const isMonth = view === "month";
+  const rows = isMonth ? weeks(month, workDays) : fortnight(from, workDays);
   const first = rows[0]?.[0] ?? today;
   const last = rows.at(-1)?.at(-1) ?? today;
   const src = useChoiceData(first, last);
   const entries = src.log.data ?? [];
+  const data = src.data;
   const [picked, setPicked] = useState<IsoDate | null>(null);
-  const shown = (d: IsoDate) => (wide ? monthOf(d) === month : true);
-  const next = me ? nextDays(boot, today, entries, me.id, 1)[0]?.date : undefined;
-  const opening = next ?? today;
+  const [busy, setBusy] = useState<IsoDate | null>(null);
+  const run = useRef<Run>({ skipped: [], back: [], undo: [] });
+  const shown = (d: IsoDate) => (isMonth ? monthOf(d) === month : true);
+  const inView = (d: IsoDate) => shown(d) && d >= first && d <= last;
+  // The day the card shows: the one tapped, else the first from today the person has something to do with, else
+  // the first such day in view.
+  const own = (d: IsoDate) => (me ? ownSlots(boot, d, entries, me.id).length > 0 : false);
+  const opening = me ? nextDays(boot, today, entries, me.id, 1)[0]?.date : undefined;
+  const firstInView = rows.flat().find((d) => inView(d) && own(d)) ?? null;
   const day =
-    picked && shown(picked) && picked >= first && picked <= last
-      ? picked
-      : shown(opening) && opening >= first && opening <= last
-        ? opening
-        : null;
+    picked && inView(picked) ? picked : opening && inView(opening) ? opening : firstInView;
+  // A day a member may still change: from today, and before the kitchen's cut-off (to the day; the server knows
+  // the hour, and says so when it is too late).
+  const cut = boot.policy.exceptionCutoff;
+  const canFlip = (d: IsoDate) =>
+    ws.writable && d >= today && (cut ? addDays(d, -cut.daysBefore) >= today : true);
+
   const step = (n: number) => {
-    if (wide) setMonth((m) => addMonths(m, n));
+    if (isMonth) setMonth((m) => addMonths(m, n));
     else setFrom((f) => addDays(f, 14 * n));
     setPicked(null);
   };
-  const canPrev = wide ? month > addMonths(current, -1) : addDays(from, -1) >= lo;
-  const canNext = wide ? month < addMonths(current, 1) : addDays(from, 14) <= hi;
-  const title = wide ? monthLong(month) : `${dayMonth(first)} – ${dayMonth(last)}`;
+  const toToday = () => {
+    setMonth(current);
+    setFrom(startWeeks());
+    setPicked(null);
+  };
+  const canPrev = isMonth ? month > addMonths(current, -1) : addDays(from, -1) >= lo;
+  const canNext = isMonth ? month < addMonths(current, 1) : addDays(from, 14) <= hi;
+  const title = isMonth ? monthLong(month) : `${dayMonth(first)} – ${dayMonth(last)}`;
   const columns = [...workDays]
     .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
     .map((w) => weekday(addDays("2024-01-07" as IsoDate, w)));
+
+  /** What the run comes to, in one line: "Skipped Mon 28 Dec", "Skipped 3 days, 1 back on". */
+  const runWords = () => {
+    const r = run.current;
+    const one = (ds: IsoDate[]) =>
+      ds.length === 1 ? shortDay(ds[0] as IsoDate) : plural(ds.length, "day");
+    const parts = [
+      r.skipped.length > 0 ? `Skipped ${one(r.skipped)}` : null,
+      r.back.length > 0
+        ? r.skipped.length > 0
+          ? `${one(r.back)} back on`
+          : `${one(r.back)} back on`
+        : null,
+    ].filter(Boolean);
+    return sentence(parts.join(", "));
+  };
+  const endRun = () => {
+    run.current = { skipped: [], back: [], undo: [] };
+  };
+  const undoRun = async () => {
+    const r = run.current;
+    endRun();
+    toast.dismiss(RUN_TOAST);
+    try {
+      for (const u of [...r.undo].reverse()) await u();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not undo that.");
+    }
+    src.refresh();
+  };
+
+  /** Skips a day the person eats, or has back a day they skipped; anything else only opens the day. */
+  const flip = async (date: IsoDate) => {
+    setPicked(date);
+    if (!me || !data || !canFlip(date) || busy) return;
+    const slots = ownSlots(boot, date, entries, me.id);
+    const served = slots.filter((s) => s.state === "served");
+    const mine = slots.filter((s) => s.state === "leave" && s.leaveEntryId);
+    setBusy(date);
+    try {
+      if (served.length > 0) {
+        const scopes = served.map((s) => leaveScope(data, me, date, s.serviceId));
+        const list = scopes.includes(null) ? [null] : [...new Set(scopes)];
+        const made: string[] = [];
+        for (const serviceId of list) {
+          const { data: r } = await api.post<{ id: string }>(`${ws.api}/log`, {
+            date,
+            personId: me.id,
+            allConsumers: false,
+            action: "Leave",
+            serviceId,
+            itemId: null,
+            qty: null,
+          });
+          made.push(r.id);
+        }
+        run.current.skipped.push(date);
+        run.current.undo.push(async () => {
+          for (const id of made) await api.del(`${ws.api}/log/${id}`);
+        });
+      } else if (mine.length > 0 && mine.length === slots.length) {
+        const gone = entries.filter((e) => mine.some((s) => s.leaveEntryId === e.id));
+        for (const e of gone) await api.del(`${ws.api}/log/${e.id}`);
+        run.current.back.push(date);
+        run.current.undo.push(async () => {
+          for (const e of gone) await api.post(`${ws.api}/log`, again(e));
+        });
+      } else return;
+      toast.run(RUN_TOAST, runWords(), undoRun, endRun);
+      src.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not change that day.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (!me || !boot.menu) return null;
+  const compact = isMonth && narrow;
   return (
     <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
       <MonthBoard
         className="board-scope"
+        compact={compact}
         label={`Your meals, ${title}`}
         title={title}
-        note={src.log.data ? "Tap a day to see it, or to skip it." : "Loading your days…"}
+        note={
+          !src.log.data
+            ? "Loading your days…"
+            : ws.writable
+              ? "Tap a day to skip it, and again to have it back."
+              : "Tap a day to see it."
+        }
+        tools={
+          <>
+            <ToggleGroup
+              variant="outline"
+              size="sm"
+              spacing={0}
+              aria-label="Show"
+              value={[view]}
+              onValueChange={(v: string[]) => {
+                const next = v[0];
+                if (next === "weeks" || next === "month") {
+                  setView(next);
+                  setPicked(null);
+                }
+              }}
+            >
+              <ToggleGroupItem value="weeks">2 weeks</ToggleGroupItem>
+              <ToggleGroupItem value="month">Month</ToggleGroupItem>
+            </ToggleGroup>
+            <Button variant="outline" size="sm" onClick={toToday}>
+              Today
+            </Button>
+          </>
+        }
         columns={columns}
         daysLabel={`Your meals, ${title}`}
         canPrev={canPrev}
         canNext={canNext}
-        prevLabel={wide ? "Previous month" : "Two weeks before"}
-        nextLabel={wide ? "Next month" : "Two weeks after"}
+        prevLabel={isMonth ? "Previous month" : "Two weeks before"}
+        nextLabel={isMonth ? "Next month" : "Two weeks after"}
         onPrev={() => step(-1)}
         onNext={() => step(1)}
-        onPick={setPicked}
-        rows={boardTiles(boot, src.data, entries, me, rows, shown, today, day)}
-      />
+        onPick={(d) => void flip(d)}
+        rows={boardTiles(boot, data, entries, me, rows, shown, today, day, canFlip)}
+      >
+        {compact ? (
+          <ul className="board-key" aria-hidden="true">
+            <li>
+              <i className="k-open" /> Eating
+            </li>
+            <li>
+              <i className="k-frozen" /> Gone by
+            </li>
+            <li>
+              <i className="k-leave" /> Skipped
+            </li>
+            <li>
+              <i className="k-swap" /> Special
+            </li>
+            <li>
+              <i className="k-off" /> No cooking
+            </li>
+            <li>
+              <i className="k-extra" /> Extras
+            </li>
+          </ul>
+        ) : null}
+      </MonthBoard>
       {day ? (
         <NextMeals me={me} src={src} rule={rule} only={day} />
       ) : (
         <Card>
           <CardHeader>
-            <CardDescription>Choose a day to see it.</CardDescription>
+            <CardDescription>Nothing is served to you in these days.</CardDescription>
           </CardHeader>
         </Card>
       )}

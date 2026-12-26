@@ -60,6 +60,8 @@ export function boardTiles(
   shown: (date: IsoDate) => boolean,
   today: IsoDate,
   picked: IsoDate | null,
+  /** Whether a tap on the day skips it or has it back, which its label then says. */
+  canFlip: (date: IsoDate) => boolean = () => false,
 ): BoardTile[][] {
   return rows.map((row) =>
     row.map((date): BoardTile => {
@@ -68,13 +70,21 @@ export function boardTiles(
       if (!shown(date)) return { ...base, inMonth: false, kind: "meal", main: "", label: "" };
       const slots = ownSlots(b, date, entries, person.id);
       const served = slots.filter((s) => s.state === "served");
-      const said = (main: string, kind: BoardTile["kind"]): BoardTile => ({
-        ...base,
-        inMonth: true,
-        kind,
-        main,
-        label: `${fullDay(date)}: ${main}${base.today ? ", today" : frozen ? ", gone by" : ""}.`,
-      });
+      const said = (main: string, kind: BoardTile["kind"]): BoardTile => {
+        const flip = canFlip(date) && (kind === "leave" || served.length > 0);
+        const how = flip
+          ? kind === "leave"
+            ? " Press to have it back."
+            : " Press to skip it."
+          : "";
+        return {
+          ...base,
+          inMonth: true,
+          kind,
+          main,
+          label: `${fullDay(date)}: ${main}${base.today ? ", today" : frozen ? ", gone by" : ""}.${how}`,
+        };
+      };
       if (slots.length === 0) return said("Nothing for you", "off");
       if (served.length === 0) {
         const first = slots[0] as DaySlot;
