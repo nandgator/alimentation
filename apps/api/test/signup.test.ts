@@ -363,6 +363,16 @@ describe("signup is by invitation", () => {
     expect(await p.runtime.deps.control.countWorkspacesCreatedBy(account!.id)).toBe(2);
   });
 
+  it("lets an operator start a kitchen without approving their own email, up to the limit of one account", async () => {
+    const op = await p.signIn("operator@example.org");
+    expect((await op.get("/api/me")).json.signup).toMatchObject({ refusal: null });
+    expect((await op.post("/api/workspaces", { ...NEW, slug: "operator-one" })).status).toBe(201);
+    expect((await op.post("/api/workspaces", { ...NEW, slug: "operator-two" })).status).toBe(201);
+    const third = await op.post("/api/workspaces", { ...NEW, slug: "operator-three" });
+    expect(third.json.error.code).toBe("workspace_limit");
+    expect(await p.runtime.deps.control.isSignupApproved("operator@example.org")).toBe(false);
+  });
+
   it("lets an email approved in advance start one when it signs in", async () => {
     const early = await p.signIn("early@example.org");
     expect((await early.post("/api/waitlist")).json).toEqual({ status: "approved" });

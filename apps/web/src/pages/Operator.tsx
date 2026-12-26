@@ -96,7 +96,7 @@ const MB = 1024 * 1024;
 
 const SIGNUP_WORDS = {
   open: "open: anyone signed in may start a kitchen",
-  invite: "by invitation: only approved emails may start a kitchen",
+  invite: "by invitation: only the operators and the emails they approve may start a kitchen",
   closed: "closed: no one may start a kitchen",
 } as const;
 
@@ -105,7 +105,13 @@ function CapacityFigures({ c }: { c: CapacityDetail }) {
   const i = c.inputs;
   const rows: [string, string | number][] = [
     ["Mode", c.mode],
-    ["Signup", SIGNUP_WORDS[c.signup]],
+    // On a dedicated instance the server lets only the operators make kitchens, whatever SIGNUP says.
+    [
+      "Signup",
+      c.mode === "dedicated"
+        ? "private: only the operators may start a kitchen"
+        : SIGNUP_WORDS[c.signup],
+    ],
     ["Kitchens one account may start", c.maxWorkspacesPerAccount ?? "no limit"],
   ];
   if (c.mode === "shared")

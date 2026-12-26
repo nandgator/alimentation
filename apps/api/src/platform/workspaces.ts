@@ -207,7 +207,9 @@ export async function startRefusal(
 ): Promise<{ refusal: Refusal | null; waiting: boolean }> {
   const mode = p.config.signup;
   if (mode === "closed") return { refusal: "closed", waiting: false };
-  if (mode === "invite") {
+  // The operators are who approve the emails, so they need no approval of their own. The limit of one account
+  // and the free places still hold for them.
+  if (mode === "invite" && !p.config.operators.has(account.email.toLowerCase())) {
     const row = await p.control.signupRequest(account.email);
     if (!row?.approvedAt) return { refusal: "invite_only", waiting: !!row?.requestedAt };
   }
