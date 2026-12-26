@@ -10,7 +10,7 @@ import {
 } from "./types.ts";
 
 export interface PgDatabaseOptions {
-  /** Superuser, or a role that can create roles and databases. */
+  /** Superuser, or a role that can create roles and databases (CREATEROLE CREATEDB), as a managed Postgres gives. */
   adminUrl: string;
   /** Names the database and roles `<prefix>_<id>`. Workspaces use `ws`. */
   prefix?: string;
@@ -75,6 +75,10 @@ export class PgDatabasePlacement implements Placement {
         appPassword,
         limit,
       );
+      // On a managed Postgres (Neon's project owner, for one) the admin is not a superuser, and since Postgres 16 a
+      // role may only make a database for an owner whose role it can take. Making the admin a member of the owner
+      // role allows that and the drop later; a superuser needs none of it, and is not harmed by it.
+      await run("GRANT %I TO CURRENT_USER", n.owner);
       await run("CREATE DATABASE %I OWNER %I", n.database, n.owner);
       await run("REVOKE ALL ON DATABASE %I FROM PUBLIC", n.database);
       await run("GRANT CONNECT ON DATABASE %I TO %I", n.database, n.app);

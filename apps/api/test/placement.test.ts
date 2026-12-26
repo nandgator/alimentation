@@ -98,6 +98,29 @@ describe("creating and removing a workspace database", () => {
     }
   });
 
+  it("works through an admin that is not a superuser, as a managed Postgres's owner role is", async () => {
+    // Neon's project owner can create roles and databases and is no superuser; Postgres 16 and later then refuse a
+    // database for an owner the admin cannot take the role of.
+    const name = `managed_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const password = randomUUID();
+    const c = admin();
+    await c.connect();
+    try {
+      await c.query(`CREATE ROLE ${name} LOGIN CREATEROLE CREATEDB PASSWORD '${password}'`);
+      const url = new URL(ADMIN_URL);
+      url.username = name;
+      url.password = password;
+      const managed = new PgDatabasePlacement({ adminUrl: url.toString() });
+      const made = await managed.provision(randomUUID(), WORKSPACE_MIGRATIONS);
+      expect(await managed.exists(made.ref)).toBe(true);
+      await managed.destroy(made.ref);
+      expect(await managed.exists(made.ref)).toBe(false);
+    } finally {
+      await c.query(`DROP ROLE IF EXISTS ${name}`).catch(() => undefined);
+      await c.end();
+    }
+  });
+
   it("refuses an id that is not a UUID rather than inventing a name from it", async () => {
     await expect(placement.provision("not-a-uuid", WORKSPACE_MIGRATIONS)).rejects.toThrow(/UUID/);
     await expect(
