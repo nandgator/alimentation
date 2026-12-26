@@ -2,7 +2,7 @@ import { type ClaimDto, type LogEntryDto, monthStart } from "@alimentation/core"
 import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
-import { Money, PageSkeleton } from "@/components/app";
+import { LinePlaceholder, Money } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,7 +57,10 @@ export function NeedsYou() {
       </CardHeader>
       <CardContent>
         {loading ? (
-          <PageSkeleton loading variant="list" />
+          // The room of "Nothing waiting", the usual answer, so the cards under this one stay where they are.
+          <p className="flex h-5 items-center gap-2 text-sm">
+            <LinePlaceholder className="w-40" />
+          </p>
         ) : failed && nothing ? (
           <p className="text-sm text-muted-foreground">
             This could not be read just now.{" "}

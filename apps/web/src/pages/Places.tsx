@@ -3,7 +3,7 @@ import { LandmarkIcon, PlusIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Redirect, useSearch } from "wouter";
 import { api } from "@/api";
-import { EmptyState, Money, PageHeader, StatusBadge } from "@/components/app";
+import { EmptyState, LinePlaceholder, Money, PageHeader, StatusBadge } from "@/components/app";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,15 +61,7 @@ function useFigures(slugs: string[]): Found {
 
 /** What a kitchen would say on opening it, in a line: what is owed, what waits, what is not set up. */
 function Figures({ f }: { f: KitchenFigures | "failed" | undefined }) {
-  // A span drawn as the Skeleton is: the line sits in the row's description, a paragraph, which cannot hold a div.
-  if (f === undefined)
-    return (
-      <span
-        aria-hidden="true"
-        data-slot="skeleton"
-        className="block h-4 w-40 animate-pulse rounded-md bg-muted"
-      />
-    );
+  if (f === undefined) return <LinePlaceholder className="w-40" />;
   if (f === "failed")
     return <span className="text-muted-foreground">The figures could not be read just now.</span>;
   const h = f.headline;

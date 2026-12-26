@@ -50,6 +50,7 @@ export { SpecialFields } from "./SpecialFields";
 export { type Status, StatusBadge } from "./StatusBadge";
 export {
   FormSkeleton,
+  LinePlaceholder,
   ListSkeleton,
   PageSkeleton,
   StatsSkeleton,

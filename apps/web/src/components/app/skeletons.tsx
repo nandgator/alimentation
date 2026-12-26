@@ -115,3 +115,23 @@ export function PageSkeleton({
   // Within the grace delay the page is blank rather than a flash of text; once loaded, the content.
   return loading ? null : children;
 }
+
+/**
+ * A line of text still on its way, inside a card that is otherwise drawn: it takes the line's room at once, so
+ * nothing under it moves when the words arrive, and pulses only after the grace delay, as every skeleton does. A
+ * span, so it may sit in a paragraph or a list item. `className` gives its width.
+ */
+export function LinePlaceholder({ className }: { className?: string }) {
+  const show = useDelayedLoading(true);
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="skeleton"
+      className={cn(
+        "inline-block h-4 rounded-md align-middle",
+        show ? "animate-pulse bg-muted" : "bg-transparent",
+        className,
+      )}
+    />
+  );
+}
