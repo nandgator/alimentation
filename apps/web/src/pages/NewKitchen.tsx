@@ -29,12 +29,13 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
+import { useRead } from "@/hooks/use-read";
 import type { Capacity } from "../api.ts";
 import { browserRegion } from "../region.ts";
 import { useSession } from "../session.tsx";
 import { applyStarter, STARTERS } from "../starters.ts";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
-import { RadioCards, sayError, useLoad } from "./outside/parts.tsx";
+import { RadioCards, sayError } from "./outside/parts.tsx";
 import { WeekdayToggles } from "./workspace/setup/parts.tsx";
 
 /** Monday to Friday: what a new kitchen cooks on unless it says otherwise. */
@@ -508,7 +509,7 @@ function Form({ cap, moneyAllowed }: { cap: Capacity | null; moneyAllowed: boole
 /** `/app/new`: one column, one thing to do. What stops a new kitchen (a closed service, an invitation, a limit) is said instead of a form. */
 export function NewKitchen() {
   const { me } = useSession();
-  const cap = useLoad<Capacity>("/api/public/capacity");
+  const cap = useRead<Capacity>("/api/public/capacity");
   const refusal = me?.signup?.refusal ?? null;
   const dedicated = cap.data?.dedicated && !me?.operator;
   return (

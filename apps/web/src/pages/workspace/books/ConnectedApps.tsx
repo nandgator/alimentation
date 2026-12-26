@@ -10,7 +10,7 @@ import {
   WindIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { api, getJson } from "@/api";
+import { api } from "@/api";
 import {
   ConfirmAction,
   type DataColumn,
@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { useRead } from "@/hooks/use-read";
 import {
   type AppId,
   appsFor,
@@ -39,7 +40,7 @@ import { date } from "../../../format.ts";
 import { regionOfZone } from "../../../region.ts";
 import { useWorkspace } from "../context.tsx";
 import { ROLE_LABEL } from "../sections.ts";
-import { LoadProblem, Section, useLoad } from "./parts.tsx";
+import { LoadProblem, Section } from "./parts.tsx";
 
 interface ConnectedApp {
   id: string;
@@ -238,10 +239,7 @@ function ConnectPanel() {
 /** The apps a person has let into this kitchen, and a way to take one away; and how to connect another. */
 export function ConnectedApps() {
   const ws = useWorkspace();
-  const list = useLoad(
-    () => getJson<{ apps: ConnectedApp[] }>(`${ws.api}/connected-apps`),
-    [ws.api],
-  );
+  const list = useRead<{ apps: ConnectedApp[] }>(`${ws.api}/connected-apps`);
   const [ending, setEnding] = useState<ConnectedApp | null>(null);
   const apps = list.data?.apps ?? [];
   const columns: DataColumn<ConnectedApp>[] = [
@@ -298,7 +296,7 @@ export function ConnectedApps() {
           noun={{ one: "app", other: "apps" }}
           searchLabel="Search apps"
           searchable={apps.length > 8}
-          loading={list.loading && !list.data}
+          loading={list.loading}
           rowLabel={(a) => a.name}
           rowActions={(a) =>
             a.revokedAt ? (

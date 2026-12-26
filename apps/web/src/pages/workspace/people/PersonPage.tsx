@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { date, month, monthLong } from "@/format";
+import { useRead } from "@/hooks/use-read";
 import { useUrlState } from "@/hooks/use-url-state";
 import { describeEntry, onRequest, serviceName } from "../../../catalogue.ts";
 import { useWorkspace } from "../context.tsx";
@@ -42,7 +43,6 @@ import {
 import { usePersonDialogs } from "./PersonDialogs.tsx";
 import { RegularChangesCard, UsualPlate } from "./RegularChanges.tsx";
 import { accountLabel, accountStatus, RoleBadges, useEats } from "./shared.tsx";
-import { useFetch } from "./useFetch.ts";
 
 const isMoney = (s: StatementDto | MealStatementDto): s is StatementDto => "liveTotal" in s;
 
@@ -206,7 +206,7 @@ function Meals({ personId }: { personId: string }) {
   const ws = useWorkspace();
   const [m] = useUrlState("month", ws.boot.currentMonth);
   const last = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
-  const log = useFetch<LogEntryDto[]>(
+  const log = useRead<LogEntryDto[]>(
     `${ws.api}/log?from=${m}-01&to=${m}-${String(last).padStart(2, "0")}`,
   );
   const rows = useMemo(
@@ -245,7 +245,7 @@ function Meals({ personId }: { personId: string }) {
       {log.error ? (
         <Alert variant="destructive">
           <AlertDescription className="flex items-center justify-between gap-3">
-            {log.error}
+            {log.error.message}
             <Button type="button" size="sm" variant="outline" onClick={log.reload}>
               Try again
             </Button>
@@ -257,7 +257,7 @@ function Meals({ personId }: { personId: string }) {
         columns={columns}
         getRowId={(e) => e.id}
         caption="Meal entries"
-        loading={log.loading && !log.data}
+        loading={log.loading}
         initialSort={{ id: "date", desc: true }}
         empty={
           <EmptyState
@@ -276,7 +276,7 @@ function Meals({ personId }: { personId: string }) {
 
 function Payments({ personId }: { personId: string }) {
   const ws = useWorkspace();
-  const claims = useFetch<ClaimDto[]>(`${ws.api}/claims`);
+  const claims = useRead<ClaimDto[]>(`${ws.api}/claims`);
   const rows = useMemo(
     () => (claims.data ?? []).filter((c) => c.consumerId === personId),
     [claims.data, personId],
@@ -315,7 +315,7 @@ function Payments({ personId }: { personId: string }) {
       {claims.error ? (
         <Alert variant="destructive">
           <AlertDescription className="flex items-center justify-between gap-3">
-            {claims.error}
+            {claims.error.message}
             <Button type="button" size="sm" variant="outline" onClick={claims.reload}>
               Try again
             </Button>
@@ -328,7 +328,7 @@ function Payments({ personId }: { personId: string }) {
         getRowId={(c) => c.id}
         caption="Payments"
         searchable={false}
-        loading={claims.loading && !claims.data}
+        loading={claims.loading}
         initialSort={{ id: "paid", desc: true }}
         empty={
           <EmptyState

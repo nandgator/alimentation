@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useIsNarrow } from "@/hooks/use-media-query";
+import { useRead } from "@/hooks/use-read";
 import { api } from "../../../api.ts";
 import { everSeveral, itemName, serviceName } from "../../../catalogue.ts";
 import { ago, monthLong, plural } from "../../../format.ts";
@@ -31,7 +32,6 @@ import { sentence } from "../../../words.ts";
 import { dueOf, statusFor, weekdayDay } from "../bills/figures.ts";
 import { CardHeading } from "../bills/StatCard.tsx";
 import { StatementBody } from "../bills/StatementCard.tsx";
-import { useApi } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
 import { kindOf, pieces } from "../history/feed.ts";
 import { type ChoiceSource, useChoiceData } from "../meals/choiceData.ts";
@@ -667,7 +667,7 @@ const ABOUT_ME = new Set(["meal", "payment", "bill"]);
 /** The last three things that happened to the person's own meals, payments and bills, worded as History words them. */
 function Recent() {
   const ws = useWorkspace();
-  const res = useApi<{ events: HistoryEventDto[] }>(`${ws.api}/history?limit=30`);
+  const res = useRead<{ events: HistoryEventDto[] }>(`${ws.api}/history?limit=30`);
   const events = (res.data?.events ?? []).filter((e) => ABOUT_ME.has(kindOf(e.text))).slice(0, 3);
   return (
     <Card aria-labelledby="recent-title">

@@ -9,8 +9,8 @@ import {
 } from "@alimentation/core";
 import { useMemo } from "react";
 import { Money } from "@/components/app";
+import { useRead } from "@/hooks/use-read";
 import { useWorkspace } from "../context.tsx";
-import { useApi } from "./useApi.ts";
 
 /**
  * What the kitchen has billed and collected so far this financial year (WP-L): from the first month of the year the
@@ -29,7 +29,7 @@ export function YearToDate() {
     for (let m = from; m <= boot.currentMonth; m = addMonths(m, 1)) out.push(m);
     return out;
   }, [year, fyStartMonth, boot.months, boot.currentMonth]);
-  const res = useApi<(StatementDto | MealStatementDto)[]>(
+  const res = useRead<(StatementDto | MealStatementDto)[]>(
     ws.money && boot.menu && boot.rateCard
       ? `${ws.api}/statements?months=${months.join(",")}`
       : null,

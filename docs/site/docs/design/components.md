@@ -234,9 +234,12 @@ more, brings the open tab (or the pressed chip) into view, and each tab is 44px 
 Today's day chips are a `ScrollStrip` too, and share a line with the meal tabs from a 42rem column,
 and so are People's filter chips, which stop at the export button. A page with nothing to show uses
 an `EmptyState`: an icon, one sentence, and the action that fills it; on a phone it is compact (no
-minimum height, 32px above and below), so its action is on the first screen. While data is on its
-way a page shows a skeleton of its own layout, after 150ms and for at least 300ms, never the text
-_Loading…_. A refused page, a missing page and a kitchen the person is not in all use
+minimum height, 32px above and below), so its action is on the first screen. Every screen reads
+through `useRead`, which keeps the last answer to each read for the life of the page: a screen
+opened again is drawn from it at once, in its final layout, and read again behind it. Only the first
+visit waits, and while data is on its way it shows a skeleton of its own layout, after 150ms and for
+at least 300ms, never the text _Loading…_. The answers are kept under the role they were read as and
+are dropped on sign-out. A refused page, a missing page and a kitchen the person is not in all use
 `NotAvailable`, with a reason and a way home.
 
 ## Theme choice

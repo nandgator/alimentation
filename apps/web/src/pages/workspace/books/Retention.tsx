@@ -2,7 +2,7 @@ import { describeCut, financialYearLabel, financialYearOf } from "@alimentation/
 import { ArchiveIcon, CircleCheckIcon, LockIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { z } from "zod";
-import { getJson, postFile, postForFile, postJson } from "@/api";
+import { postFile, postForFile, postJson } from "@/api";
 import {
   AppForm,
   ConfirmAction,
@@ -28,6 +28,7 @@ import {
 import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
 import { count, formatLocale, plural } from "@/format";
+import { useRead } from "@/hooks/use-read";
 import {
   blockerWords,
   bytesWords,
@@ -36,7 +37,7 @@ import {
   stepOf,
 } from "../../../retention.ts";
 import { useWorkspace } from "../context.tsx";
-import { ActionProblem, LoadProblem, Section, saveBlob, useLoad, useRun } from "./parts.tsx";
+import { ActionProblem, LoadProblem, Section, saveBlob, useRun } from "./parts.tsx";
 
 interface Applied {
   throughMonth: string;
@@ -467,7 +468,7 @@ function Apply({
 
 export function Retention() {
   const ws = useWorkspace();
-  const res = useLoad(() => getJson<Status>(`${ws.api}/retention`), [ws.api]);
+  const res = useRead<Status>(`${ws.api}/retention`);
   const [done, setDone] = useState<{ applied: Applied; arrears: number } | null>(null);
   const status = res.data;
   const step = stepOf(status?.offer ?? null);
@@ -489,7 +490,7 @@ export function Retention() {
         }
       />
       <LoadProblem error={res.error} onRetry={res.reload} />
-      <PageSkeleton loading={res.loading && !status && !res.error} variant="list">
+      <PageSkeleton loading={res.loading} variant="list">
         <div className="flex flex-col gap-6">
           {done ? <Done done={done.applied} arrears={done.arrears} /> : null}
           {status && !done ? (

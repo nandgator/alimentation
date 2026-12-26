@@ -11,7 +11,6 @@ import {
 import { PencilIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
-import { getJson } from "@/api";
 import { EmptyState, PageSkeleton } from "@/components/app";
 import {
   Accordion,
@@ -30,12 +29,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useIsNarrow } from "@/hooks/use-media-query";
+import { useRead } from "@/hooks/use-read";
 import { inOrder, itemName, liveOn, serviceName } from "../../../../catalogue.ts";
 import { date } from "../../../../format.ts";
 import { useWorkspace } from "../../context.tsx";
 import { MenuForm } from "../MenuForm.tsx";
 import { LoadError, Section } from "../parts.tsx";
-import { useLoad } from "../use-load.ts";
 
 /** One menu as it was set: a table on a wide screen, a day by day list on a phone. */
 function MenuView({ menu, working }: { menu: MenuVersion; working: readonly Weekday[] }) {
@@ -109,13 +108,9 @@ function MenuView({ menu, working }: { menu: MenuVersion; working: readonly Week
 /** The menus of a kitchen, newest first. Every kitchen has them, whether or not it tracks money. */
 export function MenuTab() {
   const ws = useWorkspace();
-  const menus = useLoad(() => getJson<MenuVersion[]>(`${ws.api}/menus`), ws.api);
-  const pols = useLoad(
-    () =>
-      getJson<{ effectiveFrom: string; billingFrom: string; doc: PolicyView }[]>(
-        `${ws.api}/policies`,
-      ),
-    ws.api,
+  const menus = useRead<MenuVersion[]>(`${ws.api}/menus`);
+  const pols = useRead<{ effectiveFrom: string; billingFrom: string; doc: PolicyView }[]>(
+    `${ws.api}/policies`,
   );
   const [open, setOpen] = useState(false);
   // The menu being edited: it keeps its date, and what is saved takes its place while its month is open.
@@ -131,7 +126,7 @@ export function MenuTab() {
   const hasMeal = liveOn(ws.boot.catalogue, ws.boot.today).some((i) => i.kind === "meal");
   const canMake = hasService && hasMeal;
   const [newest, ...older] = list;
-  const loading = menus.loading && !menus.data;
+  const loading = menus.loading;
   return (
     <div className="flex flex-col gap-4">
       <LoadError

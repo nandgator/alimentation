@@ -9,7 +9,7 @@ import {
 } from "@alimentation/core";
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { getJson, postJson } from "@/api";
+import { postJson } from "@/api";
 import { CountInput, FormField, toast, useAppForm } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +22,7 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useRead } from "@/hooks/use-read";
 import { date } from "../../../../format.ts";
 import { useWorkspace } from "../../context.tsx";
 import {
@@ -46,7 +47,6 @@ import {
   rulesFields,
   rulesProblems,
 } from "../rulesForm.ts";
-import { useLoad } from "../use-load.ts";
 
 const rulesSchema = (money: boolean) =>
   z
@@ -362,12 +362,8 @@ function RulesForm({
 /** The rules each month follows. A kitchen that does not track money is not shown the money rules. */
 export function RulesTab() {
   const ws = useWorkspace();
-  const pols = useLoad(
-    () =>
-      getJson<{ effectiveFrom: string; billingFrom: string; doc: PolicyView }[]>(
-        `${ws.api}/policies`,
-      ),
-    ws.api,
+  const pols = useRead<{ effectiveFrom: string; billingFrom: string; doc: PolicyView }[]>(
+    `${ws.api}/policies`,
   );
   const [open, setOpen] = useState(false);
   const newest = pols.data?.length ? must(pols.data[pols.data.length - 1]) : null;

@@ -3,7 +3,7 @@ import { ArchiveIcon, CircleCheckIcon, DownloadIcon, TriangleAlertIcon } from "l
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { z } from "zod";
-import { getJson, postJson } from "@/api";
+import { postJson } from "@/api";
 import {
   AppForm,
   ConfirmAction,
@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { count, date } from "@/format";
+import { useRead } from "@/hooks/use-read";
 import { forgetKitchen } from "@/pwa";
 import { bytesWords, monthWords, type Retention } from "../../../retention.ts";
 import { useSession } from "../../../session.tsx";
@@ -29,7 +30,7 @@ import { useWorkspace } from "../context.tsx";
 import { HeadOffice } from "../HeadOffice.tsx";
 import { AgentKeys } from "./AgentKeys.tsx";
 import { ConnectedApps } from "./ConnectedApps.tsx";
-import { ActionProblem, Section, saveBlob, useLoad, useRun } from "./parts.tsx";
+import { ActionProblem, Section, saveBlob, useRun } from "./parts.tsx";
 
 interface Preview {
   ok: boolean;
@@ -150,10 +151,7 @@ function ArchiveBanner() {
   const ws = useWorkspace();
   const state = ws.boot.meter?.state;
   const near = state === "WATCH" || state === "ASK" || state === "OVER";
-  const res = useLoad(
-    () => (near ? getJson<Retention>(`${ws.api}/retention`) : Promise.resolve(null)),
-    [ws.api, near],
-  );
+  const res = useRead<Retention>(near ? `${ws.api}/retention` : null);
   const r = res.data;
   if (!near || !r?.eligibleThrough) return null;
   return (

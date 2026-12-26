@@ -24,6 +24,8 @@ let actingAs: string | null = null;
 export const setActingAs = (role: string | null) => {
   actingAs = role;
 };
+/** The role reads are sent as now: an answer is kept under it, since another role may be told something else. */
+export const actingAsNow = () => actingAs;
 
 /**
  * Where a save's answer about the kitchen goes. A save made to this kitchen asks (`x-want-patch`) for the kitchen

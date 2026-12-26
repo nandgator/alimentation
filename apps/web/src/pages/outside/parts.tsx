@@ -1,6 +1,5 @@
 import { CheckIcon, CircleAlertIcon, CopyIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiFailure, getJson } from "@/api";
+import { useState } from "react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,54 +14,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
-export interface Loaded<T> {
-  data: T | undefined;
-  error: ApiFailure | null;
-  /** The first read, with nothing yet to show. */
-  loading: boolean;
-  reload: () => void;
-}
-
-/** Reads one address and keeps the last answer on screen while it reads again or when a read fails. */
-export function useLoad<T>(path: string | null): Loaded<T> {
-  const [state, setState] = useState<{ data?: T; error: ApiFailure | null; busy: boolean }>({
-    error: null,
-    busy: path !== null,
-  });
-  const seq = useRef(0);
-  const [tick, setTick] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `tick` is the reload
-  useEffect(() => {
-    if (path === null) return;
-    const mine = ++seq.current;
-    setState((s) => ({ ...s, busy: true }));
-    getJson<T>(path).then(
-      (data) => mine === seq.current && setState({ data, error: null, busy: false }),
-      (e) =>
-        mine === seq.current &&
-        setState((s) => ({
-          ...s,
-          error: e instanceof ApiFailure ? e : new ApiFailure(0, "error", String(e)),
-          busy: false,
-        })),
-    );
-  }, [path, tick]);
-  const reload = useCallback(() => setTick((t) => t + 1), []);
-  return {
-    data: state.data,
-    error: state.error,
-    loading: state.busy && state.data === undefined,
-    reload,
-  };
-}
-
 /** A failed read: what the server said, and a way to try again. The data already on screen stays. */
 export function LoadProblem({
   error,
   onRetry,
   title = "That could not be read",
 }: {
-  error: Error | null;
+  error: Error | null | undefined;
   onRetry?: () => void;
   title?: string;
 }) {

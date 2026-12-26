@@ -2,9 +2,9 @@ import type { BootstrapDto, Role } from "@alimentation/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation, useParams, useSearch } from "wouter";
+import { useRead } from "@/hooks/use-read";
 import { api, onKitchenPatch, setActingAs } from "../api.ts";
 import { useMedia } from "../home/motion.tsx";
-import { useLoad } from "../hooks/use-load.ts";
 import { KitchenTitle } from "../hooks/use-page-title.ts";
 import { ALL_KITCHENS } from "../kitchens.ts";
 import { type Workspace, WorkspaceProvider } from "../pages/workspace/context.tsx";
@@ -131,11 +131,13 @@ function Kitchen({ slug }: { slug: string }) {
   const search = useSearch();
   const [as, setAs] = useState<Role | null>(() => startRole(slug, search));
   useEffect(() => () => setActingAs(null), []);
-  const res = useLoad(async () => {
-    setActingAs(as);
+  // Every read from here on is sent as this role, and kept under it: set before the kitchen is read, so the
+  // kitchen's own read is kept under it too. A kitchen opened again is drawn from its last answer at once.
+  setActingAs(as);
+  const res = useRead(`/api/w/${slug}/bootstrap`, async () => {
     const r = await api.get<BootstrapDto>(`/api/w/${slug}/bootstrap`);
     return { ...r, as };
-  }, [slug, as]);
+  });
   const reload = res.reload;
 
   // A save answers with the kitchen as it now stands (see `onKitchenPatch`): it is laid over what was loaded, and
@@ -146,8 +148,8 @@ function Kitchen({ slug }: { slug: string }) {
   );
   const loaded = useRef(res.data);
   loaded.current = res.data;
-  const loading = useRef(res.loading);
-  loading.current = res.loading;
+  const loading = useRef(res.loading || res.refreshing);
+  loading.current = res.loading || res.refreshing;
   useEffect(
     () =>
       onKitchenPatch(
@@ -207,7 +209,7 @@ function Kitchen({ slug }: { slug: string }) {
       slug={slug}
       boot={boot ?? res.data.data}
       fromDevice={res.data.fromDevice}
-      refreshing={res.loading}
+      refreshing={res.refreshing}
       reload={reload}
       setAs={setAs}
     />

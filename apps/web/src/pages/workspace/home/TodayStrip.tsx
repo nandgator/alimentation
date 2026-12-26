@@ -4,10 +4,10 @@ import { Link } from "wouter";
 import { PageSkeleton } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Read } from "@/hooks/use-read";
 import { headcountWords } from "../../../words.ts";
 import { weekdayDay } from "../bills/figures.ts";
 import { CardHeading } from "../bills/StatCard.tsx";
-import type { Fetched } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
 import { type DaySlot, daySlots } from "./today.ts";
 
@@ -40,7 +40,7 @@ function SlotLine({ slot }: { slot: DaySlot }) {
 }
 
 /** Today's menu and the headcount of each meal, with the way to Today. */
-export function TodayStrip({ log }: { log: Fetched<LogEntryDto[]> }) {
+export function TodayStrip({ log }: { log: Read<LogEntryDto[]> }) {
   const ws = useWorkspace();
   const { boot } = ws;
   const slots = daySlots(boot, boot.today, log.data ?? []);

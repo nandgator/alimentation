@@ -1,7 +1,7 @@
 import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { api, getJson, postJson } from "@/api";
+import { api, postJson } from "@/api";
 import {
   AppForm,
   ConfirmAction,
@@ -22,8 +22,9 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { date } from "@/format";
+import { useRead } from "@/hooks/use-read";
 import { useWorkspace } from "../context.tsx";
-import { LoadProblem, Section, useLoad } from "./parts.tsx";
+import { LoadProblem, Section } from "./parts.tsx";
 
 interface Key {
   id: string;
@@ -179,7 +180,7 @@ function NewKey({
  */
 export function AgentKeys() {
   const ws = useWorkspace();
-  const list = useLoad(() => getJson<{ keys: Key[] }>(`${ws.api}/agents`), [ws.api]);
+  const list = useRead<{ keys: Key[] }>(`${ws.api}/agents`);
   const [making, setMaking] = useState(false);
   const [fresh, setFresh] = useState<{ name: string; token: string } | null>(null);
   const [ending, setEnding] = useState<Key | null>(null);
@@ -253,7 +254,7 @@ export function AgentKeys() {
         noun={{ one: "key", other: "keys" }}
         searchLabel="Search keys"
         searchable={keys.length > 8}
-        loading={list.loading && !list.data}
+        loading={list.loading}
         rowLabel={(k) => k.name}
         rowActions={(k) =>
           isEnded(k) ? (

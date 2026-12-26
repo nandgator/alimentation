@@ -26,11 +26,12 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlState } from "@/hooks";
+import { useRead } from "@/hooks/use-read";
 import { count } from "../format.ts";
 import { forgetKitchen } from "../pwa.ts";
 import { useSession } from "../session.tsx";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
-import { LoadProblem, useLoad } from "./outside/parts.tsx";
+import { LoadProblem } from "./outside/parts.tsx";
 import { ActionProblem, useRun } from "./workspace/books/parts.tsx";
 
 interface Limits {
@@ -159,7 +160,7 @@ const emailSchema = z.object({
 });
 
 function Signups({ mode, onChange }: { mode: string; onChange: () => void }) {
-  const list = useLoad<{ requests: Signup[] }>("/api/platform/signups");
+  const list = useRead<{ requests: Signup[] }>("/api/platform/signups");
   const approving = useRun();
   const form = useAppForm(emailSchema, { email: "" });
   const approve = async (email: string) => {
@@ -579,7 +580,7 @@ interface OrganisationRow {
 
 /** Every organisation on the service, as counts and no names of people, with a way to end one. */
 function OrganisationsTab() {
-  const list = useLoad<{ organisations: OrganisationRow[] }>("/api/platform/organisations");
+  const list = useRead<{ organisations: OrganisationRow[] }>("/api/platform/organisations");
   const [ending, setEnding] = useState<OrganisationRow | null>(null);
   return (
     <>
@@ -698,7 +699,7 @@ function housekeepingWords(r: Record<string, unknown>): { done: string; problems
 
 export function Operator() {
   const { me } = useSession();
-  const list = useLoad<Listing>(me?.operator ? "/api/platform/workspaces" : null);
+  const list = useRead<Listing>(me?.operator ? "/api/platform/workspaces" : null);
   const housekeeping = useRun();
   const [tab, setTab] = useUrlState("tab", "kitchens");
   return (

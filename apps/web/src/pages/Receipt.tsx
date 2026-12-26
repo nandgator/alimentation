@@ -3,11 +3,11 @@ import { Link, useParams } from "wouter";
 import { NotAvailable, PageHeader, PageSkeleton, toast } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useRead } from "@/hooks/use-read";
 import { sentence } from "../words.ts";
 import { OutsideLayout } from "./outside/Layout.tsx";
 import { LoadProblem } from "./outside/parts.tsx";
 import { StatementFrame } from "./workspace/bills/StatementCard.tsx";
-import { useApi } from "./workspace/bills/useApi.ts";
 
 interface Receipt {
   workspaceId: string;
@@ -87,7 +87,7 @@ function Counts({ rows }: { rows: Record<string, number> }) {
  */
 export function ReceiptPage() {
   const { id = "" } = useParams();
-  const r = useApi<Receipt>(`/api/receipts/${encodeURIComponent(id)}`);
+  const r = useRead<Receipt>(`/api/receipts/${encodeURIComponent(id)}`);
   const data = r.data;
   if (r.error?.status === 404 && !data)
     return (

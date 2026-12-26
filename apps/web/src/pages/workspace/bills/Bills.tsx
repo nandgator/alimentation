@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsNarrow } from "@/hooks/use-media-query";
+import { useRead } from "@/hooks/use-read";
 import { useMonthParam } from "@/hooks/use-url-state";
 import { money } from "../../../format.ts";
 import { setupChecklist } from "../../../setup.ts";
@@ -44,7 +45,6 @@ import {
 } from "./figures.ts";
 import { MonthlyChart } from "./MonthlyChart.tsx";
 import { StatementActions, StatementBadges, StatementBody } from "./StatementCard.tsx";
-import { useApi } from "./useApi.ts";
 import { YearToDate } from "./YearToDate.tsx";
 
 /** The balance of a person as the table shows it: what they owe, or the credit they hold. */
@@ -76,7 +76,7 @@ function useBillStatements(month: string) {
   const first = boot.months[0] ?? boot.currentMonth;
   const range = useMemo(() => chartMonths(month, first), [month, first]);
   const billable = Boolean(boot.menu && boot.rateCard);
-  const res = useApi<(StatementDto | MealStatementDto)[]>(
+  const res = useRead<(StatementDto | MealStatementDto)[]>(
     billable ? `${ws.api}/statements?months=${range.join(",")}` : null,
   );
   const all = useMemo(() => (res.data ?? []).filter(isMoneyStatement), [res.data]);

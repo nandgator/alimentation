@@ -7,7 +7,7 @@ import {
 } from "@alimentation/core";
 import { ClockIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
 import { useState } from "react";
-import { api, getJson, postJson } from "@/api";
+import { api, postJson } from "@/api";
 import {
   EmptyState,
   PageHeader,
@@ -27,13 +27,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
+import { useRead } from "@/hooks/use-read";
 import { cn } from "@/lib/utils";
 import { type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
 import type { PlateRule } from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
 import { fullDay, relativeDay } from "../today/days.ts";
 import { LoadError } from "../today/LoadError.tsx";
-import { useFetch } from "../today/useFetch.ts";
 import { byDay, entryTitle, lateWords } from "./entries.ts";
 import { INTENT_COPY, intentOfEntry } from "./intents.ts";
 import { LogDialog } from "./LogDialog.tsx";
@@ -71,9 +71,7 @@ export function LogPage() {
 
   const from = monthStart(addMonths(boot.currentMonth, -1));
   const to = monthEnd(addMonths(boot.currentMonth, 1));
-  const list = useFetch(`log:${from}:${to}`, () =>
-    getJson<LogEntryDto[]>(`${ws.api}/log?from=${from}&to=${to}`),
-  );
+  const list = useRead<LogEntryDto[]>(`${ws.api}/log?from=${from}&to=${to}`);
   const { mutate, reload } = list;
   const asks = useAsks(reload);
   const waiting = boot.requests.filter((r) => r.status === "pending").length;

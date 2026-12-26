@@ -1,7 +1,7 @@
 import { grantableActions, type Role } from "@alimentation/core";
 import { ChevronDownIcon, PlugZapIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { ApiFailure, getJson, postJson } from "@/api";
+import { ApiFailure, postJson } from "@/api";
 import { ChoiceCard, PageHeader } from "@/components/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useLoad } from "../hooks/use-load.ts";
+import { useRead } from "@/hooks/use-read";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
 import { ROLE_LABEL } from "./workspace/sections.ts";
 
@@ -145,17 +145,14 @@ function Asking() {
     }
     return r;
   }, [query]);
-  const load = useLoad(
-    () => getJson<Consent>(`/api/oauth/consent?${new URLSearchParams(request)}`),
-    [request],
-  );
+  const load = useRead<Consent>(`/api/oauth/consent?${new URLSearchParams(request)}`);
   const [slug, setSlug] = useState<string | null>(null);
   const [roleChoice, setRoleChoice] = useState<Role | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  if (load.loading && !load.data)
+  if (load.loading)
     return (
       <div className="flex w-full flex-col gap-4">
         <Skeleton className="h-8 w-2/3" />

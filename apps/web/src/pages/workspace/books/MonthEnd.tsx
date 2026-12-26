@@ -10,7 +10,7 @@ import {
 import { CircleCheckIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
-import { api, getJson, postJson } from "@/api";
+import { api, postJson } from "@/api";
 import {
   ConfirmAction,
   type DataColumn,
@@ -27,9 +27,10 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { money, monthLong, plural } from "@/format";
+import { useRead } from "@/hooks/use-read";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
-import { LoadProblem, refusalWords, useLoad } from "./parts.tsx";
+import { LoadProblem, refusalWords } from "./parts.tsx";
 
 type Row = StatementDto | MealStatementDto;
 
@@ -88,13 +89,7 @@ export function CloseMonths() {
   const selected = MONTH.test(asked) ? asked : (closable.at(-1) ?? boot.currentMonth);
   // What is ready to close: with prices for a kitchen that tracks money, with a menu for one that does not.
   const ready = ws.money ? !!boot.rateCard : !!boot.menu;
-  const res = useLoad(
-    () =>
-      ready
-        ? getJson<Row[]>(`${ws.api}/statements?months=${selected}`)
-        : Promise.resolve([] as Row[]),
-    [ws.api, selected, ready],
-  );
+  const res = useRead<Row[]>(ready ? `${ws.api}/statements?months=${selected}` : null);
   const rows = res.data ?? [];
   const open = rows.filter((s) => !s.closed);
   const claims = rows.filter((s) => isMoneyStatement(s) && s.claimedPending > 0).length;
@@ -243,7 +238,7 @@ export function CloseMonths() {
           }
         />
       ) : (
-        <PageSkeleton loading={res.loading && !res.data} variant="table">
+        <PageSkeleton loading={res.loading} variant="table">
           <div className="flex flex-col gap-6">
             <Card role="region" aria-label={`${word} checklist`}>
               <CardContent>

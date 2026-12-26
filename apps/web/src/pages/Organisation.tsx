@@ -36,11 +36,12 @@ import {
 } from "@/components/ui/item";
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlState } from "@/hooks";
+import { useRead } from "@/hooks/use-read";
 import { month as monthLabel, plural } from "../format.ts";
 import { sumOrganisation } from "../kitchens.ts";
 import { useSession } from "../session.tsx";
 import { OutsideLayout, SignedIn } from "./outside/Layout.tsx";
-import { CopyField, LoadProblem, useLoad } from "./outside/parts.tsx";
+import { CopyField, LoadProblem } from "./outside/parts.tsx";
 import { StatCard } from "./workspace/bills/StatCard.tsx";
 import { ActionProblem, useRun } from "./workspace/books/parts.tsx";
 
@@ -502,7 +503,7 @@ function EndOrganisation({ data }: { data: OrganisationDto }) {
 
 export function Organisation() {
   const { id = "" } = useParams();
-  const org = useLoad<OrganisationDto>(`/api/organisations/${id}`);
+  const org = useRead<OrganisationDto>(`/api/organisations/${id}`);
   const [tab, setTab] = useUrlState("tab", "kitchens");
   const notFound = org.error instanceof ApiFailure && org.error.status === 404 && !org.data;
   return (

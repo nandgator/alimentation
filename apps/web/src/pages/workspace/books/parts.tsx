@@ -5,11 +5,9 @@ import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/
 import { archivedWords } from "../../../retention.ts";
 
 /**
- * The few pieces the five Books screens share: a loader that keeps what it has while it fetches again, the words
- * for a refusal, an inline error with "Try again", and a card with a real heading.
+ * The few pieces the five Books screens share: the words for a refusal, an inline error with "Try again", and a
+ * card with a real heading. They read with `useRead`, as every screen does.
  */
-
-export { useLoad } from "../../../hooks/use-load.ts";
 
 /** What a refusal says, in words meant to be read: a handed-over month is explained, nothing is a code. */
 export const refusalWords = (e: unknown): string =>

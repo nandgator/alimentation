@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { api, getJson, type Me, onSignedOut } from "./api.ts";
+import { forgetReads } from "./hooks/use-read.ts";
 import { forgetThisDevice } from "./pwa.ts";
 
 interface Session {
@@ -42,8 +43,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const answer = next;
     setMe((prev) => {
       // A different person on the same device must not meet the last one's saved statements.
-      if (prev?.account && answer.account && prev.account.id !== answer.account.id)
+      if (prev?.account && answer.account && prev.account.id !== answer.account.id) {
+        forgetReads();
         void forgetThisDevice();
+      }
+      // Signed out (the session ended): what was read for them goes with them.
+      if (prev?.account && !answer.account) forgetReads();
       return answer;
     });
     return answer;
@@ -60,6 +65,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       await api.post("/auth/logout");
     } finally {
+      forgetReads();
       await forgetThisDevice();
       setMe(await getJson<Me>("/api/me").catch(() => null));
     }

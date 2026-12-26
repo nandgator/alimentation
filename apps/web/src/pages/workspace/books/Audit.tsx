@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/table";
 import { date } from "@/format";
 import { useIsNarrow } from "@/hooks/use-media-query";
+import { useRead } from "@/hooks/use-read";
 import { useUrlState } from "@/hooks/use-url-state";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "../context.tsx";
@@ -51,7 +52,7 @@ import {
   SYSTEM,
   timeWords,
 } from "./auditWords.ts";
-import { LoadProblem, useLoad } from "./parts.tsx";
+import { LoadProblem } from "./parts.tsx";
 
 /** How many the page asks the server for at a time: the most it gives. */
 const FETCH = 500;
@@ -169,14 +170,15 @@ export function Audit() {
   const [before, setBefore] = useState<number | null>(null);
   const [seen, setSeen] = useState<AuditEntry[]>([]);
   const [lastBatch, setLastBatch] = useState(0);
-  const res = useLoad(async () => {
-    const rows = await getJson<AuditEntry[]>(
-      `${ws.api}/audit?limit=${FETCH}${before ? `&before=${before}` : ""}`,
-    );
+  const batch = `${ws.api}/audit?limit=${FETCH}${before ? `&before=${before}` : ""}`;
+  const res = useRead<AuditEntry[]>(batch, async () => {
+    const rows = await getJson<AuditEntry[]>(batch);
     setSeen((prev) => (before ? [...prev, ...rows] : rows));
     setLastBatch(rows.length);
     return rows;
-  }, [ws.api, before]);
+  });
+  // The list is built as each page lands, so what counts here is whether a read is on its way.
+  const reading = res.loading || res.refreshing;
   const more = lastBatch === FETCH;
 
   // A person who holds several roles is named with the one they had on: "Priya (as Cook)".
@@ -302,8 +304,8 @@ export function Audit() {
         description="Every change, who made it and when. Names and notes appear as “(encrypted)”: the trail itself holds no readable details."
       />
       <LoadProblem error={res.error} onRetry={res.reload} />
-      <PageSkeleton loading={res.loading && seen.length === 0 && !res.error} variant="table">
-        {seen.length === 0 && !res.loading ? (
+      <PageSkeleton loading={reading && seen.length === 0 && !res.error} variant="table">
+        {seen.length === 0 && !reading ? (
           <EmptyState
             title="Nothing has been recorded yet"
             description="Every change made in this kitchen shows here, with who made it."
@@ -499,7 +501,7 @@ export function Audit() {
                   <Button
                     type="button"
                     variant="outline"
-                    loading={res.loading}
+                    loading={reading}
                     loadingText="Loading…"
                     onClick={() => setBefore(seen.at(-1)?.id ?? null)}
                   >

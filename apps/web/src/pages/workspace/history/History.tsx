@@ -21,11 +21,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
+import { useRead } from "@/hooks/use-read";
 import { type MealKind, mealKindOfText } from "../../../words.ts";
 import { useWorkspace } from "../context.tsx";
 import { fullDay, relativeDay } from "../today/days.ts";
 import { LoadError } from "../today/LoadError.tsx";
-import { useFetch } from "../today/useFetch.ts";
 import {
   cookNote,
   FILTER_KIND,
@@ -85,7 +85,7 @@ export function History() {
   ];
   const filter = (filters.find((f) => f.value === filterParam)?.value ?? "all") as Filter;
 
-  const first = useFetch("history", () => getJson<Page>(`${ws.api}/history?limit=${PAGE}`));
+  const first = useRead<Page>(`${ws.api}/history?limit=${PAGE}`);
   const [more, setMore] = useState<Page | null>(null);
   const [ahead, setAhead] = useState<{ from: number; page: Page } | null>(null);
   const [busy, setBusy] = useState(false);

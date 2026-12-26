@@ -3,18 +3,18 @@ import { Link, useParams } from "wouter";
 import { EmptyState, NotAvailable, PageHeader, PageSkeleton } from "@/components/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useRead } from "@/hooks/use-read";
 import { useMonthParam } from "@/hooks/use-url-state";
 import { refusalWords } from "../books/parts.tsx";
 import { useWorkspace } from "../context.tsx";
 import { monthShort, validMonth } from "./figures.ts";
 import { StatementCard } from "./StatementCard.tsx";
-import { useApi } from "./useApi.ts";
 
 function StatementPage({ personId }: { personId: string }) {
   const ws = useWorkspace();
   const [rawMonth] = useMonthParam(ws.boot.currentMonth);
   const month = validMonth(rawMonth, ws.boot.currentMonth);
-  const res = useApi<(StatementDto | MealStatementDto)[]>(
+  const res = useRead<(StatementDto | MealStatementDto)[]>(
     `${ws.api}/statements?months=${month}&person=${encodeURIComponent(personId)}`,
   );
   const one = (res.data ?? []).filter(isMoneyStatement).find((s) => s.personId === personId);

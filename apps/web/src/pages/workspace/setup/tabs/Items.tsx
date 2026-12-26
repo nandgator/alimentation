@@ -9,7 +9,7 @@ import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Controller } from "react-hook-form";
 import { z } from "zod";
-import { api, getJson, postJson } from "@/api";
+import { api, postJson } from "@/api";
 import {
   ChoiceCard,
   CountInput,
@@ -40,6 +40,7 @@ import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
+import { useRead } from "@/hooks/use-read";
 import { inOrder, retiredBy, serviceNames, standing } from "../../../../catalogue.ts";
 import { date, money } from "../../../../format.ts";
 import { DEFAULT_NEW } from "../../../../plates.ts";
@@ -55,7 +56,6 @@ import {
   Section,
 } from "../parts.tsx";
 import { type RetirePlan, retirePlan, retireWords } from "../retirePlan.ts";
-import { useLoad } from "../use-load.ts";
 
 type Target =
   | { what: "service"; row: Service }
@@ -717,7 +717,7 @@ function Retire({
 export function ItemsTab() {
   const ws = useWorkspace();
   const { boot } = ws;
-  const items = useLoad(() => getJson<CatalogueItemDto[]>(`${ws.api}/catalogue`), ws.api);
+  const items = useRead<CatalogueItemDto[]>(`${ws.api}/catalogue`);
   const [adding, setAdding] = useState<"service" | "item" | "diet" | null>(null);
   const [edit, setEdit] = useState<Target | null>(null);
   // A retired service or item (or one about to be) comes back as it was: the name is reserved for it, so this is the

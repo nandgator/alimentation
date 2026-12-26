@@ -21,6 +21,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { money, monthLong } from "@/format";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useRead } from "@/hooks/use-read";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
 import { ClaimsTable } from "./ClaimsTable.tsx";
@@ -35,7 +36,6 @@ import {
 } from "./claims.ts";
 import { DecideDialog, type DecideMode } from "./DecideDialog.tsx";
 import { PayDialog } from "./PayDialog.tsx";
-import { useClaims } from "./useClaims.ts";
 
 /** What an empty tab says: each one its own sentence. */
 const EMPTY_NOTE: Record<TabValue, string> = {
@@ -86,7 +86,7 @@ export function Payments() {
 
 function PaymentsScreen() {
   const ws = useWorkspace();
-  const claims = useClaims(ws.api);
+  const claims = useRead<ClaimDto[]>(`${ws.api}/claims`);
   const consumer = ws.role === "consumer";
   // Only the cook decides, and the admin can reverse a decision. An admin who is also the cook decides here too:
   // the server wants the cook's hat for it, which each decision request puts on.
@@ -254,7 +254,7 @@ function PaymentsScreen() {
           </CardContent>
         </Card>
         <h2 className="mb-2 text-lg font-semibold">Your payments</h2>
-        <PageSkeleton loading={claims.loading && !claims.data} variant="table">
+        <PageSkeleton loading={claims.loading} variant="table">
           {claims.error && !claims.data ? null : (
             <ClaimsTable
               claims={mine}
@@ -319,7 +319,7 @@ function PaymentsScreen() {
       ) : null}
       {TABS.map((t) => (
         <TabsContent key={t.value} value={t.value} className="flex flex-col gap-3">
-          <PageSkeleton loading={claims.loading && !claims.data} variant="table">
+          <PageSkeleton loading={claims.loading} variant="table">
             {claims.error && !claims.data ? null : (
               <ClaimsTable
                 claims={list.filter((c) => inTab(t.value, c))}

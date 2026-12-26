@@ -6,10 +6,10 @@ import { Money, PageSkeleton } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRead } from "@/hooks/use-read";
 import { plural } from "../../../format.ts";
 import { monthShort } from "../bills/figures.ts";
 import { CardHeading } from "../bills/StatCard.tsx";
-import { useApi } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
 
 /** One row: what waits, and the way to it. */
@@ -32,8 +32,8 @@ export function NeedsYou() {
   const ws = useWorkspace();
   const { boot } = ws;
   const from = monthStart(boot.currentMonth);
-  const claims = useApi<ClaimDto[]>(ws.money ? `${ws.api}/claims` : null);
-  const log = useApi<LogEntryDto[]>(`${ws.api}/log?from=${from}&to=${boot.today}`);
+  const claims = useRead<ClaimDto[]>(ws.money ? `${ws.api}/claims` : null);
+  const log = useRead<LogEntryDto[]>(`${ws.api}/log?from=${from}&to=${boot.today}`);
 
   const list = claims.data ?? [];
   const pending = list.filter((c) => c.status === "Pending");

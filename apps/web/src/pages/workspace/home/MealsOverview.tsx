@@ -4,10 +4,10 @@ import { useMemo } from "react";
 import { DataTable, EmptyState } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRead } from "@/hooks/use-read";
 import { chartMonths, monthShort, servedRows } from "../bills/figures.ts";
 import { MonthlyChart } from "../bills/MonthlyChart.tsx";
 import { CardHeading, StatCard } from "../bills/StatCard.tsx";
-import { useApi } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
 
 const isMeals = (s: StatementDto | MealStatementDto): s is MealStatementDto => !("billed" in s);
@@ -23,7 +23,7 @@ export function MealsOverview({ eating }: { eating: number }) {
   const { boot } = ws;
   const month = boot.currentMonth;
   const range = useMemo(() => chartMonths(month, boot.months[0] ?? month), [month, boot.months]);
-  const six = useApi<(StatementDto | MealStatementDto)[]>(
+  const six = useRead<(StatementDto | MealStatementDto)[]>(
     boot.menu ? `${ws.api}/statements?months=${range.join(",")}` : null,
   );
   const mine = boot.statements.filter(isMeals);

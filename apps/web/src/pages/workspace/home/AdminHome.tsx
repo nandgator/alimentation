@@ -6,10 +6,10 @@ import {
 } from "@alimentation/core";
 import { useMemo } from "react";
 import { Money, PageHeader } from "@/components/app";
+import { useRead } from "@/hooks/use-read";
 import { plural } from "../../../format.ts";
 import { dueOf, weekdayDay } from "../bills/figures.ts";
 import { StatCard } from "../bills/StatCard.tsx";
-import { useApi } from "../bills/useApi.ts";
 import { useWorkspace } from "../context.tsx";
 import { MealsOverview } from "./MealsOverview.tsx";
 import { NeedsYou } from "./NeedsYou.tsx";
@@ -25,7 +25,7 @@ import { daySlots, eatingToday } from "./today.ts";
 export function AdminHome() {
   const ws = useWorkspace();
   const { boot } = ws;
-  const log = useApi<LogEntryDto[]>(`${ws.api}/log?from=${boot.today}&to=${boot.today}`);
+  const log = useRead<LogEntryDto[]>(`${ws.api}/log?from=${boot.today}&to=${boot.today}`);
   const eating = eatingToday(daySlots(boot, boot.today, log.data ?? []));
 
   const money = useMemo(() => boot.statements.filter(isMoneyStatement), [boot.statements]);

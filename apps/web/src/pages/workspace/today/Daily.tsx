@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { api, getJson, postJson } from "@/api";
+import { api, postJson } from "@/api";
 import {
   DateField,
   EmptyState,
@@ -35,6 +35,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
+import { useRead } from "@/hooks/use-read";
 import { itemName, menuIn, serviceName, severalServices, type Words } from "../../../catalogue.ts";
 import { plural } from "../../../format.ts";
 import { INTENT_ACTION, type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
@@ -65,7 +66,6 @@ import {
   type RollService,
   rollPrep,
 } from "./roll.ts";
-import { useFetch } from "./useFetch.ts";
 
 /** A change that was refused moves its chip 2px and back, over 150ms, unless the person asks for no motion. */
 function shake(el: HTMLElement | undefined) {
@@ -134,10 +134,8 @@ export function Daily() {
   const { menus, log, data } = src;
   const known = src.known;
   const menu = known ? menuIn(known, date) : null;
-  const prep = useFetch(
-    `prep:${date}`,
-    () => getJson<PrepDto>(`${ws.api}${PLATE_ROUTES.prep}?date=${date}`),
-    known !== null,
+  const prep = useRead<PrepDto>(
+    known !== null ? `${ws.api}${PLATE_ROUTES.prep}?date=${date}` : null,
   );
   const afterWrite = useCallback(() => {
     src.refresh();

@@ -9,7 +9,7 @@ import { PlusIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { z } from "zod";
-import { api, getJson, postJson } from "@/api";
+import { api, postJson } from "@/api";
 import {
   ConfirmAction,
   DateField,
@@ -41,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useIsNarrow } from "@/hooks/use-media-query";
+import { useRead } from "@/hooks/use-read";
 import { itemName, serviceName } from "../../../../catalogue.ts";
 import { date } from "../../../../format.ts";
 import {
@@ -59,7 +60,6 @@ import {
 } from "../../../../priceForm.ts";
 import { useWorkspace } from "../../context.tsx";
 import { ABOUT_DATE, aboutDate, FormModal, LoadError, Section } from "../parts.tsx";
-import { useLoad } from "../use-load.ts";
 
 type Values = Required<PriceFields> & { from: string; note: string };
 
@@ -402,8 +402,8 @@ function SpecialPrices() {
 /** The prices of a kitchen that tracks money, newest first. */
 export function PricesTab() {
   const ws = useWorkspace();
-  const cards = useLoad(() => getJson<RateCard[]>(`${ws.api}/rate-cards`), ws.api);
-  const menus = useLoad(() => getJson<MenuVersion[]>(`${ws.api}/menus`), ws.api);
+  const cards = useRead<RateCard[]>(`${ws.api}/rate-cards`);
+  const menus = useRead<MenuVersion[]>(`${ws.api}/menus`);
   const [open, setOpen] = useState<{ replacing?: RateCard } | null>(null);
   const list = [...(cards.data ?? [])].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
   const newest = list[0];
@@ -439,7 +439,7 @@ export function PricesTab() {
           </Button>
         }
       >
-        <PageSkeleton loading={cards.loading && !cards.data} variant="table">
+        <PageSkeleton loading={cards.loading} variant="table">
           {list.length === 0 ? (
             <EmptyState
               title="No prices yet"

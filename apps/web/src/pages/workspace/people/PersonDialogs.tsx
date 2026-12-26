@@ -14,10 +14,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { date } from "@/format";
+import { useRead } from "@/hooks/use-read";
 import { useWorkspace } from "../context.tsx";
 import { type Invite, inviteEmail, inviteOf, type Member } from "./model.ts";
 import { PersonDialog } from "./PersonForm.tsx";
-import { useFetch } from "./useFetch.ts";
 
 const inviteSchema = z.object({
   email: z.email("Enter an email address, like name@example.org.").max(254),
@@ -147,7 +147,7 @@ export function usePersonDialogs(): {
   invites: Invite[];
 } {
   const ws = useWorkspace();
-  const found = useFetch<Invite[]>(ws.role === "admin" ? `${ws.api}/people/invites` : null);
+  const found = useRead<Invite[]>(ws.role === "admin" ? `${ws.api}/people/invites` : null);
   const [open, setOpen] = useState<Open>(null);
   const close = useCallback(() => setOpen(null), []);
 

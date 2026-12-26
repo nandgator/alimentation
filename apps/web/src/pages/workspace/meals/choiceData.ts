@@ -9,16 +9,15 @@ import {
   type Special,
 } from "@alimentation/core";
 import { useCallback, useMemo } from "react";
-import { getJson } from "@/api";
+import { type Read, useRead } from "@/hooks/use-read";
 import { useWorkspace } from "../context.tsx";
-import { type Fetched, useFetch } from "../today/useFetch.ts";
 
 /** What the plate screens read: the kitchen's food and changes, with the entries of the days looked at. */
 export interface ChoiceSource {
   /** Null until the menus and the entries have arrived (or the menus have failed and the bootstrap has none). */
   data: ChoiceData | null;
-  log: Fetched<LogEntryDto[]>;
-  menus: Fetched<MenuVersion[]>;
+  log: Read<LogEntryDto[]>;
+  menus: Read<MenuVersion[]>;
   /** The menus in hand: all of them, or the one in force when the rest could not be fetched. */
   known: MenuVersion[] | null;
   /** Fetches the day's entries (and the specials beyond the bootstrap) again, keeping what is shown until they arrive. */
@@ -34,19 +33,13 @@ export interface ChoiceSource {
 export function useChoiceData(from: IsoDate, to: IsoDate, enabled = true): ChoiceSource {
   const ws = useWorkspace();
   const { boot } = ws;
-  const menus = useFetch("menus", () => getJson<MenuVersion[]>(`${ws.api}/menus`), enabled);
-  const log = useFetch(
-    `log:${from}:${to}`,
-    () => getJson<LogEntryDto[]>(`${ws.api}/log?from=${from}&to=${to}`),
-    enabled,
-  );
+  const menus = useRead<MenuVersion[]>(enabled ? `${ws.api}/menus` : null);
+  const log = useRead<LogEntryDto[]>(enabled ? `${ws.api}/log?from=${from}&to=${to}` : null);
   const lo = monthStart(addMonths(boot.currentMonth, -1));
   const hi = monthEnd(addMonths(boot.currentMonth, 2));
   const far = from < lo || to > hi;
-  const more = useFetch(
-    `specials:${from}:${to}`,
-    () => getJson<Special[]>(`${ws.api}/specials?from=${from}&to=${to}`),
-    enabled && far,
+  const more = useRead<Special[]>(
+    enabled && far ? `${ws.api}/specials?from=${from}&to=${to}` : null,
   );
   const known = menus.data ?? (menus.error && boot.menu ? [boot.menu] : null);
   const specials = useMemo(() => {

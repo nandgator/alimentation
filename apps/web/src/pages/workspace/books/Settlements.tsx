@@ -3,7 +3,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
 import { z } from "zod";
-import { getJson, postJson } from "@/api";
+import { postJson } from "@/api";
 import {
   AppForm,
   type DataColumn,
@@ -22,8 +22,9 @@ import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
 import { currencyCode, date, money, month as monthLabel, toMinor } from "@/format";
+import { useRead } from "@/hooks/use-read";
 import { useWorkspace } from "../context.tsx";
-import { LoadProblem, useLoad } from "./parts.tsx";
+import { LoadProblem } from "./parts.tsx";
 
 const schema = z
   .object({
@@ -147,7 +148,7 @@ function RecordSettlement({
 
 export function Settlements() {
   const ws = useWorkspace();
-  const list = useLoad(() => getJson<SettlementDto[]>(`${ws.api}/settlements`), [ws.api]);
+  const list = useRead<SettlementDto[]>(`${ws.api}/settlements`);
   const [open, setOpen] = useState(false);
   const hasConsumers = ws.boot.people.some((p) => p.consumer);
   const record = (
@@ -211,7 +212,7 @@ export function Settlements() {
         actions={ws.boot.rateCard ? record : undefined}
       />
       <LoadProblem error={list.error} onRetry={list.reload} />
-      <PageSkeleton loading={list.loading && !list.data} variant="table">
+      <PageSkeleton loading={list.loading} variant="table">
         <DataTable<SettlementDto>
           data={list.data ?? []}
           columns={columns}
