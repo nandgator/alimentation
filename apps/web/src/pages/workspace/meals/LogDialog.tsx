@@ -25,6 +25,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useRead } from "@/hooks/use-read";
 import {
   beforeMenuWords,
   itemName,
@@ -190,7 +191,7 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   const person = boot.people.find((p) => p.id === forPerson);
   const src = useChoiceData(date as IsoDate, date as IsoDate, open && !!date);
   const known = src.known ?? (boot.menu ? [boot.menu] : []);
-  const menuStart = menuStartsAfter(known, date as IsoDate);
+  const menuStart = date ? menuStartsAfter(known, date as IsoDate) : null;
   const loading = open && !!date && src.data === null && !src.log.error;
   const choices = useMemo(() => {
     const data = src.data;
@@ -224,12 +225,43 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
         )
       : null;
   const who = person?.id === boot.me.personId ? "you" : (person?.name ?? "This person");
+  // The entries of the days the chips offer, so a day already skipped (or already off) is said, and not offered
+  // again to be refused: the dialog never opens on a mistake the person did not make.
+  const wholeDay = intent === "skip" || intent === "off";
+  const near = useRead<LogEntryDto[]>(
+    open && wholeDay ? `${ws.api}/log?from=${today}&to=${addDays(today, 7)}` : null,
+  );
+  const already = (iso: IsoDate) =>
+    (near.data ?? []).some(
+      (e) =>
+        e.id !== editing?.id &&
+        e.date === iso &&
+        e.serviceId === null &&
+        e.action === INTENT_ACTION[intent] &&
+        (intent === "off" || e.personId === forPerson),
+    );
+  const alreadyWord = intent === "off" ? "The kitchen is already off" : "Already skipped";
+  const alreadyDays = Array.from({ length: 8 }, (_, i) => addDays(today, i)).filter(already);
   /** Why a day cannot be chosen, for the chips and the refusal: the kitchen's cause, or that the person is not eating. */
   const unusable = (iso: IsoDate) =>
     closedReason(iso) ??
+    (already(iso) ? alreadyWord : null) ??
     (src.data && person && intent !== "off"
       ? dayRefusal(noServiceCause(src.data, person, iso), weekdayOf(iso), who, mealNames)
       : null);
+
+  // Opened on a day already skipped (or off), move to the first of the next days that is free, once that is known.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the days' entries arrive
+  useEffect(() => {
+    if (!open || editing || defaults?.date || !near.data || !date) return;
+    if (form.getFieldState("date").isDirty || !already(date as IsoDate)) return;
+    const free = Array.from({ length: 8 }, (_, i) => addDays(today, i)).find(
+      (d) => closedReason(d) === null && !already(d),
+    );
+    // None of them free: no day is chosen, rather than one that is refused; the picker offers the rest.
+    form.setValue("date", free ?? "", { shouldDirty: false, shouldValidate: false });
+    form.clearErrors("date");
+  }, [open, near.data, forPerson]);
 
   // Keep the choices legal as the person and the day change: drop a meal that is no longer served, and start an
   // extra or a change on the first item of its meal, so the common case is one tap fewer.
@@ -409,6 +441,11 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
             />
           )}
         </FormField>
+        {alreadyDays.length > 0 ? (
+          <p className="-mt-2 text-sm text-muted-foreground">
+            {alreadyWord}: {alreadyDays.map((d) => relativeDay(d, today)).join(", ")}.
+          </p>
+        ) : null}
 
         {menuStart ? (
           <Alert>
