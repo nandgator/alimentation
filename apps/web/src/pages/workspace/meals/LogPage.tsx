@@ -32,7 +32,7 @@ import type { PlateRule } from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
 import { fullDay, relativeDay, shortDay } from "../today/days.ts";
 import { LoadError } from "../today/LoadError.tsx";
-import { byDay, entryTitle, lateWords } from "./entries.ts";
+import { byDay, entryTitle, lateShort, lateWords } from "./entries.ts";
 import { INTENT_COPY, intentOfEntry } from "./intents.ts";
 import { LogDialog } from "./LogDialog.tsx";
 import { intentIcon } from "./LogMenu.tsx";
@@ -230,28 +230,25 @@ export function LogPage() {
                   <li key={e.id} className="flex items-center gap-3 p-3">
                     <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium">{title}</p>
-                      {/* One second line for every entry, so every card is the same height and its words start at
-                          one edge: who and why, then how late it was logged, then whether it is still to come. */}
-                      {/* Each part keeps its icon or its words whole; where they do not fit on one line, the next
-                          part starts the line under, at the same edge. */}
-                      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
-                        {detail ? <span className="max-w-full truncate">{detail}</span> : null}
+                      {/* Every entry is two lines, its words at one edge: what it did, with one quiet mark at the
+                          right when it was logged late or is still to come; then who and why, cut short when long. */}
+                      <div className="flex items-baseline gap-3">
+                        <p className="min-w-0 flex-1 truncate font-medium">{title}</p>
                         {late ? (
-                          <span className="flex shrink-0 items-center gap-1 text-warning-foreground">
-                            <ClockIcon aria-hidden="true" className="size-3.5" />
-                            {late}
+                          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                            <ClockIcon aria-hidden="true" className="size-3.5 self-center" />
+                            <span className="sr-only">{late}</span>
+                            <span aria-hidden="true">{lateShort(e.lateByDays)}</span>
                           </span>
-                        ) : null}
-                        {e.date > boot.today ? (
-                          <span className="flex shrink-0 items-center gap-1">
-                            <CircleDashedIcon aria-hidden="true" className="size-3.5" />
+                        ) : e.date > boot.today ? (
+                          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                            <CircleDashedIcon aria-hidden="true" className="size-3.5 self-center" />
                             Upcoming
                           </span>
                         ) : null}
-                        {!detail && !late && e.date <= boot.today ? (
-                          <span aria-hidden="true">&nbsp;</span>
-                        ) : null}
+                      </div>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {detail || <span aria-hidden="true">&nbsp;</span>}
                       </p>
                     </div>
                     {may(e) ? (

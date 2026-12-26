@@ -40,6 +40,9 @@ export function entryTitle(
 export const lateWords = (days: number): string | null =>
   days > 0 ? `Added ${days} ${days === 1 ? "day" : "days"} after` : null;
 
+/** The same, short enough to sit beside an entry's title: "17 days late". */
+export const lateShort = (days: number): string => `${days} ${days === 1 ? "day" : "days"} late`;
+
 export interface Day {
   date: string;
   entries: LogEntryDto[];
