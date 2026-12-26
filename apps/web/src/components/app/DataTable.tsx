@@ -510,7 +510,9 @@ export function DataTable<T extends RowData>({
                               variant="ghost"
                               size="sm"
                               className={cn(
-                                "-mx-2.5 font-medium",
+                                // As far out as the cell's own padding and no further, or the last column's
+                                // button would reach past the table and give it a scrollbar.
+                                "-mx-2 font-medium",
                                 col.align === "end" && "flex-row-reverse",
                               )}
                               onClick={h.column.getToggleSortingHandler()}

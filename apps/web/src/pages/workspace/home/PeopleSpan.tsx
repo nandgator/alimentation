@@ -15,8 +15,9 @@ export function PeopleSpan({ range }: { range: ReturnType<typeof useHomeRange> }
   const money = rows.some((r) => r.money !== null);
   // The months by name, also for this month alone: "this month" would be read as the Home's own region of that name.
   const shown = `in ${range.label}`;
-  // With this month in it, the months are not over: what is billed is so far, and the rest comes by month end.
-  const billedWord = range.hasNow ? "So far" : "Billed";
+  // The bill of the months, to their ends: with this month in it, its days ahead are counted as planned. Paid,
+  // claimed and still to pay together are this, so the row adds up; what has come so far is on the card above.
+  const billedWord = range.hasNow ? "Projected" : "Billed";
   const extrasOf = (r: PersonSpan) => r.extras;
   const columns: DataColumn<PersonSpan>[] = [
     {
@@ -46,8 +47,8 @@ export function PeopleSpan({ range }: { range: ReturnType<typeof useHomeRange> }
             id: "billed",
             header: billedWord,
             align: "end",
-            sort: (r) => r.money?.soFar ?? 0,
-            cell: (r) => <Money paise={r.money?.soFar ?? 0} />,
+            sort: (r) => r.money?.billed ?? 0,
+            cell: (r) => <Money paise={r.money?.billed ?? 0} />,
           },
           {
             id: "paid",
@@ -112,7 +113,7 @@ export function PeopleSpan({ range }: { range: ReturnType<typeof useHomeRange> }
               `${r.meals} meal${r.meals === 1 ? "" : "s"}`,
               `${r.leave} skipped`,
               r.money
-                ? `${moneyText(r.money.soFar)} ${billedWord.toLowerCase()}`
+                ? `${moneyText(r.money.billed)} ${billedWord.toLowerCase()}`
                 : `${r.extras} extra${r.extras === 1 ? "" : "s"}`,
             ].join(" · "),
           figure: (r) => (
