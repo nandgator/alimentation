@@ -9,6 +9,9 @@ import { useWorkspace } from "../context.tsx";
 import { cookName, PAY } from "../payments/payWords.ts";
 import { MealsOverview } from "./MealsOverview.tsx";
 import { NeedsYou } from "./NeedsYou.tsx";
+import { PeopleSpan } from "./PeopleSpan.tsx";
+import { RangePicker } from "./RangePicker.tsx";
+import { useHomeRange } from "./range.ts";
 import { SetupChecklist } from "./SetupChecklist.tsx";
 import { SharesTotals } from "./SharesTotals.tsx";
 import { TodayStrip } from "./TodayStrip.tsx";
@@ -27,9 +30,21 @@ export function AdminHome() {
   const money = useMemo(() => boot.statements.filter(isMoneyStatement), [boot.statements]);
   // What is unpaid is of the months that have ended; this month is not due yet, so it is a figure of its own.
   const ended = endedMonths(money);
-  const soFar = money.reduce((n, s) => n + s.actualToDate, 0);
-  const byEnd = money.reduce((n, s) => n + s.billed, 0);
-  const paidNow = money.reduce((n, s) => n + s.paid, 0);
+  // The months picked (this one unless the address says others): what they came to, and what of them was paid.
+  const range = useHomeRange();
+  const picked = useMemo(
+    () => (range.statements ?? []).filter(isMoneyStatement),
+    [range.statements],
+  );
+  const loading = range.statements === null;
+  const soFar = picked.reduce((n, s) => n + s.actualToDate, 0);
+  const byEnd = picked.reduce((n, s) => n + s.billed, 0);
+  const paidNow = picked.reduce((n, s) => n + s.paid, 0);
+  const rangeWord = range.onlyNow
+    ? `${monthLong(boot.currentMonth)} so far`
+    : range.hasNow
+      ? `${range.label} so far`
+      : `Billed in ${range.label}`;
 
   return (
     <>
@@ -37,6 +52,7 @@ export function AdminHome() {
         title={boot.workspace.name}
         documentTitle="Home"
         description={weekdayDay(boot.today)}
+        actions={boot.statements.length > 0 ? <RangePicker range={range} /> : undefined}
       />
       <div className="flex flex-col gap-4">
         <SharesTotals />
@@ -59,17 +75,21 @@ export function AdminHome() {
               <Money paise={ended.unpaid - ended.claimed} />
             </StatCard>
             <StatCard
-              label={`${monthLong(boot.currentMonth)} so far`}
+              label={rangeWord}
               href={`${ws.base}/bills`}
-              caption={[
-                byEnd > soFar ? `${moneyText(byEnd)} by month end` : "The whole month",
-                paidNow > 0 ? `${moneyText(paidNow)} paid` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              caption={
+                loading
+                  ? undefined
+                  : [
+                      range.hasNow && byEnd > soFar ? `${moneyText(byEnd)} by month end` : null,
+                      `${moneyText(paidNow)} paid`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+              }
               figureClassName="text-2xl @xl:text-3xl"
             >
-              <Money paise={soFar} />
+              {loading ? "…" : <Money paise={soFar} />}
             </StatCard>
             <StatCard
               label="Eating today"
@@ -81,11 +101,14 @@ export function AdminHome() {
             </StatCard>
           </section>
         ) : null}
-        {!ws.money && boot.statements.length > 0 ? <MealsOverview eating={eating} /> : null}
+        {!ws.money && boot.statements.length > 0 ? (
+          <MealsOverview eating={eating} range={range} />
+        ) : null}
         <div className="grid gap-4 @2xl:grid-cols-2">
           <NeedsYou />
           <TodayStrip log={log} />
         </div>
+        {boot.statements.length > 0 ? <PeopleSpan range={range} /> : null}
       </div>
     </>
   );

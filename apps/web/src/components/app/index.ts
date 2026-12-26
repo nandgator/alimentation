@@ -37,6 +37,7 @@ export { InlineCreate } from "./InlineCreate";
 export { Money } from "./Money";
 export { MoneyInput, moneyInputPaise } from "./MoneyInput";
 export { MonthPicker, shiftMonth, UrlMonthPicker } from "./MonthPicker";
+export { MonthRangePicker } from "./MonthRangePicker";
 export { NotAvailable } from "./NotAvailable";
 export { InsideHub, PageHeader } from "./PageHeader";
 export { PlateEditor } from "./PlateEditor";
@@ -47,7 +48,7 @@ export { RegionFields, regionParts, regionSummary } from "./RegionFields";
 export { RequestList } from "./RequestList";
 export { ScrollStrip, ScrollTabs } from "./ScrollTabs";
 export { SpecialFields } from "./SpecialFields";
-export { type Status, StatusBadge } from "./StatusBadge";
+export { type Status, StatusBadge, statusLabel } from "./StatusBadge";
 export {
   FormSkeleton,
   LinePlaceholder,

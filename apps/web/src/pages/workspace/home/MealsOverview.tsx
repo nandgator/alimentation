@@ -1,32 +1,43 @@
 import type { MealStatementDto, StatementDto } from "@alimentation/core";
-import { LockIcon } from "lucide-react";
 import { useMemo } from "react";
-import { DataTable, EmptyState } from "@/components/app";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRead } from "@/hooks/use-read";
-import { chartMonths, monthShort, servedRows } from "../bills/figures.ts";
+import { chartMonths, servedRows } from "../bills/figures.ts";
 import { MonthlyChart } from "../bills/MonthlyChart.tsx";
 import { CardHeading, StatCard } from "../bills/StatCard.tsx";
 import { useWorkspace } from "../context.tsx";
+import type { useHomeRange } from "./range.ts";
 
 const isMeals = (s: StatementDto | MealStatementDto): s is MealStatementDto => !("billed" in s);
-const extrasOf = (s: MealStatementDto) =>
+const _extrasOf = (s: MealStatementDto) =>
   Object.values(s.counts.addOns).reduce((a, n) => a + n, 0) +
   Object.values(s.counts.optIns).reduce((a, n) => a + n, 0);
 const sum = (xs: readonly MealStatementDto[], f: (s: MealStatementDto) => number) =>
   xs.reduce((a, s) => a + f(s), 0);
 
 /** The Home of a kitchen without money: meals, leave days and extras, who ate how much, and the months so far. */
-export function MealsOverview({ eating }: { eating: number }) {
+export function MealsOverview({
+  eating,
+  range: picked,
+}: {
+  eating: number;
+  range: ReturnType<typeof useHomeRange>;
+}) {
   const ws = useWorkspace();
   const { boot } = ws;
-  const month = boot.currentMonth;
-  const range = useMemo(() => chartMonths(month, boot.months[0] ?? month), [month, boot.months]);
+  // The chart is of the months picked, or of the six up to the one picked when it is one.
+  const range = useMemo(
+    () =>
+      picked.months.length > 1
+        ? picked.months
+        : chartMonths(picked.to, boot.months[0] ?? boot.currentMonth),
+    [picked.months, picked.to, boot.months, boot.currentMonth],
+  );
   const six = useRead<(StatementDto | MealStatementDto)[]>(
     boot.menu ? `${ws.api}/statements?months=${range.join(",")}` : null,
   );
-  const mine = boot.statements.filter(isMeals);
+  const mine = useMemo(() => (picked.statements ?? []).filter(isMeals), [picked.statements]);
+  const shown = picked.onlyNow ? "this month" : `in ${picked.label}`;
   const all = (six.data ?? []).filter(isMeals);
   const projected = range.map((m) => {
     const here = all.filter((s) => s.month === m);
@@ -39,15 +50,20 @@ export function MealsOverview({ eating }: { eating: number }) {
       {/* design: on a phone the first figure is across the page and the other two share a row under it (P-HOME-01) */}
       <section aria-label="This month" className="grid grid-cols-2 gap-3 @xl:grid-cols-3">
         <StatCard
-          label="Meals this month"
+          label={`Meals ${shown}`}
           className="col-span-2 @xl:col-span-1"
           caption={
-            mine.every((s) => s.basis === "Projected") ? "Projected to month end" : undefined
+            picked.hasNow && mine.some((s) => s.basis === "Projected")
+              ? "Projected to month end"
+              : undefined
           }
         >
           {sum(mine, (s) => s.counts.meals)}
         </StatCard>
-        <StatCard label="Skipped days" figureClassName="text-2xl @xl:text-3xl">
+        <StatCard
+          label={picked.onlyNow ? "Skipped days" : `Skipped days ${shown}`}
+          figureClassName="text-2xl @xl:text-3xl"
+        >
           {sum(mine, (s) => s.counts.leave)}
         </StatCard>
         <StatCard
@@ -96,7 +112,7 @@ export function MealsOverview({ eating }: { eating: number }) {
         <Card aria-labelledby="served-title">
           <CardHeader>
             <CardTitle>
-              <CardHeading id="served-title">What was served in {monthShort(month)}</CardHeading>
+              <CardHeading id="served-title">What was served {shown}</CardHeading>
             </CardTitle>
             <CardDescription>
               Each meal as many times as it was served, then what people changed and added.
@@ -119,69 +135,6 @@ export function MealsOverview({ eating }: { eating: number }) {
           </CardContent>
         </Card>
       ) : null}
-
-      <section aria-label="People" className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Who ate in {monthShort(month)}</h2>
-        <DataTable<MealStatementDto>
-          data={mine}
-          getRowId={(s) => s.personId}
-          caption={`Meals in ${monthShort(month)}`}
-          searchLabel="Search people"
-          initialSort={{ id: "name" }}
-          columns={[
-            {
-              id: "name",
-              header: "Name",
-              sort: (s) => s.name,
-              search: (s) => s.name,
-              cell: (s) => <span className="font-medium">{s.name}</span>,
-            },
-            {
-              id: "meals",
-              header: "Meals",
-              align: "end",
-              sort: (s) => s.counts.meals,
-              cell: (s) => s.counts.meals,
-            },
-            {
-              id: "leave",
-              header: "Skipped",
-              align: "end",
-              sort: (s) => s.counts.leave,
-              cell: (s) => s.counts.leave,
-            },
-            {
-              id: "extras",
-              header: "Extras and specials",
-              align: "end",
-              sort: extrasOf,
-              cell: extrasOf,
-            },
-            {
-              id: "month",
-              header: "Month",
-              cell: (s) =>
-                s.closed ? (
-                  <Badge variant="secondary">
-                    <LockIcon aria-hidden="true" data-icon="inline-start" />
-                    Locked
-                  </Badge>
-                ) : (
-                  <span className="text-muted-foreground">Open</span>
-                ),
-            },
-          ]}
-          mobile={{
-            title: (s) => s.name,
-            description: (s) =>
-              `${s.counts.leave} skipped · ${extrasOf(s)} extra${extrasOf(s) === 1 ? "" : "s"}`,
-            figure: (s) => (
-              <span className="text-lg font-semibold tabular-nums">{s.counts.meals}</span>
-            ),
-          }}
-          empty={<EmptyState title="Nobody has eaten yet" />}
-        />
-      </section>
     </div>
   );
 }
