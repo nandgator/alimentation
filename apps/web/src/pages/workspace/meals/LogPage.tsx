@@ -5,18 +5,16 @@ import {
   monthEnd,
   monthStart,
 } from "@alimentation/core";
-import { ClockIcon, MoreHorizontalIcon, PencilIcon, TrashIcon } from "lucide-react";
+import {
+  CircleDashedIcon,
+  ClockIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  TrashIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { api, postJson } from "@/api";
-import {
-  EmptyState,
-  PageHeader,
-  PageSkeleton,
-  RequestList,
-  StatusBadge,
-  toast,
-} from "@/components/app";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, PageHeader, PageSkeleton, RequestList, toast } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import {
@@ -233,23 +231,28 @@ export function LogPage() {
                     <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{title}</p>
-                      {/* An entry with nothing more to say keeps the line, so every card is the same height. */}
-                      <p className="truncate text-sm text-muted-foreground">
-                        {detail || <span aria-hidden="true">&nbsp;</span>}
+                      {/* One second line for every entry, so every card is the same height and its words start at
+                          one edge: who and why, then how late it was logged, then whether it is still to come. */}
+                      {/* Each part keeps its icon or its words whole; where they do not fit on one line, the next
+                          part starts the line under, at the same edge. */}
+                      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+                        {detail ? <span className="max-w-full truncate">{detail}</span> : null}
+                        {late ? (
+                          <span className="flex shrink-0 items-center gap-1 text-warning-foreground">
+                            <ClockIcon aria-hidden="true" className="size-3.5" />
+                            {late}
+                          </span>
+                        ) : null}
+                        {e.date > boot.today ? (
+                          <span className="flex shrink-0 items-center gap-1">
+                            <CircleDashedIcon aria-hidden="true" className="size-3.5" />
+                            Upcoming
+                          </span>
+                        ) : null}
+                        {!detail && !late && e.date <= boot.today ? (
+                          <span aria-hidden="true">&nbsp;</span>
+                        ) : null}
                       </p>
-                      {late || e.date > boot.today ? (
-                        <p className="mt-1 flex flex-wrap items-center gap-1.5">
-                          {late ? (
-                            <Badge variant="outline" className="text-warning-foreground">
-                              <ClockIcon aria-hidden="true" data-icon="inline-start" />
-                              {late}
-                            </Badge>
-                          ) : null}
-                          {e.date > boot.today ? (
-                            <StatusBadge status="projected" label="Upcoming" />
-                          ) : null}
-                        </p>
-                      ) : null}
                     </div>
                     {may(e) ? (
                       <DropdownMenu>
