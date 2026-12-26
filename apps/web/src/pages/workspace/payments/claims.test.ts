@@ -5,6 +5,7 @@ import {
   coveredByClaims,
   dueOf,
   inTab,
+  leftToPay,
   rememberedMethod,
   rememberMethod,
   TAKE_BACK_REASON,
@@ -99,6 +100,10 @@ describe("dueOf", () => {
     expect(owing).toMatchObject({ due: 7500, claimed: 4920 });
     expect(coveredByClaims(owing as never)).toBe(false);
     expect(coveredByClaims(dueOf([st("p1", 0, 4920, 0, 4920)], "p1") as never)).toBe(true);
+    // What is left to pay leaves out what waits for the cook; a credit stays a credit.
+    expect(leftToPay(owing as never)).toBe(2580);
+    expect(leftToPay({ due: 1000, claimed: 1500 })).toBe(0);
+    expect(leftToPay({ due: -600, claimed: 0 })).toBe(-600);
   });
   it("says when the figure is a projection", () => {
     const projected = {

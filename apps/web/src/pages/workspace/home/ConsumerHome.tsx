@@ -38,6 +38,7 @@ import { type ChoiceSource, useChoiceData } from "../meals/choiceData.ts";
 import { asksFor, leaveScope, plateOf } from "../meals/dayPlate.ts";
 import { PlateDialog } from "../meals/PlateDialog.tsx";
 import { useAsks } from "../meals/useAsks.ts";
+import { coveredByClaims, leftToPay } from "../payments/claims.ts";
 import { PayDialog } from "../payments/PayDialog.tsx";
 import { relativeDay, shortDay } from "../today/days.ts";
 import { MenuCard } from "./MenuCard.tsx";
@@ -64,10 +65,13 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
         </CardHeader>
       </Card>
     );
-  const due = dueOf(s);
-  // What the person says they paid, this month and earlier, that the cook has not confirmed yet.
+  // What the person says they paid, this month and earlier, that the cook has not confirmed yet: not owed while it
+  // waits, so it is taken off what they owe and said beside it.
   const claimed = s.claimedPending + s.earlierClaimed;
-  const covered = due > 0 && claimed >= due;
+  const owing = { due: dueOf(s), claimed };
+  const due = leftToPay(owing);
+  const covered = coveredByClaims(owing);
+  const earlier = Math.max(0, s.earlierUnpaid - s.earlierClaimed);
   const direct = boot.policy.payments === "direct";
   const canPay = ws.writable && !direct;
   const st = covered ? null : statusFor(s, boot.currentMonth);
@@ -103,14 +107,14 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">
-          {s.earlierUnpaid > 0 && due > 0 ? (
+          {earlier > 0 && due > 0 ? (
             <>
-              Includes <Money paise={s.earlierUnpaid} /> from earlier months.{" "}
+              Includes <Money paise={Math.min(earlier, due)} /> from earlier months.{" "}
             </>
           ) : null}
           {claimed > 0 && !covered ? (
             <>
-              You have said you paid <Money paise={claimed} /> of it, waiting for the cook to
+              You have also said you paid <Money paise={claimed} />, waiting for the cook to
               confirm.{" "}
             </>
           ) : null}

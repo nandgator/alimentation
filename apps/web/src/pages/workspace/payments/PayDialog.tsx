@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { currencyCode, minorText, money, monthLong, toMinor } from "@/format";
 import { useWorkspace } from "../context.tsx";
-import { dueOf, rememberedMethod, rememberMethod } from "./claims.ts";
+import { dueOf, leftToPay, rememberedMethod, rememberMethod } from "./claims.ts";
 
 const REF_MAX = 300;
 
@@ -83,7 +83,7 @@ export function PayDialog({
     return {
       consumerId: who,
       forMonth: currentMonth as string,
-      amount: owing && owing.due > 0 ? minorText(owing.due) : "",
+      amount: owing && leftToPay(owing) > 0 ? minorText(leftToPay(owing)) : "",
       method: rememberedMethod(ws.slug) as PayMethod,
       paidAt: today as string,
       refNote: "",

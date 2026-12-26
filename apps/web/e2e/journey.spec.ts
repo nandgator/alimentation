@@ -334,7 +334,9 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await shot(janvi, info, "5-member-payments");
       await go(janvi, "Home");
       await expect(
-        janvi.getByText(/(Waiting for the cook to confirm|You have said you paid) ₹1,000/).first(),
+        janvi
+          .getByText(/(Waiting for the cook to confirm|You have also said you paid) ₹1,000/)
+          .first(),
       ).toBeVisible();
     });
 

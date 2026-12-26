@@ -30,6 +30,7 @@ import {
   dueOf,
   inTab,
   isTab,
+  leftToPay,
   TABS,
   type TabValue,
   takeBackDecision,
@@ -196,7 +197,7 @@ function PaymentsScreen() {
 
   if (consumer) {
     const owing = dueOf(ws.boot.statements, ws.boot.me.personId);
-    const due = owing?.due ?? 0;
+    const due = owing ? leftToPay(owing) : 0;
     const covered = owing ? coveredByClaims(owing) : false;
     return (
       <>
@@ -243,7 +244,8 @@ function PaymentsScreen() {
             </p>
             {owing && owing.claimed > 0 && !covered ? (
               <p className="text-sm text-muted-foreground">
-                <Money paise={owing.claimed} /> claimed and waiting for the cook to confirm.
+                You have also said you paid <Money paise={owing.claimed} />, waiting for the cook to
+                confirm.
               </p>
             ) : null}
             {direct ? (

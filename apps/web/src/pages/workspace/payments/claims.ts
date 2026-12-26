@@ -75,6 +75,13 @@ export function dueOf(
   };
 }
 
+/**
+ * What is left for a person to pay: what they owe, less what they have said they paid and the cook has not decided
+ * yet. A claim is not a debt while it waits; if the cook disputes it, it is owed again. Negative is credit.
+ */
+export const leftToPay = (o: { due: number; claimed: number }): number =>
+  o.due > 0 ? o.due - Math.min(o.due, o.claimed) : o.due;
+
 /** Whether what a person has claimed already covers what they owe, so only the cook's confirmation is left. */
 export const coveredByClaims = (o: { due: number; claimed: number }): boolean =>
   o.due > 0 && o.claimed >= o.due;
