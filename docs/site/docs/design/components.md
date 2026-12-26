@@ -231,12 +231,13 @@ bar fixed above the bottom bar (`data-page-action`); the page then keeps room fo
 be scrolled into view. Every row of tabs is a `ScrollTabs` strip (the hubs' links use its
 `ScrollStrip`): it scrolls inside its column and never widens the page, fades the edge that has
 more, brings the open tab (or the pressed chip) into view, and each tab is 44px tall under a finger.
-Today's day chips are a `ScrollStrip` too, and share a line with the meal tabs from a 42rem column.
-A page with nothing to show uses an `EmptyState`: an icon, one sentence, and the action that fills
-it; on a phone it is compact (no minimum height, 32px above and below), so its action is on the
-first screen. While data is on its way a page shows a skeleton of its own layout, after 150ms and
-for at least 300ms, never the text _Loading…_. A refused page, a missing page and a kitchen the
-person is not in all use `NotAvailable`, with a reason and a way home.
+Today's day chips are a `ScrollStrip` too, and share a line with the meal tabs from a 42rem column,
+and so are People's filter chips, which stop at the export button. A page with nothing to show uses
+an `EmptyState`: an icon, one sentence, and the action that fills it; on a phone it is compact (no
+minimum height, 32px above and below), so its action is on the first screen. While data is on its
+way a page shows a skeleton of its own layout, after 150ms and for at least 300ms, never the text
+_Loading…_. A refused page, a missing page and a kitchen the person is not in all use
+`NotAvailable`, with a reason and a way home.
 
 ## Theme choice
 

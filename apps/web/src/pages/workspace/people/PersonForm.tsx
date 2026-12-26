@@ -391,10 +391,14 @@ function PersonDialogBody({
 
         <Collapsible open={more || hidden} onOpenChange={setMore}>
           <CollapsibleTrigger
-            render={<Button type="button" variant="ghost" size="sm" className="-ml-2" />}
+            render={<Button type="button" variant="ghost" size="sm" className="group/more -ml-2" />}
           >
             More details
-            <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
+            <ChevronDownIcon
+              aria-hidden="true"
+              data-icon="inline-end"
+              className="transition-transform group-data-[panel-open]/more:rotate-180"
+            />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="flex flex-col gap-5 pt-3">

@@ -133,7 +133,8 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       ).toBeVisible();
       await expectAccessible(page, "new kitchen");
       // One menu: a column beside the page on a wide screen, and a bar at the bottom on a phone, with the rest
-      // behind More. Payments and Bills are there from day one, and their empty state points to Prices.
+      // behind More. Payments and Bills are there from day one. With nobody fed, nothing can be paid: Payments
+      // offers no payment to record and points to People.
       const menu = page.getByRole("navigation", { name: "Sections", exact: true });
       for (const name of ["Home", "Today", "People"])
         await expect(menu.getByRole("link", { name })).toBeVisible();
@@ -143,11 +144,12 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       }
       await go(page, "Payments");
       await expect(
-        page.getByRole("main").getByText(/nothing to pay until the kitchen has prices/),
+        page.getByRole("main").getByText(/nothing to pay until the kitchen feeds someone/),
       ).toBeVisible();
       await expect(
-        page.getByRole("main").getByRole("button", { name: "Go to Prices" }),
+        page.getByRole("main").getByRole("button", { name: "Go to People" }),
       ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Record a payment" })).toHaveCount(0);
       await page.goBack();
       if (wide()) {
         for (const name of ["Setup", "Books"])

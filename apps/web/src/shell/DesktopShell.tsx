@@ -194,7 +194,7 @@ export function DesktopShell({
       </Sidebar>
       <div className="flex min-w-0 flex-1 flex-col bg-background">
         {/* design: an app installed on a tablet runs under the status bar */}
-        <header className="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b bg-background px-4 pt-[env(safe-area-inset-top)]">
+        <header className="sticky top-0 z-20 flex [view-transition-name:top-bar] h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b bg-background px-4 pt-[env(safe-area-inset-top)]">
           <Trigger />
           <Separator orientation="vertical" className="mr-1 h-4" />
           <Crumbs />

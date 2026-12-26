@@ -94,7 +94,7 @@ export function PhoneShell({ children, onSearch }: { children: ReactNode; onSear
     <div className="phone-shell flex min-h-svh flex-col bg-background">
       <SkipLink />
       {/* design: the bar keeps clear of a notch and the status bar; on a short screen it scrolls away with the page */}
-      <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b bg-background pt-[env(safe-area-inset-top)] pr-[max(--spacing(2),env(safe-area-inset-right))] pl-[max(--spacing(2),env(safe-area-inset-left))] short:static">
+      <header className="sticky top-0 z-30 flex [view-transition-name:top-bar] h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b bg-background pt-[env(safe-area-inset-top)] pr-[max(--spacing(2),env(safe-area-inset-right))] pl-[max(--spacing(2),env(safe-area-inset-left))] short:static">
         {s.detail && section ? (
           <Button
             variant="ghost"
@@ -156,7 +156,7 @@ export function PhoneShell({ children, onSearch }: { children: ReactNode; onSear
       </main>
       <nav
         aria-label="Sections"
-        className="phone-bottom-bar fixed inset-x-0 bottom-0 z-30 flex justify-center border-t bg-background pr-[max(--spacing(1),env(safe-area-inset-right))] pl-[max(--spacing(1),env(safe-area-inset-left))]"
+        className="phone-bottom-bar fixed inset-x-0 bottom-0 z-30 flex [view-transition-name:bottom-bar] justify-center border-t bg-background pr-[max(--spacing(1),env(safe-area-inset-right))] pl-[max(--spacing(1),env(safe-area-inset-left))]"
       >
         {sections.map((sec) => {
           const here = s.isActive(sec);

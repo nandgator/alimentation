@@ -1,7 +1,6 @@
 import { ROLE_ACTIONS, type Role, type Scope } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useId, useState } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Table,
@@ -13,7 +12,6 @@ import {
 } from "@/components/ui/table";
 import { useIsNarrow } from "@/hooks/use-media-query";
 import { ROLE_LABEL } from "../sections.ts";
-import { Section } from "../setup/parts.tsx";
 
 const ROLES: readonly Role[] = ["admin", "supplier", "consumer"];
 
@@ -52,24 +50,31 @@ export function RoleMatrix() {
   const areas = [...new Set(ROLE_ACTIONS.map((a) => a.area))];
   const narrow = useIsNarrow();
   const [open, setOpen] = useState(!narrow);
+  const heading = useId();
+  // design: the heading is the control, with a chevron at its end, as every section that folds away (an accordion);
+  // the line under it says what is inside while it is shut.
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <Section
-        title="What each role can do"
-        description="A person can hold several roles. They use one at a time, with Acting as in the side menu."
-        actions={
-          <CollapsibleTrigger
-            render={<Button type="button" variant="outline" size="sm" className="group/roles" />}
-          >
-            {open ? "Hide" : "Show"}
-            <ChevronDownIcon
-              aria-hidden="true"
-              data-icon="inline-end"
-              className="transition-transform group-aria-expanded/roles:rotate-180"
-            />
-          </CollapsibleTrigger>
-        }
-      >
+      <section aria-labelledby={heading} className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-lg font-semibold">
+            <CollapsibleTrigger
+              id={heading}
+              render={<button type="button" />}
+              className="group/roles flex min-h-11 w-full items-center justify-between gap-2 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              What each role can do
+              <ChevronDownIcon
+                aria-hidden="true"
+                className="size-5 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]/roles:rotate-180"
+              />
+            </CollapsibleTrigger>
+          </h2>
+          <p className="max-w-prose text-sm text-muted-foreground">
+            A person can hold several roles. They use one at a time, with Acting as in the side
+            menu.
+          </p>
+        </div>
         <CollapsibleContent>
           <div className="flex flex-col gap-4 @xl:hidden">
             {areas.map((area) => (
@@ -143,7 +148,7 @@ export function RoleMatrix() {
             </Table>
           </div>
         </CollapsibleContent>
-      </Section>
+      </section>
     </Collapsible>
   );
 }

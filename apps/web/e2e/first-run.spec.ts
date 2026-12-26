@@ -103,12 +103,12 @@ test("a new kitchen has one next step, then a menu from the first of the month, 
     await expect(page.getByRole("region", { name: "This month" })).toHaveCount(0);
     await expect(page.getByText("Owed to the kitchen")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("no menu is in force");
-    // Payments is there from the first day (the menu does not jump) and says prices come first; an admin has
-    // no History.
+    // Payments is there from the first day (the menu does not jump) and says the people come first; an admin
+    // has no History.
     await expect(page.getByRole("link", { name: "Payments" })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "History" })).toHaveCount(0);
     await page.goto(`/w/${slug}/payments`);
-    await expect(page.getByRole("button", { name: "Go to Prices" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Go to People" })).toBeVisible();
     await page.goto(`/w/${slug}`);
     await expectAccessible(page, "blank home");
     await shot(page, info, "after-blank-dash");

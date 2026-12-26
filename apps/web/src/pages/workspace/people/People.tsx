@@ -2,7 +2,14 @@ import { FREE_LIMITS, peopleToCsv, type Role } from "@alimentation/core";
 import { DownloadIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
-import { type DataColumn, DataTable, EmptyState, PageHeader, StatusBadge } from "@/components/app";
+import {
+  type DataColumn,
+  DataTable,
+  EmptyState,
+  PageHeader,
+  ScrollStrip,
+  StatusBadge,
+} from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -174,28 +181,31 @@ function PeopleList() {
       />
 
       <div className="mb-3 flex items-center justify-between gap-2">
-        <ToggleGroup
-          aria-label="Show"
-          variant="outline"
-          size="sm"
-          spacing={1}
-          // One row that scrolls, so a chip never wraps alone onto a second line.
-          className="min-w-0 flex-nowrap overflow-x-auto"
-          value={[show]}
-          onValueChange={(v) => setShow(((v[0] as Show | undefined) ?? "all") as string)}
-        >
-          {(Object.keys(SHOW_LABEL) as Show[]).map((s) => (
-            <ToggleGroupItem
-              key={s}
-              value={s}
-              className="shrink-0 data-[pressed]:[&>span]:text-primary-foreground aria-pressed:[&>span]:text-primary-foreground"
-              aria-label={`${SHOW_LABEL[s]}, ${counts[s]}`}
-            >
-              {SHOW_LABEL[s]}
-              <span className="text-muted-foreground tabular-nums">{counts[s]}</span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        {/* One row that scrolls like a row of tabs, with no scrollbar and a fade where more is out of sight, so a
+            chip never wraps alone onto a second line. It runs out to the page's left edge and stops at Export. */}
+        <ScrollStrip active={show} className="min-w-0 flex-1 mr-0 border-b-0 py-1 pr-0">
+          <ToggleGroup
+            aria-label="Show"
+            variant="outline"
+            size="sm"
+            spacing={1}
+            className="w-max flex-nowrap"
+            value={[show]}
+            onValueChange={(v) => setShow(((v[0] as Show | undefined) ?? "all") as string)}
+          >
+            {(Object.keys(SHOW_LABEL) as Show[]).map((s) => (
+              <ToggleGroupItem
+                key={s}
+                value={s}
+                className="shrink-0 data-[pressed]:[&>span]:text-primary-foreground aria-pressed:[&>span]:text-primary-foreground"
+                aria-label={`${SHOW_LABEL[s]}, ${counts[s]}`}
+              >
+                {SHOW_LABEL[s]}
+                <span className="text-muted-foreground tabular-nums">{counts[s]}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </ScrollStrip>
         {exportButton}
       </div>
 

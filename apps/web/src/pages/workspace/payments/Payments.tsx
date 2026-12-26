@@ -66,7 +66,7 @@ function PrimaryAction({ children, onClick }: { children: ReactNode; onClick: ()
   return (
     <div
       data-page-action
-      className="fixed inset-x-0 bottom-[var(--bottom-bar)] z-20 border-t bg-background py-2 pr-[max(--spacing(4),env(safe-area-inset-right))] pl-[max(--spacing(4),env(safe-area-inset-left))]"
+      className="fixed inset-x-0 bottom-[var(--bottom-bar)] z-20 border-t [view-transition-name:page-action] bg-background py-2 pr-[max(--spacing(4),env(safe-area-inset-right))] pl-[max(--spacing(4),env(safe-area-inset-left))]"
     >
       {button}
     </div>
@@ -103,7 +103,11 @@ function PaymentsScreen() {
   const mine = consumer ? list.filter((c) => c.consumerId === ws.boot.me.personId) : list;
   const waiting = list.filter((c) => c.status === "Pending");
   const direct = consumer && ws.boot.policy.payments === "direct";
-  const canPay = ws.writable && (consumer ? !direct : ws.role === "admin");
+  // Nothing is paid before there is someone fed and a price to bill them by: the button waits for both, and the
+  // empty list says which is missing.
+  const fed = ws.boot.people.some((p) => p.consumer);
+  const unready = !fed ? "people" : !ws.boot.rateCard ? "prices" : null;
+  const canPay = ws.writable && !unready && (consumer ? !direct : ws.role === "admin");
 
   const refresh = () => {
     claims.reload();
@@ -332,17 +336,23 @@ function PaymentsScreen() {
                           : `No ${t.label.toLowerCase()} payments`
                     }
                     description={
-                      !ws.boot.rateCard
-                        ? "There is nothing to pay until the kitchen has prices. Add them under Prices, and bills and payments start here."
-                        : EMPTY_NOTE[t.value]
+                      unready === "people"
+                        ? "There is nothing to pay until the kitchen feeds someone. Add the people you feed under People, and bills and payments start here."
+                        : unready === "prices"
+                          ? "There is nothing to pay until the kitchen has prices. Add them under Prices, and bills and payments start here."
+                          : EMPTY_NOTE[t.value]
                     }
                     action={
-                      !ws.boot.rateCard && ws.role === "admin" ? (
+                      unready && ws.role === "admin" ? (
                         <Button
                           nativeButton={false}
-                          render={<Link href={`${ws.base}/setup/prices`} />}
+                          render={
+                            <Link
+                              href={`${ws.base}/${unready === "people" ? "people" : "setup/prices"}`}
+                            />
+                          }
                         >
-                          Go to Prices
+                          {unready === "people" ? "Go to People" : "Go to Prices"}
                         </Button>
                       ) : undefined
                     }

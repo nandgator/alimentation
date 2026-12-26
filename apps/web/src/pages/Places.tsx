@@ -16,7 +16,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { figuresOf, isRunning, type KitchenFigures, soleKitchen, totalsOf } from "../kitchens.ts";
 import { useSession } from "../session.tsx";
@@ -62,7 +61,15 @@ function useFigures(slugs: string[]): Found {
 
 /** What a kitchen would say on opening it, in a line: what is owed, what waits, what is not set up. */
 function Figures({ f }: { f: KitchenFigures | "failed" | undefined }) {
-  if (f === undefined) return <Skeleton className="h-4 w-40" />;
+  // A span drawn as the Skeleton is: the line sits in the row's description, a paragraph, which cannot hold a div.
+  if (f === undefined)
+    return (
+      <span
+        aria-hidden="true"
+        data-slot="skeleton"
+        className="block h-4 w-40 animate-pulse rounded-md bg-muted"
+      />
+    );
   if (f === "failed")
     return <span className="text-muted-foreground">The figures could not be read just now.</span>;
   const h = f.headline;

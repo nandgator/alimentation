@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   Children,
+  cloneElement,
   Fragment,
   isValidElement,
   type ReactNode,
@@ -163,6 +164,26 @@ function actionsOf(node: ReactNode): ReactNode[] {
 }
 
 /**
+ * A row's menu as it is drawn: the fragments opened, and a divider only between two groups, so an action left out
+ * for one row (Disable on your own) never leaves a line at an end or two lines together.
+ */
+function menuOf(node: ReactNode): ReactNode[] {
+  // Each entry keeps its key, under the key of the fragment it came from, so two fragments' entries never clash.
+  const flat = (n: ReactNode, under: string): ReactNode[] =>
+    Children.toArray(n).flatMap((c) => {
+      if (!isValidElement<{ children?: ReactNode }>(c)) return [c];
+      const key = `${under}${String(c.key)}`;
+      return c.type === Fragment ? flat(c.props.children, key) : [cloneElement(c, { key })];
+    });
+  const line = (c: ReactNode) => isValidElement(c) && c.type === DropdownMenuSeparator;
+  const out: ReactNode[] = [];
+  for (const c of flat(node, ""))
+    if (!line(c) || (out.length > 0 && !line(out.at(-1)))) out.push(c);
+  if (line(out.at(-1))) out.pop();
+  return out;
+}
+
+/**
  * The table (DAT-01, DAT-14), on TanStack: sortable headings, a search box, faceted filters, "1-50 of N" paging, a
  * sticky header and first column with a shadow where more is out of sight, a row-actions menu. Below 768px it is a
  * list of Items drawn from `mobile`, so nothing scrolls sideways on a phone.
@@ -302,7 +323,7 @@ export function DataTable<T extends RowData>({
         >
           <MoreHorizontalIcon aria-hidden="true" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+        <DropdownMenuContent align="end">{menuOf(items)}</DropdownMenuContent>
       </DropdownMenu>
     );
   };
