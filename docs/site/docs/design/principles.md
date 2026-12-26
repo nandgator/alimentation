@@ -57,9 +57,10 @@ hairline edge and no shadow. The home page has its own idea of depth for things 
 ### 5. Say the state three ways
 
 A status is never a colour alone. Every one is an icon, a word and a colour: _Paid_ with a check on
-green, _Still to pay_ with a clock on amber, _Overdue_ with an alert on red. And no status or brand element
-is ever a filled circle, square or triangle on or beside a meal row: those shapes belong to the
-FSSAI vegetarian and non-vegetarian marks, and a coloured dot beside a dish would be read as one.
+green, _Still to pay_ with a clock on amber, _Overdue_ with an alert on red. And no status or brand
+element is ever a filled circle, square or triangle on or beside a meal row: those shapes belong to
+the FSSAI vegetarian and non-vegetarian marks, and a coloured dot beside a dish would be read as
+one.
 
 ### 6. Motion explains; it never decorates
 

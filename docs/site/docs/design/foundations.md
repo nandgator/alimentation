@@ -82,9 +82,9 @@ tokens, mixed toward the board's ink so that each reads at 4.5:1 and more.
 
 ### Rules for colour
 
-1. **Status is shown three ways**: an icon, a word and a colour. Paid is green with a check. Still to pay is
-   amber with a clock. Overdue is red with an alert icon and bold text. Pending is neutral with a
-   dot-circle icon. Not received is red with a message icon.
+1. **Status is shown three ways**: an icon, a word and a colour. Paid is green with a check. Still
+   to pay is amber with a clock. Overdue is red with an alert icon and bold text. Pending is neutral
+   with a dot-circle icon. Not received is red with a message icon.
 2. **No status or brand element is a filled circle, square or triangle** on or beside a meal row.
    Those shapes are the FSSAI vegetarian and non-vegetarian marks.
 3. **Saffron is never text, a status or a button fill.**

@@ -23,9 +23,10 @@ nobody has quietly changed your bill.
 
 ## No signal
 
-What you last opened (your Home, your bill, your meals and your payments) is kept on your phone, so you can
-read it with no signal. A note at the top says it is the copy kept on your phone, and nothing can be changed
-until you are back online: skipping a meal or saying you paid needs a connection.
+What you last opened (your Home, your bill, your meals and your payments) is kept on your phone, so
+you can read it with no signal. A note at the top says it is the copy kept on your phone, and
+nothing can be changed until you are back online: skipping a meal or saying you paid needs a
+connection.
 
 ## Putting it on your phone
 

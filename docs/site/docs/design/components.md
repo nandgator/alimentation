@@ -94,9 +94,9 @@ A status is an icon, a word and a colour. `StatusBadge` is the only way to draw 
 <span class="ds-badge destructive"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Not received</span>
 </div>
 
-The statuses are _paid_, _still to pay_, _overdue_, _pending_, _confirmed_, _not received_, _projected_,
-_active_, _invited_ and _disabled_. A badge is never a filled dot, square or triangle, and is never
-drawn on or beside a meal row as a shape: see the
+The statuses are _paid_, _still to pay_, _overdue_, _pending_, _confirmed_, _not received_,
+_projected_, _active_, _invited_ and _disabled_. A badge is never a filled dot, square or triangle,
+and is never drawn on or beside a meal row as a shape: see the
 [rules for colour](/docs/design/foundations/#rules-for-colour).
 
 ## Alerts
@@ -179,7 +179,7 @@ does.
 
 | Level     | What happens                                                                                                                                           |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `undo`    | It acts at once and shows a toast with _Undo_. For what can be put back: confirming a payment, skipping a meal.                                          |
+| `undo`    | It acts at once and shows a toast with _Undo_. For what can be put back: confirming a payment, skipping a meal.                                        |
 | `confirm` | An alert dialog names the thing and says what will happen, with the destructive button on the right and _Keep it_ focused.                             |
 | `typed`   | The person types an exact string (the kitchen's address, the month in words), which has a copy button and a live _Matches_. For what cannot come back. |
 
