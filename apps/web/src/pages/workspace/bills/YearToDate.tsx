@@ -13,7 +13,7 @@ import { useRead } from "@/hooks/use-read";
 import { useWorkspace } from "../context.tsx";
 
 /**
- * What the kitchen has billed and collected so far this financial year (WP-L): from the first month of the year the
+ * What the kitchen has billed and been paid so far this financial year (WP-L): from the first month of the year the
  * kitchen chose, to this month. The year starts where the region says (April for India, January elsewhere), so it
  * is the year the kitchen's own books close on, not the calendar's.
  */
@@ -53,7 +53,7 @@ export function YearToDate() {
         </span>
       </p>
       <p className="flex flex-col">
-        <span className="text-sm text-muted-foreground">Collected</span>
+        <span className="text-sm text-muted-foreground">Paid</span>
         <span className="text-xl font-[650] tabular-nums">
           <Money paise={paid} />
         </span>

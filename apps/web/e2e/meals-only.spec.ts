@@ -210,7 +210,7 @@ test("a kitchen that tracks money has Payments and Bills from the start, asks fo
     await expect(page.getByRole("heading", { level: 1, name: "Bills" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Month", exact: true })).toBeVisible();
     const figures = page.getByRole("region", { name: "This month" });
-    for (const label of ["Billed", "Collected", "Owed"])
+    for (const label of ["Billed", "Paid", "Unpaid"])
       await expect(figures.getByText(label, { exact: true })).toBeVisible();
     await expect(page.getByTestId("bills-chart")).toBeVisible();
     await page.getByRole("button", { name: "Show as table" }).click();

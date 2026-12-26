@@ -72,10 +72,10 @@ function Figures({ f }: { f: KitchenFigures | "failed" | undefined }) {
       ) : isRunning(f.role) ? (
         h.owed > 0 ? (
           <span>
-            <Money paise={h.owed} currency={f.currency} /> owed
+            <Money paise={h.owed} currency={f.currency} /> unpaid
           </span>
         ) : (
-          <span>Nothing owed</span>
+          <span>Nothing unpaid</span>
         )
       ) : h.owed > 0 ? (
         <span>
@@ -175,7 +175,7 @@ export function Places() {
               >
                 {totals.running.kitchens > 0 ? (
                   <>
-                    <StatCard label="Owed to your kitchens">
+                    <StatCard label="Unpaid in your kitchens">
                       <Money paise={totals.running.owed} currency={totals.currency} />
                     </StatCard>
                     <StatCard label="To confirm">{totals.running.toConfirm || "-"}</StatCard>

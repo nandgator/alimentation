@@ -21,7 +21,7 @@ export const monthShort = month;
 /** "22 Nov 2026" from "2026-11-22", as the kitchen writes a day. */
 export const dayLong = date;
 
-/** What the person owes the kitchen now: this month's balance and every earlier month's together. Negative is credit. */
+/** What the person owes now: this month's balance and every earlier month's together. Negative is credit. */
 export const dueOf = (s: Pick<StatementDto, "balance" | "earlierUnpaid">): number =>
   s.balance + s.earlierUnpaid;
 
@@ -73,7 +73,7 @@ export interface MonthTotals {
   projected: boolean;
 }
 
-/** The kitchen's month: what was billed and what was collected, for each of the months, with none left out. */
+/** The kitchen's month: what was billed and what was paid, for each of the months, with none left out. */
 export function monthTotals(
   all: readonly StatementDto[],
   months: readonly string[],

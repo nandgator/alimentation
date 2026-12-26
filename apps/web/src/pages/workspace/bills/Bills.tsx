@@ -189,13 +189,13 @@ function BillsPage() {
               </span>
             </p>
             <p className="flex flex-col">
-              <span className="text-sm text-muted-foreground">Collected</span>
+              <span className="text-sm text-muted-foreground">Paid</span>
               <span className="text-xl font-[650] tabular-nums">
                 <Money paise={totals.paid} />
               </span>
             </p>
             <p className="flex flex-col">
-              <span className="text-sm text-muted-foreground">Owed</span>
+              <span className="text-sm text-muted-foreground">Unpaid</span>
               <span className="text-xl font-[650] tabular-nums">
                 <Money paise={totals.owed} />
               </span>
@@ -262,7 +262,7 @@ function BillsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Billed and collected</CardTitle>
+              <CardTitle>Billed and paid</CardTitle>
               <CardDescription>
                 The last {range.length === 1 ? "month" : `${range.length} months`}.
               </CardDescription>
@@ -281,13 +281,13 @@ function BillsPage() {
                   },
                   {
                     key: "collected",
-                    label: "Collected",
+                    label: "Paid",
                     color: "var(--chart-2)",
                     values: monthly.map((m) => m.collected),
                   },
                 ]}
                 format={(n) => money(n)}
-                label="Billed and collected in each of the last months"
+                label="Billed and paid in each of the last months"
               />
             </CardContent>
           </Card>

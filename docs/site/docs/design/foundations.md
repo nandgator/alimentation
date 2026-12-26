@@ -59,7 +59,7 @@ carries text; the plain one is for an edge or an icon, and the `-soft` one is th
 
 <div class="swatches">
 <div class="swatch sw-chart-1"><i></i><b>--chart-1</b><span>Billed. Also the indigo.</span></div>
-<div class="swatch sw-chart-2"><i></i><b>--chart-2</b><span>Collected.</span></div>
+<div class="swatch sw-chart-2"><i></i><b>--chart-2</b><span>Paid.</span></div>
 <div class="swatch sw-chart-3"><i></i><b>--chart-3</b><span>A third series.</span></div>
 <div class="swatch sw-chart-4"><i></i><b>--chart-4</b><span>A neutral series.</span></div>
 <div class="swatch sw-chart-5"><i></i><b>--chart-5</b><span>A fifth series.</span></div>

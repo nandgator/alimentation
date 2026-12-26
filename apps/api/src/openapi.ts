@@ -1138,7 +1138,7 @@ export const OPERATIONS: Operation[] = [
                     owed: {
                       type: "integer",
                       description:
-                        "In minor units of `currency`. What people owe the kitchen; one person’s credit does not cancel another’s debt.",
+                        "In minor units of `currency`. What people owe; one person’s credit does not cancel another’s debt.",
                     },
                     toConfirm: { type: "integer" },
                   },

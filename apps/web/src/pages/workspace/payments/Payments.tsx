@@ -202,7 +202,7 @@ function PaymentsScreen() {
       <>
         <PageHeader
           title="Pay"
-          description="What you owe the kitchen, and the payments you have told it about."
+          description="What you owe, and the payments you have told the cook about. You pay the cook directly; the app only keeps the record."
           actions={
             canPay && !covered ? (
               <PrimaryAction onClick={() => setPaying(true)}>I paid</PrimaryAction>
@@ -264,7 +264,7 @@ function PaymentsScreen() {
               empty={
                 <EmptyState
                   title="No payments yet"
-                  description={`When you pay, tell the kitchen here. It shows as pending until ${ws.boot.roles.includes("supplier") ? "you confirm it as the cook" : "the cook confirms it"}.`}
+                  description={`When you pay the cook, record it here. It shows as pending until ${ws.boot.roles.includes("supplier") ? "you confirm it as the cook" : "the cook confirms it"}.`}
                   action={
                     canPay ? (
                       <Button type="button" onClick={() => setPaying(true)}>
@@ -289,8 +289,8 @@ function PaymentsScreen() {
         title="Payments"
         description={
           decider
-            ? "Confirm what people say they paid, or dispute it with a reason."
-            : "What people have paid."
+            ? "Confirm what people say they paid, or dispute it with a reason. They pay the cook directly; the app only keeps the record."
+            : "What people have paid the cook. They pay the cook directly; the app only keeps the record."
         }
         actions={
           canPay ? (

@@ -65,15 +65,15 @@ test("a person in several kitchens sees each one with its figures, and the figur
   await expect(page.getByText(`/w/${north}`)).toHaveCount(0);
   await expect(card("North Mess")).toContainText(/₹[\d,]+(\.\d\d)? owed/);
   await expect(card("South Mess")).toContainText("Needs setting up");
-  await expect(card("South Mess")).toContainText("Nothing owed");
+  await expect(card("South Mess")).toContainText("Nothing unpaid");
   await expect(card("North Mess")).toContainText("Admin");
 
   // Two kitchens, so there is a line across both; and it says what the first one says.
   const across = page.getByRole("region", { name: "Across your 2 kitchens" });
   await expect(across).toBeVisible();
-  const owedHere = (await card("North Mess").innerText()).match(/(₹[\d,]+(?:\.\d\d)?) owed/)![1];
+  const owedHere = (await card("North Mess").innerText()).match(/(₹[\d,]+(?:\.\d\d)?) unpaid/)![1];
   await expect(across).toContainText(
-    new RegExp(`Owed to your kitchens\\s*${owedHere!.replace(/[.$]/g, "\\$&")}`),
+    new RegExp(`Unpaid in your kitchens\\s*${owedHere!.replace(/[.$]/g, "\\$&")}`),
   );
 
   await expectAccessible(page, "your kitchens");
