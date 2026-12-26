@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { itemName } from "../../../catalogue.ts";
 import { balance as balanceText, money, plural } from "../../../format.ts";
 import { useWorkspace } from "../context.tsx";
+import { leftToPay } from "../payments/claims.ts";
 import { billRows, dueOf, monthShort, rateOf, statusFor } from "./figures.ts";
 
 /**
@@ -70,7 +71,7 @@ export function StatementFrame({
 
 /** What can be said of a bill in a message: who, which month, and the three figures. */
 function summary(s: StatementDto, name: string): string {
-  const due = dueOf(s);
+  const due = leftToPay({ due: dueOf(s), claimed: s.claimedPending + s.earlierClaimed });
   return `${name}, ${monthShort(s.month)}: billed ${money(s.billed)}, paid ${money(s.paid)}, ${
     due > 0 ? `${money(due)} due` : due < 0 ? balanceText(-due).toLowerCase() : "nothing due"
   }.`;
@@ -137,7 +138,11 @@ export function StatementBadges({ statement: s }: { statement: StatementDto }) {
  */
 export function StatementBody({ statement: s, name }: { statement: StatementDto; name: string }) {
   const { boot } = useWorkspace();
-  const due = dueOf(s);
+  // What the person has said they paid, this month and earlier, waits for the cook: it is not owed while it waits,
+  // so it is taken off the balance on a line of its own.
+  const owed = dueOf(s);
+  const claimed = s.claimedPending + s.earlierClaimed;
+  const due = leftToPay({ due: owed, claimed });
   const rows = billRows(boot, s.lines);
   const waiting = s.unpriced.map((id) => itemName(boot, id));
   const extra: { key: string; label: string; qty: number | null; amount: number }[] = [
@@ -262,6 +267,16 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
               </TableCell>
             </TableRow>
           ) : null}
+          {claimed > 0 && owed > 0 ? (
+            <TableRow>
+              <TableHead colSpan={3} className="font-normal whitespace-normal">
+                Paid, waiting for the cook to confirm
+              </TableHead>
+              <TableCell className="text-right">
+                <Money paise={-Math.min(owed, claimed)} />
+              </TableCell>
+            </TableRow>
+          ) : null}
           <TableRow className="border-t-2 text-base">
             <TableHead colSpan={3} className="text-base font-semibold">
               Balance due
@@ -270,11 +285,10 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
               {due < 0 ? <Money paise={-due} credit /> : <Money paise={due} />}
             </TableCell>
           </TableRow>
-          {s.claimedPending > 0 ? (
+          {claimed > 0 && owed > 0 ? (
             <TableRow>
               <TableCell colSpan={4} className="whitespace-normal text-sm text-muted-foreground">
-                <Money paise={s.claimedPending} /> claimed, waiting to be confirmed. It is not
-                counted above yet.
+                If the cook disputes a payment, it is owed again.
               </TableCell>
             </TableRow>
           ) : null}
