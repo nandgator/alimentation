@@ -128,9 +128,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
         await expect(
           page.getByRole("main").getByRole("link", { name: new RegExp(`^${step}`) }),
         ).toBeVisible();
-      await expect(
-        page.getByText("Add the meals, the dishes on them and the extras you cook."),
-      ).toBeVisible();
+      await expect(page.getByText("Add meals and dishes.")).toBeVisible();
       await expectAccessible(page, "new kitchen");
       // One menu: a column beside the page on a wide screen, and a bar at the bottom on a phone, with the rest
       // behind More. Payments and Bills are there from day one. With nobody fed, nothing can be paid: Payments

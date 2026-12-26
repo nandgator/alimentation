@@ -30,7 +30,7 @@ export function bodyProblem(
 export interface SetupStep {
   key: "people" | "serve" | "menu" | "prices";
   label: string;
-  /** One line on what to do, or what is done. */
+  /** One short line on what the step is, kept when it is done so every row is the same height. */
   hint: string;
   /** After the kitchen's own address. */
   to: string;
@@ -67,14 +67,14 @@ export function setupChecklist(f: SetupFacts): SetupStep[] {
     {
       key: "serve",
       label: "What you serve",
-      hint: "Add the meals, the dishes on them and the extras you cook.",
+      hint: "Add meals and dishes.",
       to: "/setup/items",
       done: serves,
     },
     {
       key: "menu",
       label: "Menu",
-      hint: "Say what is cooked on each day, and what is on each plate.",
+      hint: "Pick each day's meal.",
       to: "/setup/menu",
       done: serves && !missing("menu"),
     },
@@ -83,7 +83,7 @@ export function setupChecklist(f: SetupFacts): SetupStep[] {
     steps.push({
       key: "prices",
       label: "Prices",
-      hint: "Price each item to start billing.",
+      hint: "Price what you serve.",
       to: "/setup/prices",
       done: !missing("rate_card"),
     });

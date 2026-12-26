@@ -58,9 +58,7 @@ export function SetupChecklist() {
                     {s.label}
                     <span className="sr-only">{s.done ? " (done)" : " (to do)"}</span>
                   </span>
-                  {s.done ? null : (
-                    <span className="block text-sm text-muted-foreground">{s.hint}</span>
-                  )}
+                  <span className="block text-sm text-muted-foreground">{s.hint}</span>
                 </span>
                 <ChevronRightIcon
                   className="size-4 shrink-0 text-muted-foreground"
