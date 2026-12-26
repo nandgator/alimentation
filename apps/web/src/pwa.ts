@@ -12,7 +12,7 @@ export function registerServiceWorker(): void {
   window.addEventListener("load", () => {
     void navigator.serviceWorker.register("/sw.js", { scope: "/" }).then((reg) => {
       const offer = (worker: ServiceWorker) =>
-        toast.info("A new version is ready.", {
+        toast.info("An update is ready.", {
           duration: Number.POSITIVE_INFINITY,
           action: {
             label: "Reload",
