@@ -1,5 +1,5 @@
-import type { PlateVersion, ResolvedPlate } from "@alimentation/core";
-import { whole } from "@alimentation/core";
+import type { CatalogueItem, PlateVersion, ResolvedPlate } from "@alimentation/core";
+import { QTY_SCALE, whole } from "@alimentation/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { comboRows } from "./components/app/CreatableCombobox.tsx";
 import {
@@ -334,11 +334,63 @@ describe("what is sent to the server", () => {
     );
     expect(replace.join).toBeUndefined();
     expect(specialIssues(newSpecialDraft("2026-12-29"), "2026-12-03")).toEqual([
-      "Choose the meal to serve.",
+      "Choose a meal, or a dish or add-on to serve.",
     ]);
     expect(
       specialIssues({ ...d, repeat: "weekly", until: "2026-12-01" }, "2026-12-03"),
     ).toHaveLength(1);
+  });
+
+  it("makes a special of dishes and add-ons alone, served whole or changeable, or only offered", () => {
+    const catalogue = [
+      {
+        id: "sandwich",
+        kind: "dish",
+        name: "Sandwich",
+        unit: "piece",
+        maxQty: 6,
+        fractions: false,
+      },
+      { id: "chutney", kind: "addon", name: "Chutney", unit: "bowl", maxQty: 2, fractions: false },
+    ] as unknown as CatalogueItem[];
+    const part = (itemId: string, qty: string, use: "fixed" | "changeable" | "offered") => ({
+      key: itemId,
+      itemId,
+      qty,
+      use,
+    });
+    const d = {
+      ...newSpecialDraft("2026-12-29"),
+      mode: "replace" as const,
+      parts: [part("sandwich", "3", "changeable"), part("chutney", "", "offered")],
+    };
+    expect(specialIssues(d, "2026-11-24", catalogue)).toEqual([]);
+    expect(
+      specialBody(d, { serviceId: "lunch", date: "2026-11-24", withMoney: true }),
+    ).toMatchObject({
+      mealId: null,
+      parts: [
+        { itemId: "sandwich", qty: 3 * QTY_SCALE, use: "changeable" },
+        { itemId: "chutney", qty: null, use: "offered" },
+      ],
+    });
+    // Offered alone is not served: something must be.
+    expect(
+      specialIssues({ ...d, parts: [part("chutney", "", "offered")] }, "2026-11-24", catalogue),
+    ).toEqual(["Choose a meal, or a dish or add-on to serve."]);
+    // A fixed part is served, so some of it; none, too many, or a part of a whole piece is refused.
+    for (const qty of ["0", "7", "1/2"])
+      expect(
+        specialIssues({ ...d, parts: [part("sandwich", qty, "fixed")] }, "2026-11-24", catalogue),
+        qty,
+      ).toHaveLength(1);
+    expect(
+      specialIssues(
+        { ...d, parts: [part("sandwich", "0", "changeable")] },
+        "2026-11-24",
+        catalogue,
+      ),
+    ).toEqual([]);
   });
 
   it("writes one entry, regular change or ask per changed slot", () => {

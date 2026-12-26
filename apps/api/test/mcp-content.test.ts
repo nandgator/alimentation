@@ -513,6 +513,7 @@ describe("an entry said in names", () => {
       date: "2026-11-12",
       serviceId: lunch as string,
       mealId: khichdi as string,
+      parts: [],
       mode: "optin",
     };
     expect(

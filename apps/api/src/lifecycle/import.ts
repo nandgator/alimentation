@@ -18,6 +18,7 @@ import {
 } from "@alimentation/core";
 import type { FieldCipher } from "../crypto/fields.ts";
 import type { Db, Tx } from "../db/driver.ts";
+import { partsToRow } from "../workspace/load.ts";
 import { writeLocale } from "../workspace/setup.ts";
 import { readBundleBody } from "./bundleio.ts";
 
@@ -455,6 +456,7 @@ export async function importBundle(
           "on_date",
           "service_id",
           "meal_id",
+          "parts",
           "mode",
           "amount",
           "late",
@@ -468,6 +470,7 @@ export async function importBundle(
             x.date,
             x.serviceId,
             x.mealId,
+            JSON.stringify(partsToRow(x.parts)),
             x.mode,
             x.amount,
             x.late,

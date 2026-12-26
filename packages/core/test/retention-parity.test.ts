@@ -378,6 +378,7 @@ function build(spec: Spec): EngineData {
     date: date(x.mi, x.d),
     serviceId: SVC[x.svc]!,
     mealId: MEALS[x.meal]!,
+    parts: [],
     mode: x.mode,
     amount: money ? (x.amount === null ? null : x.amount * 100) : null,
     late: x.late,

@@ -67,7 +67,10 @@ export interface HistoryContext {
         lines: readonly { dishId: string; qty: number; swaps: readonly string[] }[];
       }
     | undefined;
-  /** The meal a special is of, by the special's id, for a sign-up whose special may be gone. */
+  /**
+   * The name of what a special is known by (its meal, else its first dish or add-on), by the special's id, for a
+   * sign-up whose special may be gone.
+   */
   specialMeal?(specialId: string): string | undefined;
   /** The claim a decision or reversal was about, while it still exists. */
   claimOf(claimId: string): { consumerId: string; amount: number; forMonth: string } | undefined;
@@ -338,7 +341,10 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
       return `${by} set the ${meal} plate from ${from}: ${dishes || "no dishes"}${priced}.`;
     }
     case "special": {
-      const meal = itemOf(rec.meal_id, c);
+      const lead = Array.isArray(rec.parts)
+        ? (rec.parts as { item_id?: unknown; use?: unknown }[]).find((x) => x.use !== "offered")
+        : undefined;
+      const meal = itemOf(rec.meal_id ?? lead?.item_id, c);
       const day = `${formatDisplayDate(str(rec.on_date))}${
         c.severalServices && typeof rec.service_id === "string"
           ? `, ${c.serviceName(rec.service_id) ?? "a service"}`

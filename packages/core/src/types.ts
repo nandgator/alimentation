@@ -135,16 +135,39 @@ export interface PlateVersion {
 
 export type SpecialMode = "replace" | "optin";
 
-/** A meal served on one date in one service, outside the menu. */
+/**
+ * How a part of a special is served. A dish: `fixed` (everyone on it gets that much) or `changeable` (a person may
+ * have more or less, down to none, as with a dish on a plate, with no swap). An add-on: `fixed` (served to everyone on
+ * it and charged whether eaten or not; more may be asked for as an extra) or `offered` (on the day's extras, to ask for).
+ */
+export type PartUse = "fixed" | "changeable" | "offered";
+
+/** A dish or an add-on a special serves, with the special's meal or without one. */
+export interface SpecialPart {
+  itemId: string;
+  /** In 120ths of the item's unit (`quantity.ts`). Null for an add-on that is only offered. */
+  qty: number | null;
+  use: PartUse;
+}
+
+/**
+ * Something served on one date in one service, outside the menu: a meal, dishes and add-ons, each optional, at least
+ * one served. What it is made of is fixed when it is made.
+ */
 export interface Special {
   id: string;
   date: IsoDate;
   serviceId: string;
-  /** A meal item (it may have its own plate version). */
-  mealId: string;
+  /** A meal item (it may have its own plate version), or null for a special of dishes and add-ons only. */
+  mealId: string | null;
+  /** The dishes and add-ons it serves besides the meal, in the order they were given. */
+  parts: readonly SpecialPart[];
   /** `replace`: everyone taking the service gets it. `optin`: it comes on top, and only those who join pay. */
   mode: SpecialMode;
-  /** Money kitchens: the price of one special plate. Null: priced like any meal. Always null without money. */
+  /**
+   * Money kitchens: the price of the special, for the quantities it names. Null: the meal's price, and each part at its
+   * price times its quantity. Always null without money.
+   */
   amount: Paise | null;
   /**
    * Set when it was made inside the lead time (`specials.leadHours`): everyone on it may skip with no leave

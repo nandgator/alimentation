@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
-import { itemName, type Words } from "../../../catalogue.ts";
+import { itemName, specialName, specialWhat, type Words } from "../../../catalogue.ts";
 import { requestWords } from "../../../plates.ts";
 import { ACTION_WORD, STATE_WORD } from "../../../words.ts";
 import { plateDiffers } from "../meals/dayPlate.ts";
@@ -220,7 +220,7 @@ export function RollRowView({
             <div className="flex flex-col gap-1">
               {note.special ? (
                 <p className="text-sm text-muted-foreground">
-                  Having {itemName(words, note.special.mealId)} instead of{" "}
+                  Having {specialName(words, note.special)} instead of{" "}
                   {itemName(words, note.menuMealId)}
                 </p>
               ) : null}
@@ -293,7 +293,7 @@ export function RollRowView({
             <div className="flex flex-wrap items-center gap-2">
               {joins.map((sp) => {
                 const on = joined.has(sp.id);
-                const meal = itemName(words, sp.mealId);
+                const meal = specialWhat(words, sp);
                 return (
                   <Button
                     key={sp.id}

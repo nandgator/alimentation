@@ -13,6 +13,7 @@ import {
   monthStart,
   plateChoices,
   type StatementDto,
+  specialItem,
   type Weekday,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
@@ -32,8 +33,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIsNarrow, useMediaQuery } from "@/hooks/use-media-query";
 import { useRead } from "@/hooks/use-read";
+import { cn } from "@/lib/utils";
 import { api, postJson } from "../../../api.ts";
-import { everSeveral, itemName, serviceName } from "../../../catalogue.ts";
+import { everSeveral, itemName, serviceName, specialWhat } from "../../../catalogue.ts";
 import { ago, dayMonth, monthLong, plural, weekday } from "../../../format.ts";
 import { MonthBoard } from "../../../home/Board.tsx";
 import { weeks } from "../../../home/month.ts";
@@ -106,76 +108,106 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
   const direct = boot.policy.payments === "direct";
   const canPay = ws.writable && !direct;
   const st = covered ? null : statusFor(s, boot.currentMonth, cookName(boot));
+  // On a wide screen the card is one row: what is still to pay with its button, then what waits for the cook as a
+  // figure of its own at the end. On a phone the same things stack, the wait said in a sentence.
+  const waiting = claimed > 0 && !covered;
   return (
-    <Card aria-labelledby="hero-title">
-      <CardHeader>
-        <CardDescription className="flex flex-wrap items-center gap-2">
-          {month}
-          {st ? <StatusBadge status={st.status} label={st.label} /> : null}
-          {s.basis === "Projected" && st?.status !== "projected" ? (
-            <StatusBadge status="projected" />
-          ) : null}
-        </CardDescription>
-        <CardTitle>
-          <h2 id="hero-title" className="text-2xl font-[650] tracking-tight">
-            {covered ? (
-              <>
-                You said you paid <Money paise={claimed} />
-              </>
-            ) : due > 0 ? (
-              <>
-                {PAY.stillToPay} <Money paise={due} />
-              </>
-            ) : due < 0 ? (
-              <>
-                {PAY.paidAhead} <Money paise={-due} />
-              </>
-            ) : s.billed > 0 ? (
-              "You're all paid up"
-            ) : (
-              "Nothing to pay yet"
+    <Card aria-labelledby="hero-title" className="@2xl:flex-row @2xl:items-center">
+      {/* What is still to pay, with the one thing to do about it beside it. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-(--card-spacing) @2xl:flex-row @2xl:items-center">
+        <div className="flex min-w-0 flex-1 flex-col gap-(--card-spacing)">
+          <CardHeader>
+            <CardDescription className="flex flex-wrap items-center gap-2">
+              {month}
+              {st ? <StatusBadge status={st.status} label={st.label} /> : null}
+              {s.basis === "Projected" && st?.status !== "projected" ? (
+                <StatusBadge status="projected" />
+              ) : null}
+            </CardDescription>
+            <CardTitle>
+              <h2 id="hero-title" className="text-2xl font-[650] tracking-tight">
+                {covered ? (
+                  <>
+                    You said you paid <Money paise={claimed} />
+                  </>
+                ) : due > 0 ? (
+                  <>
+                    {PAY.stillToPay} <Money paise={due} />
+                  </>
+                ) : due < 0 ? (
+                  <>
+                    {PAY.paidAhead} <Money paise={-due} />
+                  </>
+                ) : s.billed > 0 ? (
+                  "You're all paid up"
+                ) : (
+                  "Nothing to pay yet"
+                )}
+              </h2>
+            </CardTitle>
+          </CardHeader>
+          {/* On a wide screen the badge says Projected and the wait has its own figure, so the line stays only when
+            it says more: what is from earlier months, or what waits for the cook when that is all of it. */}
+          <CardContent
+            className={cn(
+              "flex flex-col gap-3",
+              (earlier > 0 && due > 0) || covered ? "" : "@2xl:hidden",
             )}
-          </h2>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground">
-          {earlier > 0 && due > 0 ? (
-            <>
-              Includes <Money paise={Math.min(earlier, due)} /> from earlier months.{" "}
-            </>
-          ) : null}
-          {covered ? `${PAY.waitingFor(cook)} to confirm it. ` : null}
-          {claimed > 0 && !covered ? (
-            <>
-              You also said you paid <Money paise={claimed} />, waiting for {cook} to confirm it.{" "}
-            </>
-          ) : null}
-          {s.basis === "Projected" ? "Projected to month end. " : null}
-        </p>
-        {covered ? null : canPay ? (
-          <Button
-            type="button"
-            size="lg"
-            variant={due > 0 ? "default" : "outline"}
-            className="w-full sm:w-auto sm:self-start"
-            onClick={() => setPaying(true)}
           >
-            I paid
-          </Button>
-        ) : (
-          <Button
-            size="lg"
-            variant={due > 0 ? "default" : "outline"}
-            className="w-full sm:w-auto sm:self-start"
-            render={<Link href={`${ws.base}/payments`} />}
-            nativeButton={false}
-          >
-            Pay
-          </Button>
-        )}
-        {canPay ? <PayDialog open={paying} onOpenChange={setPaying} /> : null}
-      </CardContent>
+            <p className="text-sm text-muted-foreground">
+              {earlier > 0 && due > 0 ? (
+                <>
+                  Includes <Money paise={Math.min(earlier, due)} /> from earlier months.{" "}
+                </>
+              ) : null}
+              {covered ? `${PAY.waitingFor(cook)} to confirm it. ` : null}
+              {waiting ? (
+                <span className="@2xl:hidden">
+                  You also said you paid <Money paise={claimed} />, waiting for {cook} to confirm
+                  it.{" "}
+                </span>
+              ) : null}
+              {s.basis === "Projected" ? (
+                <span className="@2xl:hidden">Projected to month end. </span>
+              ) : null}
+            </p>
+          </CardContent>
+        </div>
+        <CardContent className="flex flex-col @2xl:shrink-0">
+          {covered ? null : canPay ? (
+            <Button
+              type="button"
+              size="lg"
+              variant={due > 0 ? "default" : "outline"}
+              className="w-full sm:w-auto sm:self-start @2xl:self-auto"
+              onClick={() => setPaying(true)}
+            >
+              I paid
+            </Button>
+          ) : (
+            <Button
+              size="lg"
+              variant={due > 0 ? "default" : "outline"}
+              className="w-full sm:w-auto sm:self-start @2xl:self-auto"
+              render={<Link href={`${ws.base}/payments`} />}
+              nativeButton={false}
+            >
+              Pay
+            </Button>
+          )}
+          {canPay ? <PayDialog open={paying} onOpenChange={setPaying} /> : null}
+        </CardContent>
+      </div>
+      {/* What waits for the cook: said, not to do again, so it has no button of its own. */}
+      {waiting ? (
+        <div className="hidden min-w-0 flex-col gap-1 border-l px-(--card-spacing) @2xl:flex">
+          <span className="text-sm text-muted-foreground">{PAY.waitingFor(cook)}</span>
+          <span className="text-xl font-[650] tracking-tight tabular-nums">
+            <Money paise={claimed} />
+          </span>
+          <span className="text-xs text-muted-foreground">You said you paid it.</span>
+        </div>
+      ) : null}
     </Card>
   );
 }
@@ -359,7 +391,7 @@ function NextMeals({ me, src, rule, only }: Own & { only?: IsoDate | undefined }
                     const choices = data && me ? plateChoices(data, me, d.date, s.serviceId) : null;
                     const plate = data && me ? plateOf(data, me, d.date, s.serviceId) : null;
                     const mine = asksFor(boot.requests, boot.me.personId, d.date);
-                    const mealId = choices?.mealId ?? s.mealId;
+                    const mealId = choices?.special ? specialItem(choices.special) : s.mealId;
                     const options = !!choices?.slots.some(
                       (x) => x.swaps.length > 0 || x.maxQty !== null,
                     );
@@ -444,7 +476,7 @@ function NextMeals({ me, src, rule, only }: Own & { only?: IsoDate | undefined }
                               .filter((o) => o.joined)
                               .map((o) => (
                                 <p key={o.special.id} className="text-sm text-muted-foreground">
-                                  You joined the special: {itemName(boot, o.special.mealId)}
+                                  You joined the special: {specialWhat(boot, o.special)}
                                 </p>
                               ))
                           : null}
@@ -923,7 +955,7 @@ function Specials({ me, src }: Own) {
         <ul className="divide-y">
           {list.map((u) => {
             const sp = u.special;
-            const meal = itemName(boot, sp.mealId);
+            const meal = specialWhat(boot, sp);
             const when = `${relativeDay(sp.date, today)}${relativeDay(sp.date, today) === shortDay(sp.date) ? "" : ` · ${shortDay(sp.date)}`}`;
             const where = everSeveral(boot) ? ` · ${serviceName(boot, sp.serviceId)}` : "";
             const key = sp.id;

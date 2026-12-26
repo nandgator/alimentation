@@ -2353,7 +2353,7 @@ export const OPERATIONS: Operation[] = [
     who: "Any role",
     kitchen: true,
     description:
-      "A special is a meal served on one date in one service outside the menu: `replace` serves it to everyone who takes the service, `optin` only to those who join. `late` says it was made inside the lead time, so everyone on it may skip with no leave charge. Its `amount` (the price of one special plate) is sent only to the cook, the admin and members who take the service, and is null in a kitchen without money.",
+      "A special is what is served on one date in one service outside the menu: `replace` serves it to everyone who takes the service, `optin` only to those who join. It is made of a `mealId` (or null) and `parts`, each `{ itemId, qty, use }` with `qty` in 120ths of the item's unit: a dish `fixed` or `changeable` (a person may have more or less of it, down to none, with a plate change and no swap), an add-on `fixed` (served to everyone on it and charged whether eaten or not; more may be asked for as an extra) or `offered` (on the day's extras, no `qty`). `late` says it was made inside the lead time, so everyone on it may skip with no leave charge. Its `amount` (the price of the special, covering the quantities it names; null means the meal's price and each part at its price times its quantity) is sent only to the cook, the admin and members who take the service, and is null in a kitchen without money.",
     query: SpecialsQuery,
     ok: {
       status: 200,
@@ -2369,7 +2369,7 @@ export const OPERATIONS: Operation[] = [
     who: "The cook or the admin",
     kitchen: true,
     description:
-      "On `dates` (at most 60), or on every `weekday` from `from` to `until` (`repeat`). One that replaces the meal may be made once per service and day; opt-ins once per meal. Every date is judged first and one refusal refuses all, unless `skipInvalid` leaves out the days the kitchen does not serve (`SPECIAL_NOT_SERVED`); the refusal lists each date’s issues in `error.dates`. `force` clears the changes people had made to a plate the special replaces (`SPECIAL_ORPHANS_LOG`). `join` signs people up to an opt-in special in the same request. `newItems` may make its meal on the way. One made inside the lead time is allowed and marked `late` (`SPECIAL_LATE`). Refused in a closed month, and for a price in a kitchen without money.",
+      "On `dates` (at most 60), or on every `weekday` from `from` to `until` (`repeat`). One that replaces the meal may be made once per service and day; opt-ins once per meal. It serves a meal, a dish or an add-on that is not only offered (`NOTHING_SERVED`); a part must be served the way its kind allows (`PART_USE`, `ITEM_KIND`), in a quantity it can be (`PART_QTY`), once (`PART_TWICE`), and not be on the meal's plate already (`PART_ON_PLATE`). Every date is judged first and one refusal refuses all, unless `skipInvalid` leaves out the days the kitchen does not serve (`SPECIAL_NOT_SERVED`); the refusal lists each date’s issues in `error.dates`. `force` clears the changes people had made to a plate the special replaces (`SPECIAL_ORPHANS_LOG`). `join` signs people up to an opt-in special in the same request. `newItems` may make its meal on the way. One made inside the lead time is allowed and marked `late` (`SPECIAL_LATE`). Refused in a closed month, and for a price in a kitchen without money.",
     body: CreateSpecial,
     ok: {
       status: 201,
@@ -2390,7 +2390,7 @@ export const OPERATIONS: Operation[] = [
     who: "The cook or the admin",
     kitchen: true,
     description:
-      "Its day, service and meal never change: remove it and make another. Changing an opt-in to one that replaces the meal strands the people who joined (`SPECIAL_HAS_JOINS`): `force` removes their sign-ups.",
+      "Its day, service, meal and parts never change (`SPECIAL_FIXED`): remove it and make another. Changing an opt-in to one that replaces the meal strands the people who joined (`SPECIAL_HAS_JOINS`): `force` removes their sign-ups.",
     params: { id: ID },
     body: UpdateSpecial,
     ok: {
@@ -3461,6 +3461,15 @@ export const ISSUE_CODES: [string, string][] = [
     "SPECIAL_LATE",
     "Warning. A special that replaces the meal was made inside the lead time, so everyone on it may skip with no leave charge.",
   ],
+  ["SPECIAL_FIXED", "A special keeps its meal and what it serves: remove it and make another."],
+  ["NOTHING_SERVED", "The special serves no meal, and no dish or add-on that is not only offered."],
+  ["PART_USE", "A dish of a special is fixed or changeable; an add-on is fixed or offered."],
+  [
+    "PART_QTY",
+    "A part's quantity does not fit how it is served: an offered add-on has none, a fixed part some, a changeable dish from none to its largest.",
+  ],
+  ["PART_TWICE", "The special names the same dish or add-on twice."],
+  ["PART_ON_PLATE", "The dish is already on the plate of the special's meal."],
   [
     "SPECIAL_ORPHANS_LOG",
     "People have changed their plate for the day in ways the special’s plate does not have. Send `force` to clear those changes.",

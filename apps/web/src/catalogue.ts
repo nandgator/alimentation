@@ -5,8 +5,9 @@ import type {
   LogEntryDto,
   MenuVersion,
   Service,
+  Special,
 } from "@alimentation/core";
-import { formatQty } from "@alimentation/core";
+import { formatQty, specialItem } from "@alimentation/core";
 import { date } from "./format.ts";
 import { ACTION_WORD, skipTitle } from "./words.ts";
 
@@ -42,6 +43,22 @@ export const inOrder = (services: readonly Service[]): Service[] =>
 
 export const itemName = (w: Words, id: string | null): string =>
   id === null ? "" : (w.catalogue.find((i) => i.id === id)?.name ?? "an item");
+
+/** The short name of a special: its meal, else the first dish or add-on it serves ("Sandwich"). */
+export const specialName = (w: Words, s: Pick<Special, "mealId" | "parts">): string =>
+  itemName(w, specialItem(s));
+
+/**
+ * All that a special serves, as a person says it: "Biryani", "Sandwich × 3", "Biryani, Gulab jamun × 2". An add-on it
+ * only offers is not served, so it is not named.
+ */
+export const specialWhat = (w: Words, s: Pick<Special, "mealId" | "parts">): string =>
+  [
+    ...(s.mealId === null ? [] : [itemName(w, s.mealId)]),
+    ...s.parts
+      .filter((x) => x.use !== "offered" && x.qty !== null && x.qty > 0)
+      .map((x) => `${itemName(w, x.itemId)} × ${formatQty(x.qty ?? 0)}`),
+  ].join(", ");
 
 /** Whether an item can be taken in parts. */
 export const takesParts = (w: Words, id: string | null): boolean =>
@@ -101,7 +118,7 @@ export function describeEntry(w: Words, e: LogEntryDto): string {
       return `${ACTION_WORD.Extra} ${itemName(w, e.itemId)}${where}`;
     case "Join": {
       const special = w.specials?.find((s) => s.id === e.specialId);
-      return `${ACTION_WORD.Join} ${special ? itemName(w, special.mealId) : "a special"}${where}`;
+      return `${ACTION_WORD.Join} ${special ? specialName(w, special) : "a special"}${where}`;
     }
   }
 }

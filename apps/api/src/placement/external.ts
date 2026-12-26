@@ -313,6 +313,8 @@ export const OUR_FUNCTIONS = [
   "keep_caps",
   "record_person_import",
   "cook_names",
+  "special_parts",
+  "check_special_parts",
   "archive_row_month",
   "archive_delete_allowed",
   "refuse_archived",

@@ -1,4 +1,10 @@
-import { type PriceNeed, plateNeedsFor, priceNeeds, unpricedAgainst } from "./choices.ts";
+import {
+  type PriceNeed,
+  plateNeedsFor,
+  priceNeeds,
+  specialExtras,
+  unpricedAgainst,
+} from "./choices.ts";
 import {
   addDays,
   daysBetween,
@@ -59,6 +65,7 @@ import {
   type Service,
   type Special,
   type SpecialMode,
+  type SpecialPart,
 } from "./types.ts";
 
 /**
@@ -90,6 +97,12 @@ export type IssueCode =
   | "SPECIAL_NOT_OPTIN"
   | "SPECIAL_NOT_FOUND"
   | "SPECIAL_EXISTS"
+  | "SPECIAL_FIXED"
+  | "NOTHING_SERVED"
+  | "PART_USE"
+  | "PART_QTY"
+  | "PART_TWICE"
+  | "PART_ON_PLATE"
   | "SPECIAL_HAS_JOINS"
   | "SPECIAL_NOT_SERVED"
   | "SPECIAL_LATE"
@@ -424,7 +437,11 @@ export function checkLogEntry(p: Prepared, actor: Actor, e: NewLogEntry, now: Lo
       );
     else if (e.action === "Extra") {
       if (archivedOn(item, e.date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
-      else if (service && !(menu?.extras[service.id] ?? []).includes(item.id))
+      else if (
+        service &&
+        !(menu?.extras[service.id] ?? []).includes(item.id) &&
+        !specialExtras(p.plateIx, e.date, service.id).includes(item.id)
+      )
         out.push(err("ITEM_NOT_OFFERED", MSG.itemNotOffered));
     }
   }
@@ -840,7 +857,11 @@ export function checkMenu(p: Prepared, m: NewMenu): Issue[] {
     const meal = m.days[x.serviceId]?.[weekdayOf(x.date)];
     if (meal === undefined) return true;
     if (x.action === "Extra")
-      return x.itemId !== null && !(m.extras[x.serviceId] ?? []).includes(x.itemId);
+      return (
+        x.itemId !== null &&
+        !(m.extras[x.serviceId] ?? []).includes(x.itemId) &&
+        !specialExtras(p.plateIx, x.date, x.serviceId).includes(x.itemId)
+      );
     if (x.action === "Plate" && x.itemId !== null) {
       // A day's change on a plate that no longer has the dish (or the swap) would be dropped silently.
       if (replaceSpecialAt(p.plateIx, x.date, x.serviceId)) return false;
@@ -1349,7 +1370,10 @@ export interface NewSpecial {
   id?: string | null;
   date: IsoDate;
   serviceId: string;
-  mealId: string;
+  /** Null for a special of dishes and add-ons only. */
+  mealId: string | null;
+  /** What it serves besides the meal. Left out, nothing. */
+  parts?: readonly SpecialPart[];
   mode: SpecialMode;
   amount: number | null;
   /** Clear the plate changes it would orphan, and remove sign-ups it would strand. */
@@ -1359,15 +1383,80 @@ export interface NewSpecial {
 /** The people whose changes for the day name something the special's plate does not have. */
 function specialOrphans(p: Prepared, s: NewSpecial): string[] {
   if (s.mode !== "replace") return [];
-  const version = plateOn(p.plateIx, s.mealId, s.date);
+  const version = s.mealId === null ? null : plateOn(p.plateIx, s.mealId, s.date);
+  // A dish the special serves and lets a person have more or less of takes a portion, and no swap.
+  const lines = [
+    ...(version?.lines ?? []),
+    ...(s.parts ?? [])
+      .filter((x) => x.use === "changeable")
+      .map((x) => ({ dishId: x.itemId, portion: true, swaps: [] as string[] })),
+  ];
   const people = new Set<string>();
   for (const x of p.data.log) {
     if (x.action !== "Plate" || x.date !== s.date || x.serviceId !== s.serviceId) continue;
     if (x.personId === null || x.itemId === null) continue;
-    const line = version?.lines.find((l) => l.dishId === x.itemId);
+    const line = lines.find((l) => l.dishId === x.itemId);
     if (!line || !changeFitsLine(line, x.swapTo, x.qty)) people.add(x.personId);
   }
   return [...people];
+}
+
+/**
+ * What is wrong with what a special serves, as the database would refuse it: each part an item of the kitchen, a dish
+ * fixed or changeable and an add-on fixed or offered, in a quantity it can be served in (none for one that is only
+ * offered), named once, not already on the meal's plate, and at least one thing served. A special that exists keeps
+ * what it serves.
+ */
+function partIssues(p: Prepared, s: NewSpecial): Issue[] {
+  const parts = s.parts ?? [];
+  const existing = s.id ? p.plateIx.specialsById.get(s.id) : undefined;
+  if (existing)
+    return JSON.stringify(existing.parts) === JSON.stringify(parts) && existing.mealId === s.mealId
+      ? []
+      : [err("SPECIAL_FIXED", SPECIAL_MSG.partsFixed)];
+  const out: Issue[] = [];
+  const plate =
+    s.mealId === null ? null : plateOn(p.plateIx, s.mealId, isValidDate(s.date) ? s.date : "");
+  const seen = new Set<string>();
+  for (const part of parts) {
+    const it = p.data.catalogue.find((i) => i.id === part.itemId);
+    if (!it) {
+      out.push(err("UNKNOWN_ITEM", MSG.unknownItem, { itemIds: [part.itemId] }));
+      continue;
+    }
+    const ids = { itemIds: [it.id] };
+    if (it.kind === "meal") {
+      out.push(err("ITEM_KIND", SPECIAL_MSG.partKind(it.name), ids));
+      continue;
+    }
+    const useOk =
+      part.use === "fixed" ||
+      (part.use === "changeable" && it.kind === "dish") ||
+      (part.use === "offered" && it.kind === "addon");
+    if (!useOk) out.push(err("PART_USE", SPECIAL_MSG.partUse(it.name), ids));
+    else if (part.use === "offered") {
+      if (part.qty !== null) out.push(err("PART_QTY", SPECIAL_MSG.partOffered(it.name), ids));
+    } else if (
+      part.qty === null ||
+      !qtyFits(it, part.qty) ||
+      (part.use === "fixed" && part.qty === 0)
+    )
+      out.push(
+        err(
+          "PART_QTY",
+          SPECIAL_MSG.partQtyRange(it.name, part.use === "fixed" ? "1" : "none", it.maxQty),
+          ids,
+        ),
+      );
+    if (archivedOn(it, s.date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived, ids));
+    if (seen.has(it.id)) out.push(err("PART_TWICE", SPECIAL_MSG.partTwice(it.name), ids));
+    seen.add(it.id);
+    if (plate?.lines.some((l) => l.dishId === it.id))
+      out.push(err("PART_ON_PLATE", SPECIAL_MSG.partOnPlate(it.name), ids));
+  }
+  if (s.mealId === null && !parts.some((x) => x.use !== "offered"))
+    out.push(err("NOTHING_SERVED", SPECIAL_MSG.nothingServed));
+  return out;
 }
 
 /**
@@ -1385,10 +1474,13 @@ export function checkSpecial(p: Prepared, actor: Actor, s: NewSpecial, now: Loca
   const policy = policyForMonth(p.data.policies, monthOf(s.date));
   const service = p.data.services.find((x) => x.id === s.serviceId);
   if (!service) out.push(err("UNKNOWN_SERVICE", MSG.unknownService));
-  const meal = p.data.catalogue.find((i) => i.id === s.mealId);
-  if (!meal) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
-  else if (meal.kind !== "meal") out.push(err("ITEM_KIND", SPECIAL_MSG.notAMeal));
-  else if (archivedOn(meal, s.date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
+  if (s.mealId !== null) {
+    const meal = p.data.catalogue.find((i) => i.id === s.mealId);
+    if (!meal) out.push(err("UNKNOWN_ITEM", MSG.unknownItem));
+    else if (meal.kind !== "meal") out.push(err("ITEM_KIND", SPECIAL_MSG.notAMeal));
+    else if (archivedOn(meal, s.date)) out.push(err("ITEM_ARCHIVED", MSG.itemArchived));
+  }
+  out.push(...partIssues(p, s));
 
   if (service) {
     const off = p.supplierOff.get(s.date);
@@ -1413,7 +1505,7 @@ export function checkSpecial(p: Prepared, actor: Actor, s: NewSpecial, now: Loca
     if (x.id === s.id || x.date !== s.date || x.serviceId !== s.serviceId) continue;
     if (s.mode === "replace" && x.mode === "replace")
       out.push(err("SPECIAL_EXISTS", SPECIAL_MSG.exists));
-    if (s.mode === "optin" && x.mode === "optin" && x.mealId === s.mealId)
+    if (s.mode === "optin" && x.mode === "optin" && s.mealId !== null && x.mealId === s.mealId)
       out.push(err("SPECIAL_EXISTS", SPECIAL_MSG.existsOptin));
   }
 
@@ -1458,6 +1550,7 @@ export function checkSpecial(p: Prepared, actor: Actor, s: NewSpecial, now: Loca
             date: s.date,
             serviceId: s.serviceId,
             mealId: s.mealId,
+            parts: s.parts ?? [],
             mode: s.mode,
             amount: s.amount,
             late: false,

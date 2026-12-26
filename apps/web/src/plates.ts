@@ -15,6 +15,7 @@ import type {
   ResolvedPlate,
   Special,
   SpecialMode,
+  SpecialPart,
 } from "@alimentation/core";
 import {
   extraWorthOf,
@@ -32,6 +33,7 @@ import {
   plateChangeWords,
   serviceName,
   severalServices,
+  specialWhat,
   type Words,
 } from "./catalogue.ts";
 import { dayMonth, plural, toMinor, weekday } from "./format.ts";
@@ -303,6 +305,15 @@ export function plateCost(
     let diffs = 0;
     for (const l of plate.lines) {
       const s = served(l);
+      // What the special serves besides its meal: what its quantity is worth, or under the special's own amount, what
+      // a different quantity is worth over the one it names.
+      if (l.part) {
+        if (sp && sp.amount !== null) {
+          if (s.qty !== l.defaultQty)
+            diffs += extraWorthOf(card, s.dishId, plate.serviceId, plate.date, s.qty, l.defaultQty);
+        } else diffs += worth(s.dishId, s.qty);
+        continue;
+      }
       if (s.dishId === l.slotId && s.qty === l.defaultQty) continue;
       const fixed =
         priceLineOf(card, s.dishId, plate.serviceId)?.portions?.length ||
@@ -324,7 +335,9 @@ export function plateCost(
       }
       diffs += swap + portion;
     }
-    return Math.max(0, (sp?.amount ?? price(plate.mealId)) + diffs);
+    const base =
+      sp && sp.amount !== null ? sp.amount : plate.mealId === null ? 0 : price(plate.mealId);
+    return Math.max(0, base + diffs);
   };
   try {
     return {
@@ -418,9 +431,36 @@ export function repeatDates(from: IsoDate, weekday: number, until: IsoDate): Iso
 
 export const MAX_SPECIAL_DATES = 60;
 
-/** A special being made: the meal (an id or a "new:" ref), how it is served, its price, and when. */
+/** A dish or add-on a special serves, being chosen. The quantity stays text until the form is sent. */
+export interface PartDraft {
+  key: string;
+  itemId: string | null;
+  qty: string;
+  use: SpecialPart["use"];
+}
+
+/** How a part is served, by the kind of item, in the words the form shows. The first is the usual one. */
+export const PART_USES = {
+  dish: [
+    { use: "fixed", label: "Served as is" },
+    { use: "changeable", label: "Each person may change how many" },
+  ],
+  addon: [
+    { use: "fixed", label: "Included for everyone, and charged" },
+    { use: "offered", label: "Offered as an extra" },
+  ],
+} as const satisfies Record<
+  "dish" | "addon",
+  readonly { use: SpecialPart["use"]; label: string }[]
+>;
+
+/**
+ * A special being made: the meal (an id or a "new:" ref, or none), the dishes and add-ons it serves besides, how it is
+ * served, its price, and when.
+ */
 export interface SpecialDraft {
   mealId: string | null;
+  parts: PartDraft[];
   mode: SpecialMode;
   price: string;
   repeat: "once" | "weekly";
@@ -431,6 +471,7 @@ export interface SpecialDraft {
 
 export const newSpecialDraft = (until: IsoDate): SpecialDraft => ({
   mealId: null,
+  parts: [],
   mode: "optin",
   price: "",
   repeat: "once",
@@ -440,7 +481,8 @@ export const newSpecialDraft = (until: IsoDate): SpecialDraft => ({
 
 export interface SpecialBody {
   serviceId: string;
-  mealId: string;
+  mealId: string | null;
+  parts: SpecialPart[];
   mode: SpecialMode;
   amount?: number;
   note: string | null;
@@ -451,10 +493,41 @@ export interface SpecialBody {
   force?: boolean;
 }
 
-/** What is wrong with a special before it is sent, in words (empty: fine). */
-export function specialIssues(d: SpecialDraft, date: IsoDate): string[] {
+/** Whether a draft serves anything: a meal, or a dish or add-on that is not only offered. */
+export const servesSomething = (d: SpecialDraft): boolean =>
+  d.mealId !== null || d.parts.some((x) => x.itemId !== null && x.use !== "offered");
+
+/**
+ * What is wrong with a special before it is sent, in words (empty: fine). `catalogue` names the parts and holds their
+ * largest quantity and whether they come in parts; the kitchen checks the rest.
+ */
+export function specialIssues(
+  d: SpecialDraft,
+  date: IsoDate,
+  catalogue: readonly CatalogueItem[] = [],
+): string[] {
   const out: string[] = [];
-  if (d.mealId === null) out.push("Choose the meal to serve.");
+  if (!servesSomething(d)) out.push("Choose a meal, or a dish or add-on to serve.");
+  const seen = new Set<string>();
+  for (const x of d.parts) {
+    if (x.itemId === null) {
+      out.push("Choose the dish or add-on, or take its row away.");
+      continue;
+    }
+    const it = catalogue.find((i) => i.id === x.itemId);
+    const name = it?.name ?? "That item";
+    if (seen.has(x.itemId)) out.push(`${name} is named twice.`);
+    seen.add(x.itemId);
+    if (x.use === "offered") continue;
+    const q = parseQty(x.qty);
+    const least = x.use === "fixed" ? 1 : 0;
+    if (q === null || q < least || (it && q > maxOf(it)))
+      out.push(
+        `Say how many ${name} it serves${it ? `, up to ${formatQty(maxOf(it))}` : ""}${least ? ", more than none" : ""}.`,
+      );
+    else if (it && !it.fractions && q % QTY_SCALE !== 0)
+      out.push(`${name} is counted in whole ones.`);
+  }
   if (d.repeat === "weekly") {
     if (d.until < date) out.push("Pick an end date on or after the first day.");
     else if (
@@ -481,10 +554,17 @@ export function specialBody(
     newItems?: readonly NewItemDraft[];
   },
 ): SpecialBody {
-  const mealId = d.mealId ?? "";
+  const mealId = d.mealId;
   const body: SpecialBody = {
     serviceId: o.serviceId,
     mealId,
+    parts: d.parts
+      .filter((x): x is PartDraft & { itemId: string } => x.itemId !== null)
+      .map((x) => ({
+        itemId: x.itemId,
+        qty: x.use === "offered" ? null : (parseQty(x.qty) ?? 0),
+        use: x.use,
+      })),
     mode: d.mode,
     note: d.note.trim() === "" ? null : d.note.trim(),
   };
@@ -498,14 +578,14 @@ export function specialBody(
   const amount = o.withMoney ? toMinor(d.price) : null;
   if (amount !== null) body.amount = amount;
   if (o.join && o.join.length > 0 && d.mode === "optin") body.join = [...o.join];
-  const made = (o.newItems ?? []).filter((n) => n.ref === mealId);
+  const made = (o.newItems ?? []).filter((n) => mealId !== null && n.ref === mealId);
   if (made.length > 0) body.newItems = made;
   return body;
 }
 
 /** "Biryani special" and how it is served, for lists. */
-export const specialWords = (w: Words, s: Pick<Special, "mealId" | "mode">): string =>
-  `${itemName(w, s.mealId)} (${s.mode === "replace" ? "instead of the menu" : "sign up"})`;
+export const specialWords = (w: Words, s: Pick<Special, "mealId" | "parts" | "mode">): string =>
+  `${specialWhat(w, s)} (${s.mode === "replace" ? "instead of the menu" : "sign up"})`;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Summary chips and asks.

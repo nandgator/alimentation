@@ -383,13 +383,31 @@ export const LogBody = z.object({
 /** Up to 200 entries written as one: every one is checked first, and one refusal writes none. */
 export const LogBatch = z.object({ entries: z.array(LogBody).min(1).max(200) });
 
+/**
+ * A dish or an add-on a special serves. A dish: `fixed` or `changeable` (a person may have more or less). An add-on:
+ * `fixed` (served to everyone and charged) or `offered` (on the day's extras; no quantity). Quantities in 120ths.
+ */
+export const SpecialPartBody = z
+  .object({
+    itemId: Id,
+    qty: z.number().int().min(0).max(QTY_MAX).nullable().default(null),
+    use: z.enum(["fixed", "changeable", "offered"]),
+  })
+  .strict();
+
 /** A special on one or more dates: dates listed (at most 60), or every `weekday` from `from` to `until`. */
 export const CreateSpecial = z
   .object({
     serviceId: Id,
-    mealId: IdOrRef,
+    /** Left out or null, the special serves its parts and no meal. */
+    mealId: IdOrRef.nullish(),
+    /** The dishes and add-ons it serves besides the meal (at least one thing must be served). */
+    parts: z.array(SpecialPartBody).max(20).default([]),
     mode: z.enum(["replace", "optin"]),
-    /** A price for one special plate, in a kitchen with money. Left out, it is priced like the meal. */
+    /**
+     * A price for the special, in a kitchen with money, covering the quantities it names. Left out, it is the
+     * meal's price and each part at its price times its quantity.
+     */
     amount: Money.nullish(),
     note: z.string().max(500).nullish(),
     dates: z.array(IsoDate).min(1).max(60).optional(),

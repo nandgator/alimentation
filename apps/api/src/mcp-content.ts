@@ -12,6 +12,8 @@ import {
   parseQty,
   type Role,
   type Service,
+  type Special,
+  specialItem,
   weekdayOf,
 } from "@alimentation/core";
 
@@ -800,12 +802,13 @@ export interface Boot {
   me: { personId: string };
   services: KitchenWords["services"];
   catalogue: KitchenWords["catalogue"];
-  /** The specials of the days around today, to say a join by the special's meal. */
+  /** The specials of the days around today, to say a join by what the special is known by. */
   specials?: readonly {
     id: string;
     date: string;
     serviceId: string;
-    mealId: string;
+    mealId: string | null;
+    parts: Special["parts"];
     mode: string;
   }[];
 }
@@ -875,14 +878,18 @@ export function logBody(
     qty = q2;
   } else if (action === "Join") {
     if (!named(w.special))
-      return { ok: false, message: "Which special? Say `special`, the name of its meal." };
+      return {
+        ok: false,
+        message:
+          "Which special? Say `special`, the name of its meal (or of its dish, when it has no meal).",
+      };
     const todays = (boot.specials ?? []).filter(
       (x) =>
         x.date === w.date &&
         x.mode === "optin" &&
         (serviceId === null || x.serviceId === serviceId),
     );
-    const meals = boot.catalogue.filter((i) => todays.some((x) => x.mealId === i.id));
+    const meals = boot.catalogue.filter((i) => todays.some((x) => specialItem(x) === i.id));
     const r = resolveName("item", String(w.special), meals, boot.today);
     if (!r.ok)
       return {
@@ -892,7 +899,7 @@ export function logBody(
             ? `There is no special to join on ${w.date}${serviceId ? " in that service" : ""}.`
             : r.message.replace("item", "special"),
       };
-    specialId = must(todays.find((x) => x.mealId === r.id)).id;
+    specialId = must(todays.find((x) => specialItem(x) === r.id)).id;
   } else if (named(w.item)) {
     const kind = w.kind === "dish" || w.kind === "addon" || w.kind === "meal" ? w.kind : null;
     const r = find(w.item, kind ?? (action === "Extra" ? "addon" : null));

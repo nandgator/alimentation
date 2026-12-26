@@ -166,7 +166,18 @@ export const PLATE_MSG = {
 export const SPECIAL_MSG = {
   roleCannot: "Only the cook or the admin can serve a special.",
   notServed: "The kitchen does not serve that service on that day.",
-  notAMeal: "A special is a meal.",
+  notAMeal: "A special's meal must be a meal.",
+  nothingServed: "A special serves a meal, a dish or an add-on.",
+  partKind: (name: string): string =>
+    `${name} is a meal. A special serves one meal, and dishes and add-ons.`,
+  partUse: (name: string): string =>
+    `${name}: a dish is fixed or changeable, an add-on is served to everyone or offered as an extra.`,
+  partQtyRange: (name: string, least: string, most: number): string =>
+    `${name}: serve from ${least} up to ${most}.`,
+  partOffered: (name: string): string => `${name} is offered, so each person says how many.`,
+  partTwice: (name: string): string => `${name} is named twice.`,
+  partOnPlate: (name: string): string => `${name} is already on the meal's plate.`,
+  partsFixed: "A special keeps what it serves. Remove it and make another.",
   exists: "There is already a special instead of the meal for that service and day.",
   existsOptin: "That special is already offered that day.",
   amount: "A special's price must be a whole number of paise, zero or more.",

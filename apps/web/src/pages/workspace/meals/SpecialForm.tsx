@@ -11,6 +11,7 @@ import {
   newSpecialDraft,
   PLATE_ROUTES,
   type SpecialDraft,
+  servesSomething,
   specialBody,
   specialIssues,
 } from "../../../plates.ts";
@@ -49,7 +50,7 @@ export function useSpecialForm({
   const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const problems = specialIssues(draft, date);
+  const problems = specialIssues(draft, date, ws.boot.catalogue);
 
   const reset = () => {
     setDraft(newSpecialDraft(addDays(date, 28)));
@@ -81,9 +82,8 @@ export function useSpecialForm({
         force,
         skipInvalid: draft.repeat === "weekly",
       });
-      const meal =
-        newItems.find((n) => n.ref === draft.mealId)?.name ??
-        itemName(ws.boot, draft.mealId ?? null);
+      const lead = draft.mealId ?? draft.parts.find((x) => x.use !== "offered")?.itemId ?? null;
+      const meal = newItems.find((n) => n.ref === lead)?.name ?? itemName(ws.boot, lead);
       const skipped = data?.skipped?.length ?? 0;
       toast.undo(
         `${meal} is on for ${weekday(date)} ${dayMonth(date)}${
@@ -197,8 +197,8 @@ export function SpecialDialog({
       submitLabel="Add the special"
       busyLabel="Adding…"
       submitting={f.busy}
-      submitDisabled={!ws.writable || f.draft.mealId === null}
-      dirty={f.draft.mealId !== null || f.newItems.length > 0}
+      submitDisabled={!ws.writable || !servesSomething(f.draft)}
+      dirty={f.draft.mealId !== null || f.draft.parts.length > 0 || f.newItems.length > 0}
       onDiscard={f.reset}
     >
       <form

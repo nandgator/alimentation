@@ -136,6 +136,7 @@ export const special = (over: Partial<Special> = {}): Special => ({
   date: SAT,
   serviceId: LUNCH,
   mealId: BIRYANI,
+  parts: [],
   mode: "replace",
   amount: rupees(150),
   late: false,

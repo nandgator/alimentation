@@ -4,6 +4,7 @@ import {
   itemName,
   plateChangeWords,
   serviceName,
+  specialName,
   type Words,
 } from "../../../catalogue.ts";
 import { ACTION_WORD, skipTitle } from "../../../words.ts";
@@ -29,7 +30,7 @@ export function entryTitle(
       return `${ACTION_WORD.Plate}: ${plateChangeWords(w, { itemId: e.itemId, swapTo: e.swapTo ?? null, qty: e.qty })}${where}`;
     case "Join": {
       const special = w.specials?.find((s) => s.id === e.specialId);
-      return `${ACTION_WORD.Join}: ${special ? itemName(w, special.mealId) : "a special"}${where}`;
+      return `${ACTION_WORD.Join}: ${special ? specialName(w, special) : "a special"}${where}`;
     }
     case "Extra":
       return `${ACTION_WORD.Extra}: ${formatQty(e.qty ?? QTY_SCALE)} ${itemName(w, e.itemId)}${where}`;

@@ -22,6 +22,7 @@ import {
   type ResolvedLine,
   replaceSpecialAt,
   resolvePlate,
+  specialItem,
 } from "./plate.ts";
 import {
   autoCloseDate,
@@ -115,6 +116,8 @@ export interface LedgerDish {
   source: ChangeSource;
   /** The regular change or log entry that set it; null for the menu's. */
   changeId: string | null;
+  /** Set on what the day's special serves besides its meal, which is priced at what its quantity is worth. */
+  part?: true;
   /** Plate pricing: what the swap added, and what a portion different from the plate's added. Else 0. */
   swapAmount: Paise;
   portionAmount: Paise;
@@ -125,7 +128,7 @@ export interface LedgerDish {
 /** An opt-in special a person joined, in one service on one day. */
 export interface LedgerOptIn {
   specialId: string;
-  /** The special's meal. */
+  /** The item the special is known by (`specialItem`): its meal, else the first dish or add-on it serves. */
   itemId: string;
   amount: Paise;
 }
@@ -139,7 +142,10 @@ export interface LedgerRow {
   personId: string;
   serviceId: string | null;
   status: DayStatus;
-  /** The meal served: the replace special's, else the menu's. Null unless the status is Meal. */
+  /**
+   * The meal served: the replace special's, else the menu's. Null unless the status is Meal, and on a Meal row whose
+   * special serves dishes and add-ons only (the row still counts as the day's meal).
+   */
   mealId: string | null;
   /** The meal the menu serves, which a replace special displaced. Null unless the status is Meal. */
   menuMealId: string | null;
@@ -769,7 +775,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
           without: () => true,
           noSpecial: true,
         });
-        return platePrice(cd, rp.mealId, rp.pricing, rp.lessCredits, rp.lines);
+        return platePrice(cd, mealId, rp.pricing, rp.lessCredits, rp.lines);
       }
       const rp = resolvePlate(p.plateIx, null, date, c.serviceId, mealId, { noSpecial: true });
       const cheapest = rp.lines.map((l) => {
@@ -783,14 +789,26 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
         }
         return { ...l, dishId: best.dishId, qty: l.defaultQty };
       });
-      return platePrice(cd, rp.mealId, rp.pricing, rp.lessCredits, cheapest);
+      return platePrice(cd, mealId, rp.pricing, rp.lessCredits, cheapest);
     };
-    /** What one plate of `mealId` costs as the menu has it: a special's own amount, else per its plate. */
-    const defaultPrice = (cd: RateCard, mealId: string, special: Special | null): Paise => {
+    /**
+     * What one plate of `mealId` costs as the menu has it: a special's own amount, else per its plate, and what the
+     * special serves besides it at what each quantity is worth.
+     */
+    const defaultPrice = (cd: RateCard, mealId: string | null, special: Special | null): Paise => {
       if (special && special.amount !== null) return special.amount;
-      const pv = plateOn(p.plateIx, mealId, date);
-      if (!pv || pv.pricing === "plate") return price(cd, mealId);
-      return pv.lines.reduce((a, l) => a + worth(cd, l.dishId, l.qty), 0);
+      let meal = 0;
+      if (mealId !== null) {
+        const pv = plateOn(p.plateIx, mealId, date);
+        meal =
+          !pv || pv.pricing === "plate"
+            ? price(cd, mealId)
+            : pv.lines.reduce((a, l) => a + worth(cd, l.dishId, l.qty), 0);
+      }
+      let parts = 0;
+      for (const part of special?.parts ?? [])
+        if (part.use !== "offered" && part.qty !== null) parts += worth(cd, part.itemId, part.qty);
+      return meal + parts;
     };
 
     const special = replaceSpecialAt(p.plateIx, date, c.serviceId);
@@ -848,6 +866,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
       defaultQty: l.defaultQty,
       source: l.source,
       changeId: l.changeId,
+      ...(l.part ? { part: true as const } : {}),
       swapAmount: 0,
       portionAmount: 0,
       amount: 0,
@@ -857,9 +876,23 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
     let mealPrice = 0;
     if (mealCard) {
       if (pricing === "plate") {
-        plateBase = special?.amount ?? price(mealCard, rp.mealId);
+        const own = special?.amount ?? null;
+        plateBase = own ?? price(mealCard, must(rp.mealId));
         let diffs = 0;
         for (const d of plate) {
+          if (d.part) {
+            // What the special serves besides its meal: what its quantity is worth, or under the special's own
+            // amount, which covers the quantity it names, what a different quantity is worth over that.
+            d.portionAmount =
+              own === null
+                ? worth(mealCard, d.dishId, d.qty)
+                : d.qty === d.defaultQty
+                  ? 0
+                  : worthMore(mealCard, d.dishId, d.qty, d.defaultQty);
+            d.amount = d.portionAmount;
+            diffs += d.amount;
+            continue;
+          }
           if (d.dishId === d.slotId && d.qty === d.defaultQty) continue;
           // A swap is what the new dish is worth over the old, for the usual portion; a portion is what more or less
           // of the dish it ended on is worth.
@@ -892,7 +925,7 @@ function dayRows(p: Prepared, person: Person, date: IsoDate, priced: boolean): L
       .sort((a, b) => compareText(a.id, b.id))
       .map((sp) => ({
         specialId: sp.id,
-        itemId: sp.mealId,
+        itemId: specialItem(sp),
         amount: mealCard ? defaultPrice(mealCard, sp.mealId, sp) : 0,
       }));
     const addOnAmount = addOns.reduce((a, x) => a + x.amount, 0);
@@ -969,7 +1002,7 @@ function bump(m: Record<string, number>, k: string, n: number): void {
 }
 
 /** The counts of a month's rows. */
-function countsOf(rows: readonly LedgerRow[]): StatementCounts {
+function countsOf(p: Prepared, rows: readonly LedgerRow[]): StatementCounts {
   const counts: StatementCounts = {
     meals: 0,
     leave: 0,
@@ -983,7 +1016,7 @@ function countsOf(rows: readonly LedgerRow[]): StatementCounts {
     if (r.status === "Leave") counts.leave++;
     if (r.status === "Meal") {
       counts.meals++;
-      bump(counts.items, must(r.mealId), 1);
+      bump(counts.items, rowItem(p, r), 1);
       for (const d of r.plate) {
         if (d.qty > 0) bump(counts.dishes, d.dishId, d.qty);
         if (d.dishId !== d.slotId) bump(counts.swaps, `${d.slotId}>${d.dishId}`, 1);
@@ -993,6 +1026,13 @@ function countsOf(rows: readonly LedgerRow[]): StatementCounts {
     }
   }
   return counts;
+}
+
+/** What a meal row is known by: its meal, else the item its special is known by. */
+function rowItem(p: Prepared, r: LedgerRow): string {
+  if (r.mealId !== null) return r.mealId;
+  const sp = r.specialId === null ? undefined : p.plateIx.specialsById.get(r.specialId);
+  return sp ? specialItem(sp) : must(r.menuMealId);
 }
 
 const LINE_ORDER: Record<StatementLineKind, number> = {
@@ -1032,7 +1072,7 @@ function statementLines(p: Prepared, rows: readonly LedgerRow[]): StatementLine[
   };
   for (const r of rows) {
     if (r.status !== "Meal") continue;
-    const meal = must(r.mealId);
+    const meal = rowItem(p, r);
     const ownAmount =
       r.specialId !== null && p.plateIx.specialsById.get(r.specialId)?.amount !== null;
     if (ownAmount) add("special", meal, null, null, "plate", QTY_SCALE, r.plateBase);
@@ -1041,6 +1081,11 @@ function statementLines(p: Prepared, rows: readonly LedgerRow[]): StatementLine[
       if (r.pricing === "sum") {
         if (d.qty !== 0 || d.dishId !== d.slotId)
           add("dish", d.dishId, null, meal, "sum", d.qty, d.amount);
+        continue;
+      }
+      // What the special serves besides its meal is a line of its own, unless the special's amount covers it.
+      if (d.part && !ownAmount) {
+        if (d.qty !== 0) add("dish", d.dishId, null, meal, "plate", d.qty, d.amount);
         continue;
       }
       if (d.dishId !== d.slotId)
@@ -1078,7 +1123,7 @@ function monthStatement(
   refuseArchived(p, month);
   const policy = policyForMonth(p.data.policies, month);
   const rows = ledgerMonth(p, person, month);
-  const counts = countsOf(rows);
+  const counts = countsOf(p, rows);
 
   let mealsAmount = 0;
   let optInAmount = 0;
@@ -1240,7 +1285,7 @@ function mealStatement(p: Prepared, person: Person, month: Month): MealStatement
     personId: person.id,
     month,
     basis: p.data.today > monthEnd(month) ? "Actual" : "Projected",
-    counts: countsOf(rows),
+    counts: countsOf(p, rows),
     closed:
       policyOn(p.data.policies, p.data.today).monthClose.mode !== "off" &&
       p.closeByKey.has(`${person.id}|${month}`),

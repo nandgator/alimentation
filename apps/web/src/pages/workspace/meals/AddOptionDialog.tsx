@@ -76,7 +76,8 @@ export function AddOptionDialog({
       serverFields={{ [ABOUT_DATE]: "from" }}
       changed={dish !== null}
       onSubmit={async (v) => {
-        if (!version || dish === null) throw new Error("Choose a dish to add.");
+        const mealId = plate.mealId;
+        if (!version || dish === null || mealId === null) throw new Error("Choose a dish to add.");
         const draft = {
           ...base.current,
           lines: base.current.lines.map((l) =>
@@ -85,12 +86,12 @@ export function AddOptionDialog({
           prices: fresh && price ? { ...base.current.prices, [dish]: price } : base.current.prices,
         };
         const opts = { catalogue: boot.catalogue, newItems: made, withMoney, card: boot.rateCard };
-        const problem = plateProblem(itemName(boot, plate.mealId), plate.mealId, draft, opts);
+        const problem = plateProblem(itemName(boot, mealId), mealId, draft, opts);
         if (problem) throw new Error(problem);
         try {
           await postJson(
             `${ws.api}/plates`,
-            plateRequest(plate.mealId, v.from as IsoDate, draft, {
+            plateRequest(mealId, v.from as IsoDate, draft, {
               newItems: made,
               withMoney,
               card: boot.rateCard,

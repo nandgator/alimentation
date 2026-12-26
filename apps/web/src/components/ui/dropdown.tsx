@@ -65,6 +65,8 @@ export interface DropdownProps {
   "aria-label"?: string;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
+  /** Shown in the field while `value` is empty; it is not one of the choices. */
+  placeholder?: string;
   children: ReactNode;
 }
 
@@ -82,6 +84,7 @@ export function Dropdown({
   id,
   name,
   required,
+  placeholder,
   ...aria
 }: DropdownProps) {
   const entries = entriesOf(children);
@@ -94,7 +97,7 @@ export function Dropdown({
   );
   return (
     <Select
-      value={value}
+      value={value === "" && placeholder !== undefined ? null : value}
       items={items}
       disabled={disabled}
       name={name}
@@ -106,7 +109,7 @@ export function Dropdown({
       }}
     >
       <SelectTrigger id={id} size={size} className={cn("w-fit", className)} {...aria}>
-        <SelectPrimitive.Value />
+        <SelectPrimitive.Value {...(placeholder !== undefined ? { placeholder } : {})} />
       </SelectTrigger>
       <SelectContent
         alignItemWithTrigger={false}

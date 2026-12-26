@@ -8,6 +8,7 @@ import {
   type Month,
   monthOf,
   plateChoices,
+  specialItem,
   type Weekday,
   weekdayOf,
 } from "@alimentation/core";
@@ -34,7 +35,7 @@ export function servedMeal(
   const slot = ownSlots(b, date, entries, person.id).find((x) => x.mealId);
   if (!slot?.mealId) return { name: "Meal", special: false };
   const c = data ? plateChoices(data, person, date, slot.serviceId) : null;
-  const id = c?.special?.mealId ?? slot.mealId;
+  const id = c?.special ? specialItem(c.special) : slot.mealId;
   return {
     name: b.catalogue.find((i) => i.id === id)?.name ?? "Meal",
     special: Boolean(c?.special) || (c?.optIns.some((o) => o.joined) ?? false),
@@ -164,7 +165,7 @@ export function boardTiles(
       const meals = served.map((s) => {
         const c = data ? plateChoices(data, person, date, s.serviceId) : null;
         if (c?.special || c?.optIns.some((o) => o.joined)) special = true;
-        const id = c?.special?.mealId ?? s.mealId;
+        const id = c?.special ? specialItem(c.special) : s.mealId;
         return id ? (b.catalogue.find((i) => i.id === id)?.name ?? "") : "";
       });
       // The day's add-ons, each by name with its count: "Bhakri (x2)".

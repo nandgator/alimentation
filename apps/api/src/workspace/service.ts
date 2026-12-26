@@ -114,10 +114,12 @@ import {
   type SettlementType,
   type Special,
   type SpecialMode,
+  type SpecialPart,
   STATUS_LABEL,
   type StandingChange,
   type StatementDto,
   sameCurrency,
+  specialItem,
   specialRules,
   standingToEnd,
   type Usage,
@@ -142,6 +144,7 @@ import {
   loadRequests,
   loadServices,
   noter,
+  partsToRow,
   withDueCloses,
 } from "./load.ts";
 import { loadLocale } from "./locale.ts";
@@ -2219,7 +2222,10 @@ export class WorkspaceService {
             }
           : undefined;
       },
-      specialMeal: (id) => data.specials.find((x) => x.id === id)?.mealId,
+      specialMeal: (id) => {
+        const sp = data.specials.find((x) => x.id === id);
+        return sp ? items.get(specialItem(sp)) : undefined;
+      },
       claimOf: (id) => claims.get(id),
     };
   }
@@ -2696,7 +2702,8 @@ export class WorkspaceService {
     actor: Actor,
     input: {
       serviceId: string;
-      mealId: string;
+      mealId?: string | null | undefined;
+      parts?: SpecialPart[] | undefined;
       mode: SpecialMode;
       amount?: number | null | undefined;
       note?: string | null | undefined;
@@ -2738,7 +2745,8 @@ export class WorkspaceService {
         as: "admin",
       });
       data = made.data;
-      const mealId = resolveRef(made.created, input.mealId);
+      const mealId = input.mealId == null ? null : resolveRef(made.created, input.mealId);
+      const parts = input.parts ?? [];
       const amount = input.amount ?? null;
       const verdicts = dates.map((date) => ({
         date,
@@ -2749,6 +2757,7 @@ export class WorkspaceService {
             date,
             serviceId: input.serviceId,
             mealId,
+            parts,
             mode: input.mode,
             amount,
             force: input.force,
@@ -2785,13 +2794,14 @@ export class WorkspaceService {
           input.mode === "replace" &&
           isLateSpecial(specialRules(data.policies, v.date, now.date), v.date, now);
         await tx.query(
-          `INSERT INTO special (id, on_date, service_id, meal_id, mode, amount, late, note_enc, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          `INSERT INTO special (id, on_date, service_id, meal_id, parts, mode, amount, late, note_enc, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
           [
             id,
             v.date,
             input.serviceId,
             mealId,
+            JSON.stringify(partsToRow(parts)),
             input.mode,
             amount,
             late,
@@ -2805,6 +2815,7 @@ export class WorkspaceService {
           date: v.date,
           serviceId: input.serviceId,
           mealId,
+          parts,
           mode: input.mode,
           amount,
           late,
@@ -2866,6 +2877,7 @@ export class WorkspaceService {
           date: sp.date,
           serviceId: sp.serviceId,
           mealId: sp.mealId,
+          parts: sp.parts,
           mode,
           amount,
           force: input.force,

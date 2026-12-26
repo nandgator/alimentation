@@ -134,6 +134,7 @@ describe("the prices form", () => {
       date,
       serviceId: "lunch",
       mealId: "a",
+      parts: [],
       mode: "replace",
       amount,
       late: false,

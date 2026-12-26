@@ -36,7 +36,14 @@ import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useUrlState } from "@/hooks";
 import { useRead } from "@/hooks/use-read";
-import { itemName, menuIn, serviceName, severalServices, type Words } from "../../../catalogue.ts";
+import {
+  itemName,
+  menuIn,
+  serviceName,
+  severalServices,
+  specialWhat,
+  type Words,
+} from "../../../catalogue.ts";
 import { plural } from "../../../format.ts";
 import { INTENT_ACTION, type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
 import { PLATE_ROUTES, type PlateRule } from "../../../plates.ts";
@@ -282,7 +289,7 @@ export function Daily() {
     const key = `${row.person.id}|${s.service.id}|${special.id}`;
     if (busy.current.has(key)) return;
     busy.current.add(key);
-    const meal = itemName(boot, special.mealId);
+    const meal = specialWhat(boot, special);
     const name = row.person.name;
     try {
       if (on) {
@@ -420,11 +427,12 @@ export function Daily() {
       await api.del(`${ws.api}${PLATE_ROUTES.special(sp.id)}`);
       afterWrite();
       toast.undo(
-        `${itemName(boot, sp.mealId)} is off the day.`,
+        `${specialWhat(boot, sp)} is off the day.`,
         attempt(async () => {
           await postJson(`${ws.api}${PLATE_ROUTES.specials}`, {
             serviceId: sp.serviceId,
             mealId: sp.mealId,
+            parts: sp.parts,
             mode: sp.mode,
             ...(sp.amount !== null ? { amount: sp.amount } : {}),
             note: sp.note,
@@ -521,8 +529,7 @@ export function Daily() {
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
                     <span>
-                      Special:{" "}
-                      <span className="font-medium">{itemName(boot, s.replace.mealId)}</span>{" "}
+                      Special: <span className="font-medium">{specialWhat(boot, s.replace)}</span>{" "}
                       instead of {itemName(boot, s.mealId)}
                     </span>
                     {s.replace.late ? (
@@ -534,7 +541,7 @@ export function Daily() {
                         variant="ghost"
                         size="sm"
                         className="-ml-2"
-                        aria-label={`Take ${itemName(boot, s.replace.mealId)} off the day`}
+                        aria-label={`Take ${specialWhat(boot, s.replace)} off the day`}
                         onClick={() => s.replace && void removeSpecial(s.replace)}
                         icon={<XIcon />}
                       >
@@ -552,7 +559,7 @@ export function Daily() {
                   <div key={sp.id} className="flex flex-wrap items-center gap-2 text-sm">
                     <SparklesIcon aria-hidden="true" className="size-4 text-muted-foreground" />
                     <span>
-                      <span className="font-medium">{itemName(boot, sp.mealId)}</span> for those who
+                      <span className="font-medium">{specialWhat(boot, sp)}</span> for those who
                       sign up
                       {p?.optIns[sp.id] ? ` · ${p.optIns[sp.id]} joined` : ""}
                     </span>
@@ -562,7 +569,7 @@ export function Daily() {
                         variant="ghost"
                         size="sm"
                         className="-ml-2"
-                        aria-label={`Take ${itemName(boot, sp.mealId)} off the day`}
+                        aria-label={`Take ${specialWhat(boot, sp)} off the day`}
                         onClick={() => void removeSpecial(sp)}
                         icon={<XIcon />}
                       >

@@ -397,7 +397,7 @@ describe("code and diagrams in the pages", () => {
   it("has the diagram and the file excerpt in the pages that were written for them", () => {
     expect(read("docs/overview/architecture.md")).toMatch(/```mermaid title="[^"]+"/);
     expect(read("docs/concepts/billing-engine.md")).toContain(
-      "file=packages/core/src/engine.ts#L58-L95",
+      "file=packages/core/src/engine.ts#L59-L96",
     );
   });
 });
@@ -522,7 +522,7 @@ describe("documentation for language models", () => {
     expect(full).not.toMatch(/^title: /m);
     expect(full).not.toMatch(/^description: /m);
     // The billing page shows lines of the engine by naming them; here they are.
-    expect(full).toContain("// packages/core/src/engine.ts, lines 58 to 95");
+    expect(full).toContain("// packages/core/src/engine.ts, lines 59 to 96");
     expect(full).toContain("export interface EngineData");
   });
 

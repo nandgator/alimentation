@@ -9,7 +9,7 @@ import type {
   Special,
 } from "@alimentation/core";
 import { formatQty, QTY_SCALE, weekdayOf } from "@alimentation/core";
-import { itemName, type Words } from "../../../catalogue.ts";
+import { itemName, specialName, type Words } from "../../../catalogue.ts";
 import { plural } from "../../../format.ts";
 import { headcountWords } from "../../../words.ts";
 
@@ -219,7 +219,7 @@ export function prepGroups(p: PrepService, w: Words): PrepGroup[] {
       title: "Joined",
       lines: list(p.optIns, (k) => {
         const s = w.specials?.find((x) => x.id === k);
-        return s ? itemName(w, s.mealId) : "A special";
+        return s ? specialName(w, s) : "A special";
       }),
     },
     { title: "Extras", lines: list(p.extras, (k) => itemName(w, k), true) },
@@ -242,7 +242,8 @@ export function prepSummary(p: PrepService, w: Words, most = 6): string {
 
 /** The plate of one person as the prep needs it: the meal served and the dishes on it, with how many each. */
 export interface PrepPlate {
-  mealId: string;
+  /** Null when the day's special serves dishes and add-ons only. */
+  mealId: string | null;
   lines: readonly { dishId: string; qty: number }[];
 }
 
@@ -275,7 +276,9 @@ export function rollPrep(
     for (const r of s.rows) {
       if (r.state !== "eating") continue;
       const p = plateOf?.(r) ?? null;
-      add(plates, p?.mealId ?? s.replace?.mealId ?? s.mealId, QTY_SCALE);
+      // A special of dishes alone serves no plate of a meal: its dishes are counted with the rest.
+      const meal = p ? p.mealId : s.replace ? s.replace.mealId : s.mealId;
+      if (meal !== null) add(plates, meal, QTY_SCALE);
       for (const l of p?.lines ?? []) add(items, l.dishId, l.qty);
       for (const x of r.extras) add(items, x.itemId, x.qty);
     }

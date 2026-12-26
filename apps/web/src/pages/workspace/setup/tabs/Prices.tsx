@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/table";
 import { useIsNarrow } from "@/hooks/use-media-query";
 import { useRead } from "@/hooks/use-read";
-import { itemName, serviceName } from "../../../../catalogue.ts";
+import { itemName, serviceName, specialWhat } from "../../../../catalogue.ts";
 import { date } from "../../../../format.ts";
 import {
   cardGroups,
@@ -389,7 +389,7 @@ function SpecialPrices() {
         {list.map((sp) => (
           <li key={sp.id} className="flex items-center justify-between gap-3">
             <span>
-              {itemName(boot, sp.mealId)}, {date(sp.date)}
+              {specialWhat(boot, sp)}, {date(sp.date)}
             </span>
             <Money paise={sp.amount ?? 0} fraction />
           </li>

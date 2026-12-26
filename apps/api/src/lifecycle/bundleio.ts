@@ -22,6 +22,7 @@ import type { Tx } from "../db/driver.ts";
 import {
   loadEngineData,
   menuFromRows,
+  partsFromRow,
   plateFromRows,
   rateCardFromRows,
 } from "../workspace/load.ts";
@@ -111,7 +112,7 @@ export async function readBundleBody(
     tx.query<R>("SELECT plate_id, position, dish_id, qty, portion FROM plate_line"),
     tx.query<R>("SELECT plate_id, dish_id, position, swap_to FROM plate_swap"),
     tx.query<R>(
-      "SELECT id, on_date, service_id, meal_id, mode, amount, late, note_enc, created_by, created_at FROM special",
+      "SELECT id, on_date, service_id, meal_id, parts, mode, amount, late, note_enc, created_by, created_at FROM special",
     ),
     tx.query<R>(
       "SELECT id, person_id, service_id, dish_id, swap_to, qty, from_date, to_date, note_enc, set_by, set_at, request_id FROM standing_change",
@@ -330,7 +331,8 @@ export async function readBundleBody(
           id: x.id as string,
           date: x.on_date as string,
           serviceId: x.service_id as string,
-          mealId: x.meal_id as string,
+          mealId: x.meal_id as string | null,
+          parts: partsFromRow(x.parts),
           mode: x.mode as "replace" | "optin",
           amount: x.amount === null ? null : Number(x.amount),
           late: x.late as boolean,

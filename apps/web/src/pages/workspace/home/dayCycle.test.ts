@@ -58,6 +58,7 @@ const data = (log: LogEntryDto[] = []) =>
         date,
         serviceId: "lunch",
         mealId: "kheer",
+        parts: [],
         mode: "optin",
         amount: 3000,
         late: false,

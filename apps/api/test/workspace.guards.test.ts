@@ -194,6 +194,9 @@ describe("[P5] personal data reaches the database only as ciphertext", () => {
       // are ciphertext.
       "special.meal_kind",
       "special.mode",
+      // What a special serves besides its meal: item ids, quantities and one of three words, held to that shape by
+      // check_special_parts. Never a name or a note.
+      "special.parts",
       "standing_change.dish_kind",
       "standing_change.swap_kind",
       "plate_request.kind",
@@ -812,6 +815,7 @@ describe("[P1] nothing in the schema is open to everyone by accident", () => {
         "role_may",
         "roles_of",
         "schema_version",
+        "special_parts",
         "system_close_month",
         "workspace_today",
       ]);

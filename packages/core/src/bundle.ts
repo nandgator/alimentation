@@ -220,14 +220,28 @@ export const BundleSchema = z
         })
         .strict(),
     ),
-    /** Meals served on one date outside the menu. `amount` is money, and null in a kitchen without it. */
+    /**
+     * What is served on one date outside the menu: a meal, dishes and add-ons, each optional. `amount` is money, and
+     * null in a kitchen without it.
+     */
     specials: z.array(
       z
         .object({
           id: uuid,
           date,
           serviceId: uuid,
-          mealId: uuid,
+          mealId: nullable(uuid),
+          parts: z
+            .array(
+              z
+                .object({
+                  itemId: uuid,
+                  qty: nullable(int.min(0).max(QTY_MAX)),
+                  use: z.enum(["fixed", "changeable", "offered"]),
+                })
+                .strict(),
+            )
+            .default([]),
           mode: z.enum(["replace", "optin"]),
           amount: nullable(int.min(0).max(10_000_000_000)),
           late: z.boolean(),
@@ -764,8 +778,28 @@ export function referenceProblems(b: BundleBody): string[] {
   const optedIn = new Set<string>();
   for (const sp of b.specials) {
     service("specials", sp.serviceId);
-    const meal = item("specials", sp.mealId);
-    if (meal && meal.kind !== "meal") out.push("specials: a special is not a meal");
+    const meal = sp.mealId === null ? undefined : item("specials", sp.mealId);
+    if (meal && meal.kind !== "meal") out.push("specials: a special's meal is not a meal");
+    const parts = new Set<string>();
+    for (const part of sp.parts) {
+      const it = item("specials", part.itemId);
+      if (parts.has(part.itemId)) out.push("specials: a special names an item twice");
+      parts.add(part.itemId);
+      if (!it) continue;
+      if (
+        it.kind === "meal" ||
+        (part.use === "changeable" && it.kind !== "dish") ||
+        (part.use === "offered" && it.kind !== "addon")
+      )
+        out.push("specials: a part is not served the way its kind allows");
+      if (
+        (part.use === "offered") !== (part.qty === null) ||
+        (part.use === "fixed" && part.qty === 0)
+      )
+        out.push("specials: a part's quantity does not fit how it is served");
+    }
+    if (sp.mealId === null && !sp.parts.some((x) => x.use !== "offered"))
+      out.push("specials: a special serves nothing");
     if (!b.workspace.moneyEnabled && sp.amount !== null)
       out.push("specials: a bundle without money prices no special");
     const key = `${sp.date}|${sp.serviceId}`;
@@ -773,7 +807,7 @@ export function referenceProblems(b: BundleBody): string[] {
       if (replaced.has(key))
         out.push("specials: two specials replace the meal of one service and day");
       replaced.add(key);
-    } else {
+    } else if (sp.mealId !== null) {
       if (optedIn.has(`${key}|${sp.mealId}`))
         out.push("specials: a meal is offered twice on one service and day");
       optedIn.add(`${key}|${sp.mealId}`);
@@ -895,9 +929,15 @@ export function referenceProblems(b: BundleBody): string[] {
           : b.specials.find(
               (x) => x.mode === "replace" && x.date === e.date && x.serviceId === e.serviceId,
             );
-      const served = special?.mealId ?? cell;
+      const served = special ? special.mealId : cell;
+      // A dish the special serves, and lets a person have more or less of, takes a portion and no swap.
+      const part = special?.parts.find((x) => x.itemId === e.itemId && x.use === "changeable");
       if (served !== undefined && e.itemId !== null) {
-        const line = plateOn(served, e.date)?.lines.find((l) => l.dishId === e.itemId);
+        const line = part
+          ? { portion: true, swaps: [] as string[] }
+          : served === null
+            ? undefined
+            : plateOn(served, e.date)?.lines.find((l) => l.dishId === e.itemId);
         if (!line) out.push("log: a plate change names a dish that is not on the plate");
         else if (
           (e.swapTo !== null && !line.swaps.includes(e.swapTo)) ||

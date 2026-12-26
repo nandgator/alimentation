@@ -13,6 +13,7 @@ import {
   asha,
   BIRYANI,
   CHICKEN,
+  CURD,
   day,
   EGG,
   kitchen,
@@ -20,6 +21,7 @@ import {
   MON,
   PANEER,
   plate,
+  RAITA,
   RICE,
   ROTI,
   SAT,
@@ -101,6 +103,38 @@ const cases: [string, string, SlotEdits, Partial<EngineData>?][] = [
     SAT,
     { [PANEER]: { swapTo: CHICKEN } },
     { specials: [special({ amount: null })], plates: [plate(THALI), plate(BIRYANI)] },
+  ],
+  [
+    "a special of one dish and no meal, the person having less of it",
+    SAT,
+    { [RAITA]: { qty: whole(1) } },
+    {
+      specials: [
+        special({
+          mealId: null,
+          amount: null,
+          parts: [{ itemId: RAITA, qty: whole(2), use: "changeable" }],
+        }),
+      ],
+    },
+  ],
+  [
+    "a special at its own price, the person having more of the dish it names",
+    SAT,
+    { [RAITA]: { qty: whole(2) } },
+    {
+      specials: [special({ parts: [{ itemId: RAITA, qty: whole(1), use: "changeable" }] })],
+      plates: [plate(THALI), plate(BIRYANI)],
+    },
+  ],
+  [
+    "a special with an add-on for everyone, priced as its meal and the add-on",
+    SAT,
+    {},
+    {
+      specials: [special({ amount: null, parts: [{ itemId: CURD, qty: whole(1), use: "fixed" }] })],
+      plates: [plate(THALI), plate(BIRYANI)],
+    },
   ],
 ];
 

@@ -37,6 +37,11 @@ CREATE FUNCTION app_person() RETURNS uuid
   LANGUAGE sql STABLE
   AS $$ SELECT nullif(current_setting('app.person_id', true), '')::uuid $$;
 
+-- The AI agent acting for the person, when one is (set by the application beside the role and the person).
+CREATE FUNCTION app_via() RETURNS jsonb
+  LANGUAGE sql STABLE
+  AS $$ SELECT nullif(current_setting('app.via', true), '')::jsonb $$;
+
 -- Personal data is stored only as ciphertext produced by the application:
 -- version byte 1, 12 byte nonce, ciphertext, 16 byte tag. Anything shorter or
 -- differently versioned (such as plain text by mistake) is refused.
@@ -138,12 +143,19 @@ CREATE TABLE person (
   diet_id     uuid REFERENCES diet_tag (id),
   active_from date,
   active_to   date,
+  -- The kitchen's own code for the person (a room, staff or member number), which a file of people is matched on,
+  -- so the same file brought again changes what is there and adds no one twice. Plain text on purpose: it must be
+  -- unique, and ciphertext cannot be compared. It is a code the kitchen chose, and the CHECK keeps it to letters,
+  -- digits and a few marks, so no name, email or phone number fits. The admin may change or clear it; a file only
+  -- finds people by it or gives one to a person it adds.
+  external_key text CONSTRAINT person_external_key_form CHECK (external_key ~ '^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,63}$'),
   created_at  timestamptz NOT NULL DEFAULT now(),
   CHECK (active_to IS NULL OR (active_from IS NOT NULL AND active_to >= active_from))
 );
 
 -- One sign-in is one person here, whatever roles they hold (the owner who also cooks is one person with two roles).
 CREATE UNIQUE INDEX person_account ON person (account_id) WHERE account_id IS NOT NULL;
+CREATE UNIQUE INDEX person_external_key ON person (external_key) WHERE external_key IS NOT NULL;
 
 -- What a person may do in the kitchen: a grant for each role they hold. Admin runs the kitchen, supplier (the cook)
 -- serves it and decides payments, consumer eats and is billed. A person holds any of them at once, and a grant
@@ -451,14 +463,28 @@ CREATE INDEX holiday_on_date ON holiday (on_date);
 -- A meal served on one date in one service outside the menu. `replace` is for everyone who takes the service;
 -- `optin` comes on top, and only those who join are served it (and pay). At most one replaces the meal of a
 -- service and day; any number may be opted into, one per meal.
+-- Something served on one day in one service, outside the menu: in place of the menu's meal, or as a sign-up on
+-- top of it. It is made of a meal, dishes and add-ons, each optional, at least one served:
+--   * a dish, in a quantity, `fixed` (everyone on it gets that much) or `changeable` (a person may have more or
+--     less, down to none, with the same plate changes as a dish on a meal's plate, and no swap);
+--   * an add-on, `fixed` (served to everyone on it and charged whether eaten or not; more may be asked for as an
+--     extra) or `offered` (not served by default: on that day's list of extras, to ask for).
+-- A part is priced at the rate card's price times its quantity, on top of the meal, unless the special has its own
+-- amount, which then covers the quantities it names. The parts are a list on the special's own row, so they share
+-- everything a special has: its history, the read-only and archived months, the handover and its checksum, the row
+-- cap and who may write it. The list is checked when the special is made and does not change after: like the meal,
+-- remove the special and make another. An item is never deleted, only archived, so a part names one that exists.
 CREATE TABLE special (
   id         uuid PRIMARY KEY DEFAULT uuidv7(),
   on_date    date NOT NULL,
   service_id uuid NOT NULL REFERENCES service (id),
-  meal_id    uuid NOT NULL,
+  meal_id    uuid,
+  -- [{"item_id": uuid, "qty": 120ths of the unit or null, "use": "fixed" | "changeable" | "offered"}]
+  parts      jsonb NOT NULL DEFAULT '[]'::jsonb,
   meal_kind  text NOT NULL DEFAULT 'meal' CHECK (meal_kind = 'meal'),
   mode       text NOT NULL CHECK (mode IN ('replace', 'optin')),
-  -- The price of one special plate; null means it is priced like any meal. A kitchen without money has none.
+  -- The price of the special, for the quantities it names; null means the meal's price and each part's. A kitchen
+  -- without money has none.
   amount     bigint CHECK (amount IS NULL OR (amount >= 0 AND amount <= 10000000000)),
   -- Made inside the lead time: everyone on it may skip with no leave charge. Decided once by the server.
   late       boolean NOT NULL DEFAULT false,
@@ -659,6 +685,10 @@ CREATE TABLE audit_log (
   -- The role the actor had on for this change: a person who is admin and cook is both, and the trail says which.
   acted_as   text,
   at         timestamptz NOT NULL DEFAULT now(),
+  -- The AI agent that made the change for the actor, when one did (`app.via`): a person can give an agent a key of
+  -- its own (the platform keeps it; see the control database's agent_key), and the people a change affects read in
+  -- History that an agent made it, and which one. The database writes it, so no code path can forget.
+  via        jsonb,
   -- Rows as they were and are. Personal columns are ciphertext, so this is too.
   before     jsonb,
   after      jsonb
@@ -865,6 +895,19 @@ CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log
 
 -- Who did it, and when, is the server's word and never the caller's. The owner
 -- (importing a moved workspace) keeps what the file says.
+-- The names of the people who are cooks now, so a member who pays the cook can be told whose confirmation a payment
+-- waits for. Nothing else about them or anyone: no contact, code, diet or dates. A definer, because a member may read
+-- only their own row of person. The names leave as ciphertext with the id it is bound to, opened by the application
+-- like every name. A cook who is switched off, or no longer holds the role, is not named.
+CREATE FUNCTION cook_names() RETURNS TABLE (id uuid, name_enc enc_blob)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+  AS $$
+    SELECT p.id, p.name_enc FROM person p
+      JOIN person_role r ON r.person_id = p.id AND r.role = 'supplier' AND r.ended_at IS NULL
+     WHERE p.status = 'ACTIVE'
+     ORDER BY p.created_at
+  $$;
+
 CREATE FUNCTION person_billing(p_person uuid) RETURNS TABLE (is_member boolean, active_from date, active_to date)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
   -- Whether the person holds or held the consumer role: their past billing stays true.
@@ -907,15 +950,28 @@ CREATE FUNCTION cook_edits_plates() RETURNS boolean
   LANGUAGE sql STABLE
   AS $$ SELECT coalesce((policy_on(workspace_today()) -> 'cookEdits' ->> 'plates')::boolean, false) $$;
 
--- The meal a service serves on a date: the special that replaces it, else the menu's cell. Null when none.
+-- The meal a service serves on a date: the special's, when one replaces the menu (null when it serves dishes
+-- only), else the menu's cell. Null when none.
 CREATE FUNCTION meal_served(p_service uuid, d date) RETURNS uuid
   LANGUAGE sql STABLE
   AS $$
-    SELECT coalesce(
-      (SELECT s.meal_id FROM special s WHERE s.on_date = d AND s.service_id = p_service AND s.mode = 'replace'),
-      (SELECT md.meal_id FROM menu_day md
-        WHERE md.service_id = p_service AND md.weekday = extract(dow FROM d)::int
-          AND md.menu_id = (SELECT m.id FROM menu m WHERE m.effective_from <= d ORDER BY m.effective_from DESC LIMIT 1)))
+    SELECT CASE
+      WHEN EXISTS (SELECT 1 FROM special s WHERE s.on_date = d AND s.service_id = p_service AND s.mode = 'replace')
+        THEN (SELECT s.meal_id FROM special s WHERE s.on_date = d AND s.service_id = p_service AND s.mode = 'replace')
+      ELSE (SELECT md.meal_id FROM menu_day md
+             WHERE md.service_id = p_service AND md.weekday = extract(dow FROM d)::int
+               AND md.menu_id = (SELECT m.id FROM menu m WHERE m.effective_from <= d ORDER BY m.effective_from DESC LIMIT 1))
+    END
+  $$;
+
+-- The parts of the specials of a service on a day (only the replace special's, when asked), one row each.
+CREATE FUNCTION special_parts(p_service uuid, d date, p_replace_only boolean)
+  RETURNS TABLE (item_id uuid, qty integer, use text)
+  LANGUAGE sql STABLE
+  AS $$
+    SELECT (x ->> 'item_id')::uuid, (x ->> 'qty')::integer, x ->> 'use'
+      FROM special s, jsonb_array_elements(s.parts) x
+     WHERE s.on_date = d AND s.service_id = p_service AND (NOT p_replace_only OR s.mode = 'replace')
   $$;
 
 -- The version of a meal's plate in force on a date. Null when the meal has none.
@@ -992,7 +1048,10 @@ BEGIN
                SELECT 1 FROM menu_offer o
                 WHERE o.menu_id = (SELECT m.id FROM menu m WHERE m.effective_from <= NEW.on_date
                                     ORDER BY m.effective_from DESC LIMIT 1)
-                  AND o.service_id = NEW.service_id AND o.item_id = NEW.item_id) THEN
+                  AND o.service_id = NEW.service_id AND o.item_id = NEW.item_id)
+             -- An add-on a special of the day serves or offers may be asked for too.
+             AND NOT EXISTS (SELECT 1 FROM special_parts(NEW.service_id, NEW.on_date, false) sp
+                              WHERE sp.item_id = NEW.item_id AND sp.use IN ('fixed', 'offered')) THEN
             RAISE EXCEPTION 'ALIMENTATION_RULE: % is not offered by that service on %', it.name, NEW.on_date USING ERRCODE = 'P0001';
           END IF;
         END IF;
@@ -1006,7 +1065,13 @@ BEGIN
       plate := plate_in_force(meal_served(NEW.service_id, NEW.on_date), NEW.on_date);
       SELECT * INTO line FROM plate_line WHERE plate_id = plate AND dish_id = NEW.item_id;
       IF NOT FOUND THEN
-        RAISE EXCEPTION 'ALIMENTATION_RULE: that dish is not on the plate on %', NEW.on_date USING ERRCODE = 'P0001';
+        -- A dish the day's special serves, and lets a person have more or less of, is changed like one on the
+        -- plate. It offers no swap: the swap check below finds none on the plate for it.
+        SELECT true AS portion INTO line FROM special_parts(NEW.service_id, NEW.on_date, true) sp
+         WHERE sp.item_id = NEW.item_id AND sp.use = 'changeable';
+        IF NOT FOUND THEN
+          RAISE EXCEPTION 'ALIMENTATION_RULE: that dish is not on the plate on %', NEW.on_date USING ERRCODE = 'P0001';
+        END IF;
       END IF;
       SELECT max_qty * 120, fractions INTO max_allowed, parts_ok FROM catalogue_item WHERE id = NEW.item_id;
       IF NEW.swap_to IS NOT NULL AND NEW.swap_to <> NEW.item_id THEN
@@ -1121,7 +1186,9 @@ BEGIN
        EXISTS (SELECT 1 FROM plate_line WHERE dish_id = NEW.id AND qty % 120 <> 0)
     OR EXISTS (SELECT 1 FROM standing_change WHERE (dish_id = NEW.id OR swap_to = NEW.id) AND qty % 120 <> 0)
     OR EXISTS (SELECT 1 FROM plate_request WHERE (dish_id = NEW.id OR swap_to = NEW.id) AND qty % 120 <> 0)
-    OR EXISTS (SELECT 1 FROM log_entry WHERE (item_id = NEW.id OR swap_to = NEW.id) AND qty % 120 <> 0)) THEN
+    OR EXISTS (SELECT 1 FROM log_entry WHERE (item_id = NEW.id OR swap_to = NEW.id) AND qty % 120 <> 0)
+    OR EXISTS (SELECT 1 FROM special s, jsonb_array_elements(s.parts) x
+                WHERE (x ->> 'item_id')::uuid = NEW.id AND (x ->> 'qty')::integer % 120 <> 0)) THEN
     RAISE EXCEPTION 'ALIMENTATION_RULE: some of this has been recorded in parts, so it cannot go back to whole units' USING ERRCODE = 'P0001';
   END IF;
   RETURN NEW;
@@ -1416,6 +1483,83 @@ BEGIN
 END $$;
 CREATE TRIGGER special_guard_money BEFORE INSERT OR UPDATE ON special
   FOR EACH ROW EXECUTE FUNCTION guard_special_money();
+
+-- What a special is made of is checked once, when it is made, and kept.
+CREATE FUNCTION check_special_parts() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  x jsonb;
+  it record;
+  part_id uuid;
+  part_qty integer;
+  part_use text;
+  least integer;
+  seen uuid[] := '{}';
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.parts IS DISTINCT FROM OLD.parts THEN
+      RAISE EXCEPTION 'ALIMENTATION_IMMUTABLE: a special keeps what it serves; remove it and make another' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF jsonb_typeof(NEW.parts) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: what a special serves is a list' USING ERRCODE = 'P0001';
+  END IF;
+  FOR x IN SELECT value FROM jsonb_array_elements(NEW.parts) LOOP
+    IF jsonb_typeof(x) IS DISTINCT FROM 'object' OR (x - 'item_id' - 'qty' - 'use') <> '{}'::jsonb
+       OR jsonb_typeof(x -> 'item_id') IS DISTINCT FROM 'string'
+       OR (x -> 'qty' IS NOT NULL AND jsonb_typeof(x -> 'qty') NOT IN ('number', 'null')) THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: a part of a special names an item, a quantity and how it is served' USING ERRCODE = 'P0001';
+    END IF;
+    part_id := (x ->> 'item_id')::uuid;
+    part_use := x ->> 'use';
+    part_qty := (x ->> 'qty')::integer;
+    SELECT * INTO it FROM catalogue_item c WHERE c.id = part_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: a part of a special names an item the kitchen does not have' USING ERRCODE = 'P0001';
+    END IF;
+    IF it.kind NOT IN ('dish', 'addon') THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: a special serves one meal; % is a meal', it.name USING ERRCODE = 'P0001';
+    END IF;
+    IF part_use IS NULL OR part_use NOT IN ('fixed', 'changeable', 'offered')
+       OR (part_use = 'changeable' AND it.kind <> 'dish') OR (part_use = 'offered' AND it.kind <> 'addon') THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: a dish is fixed or changeable, an add-on fixed or offered (%)', it.name USING ERRCODE = 'P0001';
+    END IF;
+    IF part_use = 'offered' THEN
+      IF part_qty IS NOT NULL THEN
+        RAISE EXCEPTION 'ALIMENTATION_RULE: % is offered, so a person says how many', it.name USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
+    -- A fixed part is served, so at least some of it; a changeable dish may come down to none.
+    least := CASE part_use WHEN 'fixed' THEN 1 ELSE 0 END;
+    IF part_use = 'offered' THEN
+      NULL;
+    ELSIF part_qty IS NULL OR part_qty < least OR part_qty > it.max_qty * 120 THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is served in a quantity of at most %, and % of it', it.name,
+        it.max_qty, (CASE least WHEN 1 THEN 'some' ELSE 'none or some' END) USING ERRCODE = 'P0001';
+    ELSIF part_qty % 120 <> 0 AND NOT it.fractions THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is not counted in parts', it.name USING ERRCODE = 'P0001';
+    END IF;
+    IF it.archived_on IS NOT NULL AND it.archived_on <= NEW.on_date THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is no longer served on %', it.name, NEW.on_date USING ERRCODE = 'P0001';
+    END IF;
+    IF part_id = ANY (seen) THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is named twice', it.name USING ERRCODE = 'P0001';
+    END IF;
+    IF NEW.meal_id IS NOT NULL AND EXISTS (
+         SELECT 1 FROM plate_line l WHERE l.plate_id = plate_in_force(NEW.meal_id, NEW.on_date) AND l.dish_id = part_id) THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: % is already on the meal''s plate', it.name USING ERRCODE = 'P0001';
+    END IF;
+    seen := seen || part_id;
+  END LOOP;
+  IF NEW.meal_id IS NULL AND NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(NEW.parts) e WHERE e.value ->> 'use' <> 'offered') THEN
+    RAISE EXCEPTION 'ALIMENTATION_RULE: a special serves a meal, a dish or an add-on' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER special_parts_check BEFORE INSERT OR UPDATE ON special
+  FOR EACH ROW EXECUTE FUNCTION check_special_parts();
 
 -- A regular change: for a consumer, once at a time per dish (a change for every service overlaps one for a single
 -- service), and a closed month stays as it was. It is ended by setting its last day, never extended, and one that
@@ -1753,14 +1897,43 @@ DECLARE
   src jsonb := to_jsonb(CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END);
   rid text;
 BEGIN
+  -- Removing a month that was handed over leaves no audit row of its own: the cut says it happened.
+  IF TG_OP = 'DELETE' AND NOT is_app_session() AND archive_delete_allowed(TG_TABLE_NAME, to_jsonb(OLD)) THEN
+    RETURN NULL;
+  END IF;
+  -- Letting go of the ask a regular change came from, when its month is handed over, is the cut's doing and the
+  -- cut says it happened.
+  IF TG_OP = 'UPDATE' AND NOT is_app_session() AND nullif(current_setting('alimentation.archiving', true), '') IS NOT NULL THEN
+    RETURN NULL;
+  END IF;
   SELECT string_agg(src ->> k, '|' ORDER BY ord) INTO rid
     FROM unnest(string_to_array(TG_ARGV[0], ',')) WITH ORDINALITY AS t(k, ord);
-  INSERT INTO audit_log (table_name, row_id, action, actor, acted_as, before, after)
-  VALUES (TG_TABLE_NAME, rid, TG_OP, app_person(), app_role(),
+  INSERT INTO audit_log (table_name, row_id, action, actor, acted_as, via, before, after)
+  VALUES (TG_TABLE_NAME, rid, TG_OP, app_person(), app_role(), app_via(),
           CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE to_jsonb(OLD) END,
           CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE to_jsonb(NEW) END);
   RETURN NULL;
 END $$;
+
+-- One line in the audit trail for a whole import, beside the rows it changed: how it was meant to be read
+-- (merge or overwrite), how many people it added and changed, and a hash of the file. The file itself is
+-- kept nowhere. Written here, by the database, for the same reason the rest of the trail is: the
+-- application role may not write the table, so no code path can write a different line or forget it.
+CREATE FUNCTION record_person_import(p_detail jsonb) RETURNS void
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF is_app_session() THEN
+    IF app_role() IS DISTINCT FROM 'admin' THEN
+      RAISE EXCEPTION 'only the admin can import people' USING ERRCODE = '42501';
+    END IF;
+    IF (SELECT read_only FROM workspace) THEN
+      RAISE EXCEPTION 'ALIMENTATION_RULE: this workspace is read-only while it is moved' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  INSERT INTO audit_log (table_name, row_id, action, actor, via, before, after)
+  VALUES ('person_import', coalesce(p_detail ->> 'fileHash', ''), 'IMPORT', app_person(), app_via(), NULL, p_detail);
+END $$;
+
 
 CREATE TRIGGER workspace_audit AFTER INSERT OR UPDATE OR DELETE ON workspace
   FOR EACH ROW EXECUTE FUNCTION audit_row('id');
@@ -2088,6 +2261,40 @@ CREATE POLICY close_admin_insert ON month_close FOR INSERT WITH CHECK (role_may(
 CREATE POLICY close_admin_delete ON month_close FOR DELETE USING (role_may('month.close') = 'all');
 
 CREATE POLICY audit_admin_read ON audit_log FOR SELECT USING (role_may('audit.read') = 'all');
+-- Everyone sees what was done to their own records, so the person a change affects is never the one person who
+-- cannot see it:
+--   * a member reads the trail of their own entries, claims, decisions, settlements, month closes and own person row,
+--     of their own regular changes and asks, of the prices, the menu, the plates, the specials, what is served and
+--     the rules and holidays everyone is billed by, and of the services they take;
+--   * the cook reads the trail of everything they can already read (entries, claims, decisions, settlements, closes,
+--     prices, the menu, what is served, who takes what, rules and holidays), but not of people;
+--   * both read the roles they themselves were given or had ended.
+CREATE POLICY audit_member_read ON audit_log FOR SELECT USING (
+  app_role() = 'consumer' AND (
+    (table_name = 'log_entry'
+       AND (coalesce(after, before) ->> 'person_id' = app_person()::text
+            OR coalesce(after, before) ->> 'all_consumers' = 'true'))
+    OR (table_name IN ('claim', 'settlement', 'month_close')
+       AND coalesce(after, before) ->> 'consumer_id' = app_person()::text)
+    OR (table_name IN ('claim_decision', 'claim_reversal')
+       AND EXISTS (SELECT 1 FROM claim c WHERE c.id::text = audit_log.row_id AND c.consumer_id = app_person()))
+    OR (table_name = 'person' AND row_id = app_person()::text)
+    OR (table_name = 'person_role'
+       AND coalesce(after, before) ->> 'person_id' = app_person()::text)
+    OR (table_name = 'person_service'
+       AND coalesce(after, before) ->> 'person_id' = app_person()::text)
+    OR (table_name IN ('standing_change', 'plate_request')
+       AND coalesce(after, before) ->> 'person_id' = app_person()::text)
+    OR table_name IN ('rate_card', 'rate_price', 'menu', 'menu_offer', 'menu_day', 'service', 'catalogue_item',
+                      'policy_version', 'holiday', 'archive_cut', 'plate_version', 'special')));
+
+CREATE POLICY audit_supplier_read ON audit_log FOR SELECT USING (
+  app_role() = 'supplier' AND ((table_name = 'person_role'
+       AND coalesce(after, before) ->> 'person_id' = app_person()::text)
+    OR table_name IN
+    ('log_entry', 'claim', 'claim_decision', 'claim_reversal', 'settlement', 'month_close',
+     'rate_card', 'rate_price', 'menu', 'menu_offer', 'menu_day', 'service', 'catalogue_item', 'person_service',
+     'policy_version', 'holiday', 'archive_cut', 'plate_version', 'special', 'standing_change', 'plate_request')));
 
 -- ---------------------------------------------------------------------------
 -- Privileges for the application role. Everything not listed is refused, which
@@ -2119,7 +2326,8 @@ BEGIN
   EXECUTE format('GRANT EXECUTE ON FUNCTION app_role(), app_person(), is_app_session(), workspace_today(), '
                  'policy_on(date), policy_billing_on(date), is_working_day(date), month_closed(date, uuid), close_blocks_admin(date), person_billing(uuid), has_role(uuid, text, boolean), roles_of(uuid), role_may(text), entry_logged_as(uuid), '
                  'enrolled_on(uuid, uuid, date), enrolment_locked(uuid, date, date), '
-                 'plate_rule(date), cook_edits_plates(), meal_served(uuid, date), plate_in_force(uuid, date), plate_orphans(uuid), '
+                 'plate_rule(date), cook_edits_plates(), meal_served(uuid, date), plate_in_force(uuid, date), plate_orphans(uuid), special_parts(uuid, date, boolean), '
+                 'record_person_import(jsonb), cook_names(), '
                  'resolve_actor(uuid), bind_account(uuid, uuid), system_close_month(date, uuid, integer, bigint), schema_version() TO %I', app);
 END $$;
 

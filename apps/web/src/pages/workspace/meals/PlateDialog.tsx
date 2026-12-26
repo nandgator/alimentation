@@ -18,6 +18,7 @@ import {
   type SheetActor,
   type SlotChangeBody,
   type SlotEdits,
+  servesSomething,
   standingBodies,
   submitLabel,
 } from "../../../plates.ts";
@@ -333,7 +334,7 @@ export function PlateDialog({
                       ) : null}
                       <Button
                         type="button"
-                        disabled={sf.busy || sf.draft.mealId === null}
+                        disabled={sf.busy || !servesSomething(sf.draft)}
                         onClick={() => void sf.save()}
                       >
                         Serve it

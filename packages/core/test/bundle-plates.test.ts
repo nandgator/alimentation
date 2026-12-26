@@ -222,7 +222,8 @@ function meals(over: Partial<EngineData> = {}) {
       ...x,
       id: u(x.id),
       serviceId: u(x.serviceId),
-      mealId: u(x.mealId),
+      mealId: x.mealId === null ? null : u(x.mealId),
+      parts: x.parts.map((part) => ({ ...part, itemId: u(part.itemId) })),
       createdBy: u(x.createdBy),
     })),
     standing: data.standing.map((x) => ({

@@ -66,6 +66,11 @@ export interface ResolvedLine {
   swaps: readonly string[];
   /** The most of the dish served that one plate may hold. */
   maxQty: number;
+  /**
+   * Set on a dish or add-on the day's special serves besides its meal: it is priced at what its quantity is worth, not
+   * as a change to the meal's price.
+   */
+  part?: true;
 }
 
 export interface ResolvedPlate {
@@ -75,8 +80,8 @@ export interface ResolvedPlate {
   menuMealId: string;
   /** The replace special served instead, if there is one. */
   special: Special | null;
-  /** The meal served: the special's, else the menu's. */
-  mealId: string;
+  /** The meal served: the special's, else the menu's. Null when the special serves dishes and add-ons only. */
+  mealId: string | null;
   /** The plate version in force for that meal, or null when it has none. */
   version: PlateVersion | null;
   pricing: PlatePricing;
@@ -87,6 +92,8 @@ export interface ResolvedPlate {
 
 /** A meal with no plate version is one price and no dishes. */
 export const DEFAULT_PLATE = { pricing: "plate", lessCredits: true, lines: [] } as const;
+/** A special with no meal is what its parts are worth, added up. */
+const NO_MEAL = { pricing: "sum", lessCredits: true, lines: [] } as const;
 
 /** A change to one slot of a plate, from a standing change or a day's log entry. */
 export interface SlotChange {
@@ -190,6 +197,17 @@ export function plateOn(ix: PlateIndex, mealId: string, date: IsoDate): PlateVer
   return found;
 }
 
+/**
+ * The item a special is known by, on a bill, in counts and on a board: its meal, else the first dish or add-on it
+ * serves. Every special serves one of them.
+ */
+export function specialItem(s: Pick<Special, "mealId" | "parts">): string {
+  if (s.mealId !== null) return s.mealId;
+  const lead = s.parts.find((x) => x.use !== "offered") ?? s.parts[0];
+  if (!lead) throw new EngineError("BAD_INPUT", "a special serves a meal, a dish or an add-on");
+  return lead.itemId;
+}
+
 /** The replace special served in `serviceId` on `date`, if any. */
 export function replaceSpecialAt(ix: PlateIndex, date: IsoDate, serviceId: string): Special | null {
   return ix.replaceByKey.get(`${date}|${serviceId}`) ?? null;
@@ -249,9 +267,9 @@ export function resolvePlate(
   } = {},
 ): ResolvedPlate {
   const special = opts.noSpecial ? null : replaceSpecialAt(ix, date, serviceId);
-  const mealId = special?.mealId ?? menuMealId;
-  const version = plateOn(ix, mealId, date);
-  const base = version ?? DEFAULT_PLATE;
+  const mealId = special ? special.mealId : menuMealId;
+  const version = mealId === null ? null : plateOn(ix, mealId, date);
+  const base = version ?? (mealId === null ? NO_MEAL : DEFAULT_PLATE);
   const ignored: IgnoredChange[] = [];
 
   const lines: ResolvedLine[] = base.lines.map((l: PlateLine) => {
@@ -268,7 +286,27 @@ export function resolvePlate(
       maxQty: 0,
     };
   });
-  const slot = new Map(lines.map((l) => [l.slotId, l]));
+  // What the special serves besides its meal comes after the meal's own plate. An add-on that is only offered is not
+  // served: it is one of the day's extras.
+  for (const part of special?.parts ?? []) {
+    if (part.use === "offered" || part.qty === null) continue;
+    itemOf(ix, part.itemId);
+    lines.push({
+      slotId: part.itemId,
+      dishId: part.itemId,
+      qty: part.qty,
+      defaultQty: part.qty,
+      source: "menu",
+      changeId: null,
+      portion: part.use === "changeable",
+      swaps: [],
+      maxQty: 0,
+      part: true,
+    });
+  }
+  // The meal's own plate keeps its slot if a later version of it took in a dish the special also serves.
+  const slot = new Map<string, ResolvedLine>();
+  for (const l of lines) if (!slot.has(l.slotId)) slot.set(l.slotId, l);
 
   // The person's diet comes first, as the plate they are served without asking: a dish of another diet is
   // replaced by the first swap that has theirs. Every change laid over it below still wins.

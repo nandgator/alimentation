@@ -10,7 +10,9 @@ import {
   type PlateIndex,
   plateIndex,
   plateOn,
+  replaceSpecialAt,
   resolvePlate,
+  specialItem,
 } from "./plate.ts";
 import { maxOf } from "./quantity.ts";
 import type {
@@ -166,13 +168,13 @@ export function logChoices(
           }),
           maxQty: l.portion ? l.maxQty : null,
         });
-    const extraIds = new Set(menu.extras[sv.id] ?? []);
+    const extraIds = new Set([...(menu.extras[sv.id] ?? []), ...specialExtras(ix, date, sv.id)]);
     for (const it of data.catalogue)
       if (extraIds.has(it.id) && !archived(it, date) && it.kind === "addon")
         out.push({ action: "Extra", serviceId: sv.id, itemId: it.id, maxQty: maxOf(it) });
     if (!isSkipping(data, person.id, date, sv.id))
       for (const sp of optInsAt(ix, date, sv.id))
-        out.push({ action: "Join", serviceId: sv.id, specialId: sp.id, itemId: sp.mealId });
+        out.push({ action: "Join", serviceId: sv.id, specialId: sp.id, itemId: specialItem(sp) });
   }
   return out;
 }
@@ -194,12 +196,28 @@ export interface PlateSlot {
   changed: boolean;
 }
 
+/** The add-ons the specials of a service on a day serve or offer, which a person may ask for as extras. */
+export function specialExtras(ix: PlateIndex, date: IsoDate, serviceId: string): string[] {
+  const out: string[] = [];
+  const all = [...optInsAt(ix, date, serviceId)];
+  const rs = replaceSpecialAt(ix, date, serviceId);
+  if (rs) all.push(rs);
+  for (const sp of all)
+    for (const part of sp.parts)
+      if (part.use === "offered" || (part.use === "fixed" && kindOf(ix, part.itemId) === "addon"))
+        out.push(part.itemId);
+  return out;
+}
+
+const kindOf = (ix: PlateIndex, id: string) => ix.catalogue.get(id)?.kind;
+
 /** A person's plate in one service on one day, with what can be done to it. */
 export interface PlateChoices {
   serviceId: string;
   date: IsoDate;
   menuMealId: string;
-  mealId: string;
+  /** The meal served; null when the day's special serves dishes and add-ons only. */
+  mealId: string | null;
   /** The replace special served instead of the menu's meal. */
   special: Special | null;
   pricing: PlateVersion["pricing"];
@@ -327,7 +345,16 @@ export function priceNeeds(
   });
   for (const s of ix.specials) {
     if (s.date < from || (until !== null && s.date >= until)) continue;
+    // An add-on it offers is asked for as an extra, and one it serves may be asked for again: both need a price.
+    for (const part of s.parts)
+      if (part.use === "offered" || (part.use === "fixed" && kindOf(ix, part.itemId) === "addon"))
+        out.push({ itemId: part.itemId, serviceId: s.serviceId });
     if (s.amount !== null && s.mode === "optin") continue;
+    // Under its own amount, a dish a person may have more or less of; else everything it serves, at its quantity.
+    for (const part of s.parts)
+      if (part.use !== "offered" && (s.amount === null || part.use === "changeable"))
+        out.push({ itemId: part.itemId, serviceId: s.serviceId });
+    if (s.mealId === null) continue;
     const pv = plateOn(ix, s.mealId, s.date);
     // A special with its own amount is priced as a plate: the dishes a person may change, not the meal.
     plateNeedsFor(

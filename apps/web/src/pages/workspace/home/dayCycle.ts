@@ -10,6 +10,7 @@ import {
   type LogEntryDto,
   logChoices,
   QTY_SCALE,
+  specialItem,
 } from "@alimentation/core";
 import type { PlateRule } from "../../../plates.ts";
 
@@ -51,7 +52,7 @@ export function daySteps(data: ChoiceData, person: Who, date: IsoDate, rule: Pla
       s.mode === "optin" &&
       choices.some((c) => "serviceId" in c && c.serviceId === s.serviceId)
     )
-      steps.push({ kind: "join", serviceId: s.serviceId, specialId: s.id, mealId: s.mealId });
+      steps.push({ kind: "join", serviceId: s.serviceId, specialId: s.id, mealId: specialItem(s) });
   for (const c of choices)
     if (c.action === "Extra")
       steps.push({ kind: "extra", serviceId: c.serviceId, itemId: c.itemId });

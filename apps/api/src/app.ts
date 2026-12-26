@@ -6,6 +6,7 @@ import {
   type OrganisationKitchenDto,
   ROLE_ACTIONS,
   type Role,
+  type Special,
 } from "@alimentation/core";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -2236,7 +2237,14 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       services?: KitchenWords["services"] & { id: string }[];
       catalogue?: KitchenWords["catalogue"];
       enrolments?: { serviceId: string; activeFrom: string; activeTo: string | null }[];
-      specials?: { id: string; date: string; serviceId: string; mealId: string; mode: string }[];
+      specials?: {
+        id: string;
+        date: string;
+        serviceId: string;
+        mealId: string | null;
+        parts: Special["parts"];
+        mode: string;
+      }[];
     };
     /** The kitchen's answer as JSON, or the error to give back in its words. */
     const read = async (pathAndQuery: string) => {

@@ -21,6 +21,7 @@ import {
   type Service,
   type Settlement,
   type Special,
+  type SpecialPart,
   type StandingChange,
 } from "@alimentation/core";
 import type { FieldCipher } from "../crypto/fields.ts";
@@ -168,9 +169,19 @@ export const noter =
   (table, column, id, blob) =>
     cipher.dec(table, column, id, blob);
 
+/** A special's parts as the database keeps them, and back. */
+export const partsToRow = (parts: readonly SpecialPart[]) =>
+  parts.map((x) => ({ item_id: x.itemId, qty: x.qty, use: x.use }));
+export const partsFromRow = (rows: unknown): SpecialPart[] =>
+  ((rows ?? []) as { item_id: string; qty: number | null; use: SpecialPart["use"] }[]).map((x) => ({
+    itemId: x.item_id,
+    qty: x.qty,
+    use: x.use,
+  }));
+
 export async function loadSpecials(tx: Tx, note: Noter = noNote): Promise<Special[]> {
   const rows = await tx.query<R>(
-    "SELECT id, on_date, service_id, meal_id, mode, amount, late, note_enc, created_by, created_at FROM special ORDER BY on_date, id",
+    "SELECT id, on_date, service_id, meal_id, parts, mode, amount, late, note_enc, created_by, created_at FROM special ORDER BY on_date, id",
   );
   return Promise.all(
     rows.map(
@@ -179,6 +190,7 @@ export async function loadSpecials(tx: Tx, note: Noter = noNote): Promise<Specia
         date: r.on_date,
         serviceId: r.service_id,
         mealId: r.meal_id,
+        parts: partsFromRow(r.parts),
         mode: r.mode,
         amount: r.amount === null ? null : Number(r.amount),
         late: r.late,
