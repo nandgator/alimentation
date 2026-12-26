@@ -21,7 +21,7 @@ export interface ClaimActions {
 function Notes({ c }: { c: ClaimDto }) {
   const ws = useWorkspace();
   const lines = [
-    c.status === "Pending" ? waited(c.createdAt, ws.boot.today, ws.boot.workspace.timeZone) : null,
+    c.status === "Pending" ? waited(c.paidAt, ws.boot.today, ws.boot.workspace.timeZone) : null,
     c.decisionNote,
     c.reversalReason ? `Reversed: ${c.reversalReason}` : null,
   ].filter((l): l is string => !!l);

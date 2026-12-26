@@ -49,9 +49,13 @@ export function badgeOf(c: ClaimDto, cook = "the cook"): { status: Status; label
   }
 }
 
-/** How long a claim has waited for a decision, by the kitchen's own calendar. */
-export function waited(createdAt: string, today: string, timeZone: string): string {
-  const n = diffDays(today, localNow(new Date(createdAt), timeZone).date);
+/**
+ * How long a payment has waited for the cook, by the kitchen's own calendar, from the day it was paid: the money
+ * reached the cook then. Not from when it was entered, which for a payment brought in from a workbook is the day of
+ * the import.
+ */
+export function waited(paidAt: string, today: string, timeZone: string): string {
+  const n = diffDays(today, localNow(new Date(paidAt), timeZone).date);
   if (n <= 0) return "waiting since today";
   return n === 1 ? "waiting since yesterday" : `waiting ${n} days`;
 }
