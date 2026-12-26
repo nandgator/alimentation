@@ -44,7 +44,8 @@ export class OidcClient {
 
   constructor(
     private readonly cfg: OidcConfig,
-    private readonly http: typeof fetch = fetch,
+    // Bound: the Workers runtime refuses a fetch called as another object's method ("Illegal invocation").
+    private readonly http: typeof fetch = globalThis.fetch.bind(globalThis),
   ) {}
 
   private discover(): Promise<Discovery> {

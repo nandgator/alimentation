@@ -68,7 +68,8 @@ export async function createRuntime(o: RuntimeOptions) {
       if (kind === placement.kind) return placement;
       throw new ApiError(501, "no_placement", `This deployment cannot manage ${kind} databases.`);
     },
-    fetch: o.fetch ?? fetch,
+    // Bound: it is called as `platform.fetch(...)`, which the Workers runtime refuses for an unbound fetch.
+    fetch: o.fetch ?? globalThis.fetch.bind(globalThis),
     openDb: o.openDb,
     directory,
     config,

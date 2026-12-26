@@ -79,7 +79,8 @@ export class NeonPlacement implements Placement {
 
   constructor(private readonly o: NeonOptions) {
     this.base = (o.baseUrl ?? "https://console.neon.tech/api/v2").replace(/\/+$/, "");
-    this.doFetch = o.fetch ?? fetch;
+    // Bound: the Workers runtime refuses a fetch called as another object's method ("Illegal invocation").
+    this.doFetch = o.fetch ?? globalThis.fetch.bind(globalThis);
     this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
