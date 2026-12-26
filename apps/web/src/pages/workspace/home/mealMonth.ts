@@ -13,7 +13,7 @@ import {
 } from "@alimentation/core";
 import { money } from "../../../format.ts";
 import type { BoardTile } from "../../../home/Board.tsx";
-import { weeks } from "../../../home/month.ts";
+import { addOnWords, weeks } from "../../../home/month.ts";
 import { fullDay } from "../today/days.ts";
 import { type DaySlot, daySlots } from "./today.ts";
 
@@ -51,7 +51,6 @@ export interface TileView {
   kind: BoardTile["kind"];
   main: string;
   note?: string;
-  plus?: string;
   /** Changed by a tap and not written yet. */
   pending?: boolean;
   /** What the next tap makes the day, for its spoken label. */
@@ -95,7 +94,12 @@ export function boardTiles(
       if (!shown(date)) return { ...base, inMonth: false, kind: "meal", main: "", label: "" };
       const slots = ownSlots(b, date, entries, person.id);
       const served = slots.filter((s) => s.state === "served");
-      const said = (main: string, kind: BoardTile["kind"], v?: TileView): BoardTile => {
+      const said = (
+        main: string,
+        kind: BoardTile["kind"],
+        v?: TileView,
+        note = v?.note,
+      ): BoardTile => {
         const flip = mayTap && !frozen && (kind === "leave" || served.length > 0);
         const how = !flip
           ? ""
@@ -119,13 +123,14 @@ export function boardTiles(
           kind,
           main,
           ...(price ? { sub: price } : {}),
-          ...(v?.plus ? { plus: v.plus } : {}),
-          ...(v?.note ? { note: v.note } : {}),
-          label: `${fullDay(date)}: ${main}${v?.note ? `, ${v.note}` : ""}${costWords}${base.today ? ", today" : ""}${frozen ? (date < today ? ", gone by" : ", too late to change") : ""}.${how}`,
+          ...(note ? { note } : {}),
+          label: `${fullDay(date)}: ${main}${note ? `, ${note}` : ""}${costWords}${base.today ? ", today" : ""}${frozen ? (date < today ? ", gone by" : ", too late to change") : ""}.${how}`,
         };
       };
       if (slots.length === 0) return said("Nothing for you", "off");
-      const v = view(date);
+      // A day the person eats, or has skipped, shows the step its taps are on; a day nothing is cooked does not.
+      const v =
+        served.length > 0 || slots.every((s) => s.state === "leave") ? view(date) : undefined;
       if (v) return said(v.main, v.kind, v);
       if (served.length === 0) {
         const first = slots[0] as DaySlot;
@@ -140,13 +145,23 @@ export function boardTiles(
         const id = c?.special?.mealId ?? s.mealId;
         return id ? (b.catalogue.find((i) => i.id === id)?.name ?? "") : "";
       });
-      const extras = entries
-        .filter((e) => e.date === date && e.action === "Extra" && e.personId === person.id)
-        .reduce((n, e) => n + (e.qty ?? 0), 0);
-      const tile = said(meals.filter(Boolean).join(", ") || "Meal", special ? "swap" : "meal");
-      return extras > 0
-        ? { ...tile, kind: special ? "swap" : "extra", plus: `+${formatQty(extras)}` }
-        : tile;
+      // The day's add-ons, each by name with its count: "Bhakri (x2)".
+      const counts = new Map<string, number>();
+      for (const e of entries)
+        if (e.date === date && e.action === "Extra" && e.personId === person.id && e.itemId)
+          counts.set(e.itemId, (counts.get(e.itemId) ?? 0) + (e.qty ?? 0));
+      const addOns = [...counts]
+        .filter(([, q]) => q > 0)
+        .map(([id, q]) => ({
+          name: b.catalogue.find((i) => i.id === id)?.name ?? "Extra",
+          qty: formatQty(q),
+        }));
+      return said(
+        meals.filter(Boolean).join(", ") || "Meal",
+        special ? "swap" : addOns.length > 0 ? "extra" : "meal",
+        undefined,
+        addOns.length > 0 ? addOnWords(addOns) : undefined,
+      );
     }),
   );
 }

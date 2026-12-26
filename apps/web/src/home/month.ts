@@ -314,3 +314,7 @@ export function board(marks: Marks, today: IsoDate, month: Month): Board {
   const [statement] = buildStatements(p, [person.id], [month]);
   return { days, statement: must(statement) };
 }
+
+/** A day's add-ons as a tile says them after its meal: "Bhakri (x2), Chapati", the count only past one. */
+export const addOnWords = (addOns: readonly { name: string; qty: string }[]): string =>
+  addOns.map((a) => (a.qty === "1" ? a.name : `${a.name} (x${a.qty})`)).join(", ");

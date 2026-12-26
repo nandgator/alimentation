@@ -11,6 +11,7 @@ import {
 import { useMemo, useState } from "react";
 import { type BoardTile, MonthBoard } from "./Board.tsx";
 import {
+  addOnWords,
   board,
   dayLabel,
   EXTRAS,
@@ -111,7 +112,9 @@ export function Month({ now }: { now?: Date }) {
               kind: mark === "meal" ? "meal" : mark,
               main: mark === "leave" ? "Skipped" : meal,
               sub: mark === "leave" ? "–" : `${frozen ? "" : "~"}${rupee(day.rowTotal)}`,
-              ...(mark === "extra" ? { plus: `+${EXTRAS}`, note: "Extra rotis" } : {}),
+              ...(mark === "extra"
+                ? { note: addOnWords([{ name: "Roti", qty: String(EXTRAS) }]) }
+                : {}),
               ...(mark === "swap" ? { note: "Curry swapped" } : {}),
               frozen,
               today: isToday,

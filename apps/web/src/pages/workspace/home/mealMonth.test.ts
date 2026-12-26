@@ -83,7 +83,7 @@ describe("a person's month on the board", () => {
       ["off", "Holiday", false],
       ["extra", "Veg", false],
     ]);
-    expect(week[4]?.plus).toBe("+2");
+    expect(week[4]?.note).toMatch(/\(x2\)$/);
     // The last row runs into December, whose days show only their number.
     expect(
       rows

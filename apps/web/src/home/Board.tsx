@@ -10,12 +10,10 @@ export interface BoardTile {
   kind: "meal" | "leave" | "swap" | "extra" | "off";
   /** The line at the foot of the tile: the meal, or why there is none. */
   main: string;
-  /** What is different about the day, in a few words over the meal: "Curry for Rice", "Extra Chapati". */
+  /** What is added or changed, said after the meal: "Bhakri (x2)", "Curry for Rice". */
   note?: string;
-  /** A second line under it, such as the day's price. */
+  /** The day's price, at the bottom right. */
   sub?: string;
-  /** A short mark in the lower corner, such as "+2". */
-  plus?: string;
   /** It has happened: set, with a lock. */
   frozen: boolean;
   today: boolean;
@@ -152,22 +150,12 @@ export function MonthBoard({
                 <span className="d" aria-hidden="true">
                   {parseDate(t.date).d}
                 </span>
-                {t.note ? (
-                  <span className="n" aria-hidden="true">
-                    {t.note}
-                  </span>
-                ) : null}
-                <span className="m" aria-hidden="true">
-                  {t.main}
+                <span className="w" aria-hidden="true">
+                  {t.note ? `${t.main}, ${t.note}` : t.main}
                 </span>
                 {t.sub !== undefined ? (
                   <span className="p" aria-hidden="true">
                     {t.sub}
-                  </span>
-                ) : null}
-                {t.plus ? (
-                  <span className="plus" aria-hidden="true">
-                    {t.plus}
                   </span>
                 ) : null}
                 {t.today ? (

@@ -548,8 +548,10 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
   const src = useChoiceData(first, last);
   // What each day costs the person, from their own ledger, for the one or two months in view.
   const priced = boot.workspace.moneyEnabled;
-  const m1 = monthOf(first);
-  const m2 = monthOf(last);
+  // The month on a month's board (its first and last rows run into the months either side); on two weeks, the
+  // one or two months they fall in.
+  const m1 = isMonth ? month : monthOf(first);
+  const m2 = isMonth ? month : monthOf(last);
   const l1 = useRead<LedgerDto>(
     priced && me ? `${ws.api}/ledger?month=${m1}&person=${me.id}` : null,
   );
@@ -661,7 +663,15 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
     return id ? itemName(boot, id) : "Meal";
   };
   const name = (id: string) => itemName(boot, id);
-  const stepsOf = (d: IsoDate) => (me && data ? daySteps(data, me, d, rule) : []);
+  // The steps of a day the person eats or has skipped; a day nothing is cooked has none, so a tap there writes nothing.
+  const stepsOf = (d: IsoDate) => {
+    if (!me || !data) return [];
+    const slots = ownSlots(boot, d, entriesRef.current, me.id);
+    const eats =
+      slots.some((x) => x.state === "served") ||
+      (slots.length > 0 && slots.every((x) => x.state === "leave"));
+    return eats ? daySteps(data, me, d, rule) : [];
+  };
   /** What the board shows for a day that steps: its step now (or the one a tap has put it on), and the next. */
   const dayView = (d: IsoDate): TileView | undefined => {
     if (!me) return undefined;
@@ -683,7 +693,6 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
     return {
       kind,
       ...stepTile(step, mealName(d), name),
-      ...(step.kind === "extra" ? { plus: "+1" } : {}),
       ...(p !== undefined ? { pending: true } : {}),
       ...(next ? { next: stepWords(next, mealName(d), name) } : {}),
     };

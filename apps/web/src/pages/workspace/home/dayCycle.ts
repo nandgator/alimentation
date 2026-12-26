@@ -143,8 +143,8 @@ export function stepBodies(
 }
 
 /**
- * A step on a tile: the meal at its foot (a special's own, for a special joined), and over it a few words for what
- * is different, so the meal's line stays the meal's, as on the home page's sample.
+ * A step on a tile: the meal (a special's own, for a special joined, which its colour marks), and after it what is
+ * added or changed, as the home page's sample says it.
  */
 export function stepTile(
   step: Step,
@@ -159,7 +159,7 @@ export function stepTile(
     case "swap":
       return { main: meal, note: `${name(step.swapTo)} for ${name(step.itemId)}` };
     case "join":
-      return { main: name(step.mealId), note: "Special" };
+      return { main: name(step.mealId) };
     case "extra":
       return { main: meal, note: name(step.itemId) };
   }

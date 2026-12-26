@@ -85,7 +85,7 @@
   .board-scope .day {
     padding-inline: 6px;
   }
-  .board-scope .day .m {
+  .board-scope .day .w {
     font-size: 0.66rem;
   }
 }
@@ -567,8 +567,10 @@ main > section.section:not(.hero) {
   min-height: clamp(64px, 8vw, 84px);
   text-align: left;
   display: grid;
-  /* The day's number; what is different about it, at the top of the space between; the meal; its price. */
-  grid-template-rows: auto 1fr auto auto;
+  /* The day's number, the meal and what is added, and its price, one under another with the same gaps on every tile;
+     what height a row has to spare falls below the price, so a short name and a long one read alike. */
+  grid-template-rows: auto auto 1fr;
+  row-gap: 4px;
   font: inherit;
   cursor: pointer;
   overflow: clip;
@@ -602,35 +604,27 @@ main > section.section:not(.hero) {
   font: 650 1.05rem / 1 var(--font-heading);
   font-variant-numeric: lining-nums;
 }
-/* What is different about the day: one short line, cut short when long, quieter than the meal under it. */
-.day .n {
+/* The meal and what is added or changed, as one run of text ("Non Veg, Bhakri (x2)"): three lines at most, so a
+   row of tiles keeps one height, a long word breaking with a hyphen ("Sand-wich") rather than at the tile's edge. */
+.day .w {
   grid-row: 2;
-  align-self: start;
-  margin-top: 3px;
+  margin-top: 2px;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: clamp(0.62rem, 0.58rem + 0.2vw, 0.72rem);
-  opacity: 0.8;
-}
-.day .m {
-  grid-row: 3;
-  align-self: end;
-  /* A long name ("Yellow Rice / Pulav") takes two lines at most, so a row of tiles keeps one height. */
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  /* A name wider than a phone's tile breaks with a hyphen ("Sand-wich"), not at its edge. */
   -webkit-hyphens: auto;
   hyphens: auto;
   overflow-wrap: break-word;
   font-size: clamp(0.68rem, 0.62rem + 0.25vw, 0.8rem);
   font-weight: 600;
+  line-height: 1.25;
 }
+/* The day's price, right under the text it prices. */
 .day .p {
-  grid-row: 4;
+  grid-row: 3;
+  align-self: start;
   font-size: clamp(0.68rem, 0.62rem + 0.25vw, 0.82rem);
   font-variant-numeric: lining-nums tabular-nums;
   white-space: nowrap;
@@ -657,7 +651,6 @@ main > section.section:not(.hero) {
 .day-swap.is-frozen {
   background: color-mix(in srgb, var(--board-hi) 72%, var(--board));
 }
-.day .plus,
 .day .tag {
   position: absolute;
   right: 8px;
@@ -667,12 +660,6 @@ main > section.section:not(.hero) {
 }
 .day .tag {
   top: 7px;
-}
-.day .plus {
-  bottom: 9px;
-}
-.day.is-frozen .plus {
-  color: var(--board-ink);
 }
 .day .tag {
   color: var(--board-ink);
@@ -1721,8 +1708,7 @@ main > section.section:not(.hero) {
 .board-compact .day {
   min-height: 44px;
 }
-.board-compact .day .m,
-.board-compact .day .n,
+.board-compact .day .w,
 .board-compact .day .p,
 .board-compact .day .lock {
   display: none;
