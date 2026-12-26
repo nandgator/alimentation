@@ -16,7 +16,12 @@
   "placement": { "region": "aws:ap-southeast-1" },
   // Housekeeping: finishes wipes, removes old copies, drops counts nobody reads.
   "triggers": { "crons": ["17 * * * *"] },
-  "observability": { "enabled": true },
+  // Logs kept on the Workers dashboard, with the invocation logs Cloudflare writes for each request. Traces stay off.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": false }
+  },
   // Set as secrets (wrangler secret put): APP_ORIGIN, SESSION_SECRETS, MASTER_KEYS,
   // CONTROL_DATABASE_URL, OIDC_*, OPERATOR_EMAILS, NEON_API_KEY, NEON_REGION. Signup is by invitation
   // and an account may start 3 kitchens unless SIGNUP and MAX_WORKSPACES_PER_ACCOUNT say otherwise.
