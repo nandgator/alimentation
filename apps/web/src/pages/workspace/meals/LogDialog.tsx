@@ -210,7 +210,7 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   const takesParts = boot.catalogue.find((i) => i.id === itemId)?.fractions === true;
   need.current = { mayPick, intent, services: options.services, max };
   const waitingForPerson = mayPick && !personId;
-  const nothing = !waitingForPerson && !loading && options.none && !menuStart;
+  const nothing = !waitingForPerson && !!date && !loading && options.none && !menuStart;
   const serviceIds = useMemo(() => boot.services.map((s) => s.id), [boot.services]);
   const mealNames = useMemo(() => boot.services.map((s) => s.name), [boot.services]);
   /** Why the kitchen serves nothing on a day, or null. */
@@ -249,6 +249,10 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
     (src.data && person && intent !== "off"
       ? dayRefusal(noServiceCause(src.data, person, iso), weekdayOf(iso), who, mealNames)
       : null);
+  // None of the next days can be chosen: the picker is the way to a later one.
+  const noneFree =
+    alreadyDays.length > 0 &&
+    Array.from({ length: 8 }, (_, i) => addDays(today, i)).every((d) => unusable(d) !== null);
 
   // Opened on a day already skipped (or off), move to the first of the next days that is free, once that is known.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the days' entries arrive
@@ -444,6 +448,7 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
         {alreadyDays.length > 0 ? (
           <p className="-mt-2 text-sm text-muted-foreground">
             {alreadyWord}: {alreadyDays.map((d) => relativeDay(d, today)).join(", ")}.
+            {noneFree ? " Choose a later day." : ""}
           </p>
         ) : null}
 

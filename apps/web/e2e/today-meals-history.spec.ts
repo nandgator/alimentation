@@ -342,7 +342,7 @@ test.describe("Meals", () => {
     await member.close();
   });
 
-  test("a day that is already logged is refused under the date, not in a banner", async ({
+  test("a day already skipped is said and not offered, and the form opens on the next free day", async ({
     page,
     browser,
   }, info) => {
@@ -370,9 +370,15 @@ test.describe("Meals", () => {
     await mp.goto(`/w/${slug}/meals`);
     await mp.getByRole("button", { name: "Skip a meal" }).click();
     const dialog = mp.getByRole("dialog", { name: "Skip a meal" });
-    await expect(dialog.getByText("That is already logged for this day.")).toBeVisible();
-    await expect(dialog.getByLabel("Which day?")).toHaveAttribute("aria-invalid", "true");
-    await expect(dialog.getByRole("button", { name: "Skip", exact: true })).toBeDisabled();
+    await expect(dialog.getByText(/^Already skipped: /)).toBeVisible();
+    // It opens on a day that can be skipped, not on a refusal the person did not cause.
+    const chosen = dialog
+      .getByRole("group", { name: "Days" })
+      .getByRole("button", { pressed: true });
+    await expect(chosen).toBeEnabled();
+    await expect(dialog.getByText("That is already logged for this day.")).toBeHidden();
+    await expect(dialog.getByLabel("Which day?")).not.toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.getByRole("button", { name: "Skip", exact: true })).toBeEnabled();
     await member.close();
   });
 });
