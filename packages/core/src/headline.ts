@@ -11,7 +11,7 @@ export interface Headline {
   /** What those people have paid towards this month. */
   paid: Paise;
   /**
-   * What is owed to the kitchen: for each person this month's balance and every earlier month's together, a
+   * What is owed: for each person this month's balance and every earlier month's together, a
    * person who is ahead counting as nothing, so that one person's credit does not hide another's debt.
    */
   owed: Paise;
@@ -53,4 +53,31 @@ export function addHeadlines(parts: readonly Headline[]): Headline {
     }),
     { billed: 0, paid: 0, owed: 0, toConfirm: 0, people: 0 },
   );
+}
+
+/** What is still unpaid of the months that have ended, and how much of that people say they have paid. */
+export interface EndedMonths {
+  /** For each person the balance of every earlier month, a person who is ahead counting as nothing. */
+  unpaid: Paise;
+  /** The part of `unpaid` that people have claimed to have paid, waiting for the cook to confirm. */
+  claimed: Paise;
+  /** People who owe something that they have not claimed to have paid. */
+  owing: number;
+}
+
+/** From the statements of the current month, one per person: what they carry from the months before it. */
+export function endedMonths(
+  statements: readonly Pick<Statement, "earlierUnpaid" | "earlierClaimed">[],
+): EndedMonths {
+  let unpaid = 0;
+  let claimed = 0;
+  let owing = 0;
+  for (const s of statements) {
+    const due = Math.max(0, s.earlierUnpaid);
+    const said = Math.min(due, Math.max(0, s.earlierClaimed));
+    unpaid += due;
+    claimed += said;
+    if (due > said) owing++;
+  }
+  return { unpaid, claimed, owing };
 }

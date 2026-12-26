@@ -101,7 +101,7 @@ test("a new kitchen has one next step, then a menu from the first of the month, 
     await expect(page.getByText("Add the people you feed")).toBeVisible();
     // No money figures before there is anything to bill, and no engine wording.
     await expect(page.getByRole("region", { name: "This month" })).toHaveCount(0);
-    await expect(page.getByText("Owed to the kitchen")).toHaveCount(0);
+    await expect(page.getByText("Unpaid", { exact: true })).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("no menu is in force");
     // Payments is there from the first day (the menu does not jump) and says the people come first; an admin
     // has no History.

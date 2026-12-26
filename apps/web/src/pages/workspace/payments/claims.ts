@@ -70,7 +70,7 @@ export function dueOf(
   if (mine.length === 0) return null;
   return {
     due: mine.reduce((n, s) => n + s.balance + s.earlierUnpaid, 0),
-    claimed: mine.reduce((n, s) => n + s.claimedPending, 0),
+    claimed: mine.reduce((n, s) => n + s.claimedPending + s.earlierClaimed, 0),
     projected: mine.some((s) => s.basis === "Projected"),
   };
 }

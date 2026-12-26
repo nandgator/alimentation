@@ -75,6 +75,10 @@ Rigid rules are a kind of unfairness, so:
 - Payments are never frozen by a close: `checkClaim`, `checkDecision` and settlements do not consult
   it.
 - A pending claim is `claimedPending`: it never counts as paid and never counts against the member.
+  A month's statement also carries `earlierClaimed`, the claims of earlier months still waiting, so
+  a page that shows what is unpaid can say how much of it is already claimed.
+- The app never holds or moves money. Members pay the cook directly, and the app keeps the record:
+  what was billed, what people say they paid, and what the cook confirmed.
 - A member can withdraw a pending claim; only the admin can reverse a decision.
 - `monthClose.mode = 'auto'` gives a fixed catch-up window.
 

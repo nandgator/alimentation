@@ -65,7 +65,9 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
       </Card>
     );
   const due = dueOf(s);
-  const covered = due > 0 && s.claimedPending >= due;
+  // What the person says they paid, this month and earlier, that the cook has not confirmed yet.
+  const claimed = s.claimedPending + s.earlierClaimed;
+  const covered = due > 0 && claimed >= due;
   const direct = boot.policy.payments === "direct";
   const canPay = ws.writable && !direct;
   const st = covered ? null : statusFor(s, boot.currentMonth);
@@ -83,7 +85,7 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
           <h2 id="hero-title" className="text-2xl font-[650] tracking-tight">
             {covered ? (
               <>
-                Waiting for the cook to confirm <Money paise={s.claimedPending} />
+                Waiting for the cook to confirm <Money paise={claimed} />
               </>
             ) : due > 0 ? (
               <>
@@ -106,9 +108,10 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
               Includes <Money paise={s.earlierUnpaid} /> from earlier months.{" "}
             </>
           ) : null}
-          {s.claimedPending > 0 && !covered ? (
+          {claimed > 0 && !covered ? (
             <>
-              You have claimed <Money paise={s.claimedPending} />, waiting to be confirmed.{" "}
+              You have said you paid <Money paise={claimed} /> of it, waiting for the cook to
+              confirm.{" "}
             </>
           ) : null}
           {s.basis === "Projected" ? "Projected to month end. " : null}

@@ -325,6 +325,8 @@ export interface Statement {
   status: StatusCode;
   /** Sum of the balances of every earlier month. */
   earlierUnpaid: Paise;
+  /** What the person says they paid for earlier months, waiting for the cook to confirm: part of `earlierUnpaid`. */
+  earlierClaimed: Paise;
 }
 
 export interface Prepared {
@@ -1072,7 +1074,7 @@ function monthStatement(
   p: Prepared,
   person: Person,
   month: Month,
-): Omit<Statement, "earlierUnpaid"> {
+): Omit<Statement, "earlierUnpaid" | "earlierClaimed"> {
   refuseArchived(p, month);
   const policy = policyForMonth(p.data.policies, month);
   const rows = ledgerMonth(p, person, month);
@@ -1218,10 +1220,12 @@ export function buildStatements(
     // Months handed over are not walked again: the opening balance stands for all of them.
     const start = floor === null ? earliest : laterMonth(earliest, floor);
     let carried: Paise = p.openingByPerson.get(id)?.balance ?? 0;
+    let claimed: Paise = 0;
     for (const month of monthsBetween(start, lastWanted)) {
       const s = monthStatement(p, person, month);
-      if (wanted.has(month)) out.push({ ...s, earlierUnpaid: carried });
+      if (wanted.has(month)) out.push({ ...s, earlierUnpaid: carried, earlierClaimed: claimed });
       carried += s.balance;
+      claimed += s.claimedPending;
     }
   }
   return out;

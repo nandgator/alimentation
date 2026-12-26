@@ -196,7 +196,7 @@ test("a kitchen that tracks money has Payments and Bills from the start, asks fo
     await expect(page.getByRole("heading", { level: 1, name: "Priced Mess" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Set up your kitchen" })).toHaveCount(0);
     const stats = page.getByRole("region", { name: "This month" });
-    for (const label of ["Owed to the kitchen", "Collected this month", "Eating today"])
+    for (const label of ["Unpaid", /^\w+ \d{4} so far$/, "Eating today"])
       await expect(stats.getByText(label, { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "To check" })).toBeVisible();
     const names = await menuNames(page);

@@ -70,14 +70,35 @@ describe("waited", () => {
 });
 
 describe("dueOf", () => {
-  const st = (personId: string, balance: number, earlierUnpaid: number, claimedPending = 0) =>
-    ({ personId, billed: 1, balance, earlierUnpaid, claimedPending, basis: "Actual" }) as never;
+  const st = (
+    personId: string,
+    balance: number,
+    earlierUnpaid: number,
+    claimedPending = 0,
+    earlierClaimed = 0,
+  ) =>
+    ({
+      personId,
+      billed: 1,
+      balance,
+      earlierUnpaid,
+      claimedPending,
+      earlierClaimed,
+      basis: "Actual",
+    }) as never;
   it("adds this month's balance to what was unpaid before", () => {
     expect(dueOf([st("p1", 1000, 500, 300), st("p2", 9, 9)], "p1")).toEqual({
       due: 1500,
       claimed: 300,
       projected: false,
     });
+  });
+  it("counts what was claimed for earlier months as waiting, not as owed and unsaid", () => {
+    // Paid for last month, the cook has not confirmed yet: this month is all that is left to pay.
+    const owing = dueOf([st("p1", 2580, 4920, 0, 4920)], "p1");
+    expect(owing).toMatchObject({ due: 7500, claimed: 4920 });
+    expect(coveredByClaims(owing as never)).toBe(false);
+    expect(coveredByClaims(dueOf([st("p1", 0, 4920, 0, 4920)], "p1") as never)).toBe(true);
   });
   it("says when the figure is a projection", () => {
     const projected = {
@@ -86,6 +107,7 @@ describe("dueOf", () => {
       balance: 5,
       earlierUnpaid: 0,
       claimedPending: 0,
+      earlierClaimed: 0,
     };
     expect(dueOf([{ ...projected, basis: "Projected" } as never], "p1")?.projected).toBe(true);
   });

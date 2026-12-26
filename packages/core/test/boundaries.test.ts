@@ -265,6 +265,19 @@ describe("statements, at the edges", () => {
     expect(() => buildStatements(p, ["nobody"], ["2026-10"])).toThrowError(EngineError);
   });
 
+  it("carries what was claimed for earlier months and not yet confirmed, as part of what is unpaid", () => {
+    // October: one payment the cook confirmed, one still waiting. November knows only the waiting one.
+    const p = prep({
+      today: "2026-11-20",
+      claims: [claim({ id: "a", amount: 50000 }), claim({ id: "b", amount: 30000 })],
+      decisions: [decision({ claimId: "a" })],
+    });
+    const [oct, nov] = buildStatements(p, ["janvi"], ["2026-10", "2026-11"]);
+    expect(oct!.claimedPending).toBe(30000);
+    expect(nov!.earlierClaimed).toBe(30000);
+    expect(nov!.earlierUnpaid).toBe(oct!.balance);
+  });
+
   it("is the same whichever order the rate cards are supplied in", () => {
     const mid = {
       ...withPrice(CARD_NOV, VEG, rupees(155)),

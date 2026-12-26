@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addHeadlines, headline } from "../src/index.ts";
+import { addHeadlines, endedMonths, headline } from "../src/index.ts";
 
 const s = (personId: string, billed: number, paid: number, earlierUnpaid = 0) => ({
   personId,
@@ -49,5 +49,17 @@ describe("a kitchen in four numbers", () => {
     });
     expect([a, b]).toEqual(frozen);
     expect(addHeadlines([])).toEqual({ billed: 0, paid: 0, owed: 0, toConfirm: 0, people: 0 });
+  });
+});
+
+describe("what is unpaid of the months that have ended", () => {
+  it("says how much of it is claimed, and who owes without having said they paid", () => {
+    const e = endedMonths([
+      { earlierUnpaid: 492000, earlierClaimed: 492000 },
+      { earlierUnpaid: 387000, earlierClaimed: 224000 },
+      // Ahead from earlier months: nothing to pay, and the credit does not cancel the others' debt.
+      { earlierUnpaid: -10000, earlierClaimed: 0 },
+    ]);
+    expect(e).toEqual({ unpaid: 879000, claimed: 716000, owing: 1 });
   });
 });

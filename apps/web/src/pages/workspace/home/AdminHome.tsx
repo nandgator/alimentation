@@ -1,14 +1,9 @@
-import {
-  headline,
-  isMoneyStatement,
-  type LogEntryDto,
-  type StatementDto,
-} from "@alimentation/core";
+import { endedMonths, isMoneyStatement, type LogEntryDto } from "@alimentation/core";
 import { useMemo } from "react";
 import { Money, PageHeader } from "@/components/app";
 import { useRead } from "@/hooks/use-read";
-import { plural } from "../../../format.ts";
-import { dueOf, weekdayDay } from "../bills/figures.ts";
+import { money as moneyText, monthLong } from "../../../format.ts";
+import { weekdayDay } from "../bills/figures.ts";
 import { StatCard } from "../bills/StatCard.tsx";
 import { useWorkspace } from "../context.tsx";
 import { MealsOverview } from "./MealsOverview.tsx";
@@ -29,9 +24,11 @@ export function AdminHome() {
   const eating = eatingToday(daySlots(boot, boot.today, log.data ?? []));
 
   const money = useMemo(() => boot.statements.filter(isMoneyStatement), [boot.statements]);
-  const projected = money.length > 0 && money.every((s) => s.basis === "Projected");
-  const totals = headline(money, boot.pendingClaims ?? 0);
-  const owing = money.filter((s: StatementDto) => dueOf(s) > 0).length;
+  // What is unpaid is of the months that have ended; this month is not due yet, so it is a figure of its own.
+  const ended = endedMonths(money);
+  const soFar = money.reduce((n, s) => n + s.actualToDate, 0);
+  const byEnd = money.reduce((n, s) => n + s.billed, 0);
+  const paidNow = money.reduce((n, s) => n + s.paid, 0);
 
   return (
     <>
@@ -47,25 +44,33 @@ export function AdminHome() {
           // design: on a phone the first figure is across the page and the other two share a row under it (P-HOME-01)
           <section aria-label="This month" className="grid grid-cols-2 gap-3 @xl:grid-cols-3">
             <StatCard
-              label="Owed to the kitchen"
+              label="Unpaid"
               className="col-span-2 @xl:col-span-1"
-              href={`${ws.base}/bills`}
+              href={`${ws.base}/payments`}
               caption={
-                projected
-                  ? "Projected to month end"
-                  : owing > 0
-                    ? `${owing} of ${plural(totals.people, "person", "people")} owe`
-                    : "Nobody owes anything"
+                ended.unpaid === 0
+                  ? "Nothing unpaid from earlier months"
+                  : ended.claimed === ended.unpaid
+                    ? "All of it paid, waiting for the cook to confirm"
+                    : ended.claimed > 0
+                      ? `${moneyText(ended.claimed)} of it paid, waiting for the cook to confirm`
+                      : "From the months that have ended"
               }
             >
-              <Money paise={totals.owed} />
+              <Money paise={ended.unpaid} />
             </StatCard>
             <StatCard
-              label="Collected this month"
-              caption="Confirmed payments"
+              label={`${monthLong(boot.currentMonth)} so far`}
+              href={`${ws.base}/bills`}
+              caption={[
+                byEnd > soFar ? `${moneyText(byEnd)} by month end` : "The whole month",
+                paidNow > 0 ? `${moneyText(paidNow)} paid` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
               figureClassName="text-2xl @xl:text-3xl"
             >
-              <Money paise={totals.paid} />
+              <Money paise={soFar} />
             </StatCard>
             <StatCard
               label="Eating today"

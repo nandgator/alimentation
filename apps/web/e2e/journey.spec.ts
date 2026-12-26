@@ -334,7 +334,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await shot(janvi, info, "5-member-payments");
       await go(janvi, "Home");
       await expect(
-        janvi.getByText(/(Waiting for the cook to confirm|You have claimed) ₹1,000/).first(),
+        janvi.getByText(/(Waiting for the cook to confirm|You have said you paid) ₹1,000/).first(),
       ).toBeVisible();
     });
 
@@ -351,9 +351,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await page.getByRole("tab", { name: "Confirmed", exact: true }).click();
       await expect(entry(page, /Janvi.*Confirmed/)).toBeVisible();
       await go(page, "Home");
-      await expect(page.getByRole("region", { name: "This month" })).toContainText(
-        /Collected this month\s*₹1,000/,
-      );
+      await expect(page.getByRole("region", { name: "This month" })).toContainText(/₹1,000 paid/);
       await go(page, "Bills");
       await expect(entry(page, /Janvi/)).toBeVisible();
       await expectAccessible(page, "admin bills");
@@ -429,9 +427,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
 
       // Same figures, from the new database, for the owner and for the member.
       await page.goto(`/w/${slug}`);
-      await expect(page.getByRole("region", { name: "This month" })).toContainText(
-        /Collected this month\s*₹1,000/,
-      );
+      await expect(page.getByRole("region", { name: "This month" })).toContainText(/₹1,000 paid/);
       await janvi.goto(`/w/${slug}`);
       await openThisMonth(janvi);
       await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
