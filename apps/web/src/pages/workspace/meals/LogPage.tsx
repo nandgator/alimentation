@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 import { type Intent, intentsFor, type LogBody } from "../../../logForm.ts";
 import type { PlateRule } from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
-import { fullDay, relativeDay } from "../today/days.ts";
+import { fullDay, relativeDay, shortDay } from "../today/days.ts";
 import { LoadError } from "../today/LoadError.tsx";
 import { byDay, entryTitle, lateWords } from "./entries.ts";
 import { INTENT_COPY, intentOfEntry } from "./intents.ts";
@@ -205,7 +205,11 @@ export function LogPage() {
               className="sticky top-14 z-10 flex items-baseline gap-2 bg-background py-2 text-sm font-semibold"
             >
               {relativeDay(d.date, boot.today)}
-              <span className="font-normal text-muted-foreground">{fullDay(d.date)}</span>
+              {/* The full date only where the first part is a word ("Today"), or the year is not this one. */}
+              {relativeDay(d.date, boot.today) !== shortDay(d.date) ||
+              d.date.slice(0, 4) !== boot.today.slice(0, 4) ? (
+                <span className="font-normal text-muted-foreground">{fullDay(d.date)}</span>
+              ) : null}
             </h2>
             <ul className="divide-y rounded-xl border bg-card">
               {d.entries.map((e) => {
@@ -229,9 +233,10 @@ export function LogPage() {
                     <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{title}</p>
-                      {detail ? (
-                        <p className="truncate text-sm text-muted-foreground">{detail}</p>
-                      ) : null}
+                      {/* An entry with nothing more to say keeps the line, so every card is the same height. */}
+                      <p className="truncate text-sm text-muted-foreground">
+                        {detail || <span aria-hidden="true">&nbsp;</span>}
+                      </p>
                       {late || e.date > boot.today ? (
                         <p className="mt-1 flex flex-wrap items-center gap-1.5">
                           {late ? (
