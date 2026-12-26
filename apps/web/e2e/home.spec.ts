@@ -66,7 +66,7 @@ test.describe("the home page", () => {
       await page.clock.setFixedTime(new Date(2027, 2, 10, 10, 0));
     });
 
-    test("freezes the days that have happened, leaves the rest tentative, and bills on the real rules", async ({
+    test("locks the days that have happened, lets the rest be changed, and bills on the real rules", async ({
       page,
     }) => {
       await page.goto("/");
@@ -76,30 +76,30 @@ test.describe("the home page", () => {
       await total("₹2,830");
       await total("₹950");
 
-      // Up to and including today: frozen, and cannot be changed.
-      await expect(page.getByRole("button", { name: /^Monday 1 March: .*frozen/ })).toBeDisabled();
+      // Up to and including today: gone by, and cannot be changed.
+      await expect(page.getByRole("button", { name: /^Monday 1 March: .*gone by/ })).toBeDisabled();
       await expect(
-        page.getByRole("button", { name: /^Wednesday 10 March: .*today, frozen/ }),
+        page.getByRole("button", { name: /^Wednesday 10 March: .*today, gone by/ }),
       ).toBeDisabled();
-      // After today: tentative, and a tap steps it through leave, switched dish, extra chapatis.
-      const thursday = page.getByRole("button", { name: /^Thursday 11 March: .*tentative/ });
+      // After today: to come, and a tap steps it through skipped, switched dish, extra chapatis.
+      const thursday = page.getByRole("button", { name: /^Thursday 11 March: .*to come/ });
       await expect(thursday).toBeEnabled();
-      await thursday.click(); // leave: the day's veg meal (120) is gone
+      await thursday.click(); // skipped: the day's veg meal (120) is gone
       await total("₹2,710");
-      await page.getByRole("button", { name: /^Thursday 11 March: Leave/ }).click(); // non-veg: +30
+      await page.getByRole("button", { name: /^Thursday 11 March: Skipped/ }).click(); // non-veg: +30
       await total("₹2,860");
       await page.getByRole("button", { name: /^Thursday 11 March/ }).click(); // two chapatis: +20
       await total("₹2,850");
       await page.getByRole("button", { name: /^Thursday 11 March/ }).click(); // back to the day's meal
       await total("₹2,830");
-      await total("₹950"); // a change to come does not touch what is frozen
+      await total("₹950"); // a change to come does not touch what is gone by
 
       // Every day to come can be changed from the keyboard.
       await page.getByRole("button", { name: /^Friday 12 March/ }).focus();
       await page.keyboard.press("Enter");
       await total("₹2,950");
 
-      // Clearing removes only what is still to come; the frozen history stays.
+      // Clearing removes only what is still to come; the days gone by stay.
       await page.getByRole("button", { name: "Clear the changes still to come" }).click();
       await total("₹2,930");
       await total("₹950");
@@ -111,7 +111,7 @@ test.describe("the home page", () => {
       await expect(page.getByRole("heading", { name: "Meera, April 2027" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Next month" })).toBeDisabled();
       await expect(page.getByText("₹2,940", { exact: true })).toBeVisible();
-      await expect(page.getByText("Frozen so far"), "nothing is frozen yet").toHaveCount(0);
+      await expect(page.getByText("Gone by so far"), "nothing has gone by yet").toHaveCount(0);
 
       await page.getByRole("button", { name: "Previous month" }).click();
       await page.getByRole("button", { name: "Previous month" }).click();

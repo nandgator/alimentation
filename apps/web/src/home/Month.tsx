@@ -35,7 +35,7 @@ const monthName = (label: string) => label.split(" ")[0];
 /**
  * The live thing on the page: one person’s month at a mess, on the real billing rules, against the
  * visitor’s own calendar. Every working day starts as the day’s meal. Days up to today have happened
- * and are frozen; a tap on a day still to come steps it through leave, swapped curry and extra
+ * and are gone by; a tap on a day still to come steps it through skipped, swapped curry and extra
  * rotis, and the bill follows.
  */
 export function Month({ now }: { now?: Date }) {
@@ -53,7 +53,7 @@ export function Month({ now }: { now?: Date }) {
       <div className="try-copy">
         <Lines lines={["Try a month", "at the mess"]} id="try-title" />
         <p className="statement" data-reveal>
-          Everyone gets the day’s meal unless they say otherwise. Days gone by are frozen; tap a day
+          Everyone gets the day’s meal unless they say otherwise. Days gone by are locked; tap a day
           to come to change it.
         </p>
         <p className="muted text-sm text-muted-foreground" data-reveal>
@@ -64,6 +64,7 @@ export function Month({ now }: { now?: Date }) {
       </div>
 
       <MonthBoard
+        className="board-scope"
         label={`${SAMPLE_PERSON.name}’s month at a sample mess`}
         title={`${SAMPLE_PERSON.name}, ${monthLabel(month)}`}
         note={`Veg ${rupee(samplePrice("veg"))} · Non-veg ${rupee(samplePrice("nonveg"))} · Extra roti ${rupee(samplePrice("roti"))}`}
@@ -93,7 +94,7 @@ export function Month({ now }: { now?: Date }) {
             const meal = itemLabel(day.mealId) === "Veg" ? "Veg" : "Non Veg";
             const what =
               mark === "leave"
-                ? `Leave, no meal, ${rupee(0)}`
+                ? `Skipped, no meal, ${rupee(0)}`
                 : `${meal}, ${rupee(day.rowTotal)}${
                     mark === "swap"
                       ? ", curry swapped"
@@ -102,15 +103,16 @@ export function Month({ now }: { now?: Date }) {
                         : ""
                   }`;
             const state = frozen
-              ? `${isToday ? "today, " : ""}frozen`
-              : "tentative. Press to change";
+              ? `${isToday ? "today, " : ""}gone by`
+              : "to come. Press to change";
             return {
               date,
               inMonth: true,
               kind: mark === "meal" ? "meal" : mark,
-              main: mark === "leave" ? "Leave" : meal,
+              main: mark === "leave" ? "Skipped" : meal,
               sub: mark === "leave" ? "–" : `${frozen ? "" : "~"}${rupee(day.rowTotal)}`,
-              ...(mark === "extra" ? { plus: `+${EXTRAS}` } : {}),
+              ...(mark === "extra" ? { plus: `+${EXTRAS}`, note: "Extra rotis" } : {}),
+              ...(mark === "swap" ? { note: "Curry swapped" } : {}),
               frozen,
               today: isToday,
               disabled: frozen,
@@ -125,13 +127,13 @@ export function Month({ now }: { now?: Date }) {
             <i className="k-today" /> Today
           </li>
           <li>
-            <i className="k-frozen" /> Frozen: it has happened
+            <i className="k-frozen" /> Gone by
           </li>
           <li>
-            <i className="k-open" /> Tentative: still to come
+            <i className="k-open" /> To come
           </li>
           <li>
-            <i className="k-leave" /> Leave
+            <i className="k-leave" /> Skipped
           </li>
           <li>
             <i className="k-swap" /> Curry swapped
@@ -162,7 +164,7 @@ export function Month({ now }: { now?: Date }) {
           </dl>
           {!done && s.actualToDate > 0 ? (
             <p className="sofar">
-              <span>Frozen so far</span>
+              <span>Gone by so far</span>
               <b>{rupee(s.actualToDate)}</b>
             </p>
           ) : null}

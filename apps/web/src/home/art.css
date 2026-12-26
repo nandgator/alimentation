@@ -19,16 +19,17 @@
   --r-pill: 999px;
   --board: var(--foreground);
   --board-ink: var(--background);
-  --board-dim: color-mix(in oklch, var(--background) 70%, var(--foreground));
-  --board-hi: color-mix(in oklch, var(--primary) 45%, var(--primary-foreground));
+  --board-dim: color-mix(in oklab, var(--background) 70%, var(--foreground));
+  --board-hi: color-mix(in oklab, var(--primary) 45%, var(--primary-foreground));
   --board-hi-ink: var(--foreground);
   --lift:
-    0 2px 4px color-mix(in oklch, black 14%, transparent),
-    0 26px 40px -18px color-mix(in oklch, black 50%, transparent);
+    0 2px 4px color-mix(in oklab, black 14%, transparent),
+    0 26px 40px -18px color-mix(in oklab, black 50%, transparent);
   /* The tiles, paper on the ink: a day still to come, a day that has happened, a leave, a day with nothing cooked. */
   --tile: color-mix(in srgb, var(--board) 90%, white);
   --tile-set: color-mix(in srgb, var(--board) 70%, white);
-  --tile-hover: color-mix(in srgb, var(--board) 76%, white);
+  /* Hovered, a day to come leans to the highlight, never to the grey of a day gone by. */
+  --tile-hover: color-mix(in oklab, var(--board-hi) 30%, var(--tile));
   --tile-leave: color-mix(in srgb, var(--board) 90%, black);
   --tile-leave-hover: color-mix(in srgb, var(--board) 80%, black);
   --tile-line: color-mix(in srgb, var(--board) 60%, white);
@@ -36,7 +37,7 @@
   --tile-step-hover: color-mix(in srgb, var(--board) 66%, white);
 }
 /*
- * A member's board in the light theme is light, as the app around it is: a card, days to come in a light tint of
+ * The board in the light theme is light, on the home page as in a member's Home, as the app around it is: a card, days to come in a light tint of
  * the brand, days gone by in the muted grey, a leave a shade darker, and today the one dark tile. Written twice, as
  * the dark theme is: the chosen theme, and the system's when none is chosen.
  */
@@ -47,14 +48,14 @@
   --board-hi: var(--primary);
   --board-hi-ink: var(--primary-foreground);
   --lift: none;
-  --tile: color-mix(in oklch, var(--primary) 13%, var(--card));
+  --tile: color-mix(in oklab, var(--primary) 13%, var(--card));
   --tile-set: var(--muted);
-  --tile-hover: color-mix(in oklch, var(--primary) 20%, var(--card));
-  --tile-leave: color-mix(in oklch, var(--foreground) 14%, var(--card));
-  --tile-leave-hover: color-mix(in oklch, var(--foreground) 20%, var(--card));
+  --tile-hover: color-mix(in oklab, var(--primary) 20%, var(--card));
+  --tile-leave: color-mix(in oklab, var(--foreground) 14%, var(--card));
+  --tile-leave-hover: color-mix(in oklab, var(--foreground) 20%, var(--card));
   --tile-line: var(--border);
   --tile-step: var(--muted);
-  --tile-step-hover: color-mix(in oklch, var(--foreground) 12%, var(--card));
+  --tile-step-hover: color-mix(in oklab, var(--foreground) 12%, var(--card));
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) .board-scope {
@@ -64,14 +65,14 @@
     --board-hi: var(--primary);
     --board-hi-ink: var(--primary-foreground);
     --lift: none;
-    --tile: color-mix(in oklch, var(--primary) 13%, var(--card));
+    --tile: color-mix(in oklab, var(--primary) 13%, var(--card));
     --tile-set: var(--muted);
-    --tile-hover: color-mix(in oklch, var(--primary) 20%, var(--card));
-    --tile-leave: color-mix(in oklch, var(--foreground) 14%, var(--card));
-    --tile-leave-hover: color-mix(in oklch, var(--foreground) 20%, var(--card));
+    --tile-hover: color-mix(in oklab, var(--primary) 20%, var(--card));
+    --tile-leave: color-mix(in oklab, var(--foreground) 14%, var(--card));
+    --tile-leave-hover: color-mix(in oklab, var(--foreground) 20%, var(--card));
     --tile-line: var(--border);
     --tile-step: var(--muted);
-    --tile-step-hover: color-mix(in oklch, var(--foreground) 12%, var(--card));
+    --tile-step-hover: color-mix(in oklab, var(--foreground) 12%, var(--card));
   }
 }
 /* In the app the board sits among cards, so it is framed as they are, and its tiles are measured by its own width. */
@@ -103,30 +104,30 @@
   /* The fields. The wall is the brand's indigo, in the light theme as it is; in the dark theme it is a deep tint of it. */
   --field: var(--primary);
   --field-ink: var(--primary-foreground);
-  --field-soft: color-mix(in oklch, var(--field-ink) 78%, var(--field));
+  --field-soft: color-mix(in oklab, var(--field-ink) 78%, var(--field));
   --tile: color-mix(in srgb, var(--field) 93%, white);
   /* Free: a whole field of the quiet indigo tint, with its own ink. */
   --free: var(--accent);
   --free-ink: var(--accent-foreground);
   /* Steel: five greys between the paper and the ink. */
-  --steel-1: color-mix(in oklch, var(--foreground) 10%, var(--background));
-  --steel-2: color-mix(in oklch, var(--foreground) 22%, var(--background));
-  --steel-3: color-mix(in oklch, var(--foreground) 42%, var(--background));
-  --steel-4: color-mix(in oklch, var(--foreground) 58%, var(--background));
+  --steel-1: color-mix(in oklab, var(--foreground) 10%, var(--background));
+  --steel-2: color-mix(in oklab, var(--foreground) 22%, var(--background));
+  --steel-3: color-mix(in oklab, var(--foreground) 42%, var(--background));
+  --steel-4: color-mix(in oklab, var(--foreground) 58%, var(--background));
   /* The saffron of the drawn pictures: a deeper and a paler tone of the highlight. */
-  --turmeric-deep: color-mix(in oklch, var(--highlight) 80%, black);
-  --turmeric-pale: color-mix(in oklch, var(--highlight) 45%, white);
+  --turmeric-deep: color-mix(in oklab, var(--highlight) 80%, black);
+  --turmeric-pale: color-mix(in oklab, var(--highlight) 45%, white);
   --cast: black;
   /* The receipt is paper laid on the wall, so it is light paper with dark ink in both themes. */
   --paper-sheet: var(--field-ink);
   --paper-ink: var(--foreground);
-  --paper-ink-2: color-mix(in oklch, var(--paper-ink) 72%, var(--paper-sheet));
-  --paper-rule: color-mix(in oklch, var(--paper-ink) 45%, var(--paper-sheet));
-  --paper-rule-soft: color-mix(in oklch, var(--paper-ink) 22%, var(--paper-sheet));
-  --paper-good: color-mix(in oklch, var(--success) 70%, black);
-  --paper-bad: color-mix(in oklch, var(--destructive) 70%, black);
+  --paper-ink-2: color-mix(in oklab, var(--paper-ink) 72%, var(--paper-sheet));
+  --paper-rule: color-mix(in oklab, var(--paper-ink) 45%, var(--paper-sheet));
+  --paper-rule-soft: color-mix(in oklab, var(--paper-ink) 22%, var(--paper-sheet));
+  --paper-good: color-mix(in oklab, var(--success) 70%, black);
+  --paper-bad: color-mix(in oklab, var(--destructive) 70%, black);
   /* `--lift-cut` is `--lift` (below) for shapes with a cut edge (the receipt), where a box shadow would be clipped. */
-  --lift-cut: drop-shadow(0 22px 26px color-mix(in oklch, black 38%, transparent));
+  --lift-cut: drop-shadow(0 22px 26px color-mix(in oklab, black 38%, transparent));
   font: 400 1.0625rem / 1.55 var(--font-sans);
   font-variant-numeric: lining-nums;
   overflow-x: clip;
@@ -162,21 +163,24 @@
   --board-dim: var(--muted-foreground);
   --board-hi: var(--primary);
   --board-hi-ink: var(--primary-foreground);
+  /* Days to come in a tint of the brand, as in the light theme; hovered, a deeper one. */
+  --tile: color-mix(in oklab, var(--primary) 22%, var(--board));
+  --tile-hover: color-mix(in oklab, var(--primary) 38%, var(--board));
   --lift:
-    0 2px 4px color-mix(in oklch, black 45%, transparent),
-    0 28px 44px -16px color-mix(in oklch, black 85%, transparent);
+    0 2px 4px color-mix(in oklab, black 45%, transparent),
+    0 28px 44px -16px color-mix(in oklab, black 85%, transparent);
 }
 :root[data-theme="dark"] .home {
-  --field: color-mix(in oklch, var(--primary) 32%, var(--background));
+  --field: color-mix(in oklab, var(--primary) 32%, var(--background));
   --field-ink: var(--foreground);
   --free-ink: var(--accent-foreground);
-  --steel-1: color-mix(in oklch, var(--foreground) 88%, var(--background));
-  --steel-2: color-mix(in oklch, var(--foreground) 70%, var(--background));
-  --steel-3: color-mix(in oklch, var(--foreground) 50%, var(--background));
-  --steel-4: color-mix(in oklch, var(--foreground) 36%, var(--background));
+  --steel-1: color-mix(in oklab, var(--foreground) 88%, var(--background));
+  --steel-2: color-mix(in oklab, var(--foreground) 70%, var(--background));
+  --steel-3: color-mix(in oklab, var(--foreground) 50%, var(--background));
+  --steel-4: color-mix(in oklab, var(--foreground) 36%, var(--background));
   --paper-sheet: var(--foreground);
   --paper-ink: var(--background);
-  --lift-cut: drop-shadow(0 24px 28px color-mix(in oklch, black 60%, transparent));
+  --lift-cut: drop-shadow(0 24px 28px color-mix(in oklab, black 60%, transparent));
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) :is(.home, .board-scope) {
@@ -185,21 +189,24 @@
     --board-dim: var(--muted-foreground);
     --board-hi: var(--primary);
     --board-hi-ink: var(--primary-foreground);
+    /* Days to come in a tint of the brand, as in the light theme; hovered, a deeper one. */
+    --tile: color-mix(in oklab, var(--primary) 22%, var(--board));
+    --tile-hover: color-mix(in oklab, var(--primary) 38%, var(--board));
     --lift:
-      0 2px 4px color-mix(in oklch, black 45%, transparent),
-      0 28px 44px -16px color-mix(in oklch, black 85%, transparent);
+      0 2px 4px color-mix(in oklab, black 45%, transparent),
+      0 28px 44px -16px color-mix(in oklab, black 85%, transparent);
   }
   :root:not([data-theme="light"]) .home {
-    --field: color-mix(in oklch, var(--primary) 32%, var(--background));
+    --field: color-mix(in oklab, var(--primary) 32%, var(--background));
     --field-ink: var(--foreground);
     --free-ink: var(--accent-foreground);
-    --steel-1: color-mix(in oklch, var(--foreground) 88%, var(--background));
-    --steel-2: color-mix(in oklch, var(--foreground) 70%, var(--background));
-    --steel-3: color-mix(in oklch, var(--foreground) 50%, var(--background));
-    --steel-4: color-mix(in oklch, var(--foreground) 36%, var(--background));
+    --steel-1: color-mix(in oklab, var(--foreground) 88%, var(--background));
+    --steel-2: color-mix(in oklab, var(--foreground) 70%, var(--background));
+    --steel-3: color-mix(in oklab, var(--foreground) 50%, var(--background));
+    --steel-4: color-mix(in oklab, var(--foreground) 36%, var(--background));
     --paper-sheet: var(--foreground);
     --paper-ink: var(--background);
-    --lift-cut: drop-shadow(0 24px 28px color-mix(in oklch, black 60%, transparent));
+    --lift-cut: drop-shadow(0 24px 28px color-mix(in oklab, black 60%, transparent));
   }
 }
 .hwrap {
@@ -560,7 +567,8 @@ main > section.section:not(.hero) {
   min-height: clamp(64px, 8vw, 84px);
   text-align: left;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  /* The day's number; what is different about it, at the top of the space between; the meal; its price. */
+  grid-template-rows: auto 1fr auto auto;
   font: inherit;
   cursor: pointer;
   overflow: clip;
@@ -594,7 +602,20 @@ main > section.section:not(.hero) {
   font: 650 1.05rem / 1 var(--font-heading);
   font-variant-numeric: lining-nums;
 }
+/* What is different about the day: one short line, cut short when long, quieter than the meal under it. */
+.day .n {
+  grid-row: 2;
+  align-self: start;
+  margin-top: 3px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: clamp(0.62rem, 0.58rem + 0.2vw, 0.72rem);
+  opacity: 0.8;
+}
 .day .m {
+  grid-row: 3;
   align-self: end;
   /* A long name ("Yellow Rice / Pulav") takes two lines at most, so a row of tiles keeps one height. */
   display: -webkit-box;
@@ -609,6 +630,7 @@ main > section.section:not(.hero) {
   font-weight: 600;
 }
 .day .p {
+  grid-row: 4;
   font-size: clamp(0.68rem, 0.62rem + 0.25vw, 0.82rem);
   font-variant-numeric: lining-nums tabular-nums;
   white-space: nowrap;
@@ -1700,6 +1722,7 @@ main > section.section:not(.hero) {
   min-height: 44px;
 }
 .board-compact .day .m,
+.board-compact .day .n,
 .board-compact .day .p,
 .board-compact .day .lock {
   display: none;

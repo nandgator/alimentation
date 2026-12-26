@@ -10,6 +10,8 @@ export interface BoardTile {
   kind: "meal" | "leave" | "swap" | "extra" | "off";
   /** The line at the foot of the tile: the meal, or why there is none. */
   main: string;
+  /** What is different about the day, in a few words over the meal: "Curry for Rice", "Extra Chapati". */
+  note?: string;
   /** A second line under it, such as the day's price. */
   sub?: string;
   /** A short mark in the lower corner, such as "+2". */
@@ -150,6 +152,11 @@ export function MonthBoard({
                 <span className="d" aria-hidden="true">
                   {parseDate(t.date).d}
                 </span>
+                {t.note ? (
+                  <span className="n" aria-hidden="true">
+                    {t.note}
+                  </span>
+                ) : null}
                 <span className="m" aria-hidden="true">
                   {t.main}
                 </span>

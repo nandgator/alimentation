@@ -4,6 +4,7 @@ import {
   type HistoryEventDto,
   type IsoDate,
   isMoneyStatement,
+  type LedgerDto,
   type LogEntryDto,
   type MealStatementDto,
   type Month,
@@ -15,7 +16,7 @@ import {
   type Weekday,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   Money,
@@ -31,7 +32,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIsNarrow, useMediaQuery } from "@/hooks/use-media-query";
 import { useRead } from "@/hooks/use-read";
-import { api } from "../../../api.ts";
+import { api, postJson } from "../../../api.ts";
 import { everSeveral, itemName, serviceName } from "../../../catalogue.ts";
 import { ago, dayMonth, monthLong, plural, weekday } from "../../../format.ts";
 import { MonthBoard } from "../../../home/Board.tsx";
@@ -47,12 +48,22 @@ import { type ChoiceSource, useChoiceData } from "../meals/choiceData.ts";
 import { nextWorkingDay } from "../meals/dates.ts";
 import { asksFor, leaveScope, plateOf } from "../meals/dayPlate.ts";
 import { PlateDialog } from "../meals/PlateDialog.tsx";
+import { SkipRangeDialog } from "../meals/SkipRangeDialog.tsx";
 import { useAsks } from "../meals/useAsks.ts";
 import { coveredByClaims, leftToPay } from "../payments/claims.ts";
 import { PayDialog } from "../payments/PayDialog.tsx";
 import { relativeDay, shortDay } from "../today/days.ts";
+import {
+  daySteps,
+  nextStep,
+  ownEntries,
+  stepBodies,
+  stepNow,
+  stepTile,
+  stepWords,
+} from "./dayCycle.ts";
 import { MenuCard } from "./MenuCard.tsx";
-import { boardTiles, fortnight, mondayOf, ownSlots } from "./mealMonth.ts";
+import { boardTiles, fortnight, mondayOf, ownSlots, type TileView } from "./mealMonth.ts";
 import { requestDays } from "./requests.ts";
 import { SharesTotals } from "./SharesTotals.tsx";
 import { type DaySlot, nextDays, upcomingSpecials } from "./today.ts";
@@ -501,11 +512,13 @@ const again = (e: LogEntryDto) => ({
 
 /** The run of days changed from the board since its notice came up: how many each way, and how to undo them. */
 interface Run {
-  skipped: IsoDate[];
-  back: IsoDate[];
+  /** Each day changed, in the words of the step it came to. */
+  days: Map<IsoDate, string>;
   undo: (() => Promise<void>)[];
 }
 const RUN_TOAST = "board-run";
+/** How long after the last tap on a day its step is written: long enough for a few quick taps. */
+const TAP_SETTLE_MS = 900;
 
 /**
  * The person's days as a board, the one the home page shows with a sample month, and the day last tapped beside it
@@ -533,11 +546,57 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
   const first = rows[0]?.[0] ?? today;
   const last = rows.at(-1)?.at(-1) ?? today;
   const src = useChoiceData(first, last);
+  // What each day costs the person, from their own ledger, for the one or two months in view.
+  const priced = boot.workspace.moneyEnabled;
+  const m1 = monthOf(first);
+  const m2 = monthOf(last);
+  const l1 = useRead<LedgerDto>(
+    priced && me ? `${ws.api}/ledger?month=${m1}&person=${me.id}` : null,
+  );
+  const l2 = useRead<LedgerDto>(
+    priced && me && m2 !== m1 ? `${ws.api}/ledger?month=${m2}&person=${me.id}` : null,
+  );
+  const costs = new Map<string, number>();
+  for (const r of [...(l1.data?.rows ?? []), ...(l2.data?.rows ?? [])] as readonly {
+    date: string;
+    rowTotal?: number;
+  }[])
+    if (r.rowTotal !== undefined) costs.set(r.date, (costs.get(r.date) ?? 0) + r.rowTotal);
+  const reload = () => {
+    src.refresh();
+    l1.reload();
+    l2.reload();
+  };
   const entries = src.log.data ?? [];
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const dataRef = useRef(src.data);
+  dataRef.current = src.data;
   const data = src.data;
   const [picked, setPicked] = useState<IsoDate | null>(null);
-  const [busy, setBusy] = useState<IsoDate | null>(null);
-  const run = useRef<Run>({ skipped: [], back: [], undo: [] });
+  const run = useRef<Run>({ days: new Map(), undo: [] });
+  // The step a tap has put each day on, until the kitchen's log says so; the timers that write them, one a day; each
+  // day's writes in order; and the days written whose log has not come back yet.
+  const [pending, setPendingState] = useState<Record<IsoDate, number>>({});
+  const pendingRef = useRef<Record<IsoDate, number>>({});
+  const setPending = (next: (p: Record<IsoDate, number>) => Record<IsoDate, number>) => {
+    pendingRef.current = next(pendingRef.current);
+    setPendingState(pendingRef.current);
+  };
+  const timers = useRef(new Map<IsoDate, ReturnType<typeof setTimeout>>());
+  const chain = useRef(new Map<IsoDate, Promise<void>>());
+  const written = useRef(new Set<IsoDate>());
+  // Once the log comes back with a day written, the day is shown from the log again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the log arriving is the moment
+  useEffect(() => {
+    if (written.current.size === 0) return;
+    const done = written.current;
+    written.current = new Set();
+    setPending((p) =>
+      Object.fromEntries(Object.entries(p).filter(([d]) => !done.has(d as IsoDate))),
+    );
+  }, [src.log.data]);
+  const [several, setSeveral] = useState(false);
   const shown = (d: IsoDate) => (isMonth ? monthOf(d) === month : true);
   const inView = (d: IsoDate) => shown(d) && d >= first && d <= last;
   // The day the card shows: the one tapped, else the first from today the person has something to do with, else
@@ -550,8 +609,8 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
   // A day a member may still change: from today, and before the kitchen's cut-off (to the day; the server knows
   // the hour, and says so when it is too late).
   const cut = boot.policy.exceptionCutoff;
-  const canFlip = (d: IsoDate) =>
-    ws.writable && d >= today && (cut ? addDays(d, -cut.daysBefore) >= today : true);
+  const isOpen = (d: IsoDate) => d >= today && (cut ? addDays(d, -cut.daysBefore) >= today : true);
+  const canFlip = (d: IsoDate) => ws.writable && isOpen(d);
 
   const step = (n: number) => {
     if (isMonth) setMonth((m) => addMonths(m, n));
@@ -570,23 +629,17 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
     .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
     .map((w) => weekday(addDays("2024-01-07" as IsoDate, w)));
 
-  /** What the run comes to, in one line: "Skipped Mon 28 Dec", "Skipped 3 days, 1 back on". */
+  /** What the run comes to, in one line: "Thu 7 Jan: Curry for Rice", or "Changed 3 days". */
   const runWords = () => {
-    const r = run.current;
-    const one = (ds: IsoDate[]) =>
-      ds.length === 1 ? shortDay(ds[0] as IsoDate) : plural(ds.length, "day");
-    const parts = [
-      r.skipped.length > 0 ? `Skipped ${one(r.skipped)}` : null,
-      r.back.length > 0
-        ? r.skipped.length > 0
-          ? `${one(r.back)} back on`
-          : `${one(r.back)} back on`
-        : null,
-    ].filter(Boolean);
-    return sentence(parts.join(", "));
+    const days = [...run.current.days];
+    if (days.length === 1) {
+      const [d, words] = days[0] as [IsoDate, string];
+      return `${shortDay(d)}: ${words}`;
+    }
+    return `Changed ${plural(days.length, "day")}`;
   };
   const endRun = () => {
-    run.current = { skipped: [], back: [], undo: [] };
+    run.current = { days: new Map(), undo: [] };
   };
   const undoRun = async () => {
     const r = run.current;
@@ -597,59 +650,135 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not undo that.");
     }
-    src.refresh();
+    reload();
   };
 
-  /** Skips a day the person eats, or has back a day they skipped; anything else only opens the day. */
-  const flip = async (date: IsoDate) => {
-    setPicked(date);
-    if (!me || !data || !canFlip(date) || busy) return;
-    const slots = ownSlots(boot, date, entries, me.id);
-    const served = slots.filter((s) => s.state === "served");
-    const mine = slots.filter((s) => s.state === "leave" && s.leaveEntryId);
-    setBusy(date);
+  // The day's meal by name, for a step's words: the menu's meal of the person's first service.
+  const mealName = (d: IsoDate) => {
+    const id = me
+      ? ownSlots(boot, d, entriesRef.current, me.id).find((x) => x.mealId)?.mealId
+      : undefined;
+    return id ? itemName(boot, id) : "Meal";
+  };
+  const name = (id: string) => itemName(boot, id);
+  const stepsOf = (d: IsoDate) => (me && data ? daySteps(data, me, d, rule) : []);
+  /** What the board shows for a day that steps: its step now (or the one a tap has put it on), and the next. */
+  const dayView = (d: IsoDate): TileView | undefined => {
+    if (!me) return undefined;
+    const steps = stepsOf(d);
+    if (steps.length < 2) return undefined;
+    const p = pending[d];
+    const at = p ?? stepNow(steps, ownEntries(entries, me.id, d));
+    const step = steps[at];
+    if (!step) return undefined;
+    const next = steps[nextStep(steps, at)];
+    const kind: TileView["kind"] =
+      step.kind === "leave"
+        ? "leave"
+        : step.kind === "meal"
+          ? "meal"
+          : step.kind === "extra"
+            ? "extra"
+            : "swap";
+    return {
+      kind,
+      ...stepTile(step, mealName(d), name),
+      ...(step.kind === "extra" ? { plus: "+1" } : {}),
+      ...(p !== undefined ? { pending: true } : {}),
+      ...(next ? { next: stepWords(next, mealName(d), name) } : {}),
+    };
+  };
+
+  /**
+   * Writes the step a day's taps came to: the person's own entries of the day go, and the step's come, in one batch.
+   * Written once the taps on a day stop, so the steps passed through write nothing; joins the run's one notice.
+   */
+  const write = async (d: IsoDate) => {
+    const at = pendingRef.current[d];
+    const facts = dataRef.current;
+    if (at === undefined || !me || !facts) return;
+    const steps = daySteps(facts, me, d, rule);
+    const own = ownEntries(entriesRef.current, me.id, d);
+    const step = steps[at];
+    const settle = () =>
+      setPending((p) => {
+        const { [d]: _gone, ...rest } = p;
+        return rest;
+      });
+    if (!step || stepNow(steps, own) === at) {
+      settle();
+      return;
+    }
+    const scopes = ownSlots(boot, d, entriesRef.current, me.id).map((x) =>
+      leaveScope(facts, me, d, x.serviceId),
+    );
+    const bodies = stepBodies(
+      step,
+      me.id,
+      d,
+      scopes.includes(null) ? [null] : [...new Set(scopes)],
+    );
     try {
-      if (served.length > 0) {
-        const scopes = served.map((s) => leaveScope(data, me, date, s.serviceId));
-        const list = scopes.includes(null) ? [null] : [...new Set(scopes)];
-        const made: string[] = [];
-        for (const serviceId of list) {
-          const { data: r } = await api.post<{ id: string }>(`${ws.api}/log`, {
-            date,
-            personId: me.id,
-            allConsumers: false,
-            action: "Leave",
-            serviceId,
-            itemId: null,
-            qty: null,
-          });
-          made.push(r.id);
-        }
-        run.current.skipped.push(date);
-        run.current.undo.push(async () => {
-          for (const id of made) await api.del(`${ws.api}/log/${id}`);
-        });
-      } else if (mine.length > 0 && mine.length === slots.length) {
-        const gone = entries.filter((e) => mine.some((s) => s.leaveEntryId === e.id));
-        for (const e of gone) await api.del(`${ws.api}/log/${e.id}`);
-        run.current.back.push(date);
-        run.current.undo.push(async () => {
-          for (const e of gone) await api.post(`${ws.api}/log`, again(e));
-        });
-      } else return;
+      for (const e of own) await api.del(`${ws.api}/log/${e.id}`);
+      let ids: string[] = [];
+      try {
+        if (bodies.length > 0)
+          ids = (await postJson<{ ids: string[] }>(`${ws.api}/log/batch`, { entries: bodies })).ids;
+      } catch (e) {
+        for (const x of own) await api.post(`${ws.api}/log`, again(x));
+        throw e;
+      }
+      run.current.days.set(d, stepWords(step, mealName(d), name));
+      run.current.undo.push(async () => {
+        for (const id of ids) await api.del(`${ws.api}/log/${id}`);
+        for (const x of own) await api.post(`${ws.api}/log`, again(x));
+      });
       toast.run(RUN_TOAST, runWords(), undoRun, endRun);
-      src.refresh();
+      written.current.add(d);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not change that day.");
-    } finally {
-      setBusy(null);
+      settle();
     }
+    reload();
+  };
+
+  /** A tap: the day goes to its next step at once, and is written a moment after the last tap on it. */
+  const tap = (d: IsoDate) => {
+    setPicked(d);
+    if (!me || !data || !canFlip(d)) return;
+    const steps = stepsOf(d);
+    if (steps.length < 2) return;
+    const now = pendingRef.current[d] ?? stepNow(steps, ownEntries(entries, me.id, d));
+    written.current.delete(d);
+    setPending((p) => ({ ...p, [d]: nextStep(steps, now) }));
+    clearTimeout(timers.current.get(d));
+    timers.current.set(
+      d,
+      setTimeout(() => {
+        const before = chain.current.get(d) ?? Promise.resolve();
+        chain.current.set(
+          d,
+          before.then(() => write(d)),
+        );
+      }, TAP_SETTLE_MS),
+    );
   };
 
   if (!me || !boot.menu) return null;
   const compact = isMonth && narrow;
+  // Skip several days starts on the first day from the one chosen (or in view) that can still be skipped.
+  const served = (d: IsoDate) =>
+    canFlip(d) && ownSlots(boot, d, entries, me.id).some((x) => x.state === "served");
+  const firstFree = rows.flat().find((d) => d >= (day ?? today) && inView(d) && served(d));
   return (
-    <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <SkipRangeDialog
+        open={several}
+        onOpenChange={setSeveral}
+        personId={me.id}
+        {...(firstFree ? { from: firstFree } : {})}
+        onLogged={reload}
+      />
       <MonthBoard
         className="board-scope"
         compact={compact}
@@ -659,15 +788,13 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
           !src.log.data
             ? "Loading your days…"
             : ws.writable
-              ? "Tap a day to skip it, and again to have it back."
+              ? "Tap a day for its next choice: another dish, a special, an extra, skipped, and round again."
               : "Tap a day to see it."
         }
         tools={
           <>
             <ToggleGroup
               variant="outline"
-              size="sm"
-              spacing={0}
               aria-label="Show"
               value={[view]}
               onValueChange={(v: string[]) => {
@@ -681,9 +808,14 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
               <ToggleGroupItem value="weeks">2 weeks</ToggleGroupItem>
               <ToggleGroupItem value="month">Month</ToggleGroupItem>
             </ToggleGroup>
-            <Button variant="outline" size="sm" onClick={toToday}>
+            <Button variant="outline" onClick={toToday}>
               Today
             </Button>
+            {ws.writable ? (
+              <Button variant="outline" onClick={() => setSeveral(true)}>
+                Skip several days
+              </Button>
+            ) : null}
           </>
         }
         columns={columns}
@@ -694,13 +826,26 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
         nextLabel={isMonth ? "Next month" : "Two weeks after"}
         onPrev={() => step(-1)}
         onNext={() => step(1)}
-        onPick={(d) => void flip(d)}
-        rows={boardTiles(boot, data, entries, me, rows, shown, today, day, canFlip)}
+        onPick={tap}
+        rows={boardTiles(
+          boot,
+          data,
+          entries,
+          me,
+          rows,
+          shown,
+          today,
+          day,
+          isOpen,
+          ws.writable,
+          (d) => costs.get(d),
+          dayView,
+        )}
       >
         {compact ? (
           <ul className="board-key" aria-hidden="true">
             <li>
-              <i className="k-open" /> Eating
+              <i className="k-open" /> To come
             </li>
             <li>
               <i className="k-frozen" /> Gone by
@@ -959,7 +1104,12 @@ const ABOUT_ME = new Set(["meal", "payment", "bill"]);
 function Recent() {
   const ws = useWorkspace();
   const res = useRead<{ events: HistoryEventDto[] }>(`${ws.api}/history?limit=30`);
-  const events = (res.data?.events ?? []).filter((e) => ABOUT_ME.has(kindOf(e.text))).slice(0, 3);
+  // Beside this month's bill on a wide screen the card is as tall as the bill, so it has room for more; on a phone
+  // it stands alone and keeps to three.
+  const narrow = useIsNarrow();
+  const events = (res.data?.events ?? [])
+    .filter((e) => ABOUT_ME.has(kindOf(e.text)))
+    .slice(0, narrow ? 3 : 8);
   return (
     <Card aria-labelledby="recent-title">
       <CardHeader>
@@ -967,7 +1117,7 @@ function Recent() {
           <CardHeading id="recent-title">Recent</CardHeading>
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2">
+      <CardContent className="flex flex-1 flex-col gap-2">
         {res.loading ? (
           <PageSkeleton loading variant="list" />
         ) : events.length === 0 ? (
@@ -995,7 +1145,7 @@ function Recent() {
         )}
         <Link
           href={`${ws.base}/history`}
-          className="touch-target self-start text-sm underline-offset-4 hover:underline"
+          className="touch-target mt-auto self-start text-sm underline-offset-4 hover:underline"
         >
           See all
         </Link>
@@ -1080,7 +1230,7 @@ export function ConsumerHome() {
         )}
         <MealMonth me={own.me} rule={own.rule} />
         {/* The rest flows two to a row; a card with nothing to say takes no place. */}
-        <div className="grid items-start gap-4 @2xl:grid-cols-2">
+        <div className="grid gap-4 @2xl:grid-cols-2">
           <Specials {...own} />
           <OnRequest {...own} />
           {ws.money && money ? <ThisMonth statement={money} /> : null}

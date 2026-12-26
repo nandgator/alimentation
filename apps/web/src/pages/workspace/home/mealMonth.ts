@@ -11,6 +11,7 @@ import {
   type Weekday,
   weekdayOf,
 } from "@alimentation/core";
+import { money } from "../../../format.ts";
 import type { BoardTile } from "../../../home/Board.tsx";
 import { weeks } from "../../../home/month.ts";
 import { fullDay } from "../today/days.ts";
@@ -45,6 +46,18 @@ export function fortnight(from: IsoDate, days: readonly Weekday[]): IsoDate[][] 
 
 type Who = { id: string; activeFrom: IsoDate | null; activeTo: IsoDate | null };
 
+/** A day as its step on the board has it: see `dayCycle`. */
+export interface TileView {
+  kind: BoardTile["kind"];
+  main: string;
+  note?: string;
+  plus?: string;
+  /** Changed by a tap and not written yet. */
+  pending?: boolean;
+  /** What the next tap makes the day, for its spoken label. */
+  next?: string;
+}
+
 /**
  * One person's days as board tiles, a row to each week and a column to each of the kitchen's working weekdays: what
  * they eat each day (the special, where one replaces the meal), the days they skip, the days nothing is cooked, and
@@ -60,32 +73,60 @@ export function boardTiles(
   shown: (date: IsoDate) => boolean,
   today: IsoDate,
   picked: IsoDate | null,
-  /** Whether a tap on the day skips it or has it back, which its label then says. */
-  canFlip: (date: IsoDate) => boolean = () => false,
+  /**
+   * Whether the day may still be changed: from today, and before the kitchen's cut-off. A day that may not is
+   * locked, as a day gone by is, so a tile never looks open to a tap that would be refused.
+   */
+  isOpen: (date: IsoDate) => boolean = (date) => date >= today,
+  /** Whether a tap changes a day that is open, which its label then says: not for a person who may only look. */
+  mayTap = false,
+  /**
+   * What the day costs the person in minor units, as the bill counts it, when the kitchen keeps money: said under
+   * the meal, with a ~ while the day is still to come, as the home page's sample does.
+   */
+  cost: (date: IsoDate) => number | undefined = () => undefined,
+  /** The day as a tap has made it (see `dayCycle`), and what the next tap makes it, where taps step through it. */
+  view: (date: IsoDate) => TileView | undefined = () => undefined,
 ): BoardTile[][] {
   return rows.map((row) =>
     row.map((date): BoardTile => {
-      const frozen = date < today;
+      const frozen = !isOpen(date);
       const base = { date, frozen, today: date === today, picked: date === picked };
       if (!shown(date)) return { ...base, inMonth: false, kind: "meal", main: "", label: "" };
       const slots = ownSlots(b, date, entries, person.id);
       const served = slots.filter((s) => s.state === "served");
-      const said = (main: string, kind: BoardTile["kind"]): BoardTile => {
-        const flip = canFlip(date) && (kind === "leave" || served.length > 0);
-        const how = flip
-          ? kind === "leave"
-            ? " Press to have it back."
-            : " Press to skip it."
-          : "";
+      const said = (main: string, kind: BoardTile["kind"], v?: TileView): BoardTile => {
+        const flip = mayTap && !frozen && (kind === "leave" || served.length > 0);
+        const how = !flip
+          ? ""
+          : v?.next
+            ? ` Press for ${v.next}.`
+            : kind === "leave"
+              ? " Press to have it back."
+              : " Press to skip it.";
+        // A day a tap has just changed has no price until the kitchen has written it and the bill counted it.
+        const minor = kind === "off" || v?.pending ? undefined : cost(date);
+        const price =
+          minor === undefined
+            ? undefined
+            : kind === "leave" && minor === 0
+              ? "–"
+              : `${date >= today ? "~" : ""}${money(minor)}`;
+        const costWords = price && price !== "–" ? `, ${money(minor as number)}` : "";
         return {
           ...base,
           inMonth: true,
           kind,
           main,
-          label: `${fullDay(date)}: ${main}${base.today ? ", today" : frozen ? ", gone by" : ""}.${how}`,
+          ...(price ? { sub: price } : {}),
+          ...(v?.plus ? { plus: v.plus } : {}),
+          ...(v?.note ? { note: v.note } : {}),
+          label: `${fullDay(date)}: ${main}${v?.note ? `, ${v.note}` : ""}${costWords}${base.today ? ", today" : ""}${frozen ? (date < today ? ", gone by" : ", too late to change") : ""}.${how}`,
         };
       };
       if (slots.length === 0) return said("Nothing for you", "off");
+      const v = view(date);
+      if (v) return said(v.main, v.kind, v);
       if (served.length === 0) {
         const first = slots[0] as DaySlot;
         if (slots.every((s) => s.state === "leave")) return said("Skipped", "leave");
