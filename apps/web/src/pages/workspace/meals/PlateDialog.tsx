@@ -287,7 +287,9 @@ export function PlateDialog({
               rule={rule}
               actor={actor}
               busy={busy}
-              total={ws.money ? (e) => plateCost(here.plate, e, boot.rateCard) : undefined}
+              total={
+                ws.money ? (e) => plateCost(here.plate, e, boot.rateCard, here.usual) : undefined
+              }
               onAddOption={actor === "admin" && ws.writable ? setAdding : undefined}
               onSubmit={(c, how) => void send(c, how)}
             >

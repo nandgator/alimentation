@@ -48,12 +48,25 @@ export function platesOf(
   data: ChoiceData,
   person: Eater,
   date: IsoDate,
-): { serviceId: string; plate: ResolvedPlate; choices: PlateChoices }[] {
-  const out: { serviceId: string; plate: ResolvedPlate; choices: PlateChoices }[] = [];
+): { serviceId: string; plate: ResolvedPlate; usual: ResolvedPlate; choices: PlateChoices }[] {
+  const out: {
+    serviceId: string;
+    plate: ResolvedPlate;
+    usual: ResolvedPlate;
+    choices: PlateChoices;
+  }[] = [];
+  const ix = plateIndex(data);
+  const meal = (sv: string) => menuAt(ix, date)?.days[sv]?.[weekdayOf(date)];
   for (const sv of [...data.services].sort((a, b) => a.position - b.position)) {
     const choices = plateChoices(data, person, date, sv.id);
     const plate = choices ? plateOf(data, person, date, sv.id) : null;
-    if (choices && plate) out.push({ serviceId: sv.id, plate, choices });
+    const m = meal(sv.id);
+    if (!choices || !plate || m === undefined) continue;
+    // The plate without the day's own changes, keeping the person's regular ones: what their day usually comes to.
+    const usual = resolvePlate(ix, person.id, date, sv.id, m, {
+      without: (e) => e.date === date && e.personId === person.id,
+    });
+    out.push({ serviceId: sv.id, plate, usual, choices });
   }
   return out;
 }

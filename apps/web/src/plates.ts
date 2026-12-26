@@ -273,13 +273,16 @@ export function appliedLine(
 /**
  * What a plate costs in a money kitchen, by the engine's own rule: plate pricing is the plate's price (or its special's
  * amount) plus what swaps and portions add, never below zero; sum pricing is every dish's price times its quantity.
- * `now` has the edits applied; `usual` is the plate as the menu has it. Null when a price the sum needs is missing
- * (the engine would not bill it either) or the special's amount was not sent to this reader.
+ * `now` has the edits applied. `usual` is what the person's day comes to without that day's own changes: `usualPlate`,
+ * their plate with their regular changes and none of the day's, or the plate as the menu has it when there is no one
+ * person (a batch for many). Null when a price the sum needs is missing (the engine would not bill it either) or the
+ * special's amount was not sent to this reader. A test holds both to what the engine bills (plates.engine.test.ts).
  */
 export function plateCost(
   plate: ResolvedPlate,
   edits: SlotEdits,
   card: RateCard | null | undefined,
+  usualPlate?: ResolvedPlate | null,
 ): { now: number; usual: number } | null {
   if (!card) return null;
   const sp = plate.special;
@@ -326,7 +329,10 @@ export function plateCost(
   try {
     return {
       now: cost((l) => appliedLine(l, edits[l.slotId])),
-      usual: cost((l) => ({ dishId: l.slotId, qty: l.defaultQty })),
+      usual: cost((l) => {
+        const u = usualPlate?.lines.find((x) => x.slotId === l.slotId);
+        return u ? { dishId: u.dishId, qty: u.qty } : { dishId: l.slotId, qty: l.defaultQty };
+      }),
     };
   } catch {
     return null;
