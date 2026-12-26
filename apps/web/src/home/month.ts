@@ -25,6 +25,7 @@ import {
   rupees,
   type Service,
   type Statement,
+  type Weekday,
   weekdayOf,
   whole,
 } from "@alimentation/core";
@@ -186,18 +187,20 @@ const isWorking = (date: IsoDate) => {
 };
 
 /**
- * The month as rows of Monday to Friday, so each column is always the same weekday. A slot that
- * falls in the month before or after still holds its real date (the page shows it faintly); a row
- * with no working day of this month in it is left out.
+ * The month as rows of the working weekdays (Monday to Friday unless told otherwise), so each column is always the
+ * same weekday; a week starts on Monday. A slot that falls in the month before or after still holds its real date
+ * (the board shows it faintly); a row with no working day of this month in it is left out.
  */
-export function weeks(month: Month): IsoDate[][] {
+export function weeks(month: Month, days: readonly Weekday[] = [1, 2, 3, 4, 5]): IsoDate[][] {
   const first = monthStart(month);
   const last = monthEnd(month);
+  // Monday first, Sunday last.
+  const order = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
   let monday = first;
   while (weekdayOf(monday) !== 1) monday = addDays(monday, -1);
   const rows: IsoDate[][] = [];
   for (; monday <= last; monday = addDays(monday, 7)) {
-    const row = [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
+    const row = order.map((w) => addDays(monday, (w + 6) % 7));
     if (row.some((d) => d >= first && d <= last)) rows.push(row);
   }
   return rows;

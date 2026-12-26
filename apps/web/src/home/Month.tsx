@@ -2,12 +2,14 @@ import {
   addMonths,
   DEFAULT_LOCALE,
   formatMoney,
+  formatQty,
   monthOf,
   must,
   parseDate,
   weekdayOf,
 } from "@alimentation/core";
 import { useMemo, useState } from "react";
+import { type BoardTile, MonthBoard } from "./Board.tsx";
 import {
   board,
   dayLabel,
@@ -29,15 +31,6 @@ import { Lines } from "./motion.tsx";
 // The sample kitchen is made up and keeps its books in rupees, whatever region the visitor is in.
 const rupee = (p: number) => formatMoney(p, DEFAULT_LOCALE);
 const monthName = (label: string) => label.split(" ")[0];
-
-function Lock() {
-  return (
-    <svg className="lock" viewBox="0 0 12 14" width="10" height="12" aria-hidden="true">
-      <rect x="1" y="6" width="10" height="8" rx="2" fill="currentColor" />
-      <path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-    </svg>
-  );
-}
 
 /**
  * The live thing on the page: one person’s month at a mess, on the real billing rules, against the
@@ -70,115 +63,63 @@ export function Month({ now }: { now?: Date }) {
         </p>
       </div>
 
-      <section
-        className="board"
-        aria-label={`${SAMPLE_PERSON.name}’s month at a sample mess`}
-        data-reveal="board"
-        data-ui
+      <MonthBoard
+        label={`${SAMPLE_PERSON.name}’s month at a sample mess`}
+        title={`${SAMPLE_PERSON.name}, ${monthLabel(month)}`}
+        note={`Veg ${rupee(samplePrice("veg"))} · Non-veg ${rupee(samplePrice("nonveg"))} · Extra roti ${rupee(samplePrice("roti"))}`}
+        columns={["Mon", "Tue", "Wed", "Thu", "Fri"]}
+        daysLabel="Working days, Monday to Friday"
+        canPrev={offset > -1}
+        canNext={offset < 1}
+        onPrev={() => setOffset((o) => o - 1)}
+        onNext={() => setOffset((o) => o + 1)}
+        onPick={(date) => setMarks((m) => ({ ...m, [date]: nextMark(m[date]) }))}
+        rows={weeks(month).map((row) =>
+          row.map((date): BoardTile => {
+            if (monthOf(date) !== month)
+              return {
+                date,
+                inMonth: false,
+                kind: "meal",
+                main: "",
+                frozen: true,
+                today: false,
+                label: "",
+              };
+            const day = must(days.get(date));
+            const mark = marks[date] ?? "meal";
+            const frozen = isFrozen(date, today);
+            const isToday = date === today;
+            const meal = itemLabel(day.mealId) === "Veg" ? "Veg" : "Non Veg";
+            const what =
+              mark === "leave"
+                ? `Leave, no meal, ${rupee(0)}`
+                : `${meal}, ${rupee(day.rowTotal)}${
+                    mark === "swap"
+                      ? ", curry swapped"
+                      : mark === "extra"
+                        ? `, with ${EXTRAS} extra rotis`
+                        : ""
+                  }`;
+            const state = frozen
+              ? `${isToday ? "today, " : ""}frozen`
+              : "tentative. Press to change";
+            return {
+              date,
+              inMonth: true,
+              kind: mark === "meal" ? "meal" : mark,
+              main: mark === "leave" ? "Leave" : meal,
+              sub: mark === "leave" ? "–" : `${frozen ? "" : "~"}${rupee(day.rowTotal)}`,
+              ...(mark === "extra" ? { plus: `+${EXTRAS}` } : {}),
+              frozen,
+              today: isToday,
+              disabled: frozen,
+              label: `${dayLabel(date)}: ${what}, ${state}.`,
+            };
+          }),
+        )}
+        reveal="board"
       >
-        <header className="board-head">
-          <div className="board-nav">
-            <button
-              type="button"
-              className="step"
-              aria-label="Previous month"
-              disabled={offset <= -1}
-              onClick={() => setOffset((o) => o - 1)}
-            >
-              ‹
-            </button>
-            <h3>
-              {SAMPLE_PERSON.name}, {monthLabel(month)}
-            </h3>
-            <button
-              type="button"
-              className="step"
-              aria-label="Next month"
-              disabled={offset >= 1}
-              onClick={() => setOffset((o) => o + 1)}
-            >
-              ›
-            </button>
-          </div>
-          <p>
-            Veg {rupee(samplePrice("veg"))} · Non-veg {rupee(samplePrice("nonveg"))} · Extra roti{" "}
-            {rupee(samplePrice("roti"))}
-          </p>
-        </header>
-
-        <div className="board-cols" aria-hidden="true">
-          {["Mon", "Tue", "Wed", "Thu", "Fri"].map((n) => (
-            <span key={n}>{n}</span>
-          ))}
-        </div>
-        <div className="board-days" role="group" aria-label="Working days, Monday to Friday">
-          {weeks(month).flatMap((row, r) =>
-            row.map((date, c) => {
-              if (monthOf(date) !== month)
-                return (
-                  <span
-                    // biome-ignore lint/suspicious/noArrayIndexKey: a calendar cell is its place in the grid
-                    key={`${r}-${c}`}
-                    className="day-out"
-                    aria-hidden="true"
-                  >
-                    {parseDate(date).d}
-                  </span>
-                );
-              const day = must(days.get(date));
-              const mark = marks[date] ?? "meal";
-              const frozen = isFrozen(date, today);
-              const isToday = date === today;
-              const meal = itemLabel(day.mealId) === "Veg" ? "Veg" : "Non Veg";
-              const what =
-                mark === "leave"
-                  ? `Leave, no meal, ${rupee(0)}`
-                  : `${meal}, ${rupee(day.rowTotal)}${
-                      mark === "swap"
-                        ? ", curry swapped"
-                        : mark === "extra"
-                          ? `, with ${EXTRAS} extra rotis`
-                          : ""
-                    }`;
-              const state = frozen
-                ? `${isToday ? "today, " : ""}frozen`
-                : "tentative. Press to change";
-              return (
-                <button
-                  key={date}
-                  type="button"
-                  className={`day day-${mark} ${frozen ? "is-frozen" : "is-open"}${isToday ? " is-today" : ""}`}
-                  aria-label={`${dayLabel(date)}: ${what}, ${state}.`}
-                  disabled={frozen}
-                  onClick={() => setMarks((m) => ({ ...m, [date]: nextMark(m[date]) }))}
-                >
-                  <span className="d" aria-hidden="true">
-                    {parseDate(date).d}
-                  </span>
-                  <span className="m" aria-hidden="true">
-                    {mark === "leave" ? "Leave" : meal}
-                  </span>
-                  <span className="p" aria-hidden="true">
-                    {mark === "leave" ? "–" : `${frozen ? "" : "~"}${rupee(day.rowTotal)}`}
-                  </span>
-                  {mark === "extra" ? (
-                    <span className="plus" aria-hidden="true">
-                      +{EXTRAS}
-                    </span>
-                  ) : null}
-                  {isToday ? (
-                    <span className="tag" aria-hidden="true">
-                      Today
-                    </span>
-                  ) : frozen ? (
-                    <Lock />
-                  ) : null}
-                </button>
-              );
-            }),
-          )}
-        </div>
-
         <ul className="board-key" aria-hidden="true">
           <li>
             <i className="k-today" /> Today
@@ -211,7 +152,7 @@ export function Month({ now }: { now?: Date }) {
               <dd>{rupee(s.mealsAmount)}</dd>
             </div>
             <div>
-              <dt>{s.counts.addOns.roti ?? 0} extra rotis</dt>
+              <dt>{formatQty(s.counts.addOns.roti ?? 0)} extra rotis</dt>
               <dd>{rupee(s.addOnAmount)}</dd>
             </div>
             <div>
@@ -244,7 +185,7 @@ export function Month({ now }: { now?: Date }) {
             Clear the changes still to come
           </button>
         </footer>
-      </section>
+      </MonthBoard>
     </div>
   );
 }

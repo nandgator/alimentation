@@ -1,12 +1,18 @@
 import {
   addDays,
+  addMonths,
   type HistoryEventDto,
   type IsoDate,
   isMoneyStatement,
   type LogEntryDto,
   type MealStatementDto,
+  type Month,
+  monthEnd,
+  monthOf,
+  monthStart,
   plateChoices,
   type StatementDto,
+  type Weekday,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
@@ -22,11 +28,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { useIsNarrow } from "@/hooks/use-media-query";
+import { useIsNarrow, useMediaQuery } from "@/hooks/use-media-query";
 import { useRead } from "@/hooks/use-read";
 import { api } from "../../../api.ts";
 import { everSeveral, itemName, serviceName } from "../../../catalogue.ts";
-import { ago, monthLong, plural } from "../../../format.ts";
+import { ago, dayMonth, monthLong, plural, weekday } from "../../../format.ts";
+import { MonthBoard } from "../../../home/Board.tsx";
+import { weeks } from "../../../home/month.ts";
 import { type PlateRule, requestWords } from "../../../plates.ts";
 import { sentence } from "../../../words.ts";
 import { dueOf, statusFor, weekdayDay } from "../bills/figures.ts";
@@ -35,6 +43,7 @@ import { StatementBody } from "../bills/StatementCard.tsx";
 import { useWorkspace } from "../context.tsx";
 import { kindOf, pieces } from "../history/feed.ts";
 import { type ChoiceSource, useChoiceData } from "../meals/choiceData.ts";
+import { nextWorkingDay } from "../meals/dates.ts";
 import { asksFor, leaveScope, plateOf } from "../meals/dayPlate.ts";
 import { PlateDialog } from "../meals/PlateDialog.tsx";
 import { useAsks } from "../meals/useAsks.ts";
@@ -42,6 +51,7 @@ import { coveredByClaims, leftToPay } from "../payments/claims.ts";
 import { PayDialog } from "../payments/PayDialog.tsx";
 import { relativeDay, shortDay } from "../today/days.ts";
 import { MenuCard } from "./MenuCard.tsx";
+import { boardTiles, fortnight, mondayOf, ownSlots } from "./mealMonth.ts";
 import { requestDays } from "./requests.ts";
 import { SharesTotals } from "./SharesTotals.tsx";
 import { type DaySlot, nextDays, upcomingSpecials } from "./today.ts";
@@ -253,7 +263,7 @@ function useOwnEntries(src: ChoiceSource) {
  * at once with Undo. Change opens the plate sheet where the kitchen lets members change a plate; where the cook
  * records changes it says so, and a change that waits for the cook shows as an ask that can be withdrawn.
  */
-function NextMeals({ me, src, rule }: Own) {
+function NextMeals({ me, src, rule, only }: Own & { only?: IsoDate | undefined }) {
   const ws = useWorkspace();
   const { boot } = ws;
   const today = boot.today as IsoDate;
@@ -262,8 +272,16 @@ function NextMeals({ me, src, rule }: Own) {
   const [changing, setChanging] = useState<{ date: IsoDate; serviceId: string } | null>(null);
   const several = everSeveral(boot);
   const data = src.data;
-  const days = nextDays(boot, today, src.log.data ?? [], boot.me.personId, 3);
+  // One day, the one chosen on the month's board; or the next three the person has something to do with.
+  const days = only
+    ? [{ date: only, slots: ownSlots(boot, only, src.log.data ?? [], boot.me.personId) }].filter(
+        (d) => d.slots.length > 0,
+      )
+    : nextDays(boot, today, src.log.data ?? [], boot.me.personId, 3);
   const label = (d: IsoDate) => (d === today ? "Today" : relativeDay(d, today));
+  const title = only
+    ? `${label(only)}${label(only) === shortDay(only) ? "" : `, ${shortDay(only)}`}`
+    : "Your next meals";
 
   const skip = (date: IsoDate, slot: DaySlot) => {
     if (!data || !me) return;
@@ -290,7 +308,7 @@ function NextMeals({ me, src, rule }: Own) {
     <Card aria-labelledby="next-title">
       <CardHeader>
         <CardTitle>
-          <CardHeading id="next-title">Your next meals</CardHeading>
+          <CardHeading id="next-title">{title}</CardHeading>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -299,12 +317,16 @@ function NextMeals({ me, src, rule }: Own) {
         ) : !boot.menu ? (
           <p className="text-sm text-muted-foreground">There is no menu yet.</p>
         ) : days.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nothing is served in the next two weeks.</p>
+          <p className="text-sm text-muted-foreground">
+            {only
+              ? "Nothing is served to you this day."
+              : "Nothing is served in the next two weeks."}
+          </p>
         ) : (
           <div className="flex flex-col gap-4">
             {days.map((d) => (
               <section key={d.date} aria-label={label(d.date)}>
-                <h3 className="text-sm font-medium text-muted-foreground">
+                <h3 className={only ? "sr-only" : "text-sm font-medium text-muted-foreground"}>
                   {label(d.date)}
                   {d.date !== today && label(d.date) !== shortDay(d.date) ? (
                     <span className="font-normal"> · {shortDay(d.date)}</span>
@@ -346,7 +368,11 @@ function NextMeals({ me, src, rule }: Own) {
                               </span>
                             ) : null}
                           </span>
-                          {s.state === "served" ? (
+                          {d.date < today ? (
+                            s.state === "leave" ? (
+                              <span className="text-sm text-muted-foreground">Skipped</span>
+                            ) : null
+                          ) : s.state === "served" ? (
                             <span className="flex shrink-0 items-center gap-2">
                               {rule !== "staff" && options ? (
                                 <Button
@@ -391,6 +417,15 @@ function NextMeals({ me, src, rule }: Own) {
                         {s.state === "served" && plate && plate.lines.length > 0 ? (
                           <PlateSummary words={boot} plate={plate} />
                         ) : null}
+                        {s.state === "served"
+                          ? (choices?.optIns ?? [])
+                              .filter((o) => o.joined)
+                              .map((o) => (
+                                <p key={o.special.id} className="text-sm text-muted-foreground">
+                                  You joined the special: {itemName(boot, o.special.mealId)}
+                                </p>
+                              ))
+                          : null}
                         {s.state === "served"
                           ? mine
                               .filter((r) => r.serviceId === null || r.serviceId === s.serviceId)
@@ -446,6 +481,83 @@ function NextMeals({ me, src, rule }: Own) {
         />
       ) : null}
     </Card>
+  );
+}
+
+/**
+ * The person's days as a board, the one the home page shows with a sample month, and the day chosen on it beside it
+ * (under it on a phone and a tablet), with what can still be done about that day. On a wide screen it is the month;
+ * on a phone and a tablet two weeks, from the week of the next working day, so the tiles are not crammed. It opens
+ * on the first day from today the person has something to do with, and looks from last month to next.
+ */
+function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
+  const ws = useWorkspace();
+  const { boot } = ws;
+  const today = boot.today as IsoDate;
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const workDays = boot.policy.workingDays as readonly Weekday[];
+  const current = boot.currentMonth as Month;
+  const lo = monthStart(addMonths(current, -1));
+  const hi = monthEnd(addMonths(current, 1));
+  const [month, setMonth] = useState<Month>(current);
+  const [from, setFrom] = useState<IsoDate>(() =>
+    mondayOf(nextWorkingDay(today, boot.policy.workingDays)),
+  );
+  const rows = wide ? weeks(month, workDays) : fortnight(from, workDays);
+  const first = rows[0]?.[0] ?? today;
+  const last = rows.at(-1)?.at(-1) ?? today;
+  const src = useChoiceData(first, last);
+  const entries = src.log.data ?? [];
+  const [picked, setPicked] = useState<IsoDate | null>(null);
+  const shown = (d: IsoDate) => (wide ? monthOf(d) === month : true);
+  const next = me ? nextDays(boot, today, entries, me.id, 1)[0]?.date : undefined;
+  const opening = next ?? today;
+  const day =
+    picked && shown(picked) && picked >= first && picked <= last
+      ? picked
+      : shown(opening) && opening >= first && opening <= last
+        ? opening
+        : null;
+  const step = (n: number) => {
+    if (wide) setMonth((m) => addMonths(m, n));
+    else setFrom((f) => addDays(f, 14 * n));
+    setPicked(null);
+  };
+  const canPrev = wide ? month > addMonths(current, -1) : addDays(from, -1) >= lo;
+  const canNext = wide ? month < addMonths(current, 1) : addDays(from, 14) <= hi;
+  const title = wide ? monthLong(month) : `${dayMonth(first)} – ${dayMonth(last)}`;
+  const columns = [...workDays]
+    .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+    .map((w) => weekday(addDays("2024-01-07" as IsoDate, w)));
+  if (!me || !boot.menu) return null;
+  return (
+    <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <MonthBoard
+        className="board-scope"
+        label={`Your meals, ${title}`}
+        title={title}
+        note={src.log.data ? "Tap a day to see it, or to skip it." : "Loading your days…"}
+        columns={columns}
+        daysLabel={`Your meals, ${title}`}
+        canPrev={canPrev}
+        canNext={canNext}
+        prevLabel={wide ? "Previous month" : "Two weeks before"}
+        nextLabel={wide ? "Next month" : "Two weeks after"}
+        onPrev={() => step(-1)}
+        onNext={() => step(1)}
+        onPick={setPicked}
+        rows={boardTiles(boot, src.data, entries, me, rows, shown, today, day)}
+      />
+      {day ? (
+        <NextMeals me={me} src={src} rule={rule} only={day} />
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardDescription>Choose a day to see it.</CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+    </div>
   );
 }
 
@@ -794,17 +906,14 @@ export function ConsumerHome() {
         ) : (
           <MealsHero statement={mine && !isMoneyStatement(mine) ? mine : undefined} />
         )}
+        <MealMonth me={own.me} rule={own.rule} />
+        {/* The rest flows two to a row; a card with nothing to say takes no place. */}
         <div className="grid items-start gap-4 @2xl:grid-cols-2">
-          <div className="flex flex-col gap-4">
-            <Specials {...own} />
-            <OnRequest {...own} />
-            <NextMeals {...own} />
-          </div>
-          <div className="flex flex-col gap-4">
-            {ws.money && money ? <ThisMonth statement={money} /> : null}
-            <SharesTotals />
-            <Recent />
-          </div>
+          <Specials {...own} />
+          <OnRequest {...own} />
+          {ws.money && money ? <ThisMonth statement={money} /> : null}
+          <SharesTotals />
+          <Recent />
         </div>
         {/* The week's menu is as wide as the page, so the two columns above end at about the same height. */}
         <MenuCard />
