@@ -63,7 +63,14 @@ import {
   stepWords,
 } from "./dayCycle.ts";
 import { MenuCard } from "./MenuCard.tsx";
-import { boardTiles, fortnight, mondayOf, ownSlots, type TileView } from "./mealMonth.ts";
+import {
+  boardTiles,
+  fortnight,
+  mondayOf,
+  ownSlots,
+  servedMeal,
+  type TileView,
+} from "./mealMonth.ts";
 import { requestDays } from "./requests.ts";
 import { SharesTotals } from "./SharesTotals.tsx";
 import { type DaySlot, nextDays, upcomingSpecials } from "./today.ts";
@@ -655,13 +662,11 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
     reload();
   };
 
-  // The day's meal by name, for a step's words: the menu's meal of the person's first service.
-  const mealName = (d: IsoDate) => {
-    const id = me
-      ? ownSlots(boot, d, entriesRef.current, me.id).find((x) => x.mealId)?.mealId
-      : undefined;
-    return id ? itemName(boot, id) : "Meal";
-  };
+  // The day's meal by name, for a step's words: a special's where one replaces the menu's, so a tile never names
+  // what the bill does not charge for.
+  const mealOn = (d: IsoDate) =>
+    me ? servedMeal(boot, data, entriesRef.current, me, d) : { name: "Meal", special: false };
+  const mealName = (d: IsoDate) => mealOn(d).name;
   const name = (id: string) => itemName(boot, id);
   // The steps of a day the person eats or has skipped; a day nothing is cooked has none, so a tap there writes nothing.
   const stepsOf = (d: IsoDate) => {
@@ -686,9 +691,13 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
       step.kind === "leave"
         ? "leave"
         : step.kind === "meal"
-          ? "meal"
+          ? mealOn(d).special
+            ? "swap"
+            : "meal"
           : step.kind === "extra"
-            ? "extra"
+            ? mealOn(d).special
+              ? "swap"
+              : "extra"
             : "swap";
     return {
       kind,

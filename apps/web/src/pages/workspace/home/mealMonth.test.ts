@@ -1,6 +1,6 @@
 import type { BootstrapDto, ChoiceData, IsoDate, LogEntryDto } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
-import { fortnight, monthTiles } from "./mealMonth.ts";
+import { fortnight, monthTiles, servedMeal } from "./mealMonth.ts";
 
 // 2026-11-23 is a Monday. The person's week: a special, a skip, the kitchen off, a holiday, and extras.
 const day = (d: number) => `2026-11-${String(d).padStart(2, "0")}` as IsoDate;
@@ -91,6 +91,12 @@ describe("a person's month on the board", () => {
         ?.slice(1)
         .every((t) => !t.inMonth),
     ).toBe(true);
+  });
+
+  it("names the meal a special serves instead of the menu's, which is what the bill charges", () => {
+    // 23 Nov: Fish fry is served in place of the menu's meal; the 27th is the menu's own.
+    expect(servedMeal(facts, data, log, me, day(23))).toEqual({ name: "Fish fry", special: true });
+    expect(servedMeal(facts, data, log, me, day(27))).toEqual({ name: "Veg", special: false });
   });
 
   it("lays two weeks from the Monday of the week, across the end of a month", () => {

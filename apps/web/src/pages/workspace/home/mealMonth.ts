@@ -19,6 +19,28 @@ import { type DaySlot, daySlots } from "./today.ts";
 
 type Facts = Parameters<typeof daySlots>[0] & Pick<BootstrapDto, "policy">;
 
+/**
+ * The meal a person is served on a day and whether it is the kitchen's own change: a special served instead of the
+ * menu's meal (the cook made Non Veg on a Veg day, and the bill charges Non Veg), or one they joined. The tile names
+ * this meal, never the menu's, so the board says what the bill charges for.
+ */
+export function servedMeal(
+  b: Facts,
+  data: ChoiceData | null,
+  entries: readonly LogEntryDto[],
+  person: Who,
+  date: IsoDate,
+): { name: string; special: boolean } {
+  const slot = ownSlots(b, date, entries, person.id).find((x) => x.mealId);
+  if (!slot?.mealId) return { name: "Meal", special: false };
+  const c = data ? plateChoices(data, person, date, slot.serviceId) : null;
+  const id = c?.special?.mealId ?? slot.mealId;
+  return {
+    name: b.catalogue.find((i) => i.id === id)?.name ?? "Meal",
+    special: Boolean(c?.special) || (c?.optIns.some((o) => o.joined) ?? false),
+  };
+}
+
 /** The services a person has something to do with on a day: served to them, skipped, or called off. */
 export const ownSlots = (
   b: Facts,
