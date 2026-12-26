@@ -152,7 +152,7 @@ describe("what a kitchen calls things", () => {
         willow,
         entry({ action: "Plate", serviceId: "lunch", itemId: "curd", qty: whole(3) }),
       ),
-    ).toBe("Change: Curd ×3 · Lunch");
+    ).toBe("Change: Curd\u00a0×3 · Lunch");
     expect(
       describeEntry(
         { ...willow, specials: [{ id: "s1", mealId: "thali" } as never] },

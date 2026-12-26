@@ -32,7 +32,7 @@ import type { PlateRule } from "../../../plates.ts";
 import { useWorkspace } from "../context.tsx";
 import { fullDay, relativeDay, shortDay } from "../today/days.ts";
 import { LoadError } from "../today/LoadError.tsx";
-import { byDay, entryTitle, lateShort, lateWords } from "./entries.ts";
+import { byDay, entryTitle, entryTitleParts, lateShort, lateWords } from "./entries.ts";
 import { INTENT_COPY, intentOfEntry } from "./intents.ts";
 import { LogDialog } from "./LogDialog.tsx";
 import { intentIcon } from "./LogMenu.tsx";
@@ -211,6 +211,7 @@ export function LogPage() {
             </h2>
             <ul className="divide-y rounded-xl border bg-card">
               {d.entries.map((e) => {
+                const parts = entryTitleParts(boot, e);
                 const title = entryTitle(boot, e);
                 const late = lateWords(e.lateByDays);
                 const Icon = intentIcon(intentOfEntry(e));
@@ -229,28 +230,38 @@ export function LogPage() {
                 return (
                   <li key={e.id} className="flex items-center gap-3 p-3">
                     <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1">
-                      {/* Every entry is two lines, its words at one edge: what it did, with one quiet mark at the
-                          right when it was logged late or is still to come; then who and why, cut short when long. */}
-                      <div className="flex items-baseline gap-3">
-                        <p className="min-w-0 flex-1 truncate font-medium">{title}</p>
-                        {late ? (
-                          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                            <ClockIcon aria-hidden="true" className="size-3.5 self-center" />
-                            <span className="sr-only">{late}</span>
-                            <span aria-hidden="true">{lateShort(e.lateByDays)}</span>
-                          </span>
-                        ) : e.date > boot.today ? (
-                          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                            <CircleDashedIcon aria-hidden="true" className="size-3.5 self-center" />
-                            Upcoming
-                          </span>
+                    {/* Every entry is at least as tall as two lines: what it did (on two lines rather than cut, where
+                        a phone is narrow), then who and why, cut short when long; one
+                        with nothing more to say has its one line in the middle, beside its icon. One quiet mark, when
+                        it was logged late or is still to come, sits at the right on the row's middle, in line with the
+                        entry's menu. */}
+                    <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center">
+                      <p className="line-clamp-2 font-medium break-words">
+                        {parts.words}
+                        {parts.count ? (
+                          <>
+                            {"\u00a0"}
+                            <span className="font-normal text-muted-foreground">{parts.count}</span>
+                          </>
                         ) : null}
-                      </div>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {detail || <span aria-hidden="true">&nbsp;</span>}
+                        {parts.where}
                       </p>
+                      {detail ? (
+                        <p className="truncate text-sm text-muted-foreground">{detail}</p>
+                      ) : null}
                     </div>
+                    {late ? (
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                        <ClockIcon aria-hidden="true" className="size-3.5" />
+                        <span className="sr-only">{late}</span>
+                        <span aria-hidden="true">{lateShort(e.lateByDays)}</span>
+                      </span>
+                    ) : e.date > boot.today ? (
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                        <CircleDashedIcon aria-hidden="true" className="size-3.5" />
+                        Upcoming
+                      </span>
+                    ) : null}
                     {may(e) ? (
                       <DropdownMenu>
                         <DropdownMenuTrigger

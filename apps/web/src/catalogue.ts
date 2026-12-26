@@ -124,20 +124,33 @@ export function describeEntry(w: Words, e: LogEntryDto): string {
 }
 
 /**
- * What a change to one slot of a plate does, in a few words: "Curry for Egg curry", "Rice: none", "Roti ×5", "Curry for Egg
- * curry, 2". The slot is the dish on the plate; a swap names what replaces it; a portion says how much.
+ * What a change to one slot of a plate does, in a few words, with the count of a dish apart so a screen may set it
+ * quieter: "Curry for Egg curry", "Rice: none", "Roti" and "×5", "Curry for Egg curry, 2". The slot is the dish on the
+ * plate; a swap names what replaces it; a portion says how much.
  */
-export function plateChangeWords(
+export function plateChangeParts(
   w: Words,
   c: { itemId: string | null; swapTo: string | null; qty: number | null },
-): string {
+): { words: string; count: string | null } {
   const slot = itemName(w, c.itemId);
   const swapped = c.swapTo !== null && c.swapTo !== c.itemId;
   const left = swapped ? `${slot} for ${itemName(w, c.swapTo)}` : slot;
-  if (c.qty === null) return swapped ? left : `${slot}, as on the menu`;
-  if (c.qty === 0) return `${left}: none`;
-  return swapped ? `${left}, ${formatQty(c.qty)}` : `${slot} ×${formatQty(c.qty)}`;
+  if (c.qty === null) return { words: swapped ? left : `${slot}, as on the menu`, count: null };
+  if (c.qty === 0) return { words: `${left}: none`, count: null };
+  return swapped
+    ? { words: `${left}, ${formatQty(c.qty)}`, count: null }
+    : { words: slot, count: `×${formatQty(c.qty)}` };
 }
+
+/** Words and a count as one line. The count keeps to its dish when the line wraps: a non-breaking space. */
+export const withCount = (p: { words: string; count: string | null }): string =>
+  p.count === null ? p.words : `${p.words}\u00a0${p.count}`;
+
+/** The same change as one line: "Roti ×5". */
+export const plateChangeWords = (
+  w: Words,
+  c: { itemId: string | null; swapTo: string | null; qty: number | null },
+): string => withCount(plateChangeParts(w, c));
 
 /** Whether a name is already taken by an item of this kind, live or retired, and which: the match ignores case and spacing. */
 export function sameName(
