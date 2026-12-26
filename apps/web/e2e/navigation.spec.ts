@@ -94,7 +94,8 @@ test.describe("moving between screens", () => {
       await page.getByRole("button", { name: /Owner/ }).click();
       await page.getByRole("menuitemradio", { name: "Cook" }).click();
     }
-    await expect(page).toHaveURL(/\/today/);
+    // From Home, a cook lands on their own Home.
+    await expect(page).toHaveURL(new RegExp(`/w/${slug}\\?as=supplier$`));
     await expect(page.getByText("Now viewing as Cook")).toBeVisible();
     await expect(
       page

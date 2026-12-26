@@ -57,7 +57,7 @@ export function WorkspaceRoutes() {
   return (
     <Switch>
       <Route path={base}>
-        {role === "supplier" ? <Redirect to={homeOf(base, role)} replace /> : <VIEW.home />}
+        <VIEW.home />
       </Route>
       {mine.map((s) => {
         if (s.key === "home") return null;

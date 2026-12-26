@@ -48,9 +48,7 @@ export function useShellNav() {
   const priced = Boolean(ws.boot.rateCard);
   const nav = useMemo(() => navFor(ws.role, ws.money, priced), [ws.role, ws.money, priced]);
   const at = whereIs(ws.base, location);
-  const activeKey = (s: Section) =>
-    isHere(ws.base, s, location) ||
-    (ws.role === "supplier" && s.key === "today" && at?.section.key === "home");
+  const activeKey = (s: Section) => isHere(ws.base, s, location);
   /** The record named at the end of the address, such as a person's name. */
   const record = at?.rest
     ? (ws.boot.people.find((p) => p.id === at.rest?.split("/")[0])?.name ?? null)

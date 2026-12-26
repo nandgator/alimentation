@@ -138,8 +138,9 @@ const NAV: Record<Role, { side: SectionKey[]; bar: SectionKey[] }> = {
     bar: ["home", "today", "payments", "people"],
   },
   supplier: {
-    side: ["today", "meals", "payments", "history"],
-    bar: ["today", "meals", "payments", "history"],
+    side: ["home", "today", "meals", "payments", "history"],
+    // Five in the bar, the room the admin's four and More take: so the cook has no More.
+    bar: ["home", "today", "meals", "payments", "history"],
   },
   consumer: {
     side: ["home", "meals", "payments", "history"],
@@ -190,9 +191,8 @@ export const labelFor = (section: Section, role: Role): string =>
 export const titleFor = (section: Section, role: Role): string =>
   section.key === "meals" && role === "consumer" ? "My meals" : labelFor(section, role);
 
-/** The address a role starts at: a cook starts at Today. */
-export const homeOf = (base: string, role: Role): string =>
-  role === "supplier" ? `${base}/today` : base;
+/** The address a role starts at: every role has a Home of its own. */
+export const homeOf = (base: string, _role: Role): string => base;
 
 export const hrefOf = (base: string, section: Section) => `${base}${section.path}`;
 

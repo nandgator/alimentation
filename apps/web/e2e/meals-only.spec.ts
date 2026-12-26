@@ -44,7 +44,7 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
   const slug = `meals-${info.project.name}-${Date.now().toString(36)}`;
   const w = `/api/w/${slug}`;
   await signIn(page, `meals-${slug}@example.org`, "Owner");
-  await makeKitchen(page, slug, "Plain Mess", { moneyEnabled: false });
+  await makeKitchen(page, slug, "Plain Mess", { moneyEnabled: false, alsoSupplier: true });
   let seeded: Seeded | undefined;
 
   await test.step("a new kitchen's Home is a checklist of three steps, with no prices among them", async () => {
@@ -144,6 +144,23 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
     for (const word of [/leave day is charged/i, /monthly fee/i])
       await expect(page.getByText(word)).toHaveCount(0);
     await shot(page, info, "m3-rules");
+  });
+
+  await test.step("the cook's screens open with nothing about money, and the cook's Home counts the days ahead", async () => {
+    for (const path of ["", "/today", "/meals", "/history"]) {
+      await page.goto(`/w/${slug}${path}?as=supplier`);
+      await expect(page.getByRole("heading", { level: 1 }).first(), path).toBeVisible();
+      await expect(page.locator("main"), path).not.toContainText("₹");
+    }
+    await page.goto(`/w/${slug}?as=supplier`);
+    const stats = page.getByRole("region", { name: "Today and this month" });
+    for (const label of ["Eating today", "Meals this month", "Skipped days"])
+      await expect(stats.getByText(label, { exact: true })).toBeVisible();
+    for (const gone of [/Earned/, /Payments to confirm/])
+      await expect(page.getByText(gone)).toHaveCount(0);
+    await expect(page.getByTestId("week-chart")).toBeVisible();
+    await expectAccessible(page, "cook's home without money");
+    await shot(page, info, "m5-cook-home");
   });
 });
 

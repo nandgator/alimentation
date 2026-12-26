@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   denial,
-  homeOf,
   hrefOf,
   isHere,
   labelFor,
@@ -48,10 +47,10 @@ describe("the screens of a kitchen", () => {
     });
   });
 
-  it("gives the cook and the consumer their own four, and no More", () => {
+  it("gives the cook and the consumer their own screens, all in the bar, and no More", () => {
     expect(names("supplier")).toEqual({
-      side: ["Today", "Meals", "Payments", "History"],
-      bar: ["Today", "Meals", "Payments", "History"],
+      side: ["Home", "Today", "Meals", "Payments", "History"],
+      bar: ["Home", "Today", "Meals", "Payments", "History"],
       more: [],
     });
     expect(names("consumer")).toEqual({
@@ -69,12 +68,6 @@ describe("the screens of a kitchen", () => {
     expect(labelFor(payments!, "supplier")).toBe("Payments");
     expect(titleFor(meals!, "consumer")).toBe("My meals");
     expect(titleFor(meals!, "supplier")).toBe("Meals");
-  });
-
-  it("starts a cook at Today and everyone else at the kitchen's own address", () => {
-    expect(homeOf("/w/k", "supplier")).toBe("/w/k/today");
-    expect(homeOf("/w/k", "admin")).toBe("/w/k");
-    expect(homeOf("/w/k", "consumer")).toBe("/w/k");
   });
 
   it("does not offer History to the admin, who has the audit trail under Books", () => {
@@ -101,7 +94,7 @@ describe("the screens of a kitchen", () => {
       bar: ["Home", "Today", "People"],
       more: ["Setup", "Books"],
     });
-    expect(names("supplier", false).side).toEqual(["Today", "Meals", "History"]);
+    expect(names("supplier", false).side).toEqual(["Home", "Today", "Meals", "History"]);
     expect(names("consumer", false).side).toEqual(["Home", "Meals", "History"]);
     expect(tabsFor("setup", false).map((t) => t.label)).toEqual([
       "What you serve",
@@ -199,21 +192,21 @@ describe("switchTarget", () => {
   });
   it("goes to the new role's home when it has no such screen", () => {
     expect(switchTarget(base, `${base}/people/p1`, "as=admin", "supplier", true, true)).toBe(
-      `${base}/today?as=supplier`,
+      `${base}?as=supplier`,
     );
     expect(switchTarget(base, `${base}/setup/menu`, "", "consumer", true, true)).toBe(
       `${base}?as=consumer`,
     );
   });
-  it("goes home from Home, whose address differs by role", () => {
+  it("goes to the new role's own Home from Home", () => {
     expect(switchTarget(base, base, "as=admin", "supplier", true, true)).toBe(
-      `${base}/today?as=supplier`,
+      `${base}?as=supplier`,
     );
     expect(switchTarget(base, base, "", "consumer", true, true)).toBe(`${base}?as=consumer`);
   });
   it("goes home from a screen this kitchen does not have", () => {
     expect(switchTarget(base, `${base}/payments`, "", "supplier", false, true)).toBe(
-      `${base}/today?as=supplier`,
+      `${base}?as=supplier`,
     );
   });
 });
