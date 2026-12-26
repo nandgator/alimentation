@@ -4,6 +4,8 @@ import { must as defined } from "@alimentation/core";
 //   APP_URL=https://alimentation.example.workers.dev \
 //   SESSION_SECRETS=... CONTROL_DATABASE_URL=... \
 //   NEON_API_KEY=...            (optional: also checks Neon agrees the project is gone) \
+//   SMOKE_EMAIL=...             (optional: the address to sign in as; on a dedicated instance, where only
+//                                operators make kitchens, one listed in OPERATOR_EMAILS for the run) \
 //   bunx tsx scripts/smoke-live.mts
 //
 // It makes its own test account in the control database and signs a short session for it, so no
@@ -25,7 +27,7 @@ const origin = new URL(base).origin;
 const secure = origin.startsWith("https://");
 const stamp = Date.now().toString(36);
 const slug = `smoke-${stamp}`;
-const email = `smoke-${stamp}@example.invalid`;
+const email = process.env.SMOKE_EMAIL?.trim().toLowerCase() || `smoke-${stamp}@example.invalid`;
 
 const timings: Record<string, number[]> = {};
 const timed = async <T,>(name: string, fn: () => Promise<T>): Promise<T> => {
@@ -132,7 +134,7 @@ try {
     await call("POST", `${w}/menus`, {
       effectiveFrom: day,
       days: { [service]: { 1: meal, 2: meal, 3: other, 4: meal, 5: other } },
-      offered: { [service]: [meal, other, addOn] },
+      extras: { [service]: [addOn] },
       note: null,
     }),
     201,
@@ -153,7 +155,7 @@ try {
     "rate card",
   );
   must(
-    await call("POST", `${w}/people`, { name: "Smoke Eater", role: "consumer", activeFrom: day }),
+    await call("POST", `${w}/people`, { name: "Smoke Eater", roles: ["consumer"], activeFrom: day }),
     201,
     "add a person",
   );
