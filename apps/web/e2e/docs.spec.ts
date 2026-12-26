@@ -75,7 +75,7 @@ test.describe("the documentation sites", () => {
 
     await page.goto("/docs/design/components/");
     await expect(page.getByRole("button", { name: "Retire Curd" })).toBeVisible();
-    for (const word of ["Paid", "Owed", "Overdue", "Pending", "Disputed"])
+    for (const word of ["Paid", "Still to pay", "Overdue", "Pending", "Not received"])
       await expect(page.getByText(word, { exact: true }).first()).toBeVisible();
     const height = await page
       .getByRole("button", { name: "Save the rates" })

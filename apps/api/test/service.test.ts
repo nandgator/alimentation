@@ -97,6 +97,8 @@ describe("the spec, end to end: database, row-level security, encryption and eng
     const boot = await fx.svc.bootstrap(janvi, ["consumer"]);
     expect(boot.people.map((p) => p.name)).toEqual(["Janvi"]);
     expect(boot.people[0]!.contact).toBeNull();
+    // The cook is named, so a member is told who confirms a payment; nothing else of anyone comes with it.
+    expect(boot.cooks).toEqual(["Owner"]);
     expect(await fx.svc.listSettlements(janvi)).toEqual([]);
     expect((await thrown(fx.svc.audit(janvi))).status).toBe(403);
     expect(
@@ -667,12 +669,12 @@ describe("seeing what has been done to you, and when it was done", () => {
       true,
     );
     expect(text).toContain("The admin removed your Extra Chapati ×2 entry for 21-Oct-2026.");
-    expect(text).toContain("You claimed ₹500 for Oct-26 (UPI).");
-    expect(text).toContain("The admin withdrew your claim of ₹500 for Oct-26.");
+    expect(text).toContain("You said you paid ₹500 for Oct-26 (UPI).");
+    expect(text).toContain("The admin took back your payment of ₹500 for Oct-26.");
     expect(text.some((t) => t.includes("days after the day itself"))).toBe(true);
     // Newest first.
-    expect(text.indexOf("The admin withdrew your claim of ₹500 for Oct-26.")).toBeLessThan(
-      text.indexOf("You claimed ₹500 for Oct-26 (UPI)."),
+    expect(text.indexOf("The admin took back your payment of ₹500 for Oct-26.")).toBeLessThan(
+      text.indexOf("You said you paid ₹500 for Oct-26 (UPI)."),
     );
   });
 
@@ -696,9 +698,9 @@ describe("seeing what has been done to you, and when it was done", () => {
     await fx.svc.decide(fx.supplier, id, "Confirmed", null);
     await fx.svc.reverse(fx.admin, id, "Counted twice");
     const text = await words(sana);
-    expect(text).toContain("The cook confirmed your claim of ₹250 for Oct-26.");
+    expect(text).toContain("The cook confirmed your payment of ₹250 for Oct-26.");
     expect(text).toContain(
-      "The admin reversed the decision on your claim of ₹250 for Oct-26. It no longer counts.",
+      "The admin took back the decision on your payment of ₹250 for Oct-26. It no longer counts.",
     );
   });
 

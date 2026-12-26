@@ -141,6 +141,7 @@ describe("a head office over several kitchens", () => {
         billed: h.billed,
         paid: h.paid,
         owed: h.owed,
+        claimed: h.claimed,
         toConfirm: h.toConfirm,
         setup: own.setup.length,
       });
@@ -170,6 +171,7 @@ describe("a head office over several kitchens", () => {
       expect(Object.keys(k).sort()).toEqual(["name", "slug", "state", "totals", "unavailable"]);
       expect(Object.keys(k.totals!).sort()).toEqual([
         "billed",
+        "claimed",
         "consumers",
         "currency",
         "meals",

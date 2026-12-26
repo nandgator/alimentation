@@ -115,6 +115,11 @@ export interface BootstrapDto {
   rateCard?: RateCard | null;
   holidays: Holiday[];
   people: PersonDto[];
+  /**
+   * The names of the kitchen's cooks, for everyone: a member pays the cook and is told who confirms a payment, even
+   * though `people` shows a member only themselves. Names only. Missing from a server older than it.
+   */
+  cooks?: string[];
   /** Money statements, or counts only for a kitchen without money. */
   statements: (StatementDto | MealStatementDto)[];
   /** What is not set up yet, such as a menu or prices. */
@@ -144,6 +149,11 @@ export type KitchenTotals = KitchenCounts &
         paid: Paise;
         /** What is owed to the kitchen: see `headline`. */
         owed: Paise;
+        /**
+         * The part of `owed` people say they have paid, waiting for the cook to confirm. Missing from a server
+         * older than it, where it counts as nothing.
+         */
+        claimed?: Paise;
         /** Claims of payment waiting to be confirmed. */
         toConfirm: number;
       }

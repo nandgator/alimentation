@@ -175,33 +175,33 @@ describe("the trail in words", () => {
       method: "UPI",
     };
     expect(describeAudit(row({ table: "claim", after: claim }), me)).toBe(
-      "You claimed ₹1,000 for Oct-26 (UPI).",
+      "You said you paid ₹1,000 for Oct-26 (UPI).",
     );
     expect(describeAudit(row({ table: "claim", actor: "admin", after: claim }), me)).toBe(
-      "The admin filed a claim of ₹1,000 for you, for Oct-26 (UPI).",
+      "The admin recorded a payment of ₹1,000 from you, for Oct-26 (UPI).",
     );
     expect(
       describeAudit(row({ table: "claim", actor: "admin", action: "DELETE", before: claim }), me),
-    ).toBe("The admin withdrew your claim of ₹1,000 for Oct-26.");
+    ).toBe("The admin took back your payment of ₹1,000 for Oct-26.");
     const decided = (decision: string) =>
       row({ table: "claim_decision", rowId: "c1", actor: "maple", after: { decision } });
     expect(describeAudit(decided("Confirmed"), me)).toBe(
-      "The cook confirmed your claim of ₹1,000 for Oct-26.",
+      "The cook confirmed your payment of ₹1,000 for Oct-26.",
     );
     expect(describeAudit(decided("Disputed"), me)).toBe(
-      "The cook disputed your claim of ₹1,000 for Oct-26.",
+      "The cook marked your payment of ₹1,000 for Oct-26 as not received.",
     );
     expect(
       describeAudit(row({ table: "claim_reversal", rowId: "c1", actor: "admin", after: {} }), me),
     ).toBe(
-      "The admin reversed the decision on your claim of ₹1,000 for Oct-26. It no longer counts.",
+      "The admin took back the decision on your payment of ₹1,000 for Oct-26. It no longer counts.",
     );
     expect(
       describeAudit(
         row({ table: "claim_decision", rowId: "gone", after: { decision: "Confirmed" } }),
         me,
       ),
-    ).toBe("You confirmed a claim.");
+    ).toBe("You confirmed a payment.");
   });
 
   it("words a settlement and a month close, including one made by the kitchen’s own rules", () => {
@@ -215,10 +215,10 @@ describe("the trail in words", () => {
       "The admin recorded a payment of ₹500 on your Oct-26 bill.",
     );
     expect(describeAudit(settle("Query", null), me)).toBe(
-      "The admin raised a query on your Oct-26 bill.",
+      "The admin raised a question about your Oct-26 bill.",
     );
     expect(describeAudit(settle("Query Resolved", null), me)).toBe(
-      "The admin resolved the query on your Oct-26 bill.",
+      "The admin answered the question about your Oct-26 bill.",
     );
     const close = { consumer_id: "janvi", for_month: "2026-10-01", billed: 326_000 };
     expect(describeAudit(row({ table: "month_close", actor: "admin", after: close }), me)).toBe(
@@ -513,10 +513,10 @@ describe("the trail in words", () => {
       locale: { currency: { code: "USD", symbol: "$", minorDigits: 2 }, language: "en-US" },
     };
     expect(describeAudit(row({ table: "claim", after: claim }), us)).toBe(
-      "You claimed $1,234,567 for Oct-26 (Cash).",
+      "You said you paid $1,234,567 for Oct-26 (Cash).",
     );
     expect(describeAudit(row({ table: "claim", after: claim }), me)).toBe(
-      "You claimed ₹12,34,567 for Oct-26 (Cash).",
+      "You said you paid ₹12,34,567 for Oct-26 (Cash).",
     );
   });
 

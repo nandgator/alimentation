@@ -76,10 +76,12 @@ function Totals({ kitchens }: { kitchens: OrganisationKitchenDto[] }) {
             <StatCard label="Paid">
               <Money paise={sum.money.paid} currency={sum.money.currency} />
             </StatCard>
-            <StatCard label="Owed">
-              <Money paise={sum.money.owed} currency={sum.money.currency} />
+            <StatCard label="Still to pay">
+              <Money paise={sum.money.owed - sum.money.claimed} currency={sum.money.currency} />
             </StatCard>
-            <StatCard label="To confirm">{sum.money.toConfirm || "-"}</StatCard>
+            <StatCard label="Claimed, to confirm">
+              <Money paise={sum.money.claimed} currency={sum.money.currency} />
+            </StatCard>
           </>
         ) : null}
         <StatCard label="People fed">{sum.consumers}</StatCard>
@@ -112,6 +114,12 @@ function Totals({ kitchens }: { kitchens: OrganisationKitchenDto[] }) {
 const moneyOf = (k: OrganisationKitchenDto) => {
   const t = k.totals;
   return t?.moneyEnabled ? t : null;
+};
+
+/** What a kitchen's people still have to pay: owed, less what they say they paid and the cook has not confirmed. */
+const stillOf = (k: OrganisationKitchenDto) => {
+  const m = moneyOf(k);
+  return m ? m.owed - (m.claimed ?? 0) : undefined;
 };
 
 function KitchensTable({ data, onChange }: { data: OrganisationDto; onChange: () => void }) {
@@ -203,12 +211,12 @@ function KitchensTable({ data, onChange }: { data: OrganisationDto; onChange: ()
                 },
                 {
                   id: "owed",
-                  header: "Owed",
+                  header: "Still to pay",
                   align: "end" as const,
-                  sort: (k: OrganisationKitchenDto) => moneyOf(k)?.owed,
+                  sort: (k: OrganisationKitchenDto) => stillOf(k),
                   cell: (k: OrganisationKitchenDto) =>
                     moneyOf(k) ? (
-                      <Money paise={moneyOf(k)?.owed ?? 0} currency={moneyOf(k)?.currency} />
+                      <Money paise={stillOf(k) ?? 0} currency={moneyOf(k)?.currency} />
                     ) : (
                       never
                     ),
@@ -231,9 +239,7 @@ function KitchensTable({ data, onChange }: { data: OrganisationDto; onChange: ()
                 ? WHY[k.unavailable]
                 : "",
           figure: (k) =>
-            moneyOf(k) ? (
-              <Money paise={moneyOf(k)?.owed ?? 0} currency={moneyOf(k)?.currency} />
-            ) : null,
+            moneyOf(k) ? <Money paise={stillOf(k) ?? 0} currency={moneyOf(k)?.currency} /> : null,
         }}
         rowLabel={(k) => k.name}
         rowActions={(k) => (
@@ -531,7 +537,7 @@ export function Organisation() {
             </Button>
             <PageHeader
               title={org.data?.organisation.name ?? "Organisation"}
-              description="Each kitchen's totals for its month: how many people, how many meals, what was billed, paid and is owed. Nothing here names anyone."
+              description="Each kitchen's totals for its month: how many people, how many meals, what was billed, paid and is still to pay. Nothing here names anyone."
             />
             <div className="flex flex-col gap-4">
               {org.error ? <LoadProblem error={org.error} onRetry={org.reload} /> : null}

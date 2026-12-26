@@ -72,17 +72,17 @@ function Figures({ f }: { f: KitchenFigures | "failed" | undefined }) {
       ) : isRunning(f.role) ? (
         h.owed > 0 ? (
           <span>
-            <Money paise={h.owed} currency={f.currency} /> unpaid
+            <Money paise={h.owed - h.claimed} currency={f.currency} /> still to pay
           </span>
         ) : (
-          <span>Nothing unpaid</span>
+          <span>Nothing to pay</span>
         )
       ) : h.owed > 0 ? (
         <span>
-          You owe <Money paise={h.owed} currency={f.currency} />
+          Still to pay <Money paise={h.owed - h.claimed} currency={f.currency} />
         </span>
       ) : (
-        <span>You owe nothing</span>
+        <span>Nothing to pay</span>
       )}
       {f.moneyEnabled && isRunning(f.role) && h.toConfirm > 0 ? (
         <StatusBadge status="pending" label={`${h.toConfirm} to confirm`} />
@@ -175,14 +175,17 @@ export function Places() {
               >
                 {totals.running.kitchens > 0 ? (
                   <>
-                    <StatCard label="Unpaid in your kitchens">
-                      <Money paise={totals.running.owed} currency={totals.currency} />
+                    <StatCard label="Still to pay in your kitchens">
+                      <Money
+                        paise={totals.running.owed - totals.running.claimed}
+                        currency={totals.currency}
+                      />
                     </StatCard>
                     <StatCard label="To confirm">{totals.running.toConfirm || "-"}</StatCard>
                   </>
                 ) : null}
                 {totals.owe.kitchens > 0 ? (
-                  <StatCard label="You owe">
+                  <StatCard label="You still have to pay">
                     <Money paise={totals.owe.amount} currency={totals.currency} />
                   </StatCard>
                 ) : null}

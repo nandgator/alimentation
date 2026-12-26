@@ -25,11 +25,39 @@ export const dayLong = date;
 export const dueOf = (s: Pick<StatementDto, "balance" | "earlierUnpaid">): number =>
   s.balance + s.earlierUnpaid;
 
-/** How a statement's status is drawn: an icon, a word and a tone, never colour alone (DAT-05). Null when there is nothing to say. */
+/**
+ * What a person has still to pay, and what they have paid ahead: what they owe over every month, less what they say
+ * they paid and the cook has not confirmed yet (it is owed still, but it is not theirs to act on).
+ */
+export function stillToPayOf(
+  s: Pick<StatementDto, "balance" | "earlierUnpaid" | "claimedPending" | "earlierClaimed">,
+): { still: number; ahead: number } {
+  const due = dueOf(s);
+  if (due <= 0) return { still: 0, ahead: -due };
+  return { still: due - Math.min(due, s.claimedPending + s.earlierClaimed), ahead: 0 };
+}
+
+/**
+ * Where a person's still to pay comes from: the month shown, and the months before it. The month's part is its bill
+ * less what was paid and claimed for it; the rest is from earlier months. Together they are `stillToPayOf().still`.
+ */
+export function stillToPaySplit(
+  s: Pick<StatementDto, "balance" | "earlierUnpaid" | "claimedPending" | "earlierClaimed">,
+): { month: number; earlier: number } {
+  const { still } = stillToPayOf(s);
+  const month = Math.min(still, Math.max(0, s.balance - s.claimedPending));
+  return { month, earlier: still - month };
+}
+
+/**
+ * How a statement's status is drawn: an icon, a word and a tone, never colour alone (DAT-05). Null when there is
+ * nothing to say. The words are the payment words (payWords.ts); `cook` names who confirms a payment.
+ */
 export function statusFor(
   s: Pick<StatementDto, "status" | "month" | "balance" | "earlierUnpaid"> &
     Partial<Pick<StatementDto, "unpriced">>,
   currentMonth: string,
+  cook = "the cook",
 ): { status: Status; label?: string } | null {
   // A month that needed a price it does not have is partial: say so before any figure is judged.
   if (s.unpriced && s.unpriced.length > 0)
@@ -39,15 +67,17 @@ export function statusFor(
       return { status: "paid" };
     case "DUE":
       // A month that is over and still unpaid is overdue; this month's bill is only owed.
-      return s.month < currentMonth ? { status: "overdue" } : { status: "owed" };
+      return s.month < currentMonth
+        ? { status: "overdue" }
+        : { status: "owed", label: "Still to pay" };
     case "PART_PAID":
       return { status: s.month < currentMonth ? "overdue" : "owed", label: "Part paid" };
     case "AWAITING_CONFIRMATION":
-      return { status: "pending", label: "Awaiting confirmation" };
+      return { status: "pending", label: `Waiting for ${cook}` };
     case "QUERY_OPEN":
-      return { status: "disputed", label: "Query open" };
+      return { status: "disputed", label: "Question open" };
     case "CHANGED_AFTER_CLOSE":
-      return { status: "disputed", label: "Changed after close" };
+      return { status: "disputed", label: "Changed after closing" };
     case "PROJECTED":
       return { status: "projected" };
     default:
@@ -99,11 +129,11 @@ export function rateOf(qty: number, amount: number): { paise: number; exact: boo
 
 const WORD: Record<Status, string> = {
   paid: "Paid",
-  owed: "Owed",
+  owed: "Still to pay",
   overdue: "Overdue",
   pending: "Pending",
   confirmed: "Confirmed",
-  disputed: "Disputed",
+  disputed: "Not received",
   projected: "Projected",
   active: "Active",
   invited: "Invited",

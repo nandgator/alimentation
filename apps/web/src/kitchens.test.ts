@@ -52,7 +52,7 @@ describe("the figures beside each kitchen", () => {
       moneyEnabled: true,
       currency: "INR",
       meals: 20,
-      headline: { billed: 600, paid: 300, owed: 300, toConfirm: 3, people: 2 },
+      headline: { billed: 600, paid: 300, owed: 300, claimed: 0, toConfirm: 3, people: 2 },
       setup: 1,
       fromDevice: false,
     });
@@ -108,6 +108,7 @@ describe("an organisation's kitchens added up", () => {
     billed: 3000,
     paid: 1000,
     owed: 2000,
+    claimed: 500,
     toConfirm: 1,
     setup: 0,
     ...over,
@@ -140,6 +141,7 @@ describe("an organisation's kitchens added up", () => {
           billed: 1000,
           paid: 1000,
           owed: 0,
+          claimed: undefined,
           toConfirm: 0,
           setup: 1,
         }),
@@ -153,7 +155,16 @@ describe("an organisation's kitchens added up", () => {
       meals: 290,
       setup: 1,
       mealsOnly: 0,
-      money: { currency: "INR", kitchens: 2, billed: 4000, paid: 2000, owed: 2000, toConfirm: 1 },
+      // The second kitchen's server is older and sends no `claimed`: it counts as nothing, not as a gap.
+      money: {
+        currency: "INR",
+        kitchens: 2,
+        billed: 4000,
+        paid: 2000,
+        owed: 2000,
+        claimed: 500,
+        toConfirm: 1,
+      },
     });
   });
 

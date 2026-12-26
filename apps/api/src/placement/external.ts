@@ -312,6 +312,7 @@ export const OUR_FUNCTIONS = [
   "grant_to_app",
   "keep_caps",
   "record_person_import",
+  "cook_names",
   "archive_row_month",
   "archive_delete_allowed",
   "refuse_archived",

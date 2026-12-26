@@ -790,6 +790,7 @@ describe("[P1] nothing in the schema is open to everyone by accident", () => {
         "bind_account",
         "close_blocks_admin",
         "cook_edits_plates",
+        "cook_names",
         "currency_in_use",
         "enrolled_on",
         "enrolment_locked",

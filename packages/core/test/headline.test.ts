@@ -12,7 +12,29 @@ const s = (personId: string, billed: number, paid: number, earlierUnpaid = 0) =>
 describe("a kitchen in four numbers", () => {
   it("adds up the bill, the payments and what is owed, and counts the people", () => {
     const h = headline([s("a", 300000, 100000), s("b", 200000, 200000), s("c", 50000, 0)], 2);
-    expect(h).toEqual({ billed: 550000, paid: 300000, owed: 250000, toConfirm: 2, people: 3 });
+    expect(h).toEqual({
+      billed: 550000,
+      paid: 300000,
+      owed: 250000,
+      claimed: 0,
+      toConfirm: 2,
+      people: 3,
+    });
+  });
+
+  it("keeps what people say they paid apart within what is owed, never more than they owe", () => {
+    // a owes 1,000 and says they paid 600 of it (400 this month, 200 earlier); b owes 300 and says they paid 500.
+    const h = headline(
+      [
+        { ...s("a", 80000, 0, 20000), claimedPending: 40000, earlierClaimed: 20000 },
+        { ...s("b", 30000, 0), claimedPending: 50000, earlierClaimed: 0 },
+      ],
+      2,
+    );
+    expect(h.owed).toBe(130000);
+    expect(h.claimed).toBe(90000);
+    // What nobody has said they paid: a's 400.
+    expect(h.owed - h.claimed).toBe(40000);
   });
 
   it("counts earlier months that are still unpaid as owed", () => {
@@ -32,7 +54,14 @@ describe("a kitchen in four numbers", () => {
   });
 
   it("is zero for a kitchen with nobody in it, and counts a person once however many months", () => {
-    expect(headline([], 0)).toEqual({ billed: 0, paid: 0, owed: 0, toConfirm: 0, people: 0 });
+    expect(headline([], 0)).toEqual({
+      billed: 0,
+      paid: 0,
+      owed: 0,
+      claimed: 0,
+      toConfirm: 0,
+      people: 0,
+    });
     expect(headline([s("a", 1, 0), s("a", 2, 0)], 0).people).toBe(1);
   });
 
@@ -44,11 +73,19 @@ describe("a kitchen in four numbers", () => {
       billed: 300,
       paid: 40,
       owed: 260,
+      claimed: 0,
       toConfirm: 4,
       people: 2,
     });
     expect([a, b]).toEqual(frozen);
-    expect(addHeadlines([])).toEqual({ billed: 0, paid: 0, owed: 0, toConfirm: 0, people: 0 });
+    expect(addHeadlines([])).toEqual({
+      billed: 0,
+      paid: 0,
+      owed: 0,
+      claimed: 0,
+      toConfirm: 0,
+      people: 0,
+    });
   });
 });
 

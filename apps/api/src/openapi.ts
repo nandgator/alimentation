@@ -1101,7 +1101,7 @@ export const OPERATIONS: Operation[] = [
     summary: "The organisation and its kitchens’ totals",
     who: "The organisation’s head office",
     description:
-      "Each kitchen’s totals for its current month: `consumers`, `meals`, `billed`, `paid`, `owed`, `toConfirm` and `setup`. No name, contact, note or ledger line is in the answer, and none is read to the caller. Reading a kitchen counts as a request to it. A kitchen that has moved, used its requests for the day or could not be read has `totals: null` and says why in `unavailable`. Anyone else gets 404.",
+      "Each kitchen’s totals for its current month: `consumers`, `meals`, `billed`, `paid`, `owed`, `claimed`, `toConfirm` and `setup`. No name, contact, note or ledger line is in the answer, and none is read to the caller. Reading a kitchen counts as a request to it. A kitchen that has moved, used its requests for the day or could not be read has `totals: null` and says why in `unavailable`. Anyone else gets 404.",
     params: { id: "The organisation’s id (a UUID)." },
     ok: {
       status: 200,
@@ -1139,6 +1139,11 @@ export const OPERATIONS: Operation[] = [
                       type: "integer",
                       description:
                         "In minor units of `currency`. What people owe; one person’s credit does not cancel another’s debt.",
+                    },
+                    claimed: {
+                      type: "integer",
+                      description:
+                        "In minor units of `currency`. The part of `owed` people say they have paid, waiting for the cook to confirm.",
                     },
                     toConfirm: { type: "integer" },
                   },

@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { currencyCode, minorText, money, monthLong, toMinor } from "@/format";
 import { useWorkspace } from "../context.tsx";
 import { dueOf, leftToPay, rememberedMethod, rememberMethod } from "./claims.ts";
+import { cookName } from "./payWords.ts";
 
 const REF_MAX = 300;
 
@@ -108,13 +109,13 @@ export function PayDialog({
       title={forSelf ? "I paid" : "Record a payment"}
       description={
         forSelf
-          ? `${projected ? "The amount is your projected bill to the end of the month: change it to what you paid. " : ""}It shows as pending until ${ws.boot.roles.includes("supplier") ? "you confirm it as the cook" : "the cook confirms it"}.`
+          ? `${projected ? "The amount is your projected bill to the end of the month: change it to what you paid. " : ""}It counts as paid once ${ws.boot.roles.includes("supplier") ? "you confirm it as the cook" : `${cookName(ws.boot)} confirms it`}.`
           : ws.boot.roles.includes("supplier")
-            ? "It is pending until you confirm it as the cook."
-            : "It is pending until the cook confirms it."
+            ? "It counts as paid once you confirm it as the cook."
+            : `It counts as paid once ${cookName(ws.boot)} confirms it.`
       }
       formId="pay-form"
-      submitLabel={forSelf ? "Send claim" : "Record payment"}
+      submitLabel={forSelf ? "Send" : "Record payment"}
       busyLabel="Sending…"
       submitting={form.formState.isSubmitting}
       dirty={form.formState.isDirty}

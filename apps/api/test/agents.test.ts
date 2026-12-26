@@ -301,10 +301,10 @@ describe("what an agent does is on the record", () => {
     const [mine, theirs, theClaim] = [
       events.find((t: string) => t.includes("29-Oct")),
       events.find((t: string) => t.includes("28-Oct")),
-      events.find((t: string) => /claimed/.test(t) && t.includes("Lunch bot")),
+      events.find((t: string) => /said you paid/.test(t) && t.includes("Lunch bot")),
     ];
     expect(theirs).toMatch(/^You, through the agent “Lunch bot”, logged Leave on 28-Oct-2026/);
-    expect(theClaim).toMatch(/^You, through the agent “Lunch bot”, claimed/);
+    expect(theClaim).toMatch(/^You, through the agent “Lunch bot”, said you paid/);
     expect(mine).toMatch(/^You logged Leave on 29-Oct-2026/);
     expect(mine).not.toContain("agent");
     // Someone it was not about is not told.

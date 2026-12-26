@@ -50,8 +50,8 @@ carries text; the plain one is for an edge or an icon, and the `-soft` one is th
 
 <div class="swatches">
 <div class="swatch sw-success"><i></i><b>--success</b><span>Paid, confirmed. With --success-soft and --success-foreground.</span></div>
-<div class="swatch sw-warning"><i></i><b>--warning</b><span>Owed, waiting, nearly full. With --warning-soft and --warning-foreground.</span></div>
-<div class="swatch sw-destructive"><i></i><b>--destructive</b><span>Overdue, disputed, refused, cannot be undone. Text on it is --destructive-foreground. A solid destructive button uses --destructive-solid, a little darker in the dark theme, with white text.</span></div>
+<div class="swatch sw-warning"><i></i><b>--warning</b><span>Still to pay, waiting, nearly full. With --warning-soft and --warning-foreground.</span></div>
+<div class="swatch sw-destructive"><i></i><b>--destructive</b><span>Overdue, not received, refused, cannot be undone. Text on it is --destructive-foreground. A solid destructive button uses --destructive-solid, a little darker in the dark theme, with white text.</span></div>
 <div class="swatch sw-info"><i></i><b>--info</b><span>Neutral news. With --info-soft and --info-foreground.</span></div>
 </div>
 
@@ -82,9 +82,9 @@ tokens, mixed toward the board's ink so that each reads at 4.5:1 and more.
 
 ### Rules for colour
 
-1. **Status is shown three ways**: an icon, a word and a colour. Paid is green with a check. Owed is
+1. **Status is shown three ways**: an icon, a word and a colour. Paid is green with a check. Still to pay is
    amber with a clock. Overdue is red with an alert icon and bold text. Pending is neutral with a
-   dot-circle icon. Disputed is red with a message icon.
+   dot-circle icon. Not received is red with a message icon.
 2. **No status or brand element is a filled circle, square or triangle** on or beside a meal row.
    Those shapes are the FSSAI vegetarian and non-vegetarian marks.
 3. **Saffron is never text, a status or a button fill.**

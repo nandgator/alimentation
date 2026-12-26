@@ -37,12 +37,13 @@ import {
 } from "./claims.ts";
 import { DecideDialog, type DecideMode } from "./DecideDialog.tsx";
 import { PayDialog } from "./PayDialog.tsx";
+import { cookName, PAY } from "./payWords.ts";
 
 /** What an empty tab says: each one its own sentence. */
 const EMPTY_NOTE: Record<TabValue, string> = {
   "to-confirm": "Every payment has been looked at.",
   confirmed: "Payments you confirm are listed here.",
-  disputed: "Payments you dispute are listed here.",
+  disputed: "Payments you mark Not received are listed here.",
   all: "Payments appear here once someone says they paid.",
 };
 
@@ -118,7 +119,7 @@ function PaymentsScreen() {
   const undoDecision = async (id: string) => {
     try {
       await takeBackDecision(ws.api, id);
-      toast.success("Taken back. The claim shows as Reversed.");
+      toast.success("Taken back.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not undo that.");
     }
@@ -176,18 +177,18 @@ function PaymentsScreen() {
         onOpenChange={(o) => {
           if (!o) setWithdrawing(null);
         }}
-        title="Withdraw this claim?"
+        title="Take back what you said you paid?"
         description={
           withdrawing
-            ? `${ws.nameOf(withdrawing.consumerId)}'s ${monthLong(withdrawing.forMonth)} claim of ${money(withdrawing.amount)} is removed. It was never confirmed, so no bill changes.`
+            ? `${ws.nameOf(withdrawing.consumerId)}'s ${monthLong(withdrawing.forMonth)} payment of ${money(withdrawing.amount)} is removed. It was never confirmed, so no bill changes.`
             : undefined
         }
-        confirmLabel="Withdraw"
+        confirmLabel="Take back"
         cancelLabel="Keep it"
         onConfirm={async () => {
           if (!withdrawing) return;
           await api.del(`${ws.api}/claims/${withdrawing.id}`);
-          toast.success("Claim withdrawn.");
+          toast.success("Taken back.");
           setWithdrawing(null);
           refresh();
         }}
@@ -203,7 +204,7 @@ function PaymentsScreen() {
       <>
         <PageHeader
           title="Pay"
-          description="What you owe, and the payments you have told the cook about. You pay the cook directly; the app only keeps the record."
+          description={`What you still have to pay, and the payments you told ${cookName(ws.boot)} about. You pay ${cookName(ws.boot)} directly; the app only keeps the record.`}
           actions={
             canPay && !covered ? (
               <PrimaryAction onClick={() => setPaying(true)}>I paid</PrimaryAction>
@@ -214,13 +215,10 @@ function PaymentsScreen() {
         <Card className="mb-6">
           <CardContent className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
+              {/* The heading says what is owed; a badge only for what it does not say: who it waits for. */}
               {covered ? (
-                <StatusBadge status="pending" label="Waiting for the cook" />
-              ) : due > 0 ? (
-                <StatusBadge status="owed" />
-              ) : (
-                <StatusBadge status="paid" />
-              )}
+                <StatusBadge status="pending" label={PAY.waitingFor(cookName(ws.boot))} />
+              ) : null}
               {due > 0 && owing?.projected ? <StatusBadge status="projected" /> : null}
               <span className="text-sm text-muted-foreground">
                 {monthLong(ws.boot.currentMonth)} and earlier
@@ -229,23 +227,29 @@ function PaymentsScreen() {
             <p className="text-3xl font-[650] tabular-nums">
               {covered && owing ? (
                 <>
-                  Waiting for the cook to confirm <Money paise={owing.claimed} />
+                  You said you paid <Money paise={owing.claimed} />
                 </>
               ) : due > 0 ? (
                 <>
-                  {owing?.projected ? "Projected: you owe " : "You owe "}
-                  <Money paise={due} />
+                  {PAY.stillToPay} <Money paise={due} />
                 </>
               ) : due < 0 ? (
-                <Money paise={-due} credit />
+                <>
+                  {PAY.paidAhead} <Money paise={-due} />
+                </>
               ) : (
                 "You're all paid up"
               )}
             </p>
+            {covered ? (
+              <p className="text-sm text-muted-foreground">
+                {PAY.waitingFor(cookName(ws.boot))} to confirm it.
+              </p>
+            ) : null}
             {owing && owing.claimed > 0 && !covered ? (
               <p className="text-sm text-muted-foreground">
-                You have also said you paid <Money paise={owing.claimed} />, waiting for the cook to
-                confirm.
+                You also said you paid <Money paise={owing.claimed} />, waiting for{" "}
+                {cookName(ws.boot)} to confirm it.
               </p>
             ) : null}
             {direct ? (

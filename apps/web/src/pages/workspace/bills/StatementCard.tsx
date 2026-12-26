@@ -20,6 +20,7 @@ import { itemName } from "../../../catalogue.ts";
 import { balance as balanceText, money, plural } from "../../../format.ts";
 import { useWorkspace } from "../context.tsx";
 import { leftToPay } from "../payments/claims.ts";
+import { cookName, PAY } from "../payments/payWords.ts";
 import { billRows, dueOf, monthShort, rateOf, statusFor } from "./figures.ts";
 
 /**
@@ -121,7 +122,7 @@ export function StatementActions({
 /** How a bill's status is drawn beside its name: a forecast is labelled inside the bill itself. */
 export function StatementBadges({ statement: s }: { statement: StatementDto }) {
   const { boot } = useWorkspace();
-  const status = statusFor(s, boot.currentMonth);
+  const status = statusFor(s, boot.currentMonth, cookName(boot));
   return (
     <div className="flex flex-wrap items-center gap-2">
       {s.basis === "Projected" ? <StatusBadge status="projected" /> : null}
@@ -251,7 +252,7 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
           </TableRow>
           <TableRow>
             <TableHead colSpan={3} className="font-normal">
-              Payments
+              {PAY.paid}
             </TableHead>
             <TableCell className="text-right">
               <Money paise={-s.paid} />
@@ -260,7 +261,9 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
           {s.earlierUnpaid !== 0 ? (
             <TableRow>
               <TableHead colSpan={3} className="font-normal">
-                {s.earlierUnpaid > 0 ? "Earlier unpaid" : "Credit from earlier months"}
+                {s.earlierUnpaid > 0
+                  ? `${PAY.stillToPay} from earlier months`
+                  : `${PAY.paidAhead} in earlier months`}
               </TableHead>
               <TableCell className="text-right">
                 <Money paise={s.earlierUnpaid} />
@@ -270,7 +273,7 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
           {claimed > 0 && owed > 0 ? (
             <TableRow>
               <TableHead colSpan={3} className="font-normal whitespace-normal">
-                Paid, waiting for the cook to confirm
+                Claimed, waiting for {cookName(boot)}
               </TableHead>
               <TableCell className="text-right">
                 <Money paise={-Math.min(owed, claimed)} />
@@ -279,16 +282,16 @@ export function StatementBody({ statement: s, name }: { statement: StatementDto;
           ) : null}
           <TableRow className="border-t-2 text-base">
             <TableHead colSpan={3} className="text-base font-semibold">
-              Balance due
+              {due < 0 ? PAY.paidAhead : PAY.stillToPay}
             </TableHead>
             <TableCell className="text-right text-base font-semibold">
-              {due < 0 ? <Money paise={-due} credit /> : <Money paise={due} />}
+              <Money paise={Math.abs(due)} />
             </TableCell>
           </TableRow>
           {claimed > 0 && owed > 0 ? (
             <TableRow>
               <TableCell colSpan={4} className="whitespace-normal text-sm text-muted-foreground">
-                If the cook disputes a payment, it is owed again.
+                If {cookName(boot)} has not received a payment, it is owed again.
               </TableCell>
             </TableRow>
           ) : null}

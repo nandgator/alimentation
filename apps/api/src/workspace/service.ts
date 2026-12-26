@@ -448,6 +448,7 @@ export class WorkspaceService {
         ...(rateCard !== undefined ? { rateCard } : {}),
         holidays: [...data.holidays],
         people: await this.peopleDtos(tx, actor, data),
+        cooks: await this.cookNames(tx),
         statements,
         setup,
         ...(money ? { pendingClaims: pending?.n ?? 0 } : {}),
@@ -512,6 +513,7 @@ export class WorkspaceService {
           billed: h.billed,
           paid: h.paid,
           owed: h.owed,
+          claimed: h.claimed,
           toConfirm: h.toConfirm,
           setup,
         };
@@ -540,6 +542,15 @@ export class WorkspaceService {
   ): MealStatementDto[] {
     const names = new Map(data.people.map((x) => [x.id, x.name]));
     return statements.map((s) => ({ ...s, name: names.get(s.personId) ?? "" }));
+  }
+
+  /** The cooks' names, for everyone: a member may read no one else's row, but is told who confirms a payment. */
+  private async cookNames(tx: Tx): Promise<string[]> {
+    const rows = await tx.query<R>("SELECT id, name_enc FROM cook_names()");
+    const out: string[] = [];
+    for (const r of rows)
+      out.push(must(await this.d.cipher.dec("person", "name_enc", r.id, r.name_enc)));
+    return out;
   }
 
   private async peopleDtos(tx: Tx, actor: Actor, data: EngineData): Promise<PersonDto[]> {

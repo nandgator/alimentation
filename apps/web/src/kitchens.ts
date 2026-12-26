@@ -66,7 +66,11 @@ export function totalsOf(all: readonly KitchenFigures[]): Totals | null {
   return {
     currency: must([...currencies][0]),
     running: { ...addHeadlines(run.map((k) => k.headline)), kitchens: run.length },
-    owe: { amount: eat.reduce((a, k) => a + k.headline.owed, 0), kitchens: eat.length },
+    // What the person has still to pay: owed, less what they say they paid and the cook has not confirmed yet.
+    owe: {
+      amount: eat.reduce((a, k) => a + k.headline.owed - k.headline.claimed, 0),
+      kitchens: eat.length,
+    },
   };
 }
 
@@ -86,6 +90,8 @@ export interface OrganisationSum {
     billed: number;
     paid: number;
     owed: number;
+    /** The part of `owed` people say they have paid, waiting for the cook. */
+    claimed: number;
     toConfirm: number;
   } | null;
 }
@@ -120,6 +126,7 @@ export function sumOrganisation(
             billed: addMoney((t) => t.billed),
             paid: addMoney((t) => t.paid),
             owed: addMoney((t) => t.owed),
+            claimed: addMoney((t) => t.claimed ?? 0),
             toConfirm: addMoney((t) => t.toConfirm),
           }
         : null,

@@ -11,6 +11,8 @@ import {
   rateOf,
   servedRows,
   statusFor,
+  stillToPayOf,
+  stillToPaySplit,
   validMonth,
   weekdayDay,
 } from "./figures.ts";
@@ -40,6 +42,28 @@ describe("what a person owes", () => {
   it("adds this month and every earlier one, and is negative for credit", () => {
     expect(dueOf({ balance: 5000, earlierUnpaid: 2000 })).toBe(7000);
     expect(dueOf({ balance: 0, earlierUnpaid: -58000 })).toBe(-58000);
+  });
+
+  it("has still to pay what nobody has claimed, so claimed and still to pay add up to what is owed", () => {
+    // Owes 7,000 over two months and has claimed 3,000 of it (1,000 this month, 2,000 earlier).
+    const s = { balance: 5000, earlierUnpaid: 2000, claimedPending: 1000, earlierClaimed: 2000 };
+    expect(stillToPayOf(s)).toEqual({ still: 4000, ahead: 0 });
+    // Claimed more than is owed: nothing is still to pay, and nothing is ahead until the cook confirms it.
+    expect(stillToPayOf({ ...s, claimedPending: 9000 })).toEqual({ still: 0, ahead: 0 });
+    // Paid more than was owed: ahead, whatever is claimed.
+    expect(
+      stillToPayOf({ balance: -200, earlierUnpaid: 0, claimedPending: 500, earlierClaimed: 0 }),
+    ).toEqual({ still: 0, ahead: 200 });
+  });
+
+  it("splits still to pay between the month shown and the months before, adding up to it", () => {
+    // This month 5,000 billed with 1,000 claimed for it; earlier 2,000 owed with 2,000 claimed.
+    const s = { balance: 5000, earlierUnpaid: 2000, claimedPending: 1000, earlierClaimed: 2000 };
+    expect(stillToPaySplit(s)).toEqual({ month: 4000, earlier: 0 });
+    // Nothing claimed earlier: the earlier 2,000 is still to pay too.
+    const t = { ...s, earlierClaimed: 0 };
+    expect(stillToPaySplit(t)).toEqual({ month: 4000, earlier: 2000 });
+    expect(stillToPaySplit(t).month + stillToPaySplit(t).earlier).toBe(stillToPayOf(t).still);
   });
 });
 

@@ -53,7 +53,7 @@ describe("totalOf", () => {
 
 describe("badgeOf", () => {
   it("names a reversed claim in words", () => {
-    expect(badgeOf(claim("Reversed"))).toEqual({ status: "disabled", label: "Reversed" });
+    expect(badgeOf(claim("Reversed"))).toEqual({ status: "disabled", label: "Taken back" });
     expect(badgeOf(claim("Pending")).status).toBe("pending");
   });
 });

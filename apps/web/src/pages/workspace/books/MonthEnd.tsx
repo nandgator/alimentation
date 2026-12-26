@@ -30,6 +30,7 @@ import { money, monthLong, plural } from "@/format";
 import { useRead } from "@/hooks/use-read";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useWorkspace } from "../context.tsx";
+import { cookName } from "../payments/payWords.ts";
 import { LoadProblem, refusalWords } from "./parts.tsx";
 
 type Row = StatementDto | MealStatementDto;
@@ -37,11 +38,11 @@ type Row = StatementDto | MealStatementDto;
 const MONTH = /^\d{4}-\d{2}$/;
 
 /** What a row is still waiting for before it is closed: a claim nobody has decided, a payment in question. */
-const waitingWords = (s: Row): string | null => {
+const waitingWords = (s: Row, cook: string): string | null => {
   if (!isMoneyStatement(s)) return null;
   const parts = [
-    s.claimedPending > 0 ? `${money(s.claimedPending)} claimed, not decided` : null,
-    s.openQueries > 0 ? `${plural(s.openQueries, "query", "queries")} open` : null,
+    s.claimedPending > 0 ? `${money(s.claimedPending)} claimed, waiting for ${cook}` : null,
+    s.openQueries > 0 ? `${plural(s.openQueries, "question")} open` : null,
   ].filter((p): p is string => p !== null);
   return parts.length > 0 ? parts.join(", ") : null;
 };
@@ -194,7 +195,10 @@ export function CloseMonths() {
           {
             id: "waiting",
             header: "Still waiting",
-            cell: (s) => waitingWords(s) ?? <span className="text-muted-foreground">Nothing</span>,
+            cell: (s) =>
+              waitingWords(s, cookName(ws.boot)) ?? (
+                <span className="text-muted-foreground">Nothing</span>
+              ),
           },
         ] satisfies DataColumn<Row>[])
       : []),
@@ -248,12 +252,12 @@ export function CloseMonths() {
                       <Check done={claims === 0} label="To confirm" count={String(claims)}>
                         {claims === 0
                           ? "No payment is waiting for a decision."
-                          : `${plural(claims, "person", "people")} with a payment claim waiting. Claims can still be decided after the close.`}
+                          : `${plural(claims, "person", "people")} with a payment waiting to be confirmed. It can still be confirmed after the close.`}
                       </Check>
-                      <Check done={queries === 0} bad label="Disputed" count={String(queries)}>
+                      <Check done={queries === 0} bad label="Questions" count={String(queries)}>
                         {queries === 0
-                          ? "No payment is in question."
-                          : `${plural(queries, "person", "people")} with a payment in question.`}
+                          ? "No question about a bill is open."
+                          : `${plural(queries, "person", "people")} with a question open about their bill.`}
                       </Check>
                     </>
                   ) : null}
@@ -292,7 +296,7 @@ export function CloseMonths() {
                             (s) =>
                               isMoneyStatement(s) && (s.claimedPending > 0 || s.openQueries > 0),
                           )
-                            ? " Some of them still have a claim waiting for the supplier, or a query open. Those carry on after the close."
+                            ? ` Some of them still have a payment waiting for ${cookName(ws.boot)}, or a question open. Those carry on after the close.`
                             : ""}
                         </>
                       }
@@ -355,7 +359,7 @@ export function CloseMonths() {
                 mobile={{
                   title: (s) => s.name,
                   description: (s) =>
-                    waitingWords(s) ??
+                    waitingWords(s, cookName(ws.boot)) ??
                     (isMoneyStatement(s)
                       ? s.closed
                         ? `Billed ${money(s.billed)}`

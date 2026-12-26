@@ -202,28 +202,30 @@ export function describeAudit(row: AuditRow, c: HistoryContext): string | null {
       const money = formatMoney(num(rec.amount), c.locale);
       const month = monthName(str(rec.for_month));
       if (row.action === "DELETE")
-        return `${by} withdrew ${whose(consumer, c)} claim of ${money} for ${month}.`;
+        return `${by} took back ${whose(consumer, c)} payment of ${money} for ${month}.`;
       return row.actor === consumer
-        ? `${by} claimed ${money} for ${month} (${str(rec.method)}).`
-        : `${by} filed a claim of ${money} for ${forWhom(consumer, c)}, for ${month} (${str(rec.method)}).`;
+        ? `${by} said ${row.actor === c.viewerId ? "you" : "they"} paid ${money} for ${month} (${str(rec.method)}).`
+        : `${by} recorded a payment of ${money} from ${forWhom(consumer, c)}, for ${month} (${str(rec.method)}).`;
     }
     case "claim_decision":
     case "claim_reversal": {
       const claim = c.claimOf(row.rowId);
       const about = claim
-        ? `${whose(claim.consumerId, c)} claim of ${formatMoney(claim.amount, c.locale)} for ${monthName(claim.forMonth)}`
-        : "a claim";
+        ? `${whose(claim.consumerId, c)} payment of ${formatMoney(claim.amount, c.locale)} for ${monthName(claim.forMonth)}`
+        : "a payment";
       if (row.table === "claim_reversal")
-        return `${by} reversed the decision on ${about}. It no longer counts.`;
-      return `${by} ${str(now.decision) === "Confirmed" ? "confirmed" : "disputed"} ${about}.`;
+        return `${by} took back the decision on ${about}. It no longer counts.`;
+      return str(now.decision) === "Confirmed"
+        ? `${by} confirmed ${about}.`
+        : `${by} marked ${about} as not received.`;
     }
     case "settlement": {
       const bill = `${whose(str(now.consumer_id), c)} ${monthName(str(now.for_month))} bill`;
       const type = str(now.type);
       if (type === "Payment")
         return `${by} recorded a payment of ${formatMoney(num(now.amount), c.locale)} on ${bill}.`;
-      if (type === "Query Resolved") return `${by} resolved the query on ${bill}.`;
-      return `${by} raised a query on ${bill}.`;
+      if (type === "Query Resolved") return `${by} answered the question about ${bill}.`;
+      return `${by} raised a question about ${bill}.`;
     }
     case "month_close": {
       const who = `${whose(str(rec.consumer_id), c)} ${monthName(str(rec.for_month))}`;

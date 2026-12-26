@@ -196,7 +196,7 @@ test("a kitchen that tracks money has Payments and Bills from the start, asks fo
     await expect(page.getByRole("heading", { level: 1, name: "Priced Mess" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Set up your kitchen" })).toHaveCount(0);
     const stats = page.getByRole("region", { name: "This month" });
-    for (const label of ["Unpaid", /^\w+ \d{4} so far$/, "Eating today"])
+    for (const label of ["Still to pay", /^\w+ \d{4} so far$/, "Eating today"])
       await expect(stats.getByText(label, { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "To check" })).toBeVisible();
     const names = await menuNames(page);
@@ -205,12 +205,12 @@ test("a kitchen that tracks money has Payments and Bills from the start, asks fo
     await shot(page, info, "m6-money-home");
   });
 
-  await test.step("Bills has the month, three figures, a chart and a bill for each person", async () => {
+  await test.step("Bills has the month, four figures, a chart and a bill for each person", async () => {
     await page.goto(`/w/${slug}/bills`);
     await expect(page.getByRole("heading", { level: 1, name: "Bills" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Month", exact: true })).toBeVisible();
     const figures = page.getByRole("region", { name: "This month" });
-    for (const label of ["Billed", "Paid", "Unpaid"])
+    for (const label of ["Billed", "Paid", /^Waiting for /, "Still to pay"])
       await expect(figures.getByText(label, { exact: true })).toBeVisible();
     await expect(page.getByTestId("bills-chart")).toBeVisible();
     await page.getByRole("button", { name: "Show as table" }).click();
@@ -227,14 +227,14 @@ test("a kitchen that tracks money has Payments and Bills from the start, asks fo
       .click();
     if (page.viewportSize() && page.viewportSize()!.width >= 768) {
       const sheet = page.getByRole("dialog", { name: "Asha" });
-      await expect(sheet.getByText("Balance due")).toBeVisible();
+      await expect(sheet.getByRole("row", { name: /^(Still to pay|Paid ahead) / })).toBeVisible();
       await expect(sheet.getByRole("button", { name: "Print" })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
     } else {
       await expect(page).toHaveURL(/\/bills\/[0-9a-f-]+/);
       await expect(page.getByRole("heading", { level: 1, name: "Asha" })).toBeVisible();
-      await expect(page.getByText("Balance due")).toBeVisible();
+      await expect(page.getByRole("row", { name: /^(Still to pay|Paid ahead) / })).toBeVisible();
     }
   });
 });

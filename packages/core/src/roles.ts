@@ -200,7 +200,7 @@ export const ROLE_ACTIONS: readonly RoleAction[] = [
   {
     id: "claim.decide",
     area: "Payments",
-    what: "Confirm or dispute a payment",
+    what: "Confirm a payment, or mark it not received",
     scope: only("none", "all", "none"),
     note: "Only the cook decides, even when the admin is also the cook; the admin can reverse.",
     enforced: true,

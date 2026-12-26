@@ -88,13 +88,13 @@ A status is an icon, a word and a colour. `StatusBadge` is the only way to draw 
 
 <div class="demo">
 <span class="ds-badge success"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>Paid</span>
-<span class="ds-badge warning"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Owed</span>
+<span class="ds-badge warning"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Still to pay</span>
 <span class="ds-badge destructive strong"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Overdue</span>
 <span class="ds-badge neutral"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></svg>Pending</span>
-<span class="ds-badge destructive"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Disputed</span>
+<span class="ds-badge destructive"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Not received</span>
 </div>
 
-The statuses are _paid_, _owed_, _overdue_, _pending_, _confirmed_, _disputed_, _projected_,
+The statuses are _paid_, _still to pay_, _overdue_, _pending_, _confirmed_, _not received_, _projected_,
 _active_, _invited_ and _disabled_. A badge is never a filled dot, square or triangle, and is never
 drawn on or beside a meal row as a shape: see the
 [rules for colour](/docs/design/foundations/#rules-for-colour).
@@ -121,7 +121,7 @@ answer _where do I stand?_ sit larger and above the rest. A row of three takes t
 phone as one across and two under it, and a row has as many columns as it has figures.
 
 <div class="demo">
-<div class="ds-stat"><div class="k">You owe</div><div class="v">₹1,250</div></div>
+<div class="ds-stat"><div class="k">Still to pay</div><div class="v">₹1,250</div></div>
 <div class="ds-stat"><div class="k">Paid so far</div><div class="v">₹2,600</div></div>
 <div class="ds-stat"><div class="k">Balance</div><div class="v">Credit ₹580</div></div>
 <div class="ds-stat"><div class="k">Eating today</div><div class="v">18</div></div>
@@ -152,7 +152,7 @@ and counts what is set; the search stays beside it.
 <div class="demo">
 <div class="tablewrap" tabindex="0" role="region" aria-label="An example table">
 <table><thead><tr><th>Person</th><th>Month</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>
-<tr><td>Kabir Nair</td><td>Nov 2026</td><td class="r">₹1,250</td><td><span class="ds-badge warning"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Owed</span></td></tr>
+<tr><td>Kabir Nair</td><td>Nov 2026</td><td class="r">₹1,250</td><td><span class="ds-badge warning"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Still to pay</span></td></tr>
 <tr><td>Asha Rao</td><td>Nov 2026</td><td class="r">₹2,600</td><td><span class="ds-badge success"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>Paid</span></td></tr>
 </tbody></table>
 </div>
@@ -179,7 +179,7 @@ does.
 
 | Level     | What happens                                                                                                                                           |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `undo`    | It acts at once and shows a toast with _Undo_. For what can be put back: confirming a claim, skipping a meal.                                          |
+| `undo`    | It acts at once and shows a toast with _Undo_. For what can be put back: confirming a payment, skipping a meal.                                          |
 | `confirm` | An alert dialog names the thing and says what will happen, with the destructive button on the right and _Keep it_ focused.                             |
 | `typed`   | The person types an exact string (the kitchen's address, the month in words), which has a copy button and a live _Matches_. For what cannot come back. |
 

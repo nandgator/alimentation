@@ -16,7 +16,7 @@ import {
   type Weekday,
 } from "@alimentation/core";
 import { ChevronDownIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   Money,
@@ -52,6 +52,7 @@ import { SkipRangeDialog } from "../meals/SkipRangeDialog.tsx";
 import { useAsks } from "../meals/useAsks.ts";
 import { coveredByClaims, leftToPay } from "../payments/claims.ts";
 import { PayDialog } from "../payments/PayDialog.tsx";
+import { cookName, PAY } from "../payments/payWords.ts";
 import { relativeDay, shortDay } from "../today/days.ts";
 import {
   daySteps,
@@ -97,13 +98,14 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
   // What the person says they paid, this month and earlier, that the cook has not confirmed yet: not owed while it
   // waits, so it is taken off what they owe and said beside it.
   const claimed = s.claimedPending + s.earlierClaimed;
+  const cook = cookName(boot);
   const owing = { due: dueOf(s), claimed };
   const due = leftToPay(owing);
   const covered = coveredByClaims(owing);
   const earlier = Math.max(0, s.earlierUnpaid - s.earlierClaimed);
   const direct = boot.policy.payments === "direct";
   const canPay = ws.writable && !direct;
-  const st = covered ? null : statusFor(s, boot.currentMonth);
+  const st = covered ? null : statusFor(s, boot.currentMonth, cookName(boot));
   return (
     <Card aria-labelledby="hero-title">
       <CardHeader>
@@ -118,14 +120,16 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
           <h2 id="hero-title" className="text-2xl font-[650] tracking-tight">
             {covered ? (
               <>
-                Waiting for the cook to confirm <Money paise={claimed} />
+                You said you paid <Money paise={claimed} />
               </>
             ) : due > 0 ? (
               <>
-                You owe <Money paise={due} />
+                {PAY.stillToPay} <Money paise={due} />
               </>
             ) : due < 0 ? (
-              <Money paise={-due} credit />
+              <>
+                {PAY.paidAhead} <Money paise={-due} />
+              </>
             ) : s.billed > 0 ? (
               "You're all paid up"
             ) : (
@@ -141,14 +145,13 @@ function Hero({ statement: s }: { statement: StatementDto | undefined }) {
               Includes <Money paise={Math.min(earlier, due)} /> from earlier months.{" "}
             </>
           ) : null}
+          {covered ? `${PAY.waitingFor(cook)} to confirm it. ` : null}
           {claimed > 0 && !covered ? (
             <>
-              You have also said you paid <Money paise={claimed} />, waiting for the cook to
-              confirm.{" "}
+              You also said you paid <Money paise={claimed} />, waiting for {cook} to confirm it.{" "}
             </>
           ) : null}
           {s.basis === "Projected" ? "Projected to month end. " : null}
-          {due < 0 ? "You have paid ahead. " : null}
         </p>
         {covered ? null : canPay ? (
           <Button
@@ -1122,12 +1125,58 @@ const ABOUT_ME = new Set(["meal", "payment", "bill"]);
 function Recent() {
   const ws = useWorkspace();
   const res = useRead<{ events: HistoryEventDto[] }>(`${ws.api}/history?limit=30`);
-  // Beside this month's bill on a wide screen the card is as tall as the bill, so it has room for more; on a phone
-  // it stands alone and keeps to three.
+  // On a phone the card stands alone and keeps to three. Beside this month's bill it is as tall as the bill, and
+  // holds as many whole entries as that height has room for: the list takes no height of its own, so it cannot
+  // make the row taller, and an entry that would be cut is hidden rather than shown in part.
   const narrow = useIsNarrow();
   const events = (res.data?.events ?? [])
     .filter((e) => ABOUT_ME.has(kindOf(e.text)))
-    .slice(0, narrow ? 3 : 8);
+    .slice(0, narrow ? 3 : 30);
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(Number.POSITIVE_INFINITY);
+  const count = events.length;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (narrow || !el || count === 0) return;
+    const measure = () => {
+      const rows = [...el.querySelectorAll<HTMLElement>("li")];
+      const room = el.clientHeight;
+      const n = rows.findIndex((r) => r.offsetTop + r.offsetHeight > room);
+      setFit(n === -1 ? rows.length : n);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [narrow, count]);
+  const list = (
+    <ul className={narrow ? "divide-y" : "absolute inset-x-0 top-0 divide-y"}>
+      {events.map((e, i) => {
+        const out = !narrow && i >= fit;
+        return (
+          <li
+            key={e.id}
+            aria-hidden={out || undefined}
+            className={`flex items-baseline justify-between gap-3 py-2 text-sm ${out ? "invisible" : ""}`}
+          >
+            <span className="min-w-0">
+              {pieces(e.text).map((p, j) =>
+                p.bold ? (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence never reorder
+                  <strong key={j} className="font-semibold">
+                    {p.text}
+                  </strong>
+                ) : (
+                  p.text
+                ),
+              )}
+            </span>
+            <span className="shrink-0 text-muted-foreground">{ago(e.at)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
   return (
     <Card aria-labelledby="recent-title">
       <CardHeader>
@@ -1140,26 +1189,13 @@ function Recent() {
           <PageSkeleton loading variant="list" />
         ) : events.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing has happened yet.</p>
+        ) : narrow ? (
+          list
         ) : (
-          <ul className="divide-y">
-            {events.map((e) => (
-              <li key={e.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
-                <span className="min-w-0">
-                  {pieces(e.text).map((p, i) =>
-                    p.bold ? (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence never reorder
-                      <strong key={i} className="font-semibold">
-                        {p.text}
-                      </strong>
-                    ) : (
-                      p.text
-                    ),
-                  )}
-                </span>
-                <span className="shrink-0 text-muted-foreground">{ago(e.at)}</span>
-              </li>
-            ))}
-          </ul>
+          // design: at least five entries' room, so a short bill beside it does not leave Recent nearly empty
+          <div ref={box} className="relative min-h-52 flex-1 overflow-hidden">
+            {list}
+          </div>
         )}
         <Link
           href={`${ws.base}/history`}

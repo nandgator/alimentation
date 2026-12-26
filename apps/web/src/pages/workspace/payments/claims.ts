@@ -15,7 +15,7 @@ import type { Status } from "@/components/app";
 export const TABS = [
   { value: "to-confirm", label: "To confirm" },
   { value: "confirmed", label: "Confirmed" },
-  { value: "disputed", label: "Disputed" },
+  { value: "disputed", label: "Not received" },
   { value: "all", label: "All" },
 ] as const;
 export type TabValue = (typeof TABS)[number]["value"];
@@ -36,16 +36,16 @@ export const totalOf = (list: readonly ClaimDto[]): number =>
   list.reduce((sum, c) => (c.status === "Reversed" ? sum : sum + c.amount), 0);
 
 /** How a claim's status is drawn: the badge's status and, where the kit has no word for it, the word. */
-export function badgeOf(c: ClaimDto): { status: Status; label?: string } {
+export function badgeOf(c: ClaimDto, cook = "the cook"): { status: Status; label?: string } {
   switch (c.status) {
     case "Pending":
-      return { status: "pending" };
+      return { status: "pending", label: `Waiting for ${cook}` };
     case "Confirmed":
       return { status: "confirmed" };
     case "Disputed":
       return { status: "disputed" };
     case "Reversed":
-      return { status: "disabled", label: "Reversed" };
+      return { status: "disabled", label: "Taken back" };
   }
 }
 

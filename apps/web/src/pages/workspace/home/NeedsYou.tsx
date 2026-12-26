@@ -111,7 +111,7 @@ export function NeedsYou() {
             {disputed.length > 0 ? (
               <li className="py-2">
                 <h3 className="flex items-center gap-2 text-sm font-medium">
-                  Disputed <Badge variant="secondary">{disputed.length}</Badge>
+                  Not received <Badge variant="secondary">{disputed.length}</Badge>
                 </h3>
                 <ul className="divide-y">
                   {disputed.slice(0, 3).map((c) => (

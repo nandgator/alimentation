@@ -29,7 +29,9 @@ import { date, month, monthLong } from "@/format";
 import { useRead } from "@/hooks/use-read";
 import { useUrlState } from "@/hooks/use-url-state";
 import { describeEntry, onRequest, serviceName } from "../../../catalogue.ts";
+import { statusFor } from "../bills/figures.ts";
 import { useWorkspace } from "../context.tsx";
+import { cookName, PAY } from "../payments/payWords.ts";
 import { ROLE_LABEL } from "../sections.ts";
 import {
   accountState,
@@ -48,34 +50,11 @@ const isMoney = (s: StatementDto | MealStatementDto): s is StatementDto => "live
 
 const dash = <span className="text-muted-foreground">-</span>;
 
-/** A statement's state, in the app's status words. */
-function statementStatus(s: StatementDto): { status: Status; label?: string } | null {
-  if (s.unpriced.length > 0) return { status: "pending", label: "Waiting for prices" };
-  switch (s.status) {
-    case "SETTLED":
-      return { status: "paid" };
-    case "DUE":
-      return { status: "owed" };
-    case "PART_PAID":
-      return { status: "owed", label: "Part paid" };
-    case "AWAITING_CONFIRMATION":
-      return { status: "pending", label: "Awaiting confirmation" };
-    case "QUERY_OPEN":
-      return { status: "disputed", label: "Query open" };
-    case "CHANGED_AFTER_CLOSE":
-      return { status: "overdue", label: "Changed after close" };
-    case "PROJECTED":
-      return { status: "projected" };
-    default:
-      return null;
-  }
-}
-
 const CLAIM_STATUS: Record<ClaimDto["status"], { status: Status; label?: string }> = {
-  Pending: { status: "pending" },
+  Pending: { status: "pending", label: "Waiting to be confirmed" },
   Confirmed: { status: "confirmed" },
   Disputed: { status: "disputed" },
-  Reversed: { status: "disabled", label: "Reversed" },
+  Reversed: { status: "disabled", label: "Taken back" },
 };
 
 function Details({ rows }: { rows: [string, React.ReactNode][] }) {
@@ -154,9 +133,9 @@ function Overview({ member, invites }: { member: Member; invites: readonly Invit
                 ...(ws.money && bill
                   ? ([
                       [
-                        bill.balance > 0 ? "Owes" : "Balance",
+                        bill.balance < 0 ? PAY.paidAhead : PAY.stillToPay,
                         bill.balance < 0 ? (
-                          <Money key="b" paise={-bill.balance} credit />
+                          <Money key="b" paise={-bill.balance} />
                         ) : (
                           <Money key="b" paise={bill.balance} />
                         ),
@@ -381,7 +360,7 @@ function Bill({ personId }: { personId: string }) {
     },
     {
       id: "balance",
-      header: "Balance",
+      header: PAY.stillToPay,
       align: "end",
       sort: (s) => s.balance,
       cell: (s) =>
@@ -395,7 +374,7 @@ function Bill({ personId }: { personId: string }) {
       id: "status",
       header: "Status",
       cell: (s) => {
-        const x = statementStatus(s);
+        const x = statusFor(s, ws.boot.currentMonth, cookName(ws.boot));
         return x ? <StatusBadge {...x} /> : dash;
       },
     },
@@ -416,8 +395,8 @@ function Bill({ personId }: { personId: string }) {
       }
       mobile={{
         title: (s) => month(s.month),
-        description: (s) => (s.balance < 0 ? "Credit" : "Balance"),
-        figure: (s) => <Money paise={Math.abs(s.balance)} credit={s.balance < 0} fraction />,
+        description: (s) => (s.balance < 0 ? PAY.paidAhead : PAY.stillToPay),
+        figure: (s) => <Money paise={Math.abs(s.balance)} fraction />,
       }}
     />
   );

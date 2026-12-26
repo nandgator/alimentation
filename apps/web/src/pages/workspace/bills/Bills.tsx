@@ -34,13 +34,15 @@ import { money } from "../../../format.ts";
 import { setupChecklist } from "../../../setup.ts";
 import { refusalWords } from "../books/parts.tsx";
 import { useWorkspace } from "../context.tsx";
+import { cookName, PAY } from "../payments/payWords.ts";
 import {
   chartMonths,
-  dueOf,
   monthShort,
   monthTotals,
   statusFor,
   statusWord,
+  stillToPayOf,
+  stillToPaySplit,
   validMonth,
 } from "./figures.ts";
 import { MonthlyChart } from "./MonthlyChart.tsx";
@@ -49,17 +51,23 @@ import { YearToDate } from "./YearToDate.tsx";
 
 /** The balance of a person as the table shows it: what they owe, or the credit they hold. */
 function Balance({ s, big }: { s: StatementDto; big?: boolean }) {
-  const due = dueOf(s);
+  const { still, ahead } = stillToPayOf(s);
   return (
     <span className={big ? "text-lg font-semibold" : "font-medium"}>
-      {due < 0 ? <Money paise={-due} credit /> : <Money paise={due} />}
+      {ahead > 0 ? (
+        <>
+          <Money paise={ahead} /> ahead
+        </>
+      ) : (
+        <Money paise={still} />
+      )}
     </span>
   );
 }
 
 function StatusOf({ s }: { s: StatementDto }) {
   const { boot } = useWorkspace();
-  const st = statusFor(s, boot.currentMonth);
+  const st = statusFor(s, boot.currentMonth, cookName(boot));
   // The page says "Projected" once, in its header: a row of a projected month does not say it again.
   if (st?.status === "projected") return null;
   return st ? (
@@ -98,6 +106,14 @@ function BillsPage() {
   const mine = useMemo(() => all.filter((s) => s.month === month), [all, month]);
   const projected = mine.length > 0 && mine.every((s) => s.basis === "Projected");
   const totals = headline(mine, boot.pendingClaims ?? 0);
+  const cook = cookName(boot);
+  const split = mine.reduce(
+    (a, s) => {
+      const p = stillToPaySplit(s);
+      return { month: a.month + p.month, earlier: a.earlier + p.earlier };
+    },
+    { month: 0, earlier: 0 },
+  );
   const monthly = useMemo(() => monthTotals(all, range), [all, range]);
   const selected = mine.find((s) => s.personId === open) ?? null;
   const next = setupChecklist({
@@ -179,27 +195,44 @@ function BillsPage() {
         <div className="flex flex-col gap-6">
           <section
             aria-label="This month"
-            // design: the three figures share the card's width, not its left edge (T-BILLS-01)
-            className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border bg-card px-4 py-3 @xs:grid-cols-3 @2xl:gap-x-8"
+            // design: the figures share the card's width, not its left edge (T-BILLS-01). The month's bill and what
+            // the cook has confirmed of it; then, over every month, what is claimed and waits for the cook, and
+            // what nobody has said they paid. The last two are all that is owed.
+            className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-card px-4 py-3 @xl:grid-cols-4 @2xl:gap-x-8"
           >
-            <p className="flex flex-col">
-              <span className="text-sm text-muted-foreground">Billed</span>
-              <span className="text-xl font-[650] tabular-nums">
-                <Money paise={totals.billed} />
-              </span>
-            </p>
-            <p className="flex flex-col">
-              <span className="text-sm text-muted-foreground">Paid</span>
-              <span className="text-xl font-[650] tabular-nums">
-                <Money paise={totals.paid} />
-              </span>
-            </p>
-            <p className="flex flex-col">
-              <span className="text-sm text-muted-foreground">Unpaid</span>
-              <span className="text-xl font-[650] tabular-nums">
-                <Money paise={totals.owed} />
-              </span>
-            </p>
+            {[
+              { label: "Billed", note: monthShort(month), paise: totals.billed },
+              { label: PAY.paid, note: `${monthShort(month)}, confirmed`, paise: totals.paid },
+              {
+                label: PAY.waitingFor(cook),
+                note: "Claimed, all months",
+                paise: totals.claimed,
+              },
+              {
+                label: PAY.stillToPay,
+                // Which months it is from: this one, and those before it, so it adds up beside the month's bill.
+                note:
+                  split.earlier > 0 ? (
+                    <>
+                      <span className="whitespace-nowrap">Earlier {money(split.earlier)}</span> ·{" "}
+                      <span className="whitespace-nowrap">
+                        {monthShort(month)} {money(split.month)}
+                      </span>
+                    </>
+                  ) : (
+                    monthShort(month)
+                  ),
+                paise: totals.owed - totals.claimed,
+              },
+            ].map((f) => (
+              <p key={f.label} className="flex flex-col">
+                <span className="text-sm text-muted-foreground">{f.label}</span>
+                <span className="text-xl font-[650] tabular-nums">
+                  <Money paise={f.paise} />
+                </span>
+                <span className="text-xs text-muted-foreground">{f.note}</span>
+              </p>
+            ))}
           </section>
 
           <YearToDate />
@@ -235,18 +268,19 @@ function BillsPage() {
                 },
                 {
                   id: "balance",
-                  header: "Balance",
+                  header: PAY.stillToPay,
                   align: "end",
-                  sort: dueOf,
+                  sort: (s) => stillToPayOf(s).still - stillToPayOf(s).ahead,
                   cell: (s) => <Balance s={s} />,
                 },
                 {
                   id: "status",
                   header: "Status",
-                  sort: (s) => statusWord(statusFor(s, boot.currentMonth)),
+                  sort: (s) => statusWord(statusFor(s, boot.currentMonth, cookName(boot))),
                   facet: {
                     label: "Status",
-                    value: (s) => statusWord(statusFor(s, boot.currentMonth)) || null,
+                    value: (s) =>
+                      statusWord(statusFor(s, boot.currentMonth, cookName(boot))) || null,
                   },
                   cell: (s) => <StatusOf s={s} />,
                 },

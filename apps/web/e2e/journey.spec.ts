@@ -294,7 +294,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await janvi.getByRole("button", { name: "Join" }).click();
       await janvi.waitForURL(`**/w/${slug}`);
       await expect(janvi.getByRole("heading", { name: "Test Kitchen", level: 1 })).toBeVisible();
-      await expect(janvi.getByRole("heading", { name: /^You owe ₹/ })).toBeVisible();
+      await expect(janvi.getByRole("heading", { name: /^Still to pay ₹/ })).toBeVisible();
       await openThisMonth(janvi);
       await expect(janvi.getByRole("cell", { name: "Veg", exact: true })).toBeVisible();
       await expect(janvi.getByRole("row", { name: /^Veg \d+ ₹150 / })).toBeVisible();
@@ -327,16 +327,14 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       const claim = janvi.getByRole("dialog", { name: "I paid" });
       await claim.getByLabel("Amount").fill("1000");
       await claim.getByLabel("Reference (optional)").fill("UPI-REF-1");
-      await claim.getByRole("button", { name: "Send claim" }).click();
+      await claim.getByRole("button", { name: "Send", exact: true }).click();
       await expect(claim).toBeHidden();
-      await expect(entry(janvi, /Pending/)).toBeVisible();
+      await expect(entry(janvi, /Waiting for /)).toBeVisible();
       await expectAccessible(janvi, "member payments");
       await shot(janvi, info, "5-member-payments");
       await go(janvi, "Home");
       await expect(
-        janvi
-          .getByText(/(Waiting for the cook to confirm|You have also said you paid) ₹1,000/)
-          .first(),
+        janvi.getByText(/(You said you paid|You also said you paid) ₹1,000/).first(),
       ).toBeVisible();
     });
 
@@ -364,7 +362,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await page.emulateMedia({ colorScheme: "light" });
       await janvi.reload();
       await openThisMonth(janvi);
-      await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
+      await expect(janvi.getByRole("row", { name: /^Paid\s+[−-]₹1,000/ })).toBeVisible();
     });
 
     await test.step("the admin removes the member’s leave, and the member can see who did it and when", async () => {
@@ -378,9 +376,11 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(janvi.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
       await expect(janvi.getByText(/You logged Skip on /)).toBeVisible();
       await expect(janvi.getByText(/The admin removed your Skip entry for /)).toBeVisible();
-      await expect(janvi.getByText(/You claimed ₹1,000 for \w{3} \d{4} \(UPI\)\./)).toBeVisible();
       await expect(
-        janvi.getByText(/The cook confirmed your claim of ₹1,000 for \w{3} \d{4}\./),
+        janvi.getByText(/You said you paid ₹1,000 for \w{3} \d{4} \(UPI\)\./),
+      ).toBeVisible();
+      await expect(
+        janvi.getByText(/The cook confirmed your payment of ₹1,000 for \w{3} \d{4}\./),
       ).toBeVisible();
       // Nothing about anyone else, and no name but their own.
       await expect(janvi.getByRole("main")).not.toContainText(/Owner|Maple|owner@/);
@@ -396,14 +396,14 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
         .toBe("activated");
       await janvi.reload(); // now served through the service worker, which keeps what it fetches
       await openThisMonth(janvi);
-      await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
+      await expect(janvi.getByRole("row", { name: /^Paid\s+[−-]₹1,000/ })).toBeVisible();
       await member.setOffline(true);
       await janvi.reload();
       await expect(
         janvi.getByText("You are offline. This is the last statement saved on this device."),
       ).toBeVisible();
       await openThisMonth(janvi);
-      await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
+      await expect(janvi.getByRole("row", { name: /^Paid\s+[−-]₹1,000/ })).toBeVisible();
       await shot(janvi, info, "7-offline");
       await member.setOffline(false);
     });
@@ -432,7 +432,7 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(page.getByRole("region", { name: "This month" })).toContainText(/₹1,000 paid/);
       await janvi.goto(`/w/${slug}`);
       await openThisMonth(janvi);
-      await expect(janvi.getByRole("row", { name: /^Payments\s+[−-]₹1,000/ })).toBeVisible();
+      await expect(janvi.getByRole("row", { name: /^Paid\s+[−-]₹1,000/ })).toBeVisible();
       const left = await admin.query(`SELECT rolname FROM pg_roles WHERE rolname LIKE 'ws\\_%'`);
       expect(left.rowCount).toBeGreaterThan(0); // the old copy is kept for a week, as promised
     });

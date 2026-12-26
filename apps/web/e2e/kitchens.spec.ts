@@ -63,17 +63,19 @@ test("a person in several kitchens sees each one with its figures, and the figur
     page.getByRole("listitem").filter({ has: page.getByRole("heading", { name, level: 3 }) });
   // The address of a kitchen is not shown: the list is by name.
   await expect(page.getByText(`/w/${north}`)).toHaveCount(0);
-  await expect(card("North Mess")).toContainText(/₹[\d,]+(\.\d\d)? unpaid/);
+  await expect(card("North Mess")).toContainText(/₹[\d,]+(\.\d\d)? still to pay/);
   await expect(card("South Mess")).toContainText("Needs setting up");
-  await expect(card("South Mess")).toContainText("Nothing unpaid");
+  await expect(card("South Mess")).toContainText("Nothing to pay");
   await expect(card("North Mess")).toContainText("Admin");
 
   // Two kitchens, so there is a line across both; and it says what the first one says.
   const across = page.getByRole("region", { name: "Across your 2 kitchens" });
   await expect(across).toBeVisible();
-  const owedHere = (await card("North Mess").innerText()).match(/(₹[\d,]+(?:\.\d\d)?) unpaid/)![1];
+  const owedHere = (await card("North Mess").innerText()).match(
+    /(₹[\d,]+(?:\.\d\d)?) still to pay/,
+  )![1];
   await expect(across).toContainText(
-    new RegExp(`Unpaid in your kitchens\\s*${owedHere!.replace(/[.$]/g, "\\$&")}`),
+    new RegExp(`Still to pay in your kitchens\\s*${owedHere!.replace(/[.$]/g, "\\$&")}`),
   );
 
   await expectAccessible(page, "your kitchens");
@@ -229,7 +231,7 @@ test("a head office sees its kitchens added up, and a kitchen can join, and stop
     await page.getByRole("button", { name: "Add it" }).click();
     await expect(kitchens.getByText(name, { exact: true })).toBeVisible();
   }
-  await expect(page.getByText("Owed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Still to pay", { exact: true }).first()).toBeVisible();
   await expect(kitchens).toContainText("North Hall");
   await expect(kitchens).toContainText("South Hall");
   // Nothing in the page names a person.

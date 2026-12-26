@@ -6,6 +6,7 @@ import { money as moneyText, monthLong } from "../../../format.ts";
 import { weekdayDay } from "../bills/figures.ts";
 import { StatCard } from "../bills/StatCard.tsx";
 import { useWorkspace } from "../context.tsx";
+import { cookName, PAY } from "../payments/payWords.ts";
 import { MealsOverview } from "./MealsOverview.tsx";
 import { NeedsYou } from "./NeedsYou.tsx";
 import { SetupChecklist } from "./SetupChecklist.tsx";
@@ -44,20 +45,18 @@ export function AdminHome() {
           // design: on a phone the first figure is across the page and the other two share a row under it (P-HOME-01)
           <section aria-label="This month" className="grid grid-cols-2 gap-3 @xl:grid-cols-3">
             <StatCard
-              label="Unpaid"
+              label={PAY.stillToPay}
               className="col-span-2 @xl:col-span-1"
               href={`${ws.base}/payments`}
               caption={
                 ended.unpaid === 0
-                  ? "Nothing unpaid from earlier months"
-                  : ended.claimed === ended.unpaid
-                    ? "All of it paid, waiting for the cook to confirm"
-                    : ended.claimed > 0
-                      ? `${moneyText(ended.claimed)} of it paid, waiting for the cook to confirm`
-                      : "From the months that have ended"
+                  ? "Nothing left from the months that have ended"
+                  : ended.claimed > 0
+                    ? `Of ${moneyText(ended.unpaid)} from the months that have ended, ${moneyText(ended.claimed)} is claimed, waiting for ${cookName(boot)}`
+                    : "From the months that have ended"
               }
             >
-              <Money paise={ended.unpaid} />
+              <Money paise={ended.unpaid - ended.claimed} />
             </StatCard>
             <StatCard
               label={`${monthLong(boot.currentMonth)} so far`}

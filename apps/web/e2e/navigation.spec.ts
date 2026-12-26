@@ -171,9 +171,9 @@ test.describe("moving between screens", () => {
     const mp = await member.newPage();
     const { slug } = await seed(page, mp, "covered");
 
-    // Pay: the figure says it is projected, and there is something to claim.
+    // Pay: the figure is marked projected, and there is something to claim.
     await mp.goto(`/w/${slug}/payments`);
-    await expect(mp.getByText(/Projected: you owe ₹/)).toBeVisible();
+    await expect(mp.getByText(/^Still to pay ₹/)).toBeVisible();
     await expect(mp.getByText("Projected", { exact: true }).first()).toBeVisible();
     await expect(mp.getByRole("button", { name: "I paid" }).first()).toBeVisible();
 
@@ -186,18 +186,18 @@ test.describe("moving between screens", () => {
     await expect(claim.getByText(/your projected bill to the end of the month/)).toBeVisible();
 
     // One tap claims the whole prefilled amount.
-    await claim.getByRole("button", { name: "Send claim" }).click();
+    await claim.getByRole("button", { name: "Send", exact: true }).click();
     await expect(claim).toBeHidden();
 
     // Covered: both screens wait for the cook and offer no I paid.
-    await expect(mp.getByText(/Waiting for the cook to confirm ₹/).first()).toBeVisible();
+    await expect(mp.getByText(/You said you paid ₹/).first()).toBeVisible();
     await expect(mp.getByRole("button", { name: "I paid" })).toHaveCount(0);
-    await expect(mp.getByText(/You owe ₹/)).toHaveCount(0);
+    await expect(mp.getByText(/Still to pay ₹/)).toHaveCount(0);
     await mp.goto(`/w/${slug}/payments`);
-    await expect(mp.getByText(/Waiting for the cook to confirm ₹/).first()).toBeVisible();
-    await expect(mp.getByText("Waiting for the cook", { exact: true })).toBeVisible();
+    await expect(mp.getByText(/You said you paid ₹/).first()).toBeVisible();
+    await expect(mp.getByText(/^Waiting for /).first()).toBeVisible();
     await expect(mp.getByRole("button", { name: "I paid" })).toHaveCount(0);
-    await expect(mp.getByText(/Projected: you owe/)).toHaveCount(0);
+    await expect(mp.getByText(/^Still to pay ₹/)).toHaveCount(0);
     await member.close();
   });
 

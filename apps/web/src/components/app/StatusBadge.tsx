@@ -28,7 +28,11 @@ export type Status =
 
 const STATUS: Record<Status, { label: string; icon: LucideIcon; tone: string }> = {
   paid: { label: "Paid", icon: CheckCircle2Icon, tone: "bg-success-soft text-success-foreground" },
-  owed: { label: "Owed", icon: WalletIcon, tone: "bg-warning-soft text-warning-foreground" },
+  owed: {
+    label: "Still to pay",
+    icon: WalletIcon,
+    tone: "bg-warning-soft text-warning-foreground",
+  },
   overdue: {
     label: "Overdue",
     icon: CircleAlertIcon,
@@ -41,7 +45,7 @@ const STATUS: Record<Status, { label: string; icon: LucideIcon; tone: string }> 
     tone: "bg-success-soft text-success-foreground",
   },
   disputed: {
-    label: "Disputed",
+    label: "Not received",
     icon: TriangleAlertIcon,
     tone: "border-destructive/40 bg-background text-destructive",
   },

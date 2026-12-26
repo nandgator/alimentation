@@ -6,6 +6,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { date, month } from "@/format";
 import { useWorkspace } from "../context.tsx";
 import { badgeOf, totalOf, waited } from "./claims.ts";
+import { cookName } from "./payWords.ts";
 
 export interface ClaimActions {
   /** The cook decides (an admin who is also the cook, as the cook); nobody else can. */
@@ -55,7 +56,7 @@ export function ClaimsTable({
   const name = (c: ClaimDto) => ws.nameOf(c.consumerId);
 
   const canDecideThis = (c: ClaimDto) => canDecide && c.status === "Pending" && ws.writable;
-  /** The cook's main job, one tap on the row; Dispute stays in the row's menu. */
+  /** The cook's main job, one tap on the row; Not received stays in the row's menu. */
   const confirmButton = (c: ClaimDto) =>
     canDecideThis(c) ? (
       <Button
@@ -119,7 +120,7 @@ export function ClaimsTable({
       // The reasons under the badge wrap; the badge itself does not.
       className: "min-w-32 whitespace-normal",
       cell: (c) => {
-        const b = badgeOf(c);
+        const b = badgeOf(c, cookName(ws.boot));
         return (
           <>
             <StatusBadge status={b.status} label={b.label} />
@@ -158,7 +159,7 @@ export function ClaimsTable({
             </>
           ),
           figure: (c) => <Money paise={c.amount} fraction />,
-          badge: (c) => <StatusBadge {...badgeOf(c)} />,
+          badge: (c) => <StatusBadge {...badgeOf(c, cookName(ws.boot))} />,
           trailing: (c) => confirmButton(c),
         }}
         rowActions={
@@ -167,7 +168,7 @@ export function ClaimsTable({
                 const items = [
                   canDecideThis(c) ? (
                     <DropdownMenuItem key="dispute" onClick={() => actions.dispute(c)}>
-                      Dispute
+                      Not received
                     </DropdownMenuItem>
                   ) : null,
                   canWithdraw(c) ? (

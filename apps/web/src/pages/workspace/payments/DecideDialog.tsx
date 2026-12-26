@@ -50,15 +50,15 @@ export function DecideDialog({
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      title={dispute ? "Dispute this payment" : "Reverse this decision"}
+      title={dispute ? "This payment has not arrived?" : "Take back this decision?"}
       description={
         dispute
-          ? `${what} goes to Disputed and does not count toward the bill.`
-          : `${what} stops counting toward the bill. It stays on record as Reversed.`
+          ? `${what} is marked Not received, and is owed again.`
+          : `${what} stops counting as paid. It stays on record as taken back.`
       }
       formId="decide-form"
-      submitLabel={dispute ? "Dispute" : "Reverse"}
-      busyLabel={dispute ? "Disputing…" : "Reversing…"}
+      submitLabel={dispute ? "Not received" : "Take back"}
+      busyLabel="Saving…"
       submitting={form.formState.isSubmitting}
       dirty={form.formState.isDirty}
       onDiscard={() => form.reset({ reason: "" })}
@@ -78,23 +78,23 @@ export function DecideDialog({
           else await postJson(`${ws.api}/claims/${claim.id}/reversal`, { reason });
           if (dispute) {
             const id = claim.id;
-            toast.undo(`Disputed ${what}.`, async () => {
+            toast.undo(`Marked ${what} as not received.`, async () => {
               try {
                 await takeBackDecision(ws.api, id);
-                toast.success("Taken back. The claim shows as Reversed.");
+                toast.success("Taken back.");
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : "Could not undo that.");
               }
               onDone();
             });
-          } else toast.success(`Reversed ${what}.`);
+          } else toast.success(`Took back the decision on ${what}.`);
           onDone();
           onClose();
         }}
       >
         <FormField
           name="reason"
-          label={dispute ? "Why is it disputed? (required)" : "Why is it reversed? (required)"}
+          label={dispute ? "What happened? (required)" : "Why take it back? (required)"}
           description="Recorded in the audit trail."
         >
           {(f) => (

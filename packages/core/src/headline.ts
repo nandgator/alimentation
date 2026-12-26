@@ -15,27 +15,38 @@ export interface Headline {
    * person who is ahead counting as nothing, so that one person's credit does not hide another's debt.
    */
   owed: Paise;
+  /**
+   * The part of `owed` that people say they have paid, waiting for the cook to confirm: owed still, but not for
+   * them to act on. What is left of `owed` is what nobody has said they paid.
+   */
+  claimed: Paise;
   /** Claims of payment waiting to be confirmed. */
   toConfirm: number;
   /** How many people the statements are about. */
   people: number;
 }
 
-type Figures = Pick<Statement, "personId" | "billed" | "paid" | "balance" | "earlierUnpaid">;
+type Figures = Pick<Statement, "personId" | "billed" | "paid" | "balance" | "earlierUnpaid"> &
+  Partial<Pick<Statement, "claimedPending" | "earlierClaimed">>;
 
 export function headline(statements: readonly Figures[], toConfirm: number): Headline {
   let billed = 0;
   let paid = 0;
   let owed = 0;
+  let claimed = 0;
   for (const s of statements) {
     billed += s.billed;
     paid += s.paid;
-    owed += Math.max(0, s.balance + s.earlierUnpaid);
+    const owes = Math.max(0, s.balance + s.earlierUnpaid);
+    owed += owes;
+    // What they say they paid, this month and earlier, never more than they owe.
+    claimed += Math.min(owes, (s.claimedPending ?? 0) + (s.earlierClaimed ?? 0));
   }
   return {
     billed,
     paid,
     owed,
+    claimed,
     toConfirm,
     people: new Set(statements.map((s) => s.personId)).size,
   };
@@ -48,10 +59,11 @@ export function addHeadlines(parts: readonly Headline[]): Headline {
       billed: a.billed + h.billed,
       paid: a.paid + h.paid,
       owed: a.owed + h.owed,
+      claimed: a.claimed + h.claimed,
       toConfirm: a.toConfirm + h.toConfirm,
       people: a.people + h.people,
     }),
-    { billed: 0, paid: 0, owed: 0, toConfirm: 0, people: 0 },
+    { billed: 0, paid: 0, owed: 0, claimed: 0, toConfirm: 0, people: 0 },
   );
 }
 
