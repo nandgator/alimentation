@@ -121,10 +121,12 @@ Then open `/api/health`, sign in with Google, and do the checks at the end of
   live run (26 December 2026) most requests used 15 to 80 ms and all of them were served, so the
   limit is not applied to each request strictly. If the app starts failing with a CPU limit error,
   Workers Paid (USD 5 a month) removes it.
-- **How long a request takes.** On that run a kitchen's page took about 5 seconds to load and making
-  a kitchen about 22. That is too slow for daily use, and the cause has not been found yet.
-- **Neon's terms.** Whether Neon's free plan may hold other organisations' kitchens is not settled.
-  Read Neon's terms, or ask Neon, before you host kitchens that are not your own.
+- **How long a request takes.** A Worker runs where each visitor reaches Cloudflare, which can be
+  far from the databases (Marseille, for a visitor in India), and a kitchen's page makes about 30
+  queries one after another. `"placement": { "region": "aws:ap-southeast-1" }` in `wrangler.jsonc`
+  runs the API beside Neon's region instead; keep it the same as `NEON_REGION`. On 26 December 2026
+  that took a kitchen's page from about 5 seconds to under 1, and making a kitchen from 22 seconds
+  to about 7. A response's `cf-placement` header says where it ran.
 
 ## 8. Backups
 
