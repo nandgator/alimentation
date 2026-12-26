@@ -34,7 +34,7 @@ takes parts shows its totals in the prep as they are, such as "Rice 3½". It wor
 kitchen that keeps no money. You can switch parts on at any time; once something has been recorded
 in parts it cannot go back to whole units.
 
-The kind, the unit and the largest number **cannot be changed** after the item is made: **Edit…** in
+The kind, the unit and the largest number **cannot be changed** after the item is made: **Edit** in
 an item's menu opens the same form with them greyed out. The name, the diet and parts can be changed
 there. If the food is different, make a new item: _"new food means a new item"_. Names are not
 shared between kinds: one name cannot be both a meal and a dish.
@@ -56,7 +56,7 @@ said.
 ### The plate of a meal
 
 A meal on its own is one thing at one price. To say what is **on** it, give it a **plate**: open the
-meal's row action **Plate…**. That is the one place a plate is changed: the menu form only says,
+meal's row action **Plate**. That is the one place a plate is changed: the menu form only says,
 under **Meals on this menu**, what each meal holds, and a meal made on the menu form starts with no
 dishes, at the price you give it there. A plate is a list of dish lines. For each line you say:
 
@@ -105,7 +105,7 @@ can rename diets, retire them and bring them back. Until a kitchen has a diet, a
 without one and nothing asks for it.
 
 A meal or dish carries one diet, chosen when it is added (once there are diets) and changed later
-with **Edit…**. An extra may have one or none. Each person has a diet too, set under **People** (or
+with **Edit**. An extra may have one or none. Each person has a diet too, set under **People** (or
 none).
 
 When a plate offers a swap, the person is served the one that has their diet without asking. If the
@@ -116,7 +116,7 @@ all follow the plate they are served.
 ## Services
 
 A **service** is a time of day you serve: Lunch, or Breakfast, Lunch and Dinner. A kitchen needs one
-before it has a menu. Open **What you serve** and use **Add a service**; **Edit…** renames it, and
+before it has a menu. Open **What you serve** and use **Add a service**; **Edit** renames it, and
 you can retire any service, the last one too, once no menu or special uses it. How a service counts
 people cannot be changed after it is added.
 

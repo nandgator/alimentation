@@ -838,7 +838,7 @@ export function ItemsTab() {
               setPlate(t.row);
             }}
           >
-            Plate…
+            Plate
           </Button>
         ) : null}
         {t.row.archivedOn !== null ? (
@@ -866,7 +866,7 @@ export function ItemsTab() {
               else setRetire(t);
             }}
           >
-            {t.what === "diet" ? "Retire" : "Retire…"}
+            Retire
           </Button>
         ) : null}
       </>
@@ -882,11 +882,11 @@ export function ItemsTab() {
             disabled={!ws.writable || !canRetire(row)}
             onClick={() => setPlate(target(row).row as CatalogueItemDto)}
           >
-            Plate…
+            Plate
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem disabled={!ws.writable} onClick={() => setEdit(target(row))}>
-          Edit…
+          Edit
         </DropdownMenuItem>
         {target(row).row.archivedOn !== null ? (
           <DropdownMenuItem disabled={!ws.writable} onClick={() => void bringBack(target(row))}>
@@ -906,7 +906,7 @@ export function ItemsTab() {
             disabled={!ws.writable}
             onClick={() => setRetire(target(row))}
           >
-            Retire…
+            Retire
           </DropdownMenuItem>
         ) : null}
       </>

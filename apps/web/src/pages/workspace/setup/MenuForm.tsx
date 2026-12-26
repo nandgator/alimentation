@@ -52,7 +52,7 @@ const menuSchema = z.object({
  * A new menu, and everything it needs, in one dialog: the day grid (each cell a meal picked or typed in place), the
  * meals on it (what each holds, said in a line; a new one's unit and price), and the extras each service offers. A
  * meal or extra that does not exist yet is made where it is first needed and saved with the menu in one request. What
- * a meal holds is its plate, changed in one place only: Plate… on the meal. A new meal starts with none, one price. A kitchen with one service sees one column and no service name.
+ * a meal holds is its plate, changed in one place only: Plate on the meal. A new meal starts with none, one price. A kitchen with one service sees one column and no service name.
  * On a phone the grid is a card for each day, on a wide screen a table.
  */
 export function MenuForm({
@@ -280,7 +280,7 @@ export function MenuForm({
             Meals on this menu
           </h3>
           <p className="text-sm text-muted-foreground">
-            What a meal holds is its plate: change it with Plate… on the meal, under What you serve.
+            What a meal holds is its plate: change it with Plate on the meal, under What you serve.
             A meal made here starts {withMoney ? "as one price" : "as just the meal"}, with no
             dishes.
           </p>

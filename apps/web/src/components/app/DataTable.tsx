@@ -296,7 +296,12 @@ export function DataTable<T extends RowData>({
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure again when the shape changes
   useEffect(measure, [rows.length, narrow, loading, columns]);
 
-  const actionsFor = (r: T) => {
+  /**
+   * The menu of a row. In a phone row's corner (`corner`) its button is drawn 28px under a finger too, its middle on
+   * the title's line and its dots at the row's padding, so the box it lights never spills over a one-line row or
+   * covers the badge under it; a ::before 8px wider all round keeps the 44px a finger needs.
+   */
+  const actionsFor = (r: T, corner = false) => {
     const items = rowActions?.(r);
     // A row with nothing to offer gets no menu at all.
     if (items == null || items === false || (Array.isArray(items) && items.length === 0))
@@ -317,6 +322,11 @@ export function DataTable<T extends RowData>({
             <Button
               variant="ghost"
               size="icon-sm"
+              className={
+                corner
+                  ? "relative size-7 before:absolute before:-inset-2 before:content-['']"
+                  : undefined
+              }
               aria-label={rowLabel ? `Actions for ${rowLabel(r)}` : "Actions"}
             />
           }
@@ -398,10 +408,10 @@ export function DataTable<T extends RowData>({
             const figure = mobile.figure?.(r);
             const badge = mobile.badge?.(r);
             const trailing = mobile.trailing?.(r);
-            const actions = actionsFor(r);
             // A menu on its own sits in the top right corner, beside the title's line only, so the description and
             // its badge have the whole width under it. A row with a button of its own keeps both in a column.
-            const corner = actions && !trailing;
+            const corner = !trailing;
+            const actions = actionsFor(r, corner);
             return (
               <Item
                 key={row.id}
@@ -411,7 +421,12 @@ export function DataTable<T extends RowData>({
                 className="relative flex-nowrap items-start"
               >
                 <ItemContent className="min-w-0">
-                  <div className={cn("flex items-start justify-between gap-3", corner && "pr-10")}>
+                  <div
+                    className={cn(
+                      "flex items-start justify-between gap-3",
+                      corner && actions && "pr-6",
+                    )}
+                  >
                     {onRowClick ? (
                       // The title is the button, and its ::after covers the whole item, so a press anywhere on it
                       // opens the row; the menu and any button of the row sit above it (z-10).
@@ -440,8 +455,8 @@ export function DataTable<T extends RowData>({
                     </div>
                   ) : null}
                 </ItemContent>
-                {corner ? (
-                  <div className="absolute top-1 right-1 z-10">{actions}</div>
+                {corner && actions ? (
+                  <div className="absolute top-1.5 right-1.5 z-10">{actions}</div>
                 ) : trailing ? (
                   <ItemActions className="relative z-10 -my-1 shrink-0">
                     {trailing}
