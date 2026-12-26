@@ -257,10 +257,10 @@ describe("the meal model through the service", () => {
     expect((await fx.svc.listLog(fx.admin, { from: "2026-11-01", to: "2026-11-30" })).length).toBe(
       before,
     );
-    // A member does not use the batch.
-    expect(await thrown(fx.svc.addLogBatch(janvi, [entry(janvi, 1)]))).toMatchObject({
-      status: 403,
-    });
+    // A member's batch is held to the rules of their single entries: another member's plate is not theirs.
+    expect(codes(await thrown(fx.svc.addLogBatch(janvi, [entry(sana, 1)])))).toContain(
+      "FOR_SELF_ONLY",
+    );
     await fx.svc.reopenMonth(fx.admin, "2026-11", sana.personId);
     fx.clock.now = at("2026-10-27T06:00:00Z");
   });

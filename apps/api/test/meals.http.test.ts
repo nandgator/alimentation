@@ -150,7 +150,6 @@ describe("the routes of the meal model", () => {
         qty: whole(5),
       },
     ];
-    expect((await janvi.post(`${w}/log/batch`, { entries })).status).toBe(403);
     const bad = await owner.post(`${w}/log/batch`, {
       entries: [...entries, { ...entries[0], itemId: roti, qty: whole(9), date: "2026-12-10" }],
     });
@@ -172,6 +171,41 @@ describe("the routes of the meal model", () => {
     expect((await janvi.get(`${w}/plate?date=2026-12-08&service=nowhere`)).status).toBe(422);
     // Another member's plate is not theirs to read.
     expect((await janvi.get(`${w}/plate?date=2026-12-08&person=${ids.lunch}`)).status).toBe(403);
+  });
+
+  it("lets a member skip a run of their own days at once, and refuses the run whole when one day is not theirs", async () => {
+    const sanaId = (
+      await owner.post(`${w}/people`, {
+        name: "Sana",
+        roles: ["consumer"],
+        activeFrom: "2026-10-01",
+      })
+    ).json.id;
+    const skip = (date: string, personId = janviId) => ({
+      date,
+      personId,
+      allConsumers: false,
+      action: "Leave",
+      serviceId: null,
+      itemId: null,
+      qty: null,
+    });
+    const days = ["2026-12-21", "2026-12-22", "2026-12-23"];
+    const leaves = async () =>
+      (await janvi.get(`${w}/log?from=2026-12-21&to=2026-12-23`)).json.filter(
+        (e: { action: string }) => e.action === "Leave",
+      );
+    // One day for another member: nothing is written, not even the member's own days.
+    const mixed = await janvi.post(`${w}/log/batch`, {
+      entries: [...days.slice(0, 2).map((d) => skip(d)), skip(days[2] as string, sanaId)],
+    });
+    expect(mixed.status).toBe(422);
+    expect(await leaves()).toEqual([]);
+    // Their own days: all written at once.
+    const ok = await janvi.post(`${w}/log/batch`, { entries: days.map((d) => skip(d)) });
+    expect(ok.status, JSON.stringify(ok.json)).toBe(201);
+    expect(ok.json.ids).toHaveLength(3);
+    expect((await leaves()).map((e: { date: string }) => e.date).sort()).toEqual(days);
   });
 
   it("holds a regular change, ends it, and answers an ask in a kitchen that does not take them", async () => {

@@ -2270,10 +2270,10 @@ export const OPERATIONS: Operation[] = [
     path: "/api/w/:slug/log/batch",
     tag: "The log",
     summary: "Write up to 200 entries as one",
-    who: "The cook or the admin",
+    who: "As for `POST /log`, entry by entry",
     kitchen: true,
     description:
-      "`entries` are the same as for `POST /log`. Every one is checked first, against the log as it stands; one refusal (a closed month for one person, say) writes none, and the answer lists each entry’s issues in `error.entries`, in order. Used to change many people’s plates at once.",
+      "`entries` are the same as for `POST /log`. Every one is checked first, against the log as it stands; one refusal (a closed month for one person, say) writes none, and the answer lists each entry’s issues in `error.entries`, in order. Used to change many people’s plates at once, and by a member to skip a run of their own days; each entry is held to the rules of `POST /log` for the one who writes it.",
     body: LogBatch,
     ok: {
       status: 201,

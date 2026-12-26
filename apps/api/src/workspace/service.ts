@@ -2345,7 +2345,8 @@ export class WorkspaceService {
     entries: LogInput[],
   ): Promise<{ ids: string[]; warnings: Issue[] }> {
     this.assertWritable();
-    if (actor.role === "consumer") throw forbidden("Only the cook or the admin can do that.");
+    // A member may write a batch too (a run of days skipped at once): each entry is held to the rules of a single
+    // one, their own days only and before the cut-off, and one entry refused refuses them all.
     return this.run(actor, async (tx, load) => {
       const data = await load();
       const checked = checkLogBatch(prepare(data), actor, entries, this.local());
