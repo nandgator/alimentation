@@ -55,6 +55,7 @@ import { useChoiceData } from "./choiceData.ts";
 import { DayChoice } from "./DayChoice.tsx";
 import { nextWorkingDay } from "./dates.ts";
 import { INTENT_COPY } from "./intents.ts";
+import { SkipRangeDialog } from "./SkipRangeDialog.tsx";
 
 export interface LogDialogProps {
   open: boolean;
@@ -120,6 +121,11 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   const ws = useWorkspace();
   const { boot } = ws;
   const formId = useId();
+  // Skipping a run of days is its own form, opened from this one in its place.
+  const [several, setSeveral] = useState(false);
+  useEffect(() => {
+    if (open) setSeveral(false);
+  }, [open]);
   const mayPick = ws.role !== "consumer" && intent !== "off";
   const consumers = useMemo(
     () => boot.people.filter((p) => p.consumer && p.status === "ACTIVE"),
@@ -394,200 +400,228 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   const firstDay = monthStart(addMonths(boot.currentMonth, -1));
 
   return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={editing ? `Change: ${copy.title.toLowerCase()}` : copy.title}
-      description={
-        mayPick
-          ? "Choose who, the day and the meal."
-          : intent === "off"
-            ? "No one is served on the meals you choose. It applies to everyone."
-            : "Choose the day and the meal."
-      }
-      formId={formId}
-      submitLabel={editing ? "Save" : copy.submit}
-      busyLabel={editing ? "Saving…" : copy.busy}
-      submitting={form.formState.isSubmitting}
-      submitDisabled={blocked || !ws.writable}
-      dirty={form.formState.isDirty}
-      onDiscard={() => form.reset(initial)}
-    >
-      <AppForm id={formId} form={form} onSubmit={send}>
-        {mayPick ? (
-          <FormField name="personId" label="Who is it for?">
+    <>
+      <SkipRangeDialog
+        open={open && several}
+        onOpenChange={(o) => {
+          if (!o) {
+            setSeveral(false);
+            onOpenChange(false);
+          }
+        }}
+        {...(date ? { from: date as IsoDate } : {})}
+        {...(personId ? { personId } : {})}
+        {...(onLogged ? { onLogged } : {})}
+      />
+      <FormDialog
+        open={open && !several}
+        onOpenChange={onOpenChange}
+        title={editing ? `Change: ${copy.title.toLowerCase()}` : copy.title}
+        description={
+          mayPick
+            ? "Choose who, the day and the meal."
+            : intent === "off"
+              ? "No one is served on the meals you choose. It applies to everyone."
+              : "Choose the day and the meal."
+        }
+        formId={formId}
+        submitLabel={editing ? "Save" : copy.submit}
+        busyLabel={editing ? "Saving…" : copy.busy}
+        submitting={form.formState.isSubmitting}
+        submitDisabled={blocked || !ws.writable}
+        dirty={form.formState.isDirty}
+        onDiscard={() => form.reset(initial)}
+      >
+        <AppForm id={formId} form={form} onSubmit={send}>
+          {mayPick ? (
+            <FormField name="personId" label="Who is it for?">
+              {(f) => (
+                <Dropdown {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
+                  <option value="">Choose a person</option>
+                  {consumers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Dropdown>
+              )}
+            </FormField>
+          ) : null}
+
+          <FormField name="date" label="Which day?">
             {(f) => (
-              <Dropdown {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
-                <option value="">Choose a person</option>
-                {consumers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Dropdown>
+              <DayChoice
+                id={f.id}
+                invalid={f["aria-invalid"]}
+                describedBy={f["aria-describedby"]}
+                value={f.value}
+                onChange={f.onChange}
+                onBlur={f.onBlur}
+                today={today}
+                min={firstDay}
+                max={lastDay}
+                closedReason={unusable}
+              />
             )}
           </FormField>
-        ) : null}
+          {intent === "skip" && !editing ? (
+            <Button
+              type="button"
+              variant="link"
+              className="-mt-2 h-auto self-start p-0"
+              onClick={() => setSeveral(true)}
+            >
+              Skip several days
+            </Button>
+          ) : null}
+          {alreadyDays.length > 0 ? (
+            <p className="-mt-2 text-sm text-muted-foreground">
+              {alreadyWord}: {alreadyDays.map((d) => relativeDay(d, today)).join(", ")}.
+              {noneFree ? " Choose a later day." : ""}
+            </p>
+          ) : null}
 
-        <FormField name="date" label="Which day?">
-          {(f) => (
-            <DayChoice
-              id={f.id}
-              invalid={f["aria-invalid"]}
-              describedBy={f["aria-describedby"]}
-              value={f.value}
-              onChange={f.onChange}
-              onBlur={f.onBlur}
-              today={today}
-              min={firstDay}
-              max={lastDay}
-              closedReason={unusable}
+          {menuStart ? (
+            <Alert>
+              <AlertDescription>{beforeMenuWords(menuStart)}</AlertDescription>
+            </Alert>
+          ) : nothing ? (
+            <Alert>
+              <AlertDescription>
+                {unusable(date as IsoDate) ??
+                  (intent === "off"
+                    ? "The menu does not serve anyone on this day."
+                    : choices.length > 0 && intent === "join"
+                      ? "No special is open to join that day."
+                      : choices.length > 0 && intent === "extra"
+                        ? "No extras are offered that day."
+                        : notEatingWords(who))}
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <MealOnDay
+              text={
+                date && !loading
+                  ? mealsOnWords(
+                      menuIn(known, date as IsoDate),
+                      weekdayOf(date as IsoDate),
+                      boot.services,
+                      (id) => itemName(boot, id),
+                    )
+                  : ""
+              }
             />
           )}
-        </FormField>
-        {alreadyDays.length > 0 ? (
-          <p className="-mt-2 text-sm text-muted-foreground">
-            {alreadyWord}: {alreadyDays.map((d) => relativeDay(d, today)).join(", ")}.
-            {noneFree ? " Choose a later day." : ""}
-          </p>
-        ) : null}
 
-        {menuStart ? (
-          <Alert>
-            <AlertDescription>{beforeMenuWords(menuStart)}</AlertDescription>
-          </Alert>
-        ) : nothing ? (
-          <Alert>
-            <AlertDescription>
-              {unusable(date as IsoDate) ??
-                (intent === "off"
-                  ? "The menu does not serve anyone on this day."
-                  : choices.length > 0 && intent === "join"
-                    ? "No special is open to join that day."
-                    : choices.length > 0 && intent === "extra"
-                      ? "No extras are offered that day."
-                      : notEatingWords(who))}
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <MealOnDay
-            text={
-              date && !loading
-                ? mealsOnWords(
-                    menuIn(known, date as IsoDate),
-                    weekdayOf(date as IsoDate),
-                    boot.services,
-                    (id) => itemName(boot, id),
-                  )
-                : ""
-            }
-          />
-        )}
+          {(intent === "skip" || intent === "off") && options.services.length > 0 ? (
+            <FormField name="scope" label="Which meals?">
+              {(f) => (
+                <ToggleGroup
+                  multiple
+                  variant="outline"
+                  aria-label="Meals"
+                  className="flex-wrap"
+                  value={f.value as string[]}
+                  onValueChange={(next: string[]) => {
+                    const had = (f.value as string[]).includes(WHOLE_DAY);
+                    f.onChange(
+                      next.includes(WHOLE_DAY) && !had
+                        ? [WHOLE_DAY]
+                        : next.filter((s) => s !== WHOLE_DAY),
+                    );
+                  }}
+                >
+                  {options.wholeDay ? (
+                    <ToggleGroupItem value={WHOLE_DAY}>Whole day</ToggleGroupItem>
+                  ) : null}
+                  {options.services.map((s) => (
+                    <ToggleGroupItem key={s} value={s}>
+                      {serviceName(boot, s)}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              )}
+            </FormField>
+          ) : null}
 
-        {(intent === "skip" || intent === "off") && options.services.length > 0 ? (
-          <FormField name="scope" label="Which meals?">
-            {(f) => (
-              <ToggleGroup
-                multiple
-                variant="outline"
-                aria-label="Meals"
-                className="flex-wrap"
-                value={f.value as string[]}
-                onValueChange={(next: string[]) => {
-                  const had = (f.value as string[]).includes(WHOLE_DAY);
-                  f.onChange(
-                    next.includes(WHOLE_DAY) && !had
-                      ? [WHOLE_DAY]
-                      : next.filter((s) => s !== WHOLE_DAY),
-                  );
-                }}
-              >
-                {options.wholeDay ? (
-                  <ToggleGroupItem value={WHOLE_DAY}>Whole day</ToggleGroupItem>
-                ) : null}
-                {options.services.map((s) => (
-                  <ToggleGroupItem key={s} value={s}>
-                    {serviceName(boot, s)}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            )}
-          </FormField>
-        ) : null}
+          {needsMeal && mealsOffered.length > 1 ? (
+            <FormField name="serviceId" label="Which meal?">
+              {(f) => (
+                <ToggleGroup
+                  variant="outline"
+                  aria-label="Meal"
+                  className="flex-wrap"
+                  value={f.value ? [f.value as string] : []}
+                  onValueChange={(next: string[]) => f.onChange(next[0] ?? f.value)}
+                >
+                  {mealsOffered.map((s) => (
+                    <ToggleGroupItem key={s} value={s}>
+                      {serviceName(boot, s)}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              )}
+            </FormField>
+          ) : null}
 
-        {needsMeal && mealsOffered.length > 1 ? (
-          <FormField name="serviceId" label="Which meal?">
-            {(f) => (
-              <ToggleGroup
-                variant="outline"
-                aria-label="Meal"
-                className="flex-wrap"
-                value={f.value ? [f.value as string] : []}
-                onValueChange={(next: string[]) => f.onChange(next[0] ?? f.value)}
-              >
-                {mealsOffered.map((s) => (
-                  <ToggleGroupItem key={s} value={s}>
-                    {serviceName(boot, s)}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            )}
-          </FormField>
-        ) : null}
+          {needsMeal && (options.items[serviceId]?.length ?? 0) > 0 ? (
+            <FormField
+              name="itemId"
+              label={intent === "join" ? "Which special?" : "What do you want?"}
+            >
+              {(f) => (
+                <Dropdown {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
+                  {options.items[serviceId]?.map((i) => (
+                    <option key={i.itemId} value={i.itemId}>
+                      {itemName(boot, i.mealId ?? i.itemId)}
+                    </option>
+                  ))}
+                </Dropdown>
+              )}
+            </FormField>
+          ) : null}
 
-        {needsMeal && (options.items[serviceId]?.length ?? 0) > 0 ? (
-          <FormField
-            name="itemId"
-            label={intent === "join" ? "Which special?" : "What do you want?"}
-          >
-            {(f) => (
-              <Dropdown {...f} onChange={(e) => f.onChange(e.target.value)} className="w-full">
-                {options.items[serviceId]?.map((i) => (
-                  <option key={i.itemId} value={i.itemId}>
-                    {itemName(boot, i.mealId ?? i.itemId)}
-                  </option>
-                ))}
-              </Dropdown>
-            )}
-          </FormField>
-        ) : null}
+          {intent === "extra" ? (
+            <FormField
+              name="qty"
+              label="How many?"
+              description={max ? `Up to ${formatQty(max)}.` : undefined}
+            >
+              {(f) => (
+                <QtyInput {...f} parts={takesParts} max={max ?? undefined} className="w-28" />
+              )}
+            </FormField>
+          ) : null}
 
-        {intent === "extra" ? (
-          <FormField
-            name="qty"
-            label="How many?"
-            description={max ? `Up to ${formatQty(max)}.` : undefined}
-          >
-            {(f) => <QtyInput {...f} parts={takesParts} max={max ?? undefined} className="w-28" />}
-          </FormField>
-        ) : null}
+          {warnings.map((w) => (
+            <Alert key={w.code}>
+              <AlertDescription>{w.message}</AlertDescription>
+            </Alert>
+          ))}
 
-        {warnings.map((w) => (
-          <Alert key={w.code}>
-            <AlertDescription>{w.message}</AlertDescription>
-          </Alert>
-        ))}
-
-        <Collapsible>
-          <CollapsibleTrigger
-            render={<Button type="button" variant="ghost" size="sm" className="-ml-2 group/more" />}
-          >
-            More details
-            <ChevronDownIcon
-              aria-hidden="true"
-              className="transition-transform group-aria-expanded/more:rotate-180"
-            />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="pt-2">
-              <FormField name="note" label="Note (optional)">
-                {(f) => <Input {...f} maxLength={500} autoComplete="off" />}
-              </FormField>
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      </AppForm>
-    </FormDialog>
+          <Collapsible>
+            <CollapsibleTrigger
+              render={
+                <Button type="button" variant="ghost" size="sm" className="-ml-2 group/more" />
+              }
+            >
+              More details
+              <ChevronDownIcon
+                aria-hidden="true"
+                className="transition-transform group-aria-expanded/more:rotate-180"
+              />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="pt-2">
+                <FormField name="note" label="Note (optional)">
+                  {(f) => <Input {...f} maxLength={500} autoComplete="off" />}
+                </FormField>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        </AppForm>
+      </FormDialog>
+    </>
   );
 }
 
