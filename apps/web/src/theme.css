@@ -20,6 +20,9 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* A mouse or a trackpad: controls are 36px high there and 44px under a finger. */
+/* Base UI says a part's direction as data-orientation; the kit's classes say data-horizontal and data-vertical. */
+@custom-variant data-horizontal (&[data-orientation="horizontal"]);
+@custom-variant data-vertical (&[data-orientation="vertical"]);
 @custom-variant pointer-fine (@media (pointer: fine));
 /* A finger: for what a touch screen needs on top, such as a label that a mouse gets as a tooltip. */
 @custom-variant pointer-coarse (@media (pointer: coarse));
