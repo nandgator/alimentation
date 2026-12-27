@@ -239,7 +239,7 @@ function RulesForm({
                 value={v.payments}
                 onChange={(x) => set("payments", x)}
                 options={[
-                  { value: "claim_confirm", label: "Consumers claim, an admin confirms" },
+                  { value: "claim_confirm", label: "Consumers say they paid, the cook confirms" },
                   { value: "direct", label: "Recorded directly" },
                 ]}
               />

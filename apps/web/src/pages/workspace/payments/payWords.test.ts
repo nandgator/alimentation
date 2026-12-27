@@ -7,9 +7,9 @@ const of = (cooks: string[]) =>
 
 describe("who a payment waits for", () => {
   it("names the cook, either of two, a cook of several, and the kitchen when it has none", () => {
-    expect(of(["Namrata"])).toBe("Namrata");
-    expect(of(["Namrata", "Asha"])).toBe("Namrata or Asha");
-    expect(of(["Namrata", "Asha", "Ravi"])).toBe("a cook");
+    expect(of(["Sana"])).toBe("Sana");
+    expect(of(["Sana", "Nisha"])).toBe("Sana or Nisha");
+    expect(of(["Sana", "Nisha", "Janvi"])).toBe("a cook");
     // With no cook the admin confirms: "the cook" would name nobody.
     expect(of([])).toBe("the kitchen");
   });

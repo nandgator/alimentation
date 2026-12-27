@@ -269,7 +269,7 @@ export function ruleCards(current: PolicyView, money: boolean): RuleCard[] {
         value:
           current.payments === "direct"
             ? "Recorded directly"
-            : "Consumers claim, an admin confirms",
+            : "Consumers say they paid, the cook confirms",
       },
       {
         id: "backdating",

@@ -5,13 +5,13 @@ import type { BootstrapDto } from "@alimentation/core";
  * next, with no book-keeping terms ("claim", "settled", "balance", "dispute", "credit"):
  *
  * - Still to pay: what nobody has said they paid.
- * - You said you paid … waiting for Namrata: the member has done their part; the cook has not confirmed it yet.
+ * - You said you paid … waiting for Sana: the member has done their part; the cook has not confirmed it yet.
  *   In a figure's label, that money is "Claimed".
  * - Paid: the cook has confirmed it. Only then is it paid.
  * - Not received: the cook says it did not arrive, so it is owed again.
  * - Paid ahead: paid more than was owed.
  *
- * "Namrata" is whoever confirms a payment: see `cookName`.
+ * "Sana" is whoever confirms a payment: see `cookName`.
  */
 
 /**
@@ -31,6 +31,6 @@ export const PAY = {
   paid: "Paid",
   paidAhead: "Paid ahead",
   notReceived: "Not received",
-  /** "Waiting for Namrata": paid by the member, not yet confirmed by the cook. */
+  /** "Waiting for Sana": paid by the member, not yet confirmed by the cook. */
   waitingFor: (cook: string) => `Waiting for ${cook}`,
 } as const;

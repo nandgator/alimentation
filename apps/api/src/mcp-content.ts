@@ -293,9 +293,9 @@ const PROMPTS: PromptDef[] = [
   },
   {
     name: "whats-my-balance",
-    title: "What is my balance?",
+    title: "What do I still have to pay?",
     description: () =>
-      "Say what the person owes or is owed for a month, in the kitchen's currency, and how it is made up.",
+      "Say what the person still has to pay for a month, or has paid ahead, in the kitchen's currency, and how it is made up.",
     arguments: () => [
       {
         name: "month",
@@ -307,11 +307,11 @@ const PROMPTS: PromptDef[] = [
     money: true,
     text: (a, k) =>
       preface(
-        `Tell the person what their balance is for ${monthOrCurrent(a)}.`,
+        `Tell the person what they still have to pay for ${monthOrCurrent(a)}.`,
         [
           "Call get_bootstrap to learn who they are (`me.personId`) and the current month.",
           `Call get_statements for ${a.month ?? "the current month"} (months), for that person.`,
-          `Say what they owe or are owed, in the kitchen's currency, and the parts it is made up of: ${billParts(k)}, anything paid, anything carried over. The statement's \`lines\` give each item with how many and what it came to; \`catalogue\` names the items.`,
+          `Say what they still have to pay, or have paid ahead, in the kitchen's currency, and the parts it is made up of: ${billParts(k)}, what is paid (only what the cook has confirmed), anything from earlier months. Say on its own what they said they paid that is waiting for the cook: it is neither paid nor owed until the cook decides. The statement's \`lines\` give each item with how many and what it came to; \`catalogue\` names the items.`,
           "You are only reading, so there is nothing to confirm; do not write anything.",
         ],
         true,

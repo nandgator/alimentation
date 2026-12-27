@@ -37,14 +37,14 @@ withdraw entries** (leaves, extras, days off), and **say that a payment was made
 whole list.
 
 An assistant that uses the kitchen's MCP server is also offered a few starting points, such as "log
-my meals for a day", "what is my balance?" and "say a payment was made". They are offered only if
-the key can do everything they involve, and each tells the assistant to look first, to say what it
-is about to do, and to ask you before it writes anything.
+my meals for a day", "what do I still have to pay?" and "say a payment was made". They are offered
+only if the key can do everything they involve, and each tells the assistant to look first, to say
+what it is about to do, and to ask you before it writes anything.
 
 In a kitchen without money there are no payments to talk about: a key cannot be given the right to
-say a payment was made, and the helper is offered nothing about bills, balances or payments. It can
-still read what the kitchen serves, the menu, the holidays and the counts of meals, and log leave,
-plate changes, extras and joins if it is allowed to.
+say a payment was made, and the helper is offered nothing about bills or payments. It can still read
+what the kitchen serves, the menu, the holidays and the counts of meals, and log leave, plate
+changes, extras and joins if it is allowed to.
 
 ## What it may not
 
