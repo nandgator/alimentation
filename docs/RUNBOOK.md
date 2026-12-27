@@ -131,12 +131,13 @@ in a container; `bun run build:reference` then
 `bunx wrangler deploy -c apps/reference/wrangler.jsonc` puts it on Cloudflare. Nothing in it can
 send a request: the API answers only a browser on its own site.
 
-## A. The shared service on Cloudflare and Neon (**not run against the real services**)
+## A. The shared service on Cloudflare and Neon
 
-What was exercised: the Worker bundle, the Worker running in the Workers runtime against Postgres
-through Neon's driver (`scripts/smoke-worker.sh`), and the Neon provisioner against a stand-in for
-Neon's API. What was not: Neon's real API and Cloudflare's real platform. Do steps 1 to 6, then run
-step 7.
+Run for real on 26 December 2026: a shared instance has served kitchens on Cloudflare Workers and
+Neon, both on their free plans, since then, and `smoke:live` passes against it. The step-by-step
+guide with what was learned on the way (a bound `fetch`, the Worker's placement beside the
+databases, the free plans' places) is `/docs/self-hosting/on-cloudflare/`; the steps below are the
+short form. Still open: step 1, and backups. Do steps 1 to 6, then run step 7.
 
 1. **Read Neon's terms** (or ask Neon) on running other organisations' workspaces on Free-plan
    projects. If the answer is no, use section B for everyone, or put a paid Neon organisation key in
@@ -182,9 +183,18 @@ step 7.
 
    It makes a kitchen on a real Neon project, uses it, takes a copy, deletes it, checks the receipt,
    and asks Neon whether the project is gone. It prints how long each step took. **Read those
-   figures:** Workers' free plan allows 10 ms of CPU a request, and whether a request that opens a
-   database connection fits is not known until measured. If the slowest read is slow or Cloudflare
-   reports exceeded CPU, Workers Paid (about 5 dollars a month) removes the limit.
+   figures:** Workers' free plan allows 10 ms of CPU a request. On the first live run most requests
+   used 15 to 80 ms and every one was served; if Cloudflare starts refusing requests for CPU,
+   Workers Paid (about 5 dollars a month) removes the limit. Kitchens are by invitation, so approve
+   the smoke test's address on `/operator` first (`SMOKE_EMAIL`).
+
+8. **A kitchen's past.** To bring a kitchen's earlier months in from its old records (a
+   spreadsheet), write them as a JSON file outside the repository and run
+   `scripts/import-kitchen.mts` against the instance, one step at a time (`setup`, `log`,
+   `specials`, `payments`, `close`), each first with `--dry-run`, then `check`, which compares every
+   month's bill with the file. It acts as the admin's account through the API, so every rule holds;
+   the file's shape and the steps are at the top of the script. Rehearse on a development instance
+   first.
 
 ## B. A dedicated instance (Docker)
 
@@ -254,7 +264,7 @@ at the other instance. If the kitchen is there, wipe this copy
 asks for the kitchen's address typed in). If it is not, press **Release** on `/operator`. **Delete
 kitchen** is also the way to remove a kitchen that will not open (an in-place edit of a migration
 breaks an old development kitchen, for one), because it needs nothing from the kitchen's own
-database.
+database. On a live instance, never edit a migration in place: add a new one.
 
 **After a restore of the control database.** A restore brings back wrapped keys that wipes had
 destroyed. Run housekeeping once: it wipes again any kitchen that already has a receipt. (Neon's

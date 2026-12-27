@@ -33,16 +33,16 @@ the prices, each a link to the screen where you add it.
 
 ## 2. Say what you serve, then the menu, then the prices
 
-Open **Catalogue**. Add a **service** (a time of day you serve, such as Lunch) and the **items**:
-the meals, the dishes on them, and the extras people may ask for on top. You choose the names and
-the units. A kitchen with one service never sees a service control. The full page is
+Open **Setup**, **What you serve**. Add a **service** (a time of day you serve, such as Lunch) and
+the **items**: the meals, the dishes on them, and the extras people may ask for on top. You choose
+the names and the units. A kitchen with one service never sees a service control. The full page is
 [What you serve](/guides/admin/what-you-serve/).
 
-Open **Menu** and choose **New menu**. It asks which meal each service serves on each working day,
-and from which date, and which other items it offers. Everyone gets the day's meal unless they say
-otherwise.
+Open **Setup**, **Menu** and choose **New menu**. It asks which meal each service serves on each
+working day, and from which date, and which other items it offers. Everyone gets the day's meal
+unless they say otherwise.
 
-Then open **Prices** and choose **Change prices**. It lists every item the menu offers.
+Then open **Setup**, **Prices** and choose **Change prices**. It lists every item the menu offers.
 
 | Field            | Meaning                                                                     |
 | ---------------- | --------------------------------------------------------------------------- |
@@ -73,17 +73,18 @@ On a person's row, press **Invite**, type their email address, and send them the
 
 - The link works **once**, for **seven days**, and **only with the email you typed**.
 - They sign in with that email and are in. Nobody else can use the link.
+- **Cancel link** stops it before it is used, and **New link** replaces it: only the latest link for
+  a person works.
 
 ## 5. Look at the rules
 
-**Rates & rules** (**Rules**, in a kitchen without money) also shows the rules your kitchen runs on.
-The defaults suit most kitchens:
+**Setup**, **Rules** shows the rules your kitchen runs on. The defaults suit most kitchens:
 
 - meals Monday to Friday; only confirmed holidays cancel a meal;
 - a leave day costs nothing;
 - the monthly fee applies from the first day with a meal;
 - you, the admin, close each month;
-- a member claims a payment and the cook confirms it;
+- a member says they paid and the cook confirms it;
 - an exception can be added at any time; one added after its day is marked late.
 
 Each of these can be changed from the first of a month. See

@@ -27,5 +27,5 @@ person who can decide.
 
 ## If you cannot come back
 
-The admin can add someone else as a cook, and the claims still waiting can be decided by them. The
+The admin can add someone else as a cook, and the payments still waiting can be decided by them. The
 admin cannot confirm a payment for you: only a cook decides.

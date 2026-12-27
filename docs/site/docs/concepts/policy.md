@@ -109,7 +109,7 @@ version saved in the middle of a month therefore cannot reach back into that mon
 
 ## In the app
 
-**Rates & rules** shows the rules in force as a sentence each, and **Change the rules** saves a
+**Setup**, **Rules** shows the rules in force as a sentence each, and **Change the rules** saves a
 version. The dialog starts the billing rules on next month, offers this month when that is allowed,
 and says which rules start today and which start with a month. The reference for the people who set
 them is in the guides: [the rules of a kitchen](/guides/admin/kitchen-rules/).

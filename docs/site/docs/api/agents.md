@@ -151,13 +151,13 @@ To try them against a development copy, `dev/local.sh tunnel` puts it on a tempo
 
 ## What stays with a person
 
-An agent cannot confirm, dispute or reverse a payment, record a settlement, close or reopen a month,
-add, change or import people, invite anyone, change prices, rules or holidays, take a copy of the
-kitchen, move it, delete it, share its totals with a head office, or make or end keys. A request for
-any of these with a key is answered 403 and does nothing. The list is a single table, `AGENT_ACCESS`
-in `apps/api/src/openapi.ts`; the API enforces it, the MCP server is made from it, and each route in
-the [reference](/docs/api/reference/) says which side it is on. A test fails if a route is added
-that is on neither.
+An agent cannot confirm a payment, mark it not received or reverse a decision, record a settlement,
+close or reopen a month, add, change or import people, invite anyone, change prices, rules or
+holidays, take a copy of the kitchen, move it, delete it, share its totals with a head office, or
+make or end keys. A request for any of these with a key is answered 403 and does nothing. The list
+is a single table, `AGENT_ACCESS` in `apps/api/src/openapi.ts`; the API enforces it, the MCP server
+is made from it, and each route in the [reference](/docs/api/reference/) says which side it is on. A
+test fails if a route is added that is on neither.
 
 A key does not widen what its person may do. The kitchen's rules and its database apply to the agent
 exactly as they would to the person: an entry after the cut-off is refused, a closed month stays

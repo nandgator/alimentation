@@ -8,8 +8,8 @@ description:
 # The idea in one minute
 
 Alimentation keeps the accounts of a small kitchen that feeds a few people every weekday: **who ate,
-what each meal cost, who paid, and what is still owed.** These guides are for the people who use it.
-They are short, they take one job at a time, and they use no jargon.
+what each meal cost, who paid, and what is still to pay.** These guides are for the people who use
+it. They are short, they take one job at a time, and they use no jargon.
 
 ## How a month works
 

@@ -23,17 +23,17 @@ force (`policies`, effective-dated), what the kitchen serves (`catalogue` of mea
 extras, and `services`), which services each member takes and from when (`enrolments`), what is
 served (`menus`, effective-dated: per service, a meal for each weekday and the extras it offers),
 what each meal is made of (`plates`, effective-dated: dish lines with their swaps, portions and a
-pricing mode), the `specials` served on one date, the `standing` changes a person makes until they
-end them, the prices (`rateCards`, empty for a kitchen without money), whether the kitchen tracks
-money at all (`moneyEnabled`), the holidays (confirmed or tentative), the people (a role, and for
-members their billed dates), and what has happened: the exceptions in the `log` (five actions:
-`Leave`, `Plate`, `Extra`, `Join` and `Supplier Off`), the payment `claims` with one `decision` each
-(voided by a reversal), the `settlements` (payments, queries, resolutions), and the `closes` that
-freeze what a person was billed. The engine knows three kinds of item and five log actions and
-nothing else about food: every name, unit and price comes from this data, by id. `prepare(data)`
-indexes it once (holidays by date, log by person and date, the kitchen-off days, enrolments by
-person, decisions by claim, closes by person and month) and returns a `Prepared`, which every other
-call takes.
+pricing mode), the `specials` served on one date (a meal, a list of `parts`, or both), the
+`standing` changes a person makes until they end them, the prices (`rateCards`, empty for a kitchen
+without money), whether the kitchen tracks money at all (`moneyEnabled`), the holidays (confirmed or
+tentative), the people (a role, and for members their billed dates), and what has happened: the
+exceptions in the `log` (five actions: `Leave`, `Plate`, `Extra`, `Join` and `Supplier Off`), the
+payment `claims` with one `decision` each (voided by a reversal), the `settlements` (payments,
+queries, resolutions), and the `closes` that freeze what a person was billed. The engine knows three
+kinds of item and five log actions and nothing else about food: every name, unit and price comes
+from this data, by id. `prepare(data)` indexes it once (holidays by date, log by person and date,
+the kitchen-off days, enrolments by person, decisions by claim, closes by person and month) and
+returns a `Prepared`, which every other call takes.
 
 ## One day
 
@@ -66,8 +66,10 @@ A person with no diet, or a plate with no option in their diet, is served the me
 A swap must be one the plate offers and a portion must be one the dish allows; a change that cannot
 apply is set aside and reported on the row in `ignored`, with a reason (`NOT_ON_PLATE`,
 `SWAP_NOT_OFFERED`, `PORTION_FIXED`, `ARCHIVED` or `CLAMPED`). Regular changes carry onto a special
-day by dish id. Extras add up by item, and a `Join` signs a person up to an opt-in special. A change
-or an extra never reaches another service.
+day by dish id. Extras add up by item, and a `Join` signs a person up to an opt-in special. A
+special with no `amount` of its own is priced as its meal plus each part that is not `offered`, at
+the rate card's price times its quantity; an `offered` add-on goes on that day's list of extras. A
+change or an extra never reaches another service.
 
 The price follows the meal's pricing mode. In **plate** mode the meal has a price and each swap adds
 the difference between the two dishes' prices, a smaller portion takes off its share only if the

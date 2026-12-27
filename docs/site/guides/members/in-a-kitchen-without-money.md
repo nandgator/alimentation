@@ -8,8 +8,7 @@ description:
 # In a kitchen without money
 
 Some kitchens only count meals. If yours does, there is **no bill** and nothing to pay through
-Alimentation. You will not see **Payments**, a balance, a status such as _Due_ or _Settled_, or any
-amount in rupees.
+Alimentation. You will not see **Payments**, **Still to pay**, **Paid**, or any amount in rupees.
 
 ## What stays the same
 
@@ -18,7 +17,7 @@ amount in rupees.
   your kitchen has one. An entry that comes after its day is marked late for everyone to see.
 - **History** says, in words, what was done to your records and when.
 - **Home** says how many meals you had this month, with your skipped days, extras, plate changes and
-  the specials you joined, and shows your next three days of meals.
+  the specials you joined, and shows your days as a board with your next meals beside it.
 
 ## Extras are counted
 

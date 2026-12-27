@@ -16,20 +16,20 @@ busy.
 
 ## The timeline
 
-| When                    | What can happen                                                                                                     |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| **During the month**    | Members log exceptions. Claims are made and decided. Days that have already passed can still be added, marked late. |
-| **The month ends**      | The bill stops being a projection and becomes **actual**. Nothing is frozen yet.                                    |
-| **The catch-up window** | Until the month is closed, anyone can still add a late entry, and the cook can still decide claims.                 |
-| **The close**           | The admin closes the month (or the kitchen's rules close it by themselves). **Meals, leave and extras freeze.**     |
-| **After the close**     | Claims, decisions and corrections carry on. A change to a meal needs the admin and is flagged.                      |
+| When                    | What can happen                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **During the month**    | Members log changes. Payments are said and decided. Days that have already passed can still be added, marked late. |
+| **The month ends**      | The bill stops being a projection and becomes **actual**. Nothing is frozen yet.                                   |
+| **The catch-up window** | Until the month is closed, anyone can still add a late entry, and the cook can still decide payments.              |
+| **The close**           | The admin closes the month (or the kitchen's rules close it by themselves). **Meals, leave and extras freeze.**    |
+| **After the close**     | Payments, decisions and corrections carry on. A change to a meal needs the admin and is flagged.                   |
 
 ## How long is the catch-up window?
 
 In a kitchen without money, closing is only a lock: it stops changes to a month's meals, leave and
 extras, and freezes no amount.
 
-It is up to your kitchen, in **Rates & rules**, under **Month close**:
+It is up to your kitchen, in **Setup**, **Rules**, under **Month close**:
 
 | Setting                 | The window                                                                                            |
 | ----------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -46,22 +46,22 @@ and the admin never has to chase.
 **Members.** Before the month is closed, add anything you forgot. It is allowed after the day; it
 will show as late. After the close, ask the admin.
 
-**The cook.** Decide the claims waiting for you. If you were away, decide them now: it works at any
-time.
+**The cook.** Decide the payments waiting for you. If you were away, decide them now: it works at
+any time.
 
-**The admin.** Open **Month close** and read **Still waiting**:
+**The admin.** Open **Books**, **Month end**, pick the month, and read **Still waiting**:
 
-- **Claimed, not decided**: a member says they paid and the cook has not answered yet. Closing does
-  not touch it.
-- **Query open**: a payment was disputed. Resolve it with a correction.
+- _₹… claimed, waiting for_ the cook: a member says they paid and the cook has not confirmed it yet.
+  Closing does not touch it, and the cook can confirm it after the close.
+- _N questions open_: the cook marked a payment Not received. Resolve it with a correction.
 
 Then press **Close**, for one person or for everyone.
 
 ## When someone was away
 
-**The cook was unavailable.** Claims stay pending. They never count as paid until the cook confirms,
-and they never count _against_ the member. Nothing is charged for waiting, and it all still works
-after the close. If the cook cannot come back, the admin can add someone else as a cook.
+**The cook was unavailable.** Payments wait for them. They never count as paid until the cook
+confirms, and they never count _against_ the member. Nothing is charged for waiting, and it all
+still works after the close. If the cook cannot come back, the admin can add someone else as a cook.
 
 **A member was away and did not log.** They add the days before the close, marked late. After the
 close they ask the admin, who adds them. That change is flagged as made after the close, and shows

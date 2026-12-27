@@ -12,9 +12,9 @@ If you run two or more, there are three small things to help.
 
 ## Your kitchens, with numbers
 
-The page that lists your kitchens shows, beside each one, what is owed to it this month, how many
-payments are waiting for you to confirm, and whether it still needs setting up. Above them is one
-line across all of them. You do not have to open each kitchen to see where you stand.
+The page that lists your kitchens shows, beside each one, what is **still to pay** this month, how
+many payments are waiting for you to confirm, and whether it still needs setting up. Above them is
+one line across all of them. You do not have to open each kitchen to see where you stand.
 
 ## Copy a setup
 
@@ -34,8 +34,8 @@ says no to anything its own rules refuse, such as a menu that would change a mon
 
 If your kitchens belong to a group, the group's head office can see how each is doing. It sees the
 totals for the month: how many people are fed, how many meals, what was billed, what was paid, what
-is owed, and how many payments wait. **It never sees a name.** It does not see who owes what, who
-was on leave, or any note, and it does not become a member of your kitchen.
+is still to pay, and how many payments wait. **It never sees a name.** It does not see who has what
+to pay, who was on leave, or any note, and it does not become a member of your kitchen.
 
 - **Your kitchen joins only if you say so.** The head office makes a link and sends it to you. In
   **Your data** you paste it, see whose it is, and choose to share. If you run both the kitchen and

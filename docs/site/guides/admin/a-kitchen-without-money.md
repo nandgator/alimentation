@@ -8,7 +8,7 @@ description:
 # A kitchen without money
 
 Some kitchens only need to know who ate. If that is yours, you can start a kitchen that **counts
-meals and does not handle money at all**: no prices, no bills, no payments to claim or confirm.
+meals and does not handle money at all**: no prices, no bills, no payments to say or confirm.
 
 ## Choosing it
 
@@ -42,14 +42,14 @@ Everything about who eats and when:
 
 ## What it leaves out
 
-Prices, bills, claims, confirming payments, corrections, balances, and every figure of money on
-Home, the lists and the head office pages. The rules that are about money (what a leave day is
-charged, the monthly fee, how payments are recorded, how far back prices may start) are not shown.
-The **Payments**, **Bills**, **Prices** and **Corrections** screens are not in the menu. A helper
-cannot be given the right to say a payment was made.
+Prices, bills, payments and confirming them, corrections, what is still to pay, and every figure of
+money on Home, the lists and the head office pages. The rules that are about money (what a leave day
+is charged, the monthly fee, how payments are recorded, how far back prices may start) are not
+shown. The **Payments**, **Bills**, **Prices** and **Corrections** screens are not in the menu. A
+helper cannot be given the right to say a payment was made.
 
-This is not just hidden: the kitchen's own database refuses to hold a price, a claim or a payment,
-so it cannot appear by mistake.
+This is not just hidden: the kitchen's own database refuses to hold a price or a payment, so it
+cannot appear by mistake.
 
 ## What you serve is its own thing
 

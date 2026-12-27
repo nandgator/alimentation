@@ -17,8 +17,8 @@ Personal details are encrypted **before** they are stored, with a key that belon
 alone:
 
 - people's **names** and **contact** details;
-- the **notes** on entries, the **reference** on a claim, and the **reason** on a dispute or a
-  reversal;
+- the **notes** on entries, the **reference** on a payment, and the **reason** a payment was not
+  received or a decision taken back;
 - the **note** on a correction.
 
 The database holds only ciphertext for these. They do not appear in the database's own logs. The
@@ -36,16 +36,16 @@ the admin is shown it.
 
 ## Who can read what, inside the app
 
-| What                                   | Member                                            | Cook                        | Admin                   |
-| -------------------------------------- | ------------------------------------------------- | --------------------------- | ----------------------- |
-| People                                 | Only themselves                                   | The members, and themselves | Everyone                |
-| Entries and their notes                | Their own, and the kitchen's off days             | All members'                | All                     |
-| Claims, decisions, corrections, closes | Their own                                         | All                         | All                     |
-| Prices, rules and holidays             | All                                               | All                         | All                     |
-| **History** (plain words)              | Their own records, and what everyone is billed by | What they can read          | Reads the audit instead |
-| **Audit** (the raw record)             | No                                                | No                          | All                     |
-| Contact details                        | Never                                             | Never                       | Yes                     |
-| A person's key (your own code)         | Never                                             | Never                       | Yes                     |
+| What                                     | Member                                            | Cook                        | Admin                   |
+| ---------------------------------------- | ------------------------------------------------- | --------------------------- | ----------------------- |
+| People                                   | Only themselves                                   | The members, and themselves | Everyone                |
+| Entries and their notes                  | Their own, and the kitchen's off days             | All members'                | All                     |
+| Payments, decisions, corrections, closes | Their own                                         | All                         | All                     |
+| Prices, rules and holidays               | All                                               | All                         | All                     |
+| **History** (plain words)                | Their own records, and what everyone is billed by | What they can read          | Reads the audit instead |
+| **Audit** (the raw record)               | No                                                | No                          | All                     |
+| Contact details                          | Never                                             | Never                       | Yes                     |
+| A person's key (your own code)           | Never                                             | Never                       | Yes                     |
 
 These limits are enforced **in the database**, per row, not only on the screen. A member's request
 for another member's rows returns nothing.

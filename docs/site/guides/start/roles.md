@@ -9,18 +9,18 @@ description:
 A kitchen has three roles. Each person has one, except the owner of a small kitchen, who is often
 the admin and the cook at once.
 
-| Role       | Who it is                                                      |
-| ---------- | -------------------------------------------------------------- |
-| **Member** | Someone who eats at the kitchen and is billed for it.          |
-| **Cook**   | The person who cooks, and who confirms or disputes payments.   |
-| **Admin**  | The person who runs the books: prices, people, rules, closing. |
+| Role       | Who it is                                                         |
+| ---------- | ----------------------------------------------------------------- |
+| **Member** | Someone who eats at the kitchen and is billed for it.             |
+| **Cook**   | The person who cooks, and who confirms the payments members make. |
+| **Admin**  | The person who runs the books: prices, people, rules, closing.    |
 
 ## The table
 
 | Action                                                    | Member |         Cook          |          Admin           |
 | --------------------------------------------------------- | :----: | :-------------------: | :----------------------: |
-| See their own bill, days and claims                       |  Yes   |          Yes          |           Yes            |
-| See everyone's bills and claims                           |   No   |          Yes          |           Yes            |
+| See their own bill, days and payments                     |  Yes   |          Yes          |           Yes            |
+| See everyone's bills and payments                         |   No   |          Yes          |           Yes            |
 | Log a skip, a plate change or extras **for themselves**   |  Yes   |          No           |            -             |
 | Log a skip, a plate change or extras **for someone else** |   No   |   Extras: see below   |  Yes, marked as theirs   |
 | Mark the kitchen off for a day                            |   No   |          Yes          |           Yes            |
@@ -28,9 +28,9 @@ the admin and the cook at once.
 | Record a plate change for anyone                          |   No   |          Yes          |           Yes            |
 | Answer a member's ask to change a plate                   |   No   |          Yes          |           Yes            |
 | Add dishes and swap options to a plate                    |   No   | If the kitchen allows |           Yes            |
-| Claim a payment                                           |  Yes   |          No           |    Yes, for a member     |
-| Confirm or dispute a claim                                |   No   |          Yes          |            No            |
-| Reverse a decision, with a reason                         |   No   |  Their own, that day  |           Yes            |
+| Say they paid                                             |  Yes   |          No           |    Yes, for a member     |
+| Confirm a payment, or mark it not received                |   No   |          Yes          |            No            |
+| Take back a decision, with a reason                       |   No   |  Their own, that day  |           Yes            |
 | Record a correction (a payment, a query)                  |   No   |          No           |           Yes            |
 | Change prices, rules, holidays and people                 |   No   |          No           |           Yes            |
 | Close or reopen a month                                   |   No   |          No           |           Yes            |
@@ -39,10 +39,10 @@ the admin and the cook at once.
 
 Two rules sit under the table and do not bend:
 
-- **A member sees only themselves.** Another member's days, claims and bills are not hidden by a
+- **A member sees only themselves.** Another member's days, payments and bills are not hidden by a
   screen; the database does not return them. This holds through the app and through its interface.
-- **Only the cook decides a payment, and only the admin reverses one.** The admin cannot confirm a
-  payment for the cook.
+- **Only the cook decides a payment.** The admin can take a decision back, with a reason, but cannot
+  confirm a payment for the cook.
 
 ## One person, several roles
 

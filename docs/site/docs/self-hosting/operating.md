@@ -73,17 +73,17 @@ Three things are there for someone who runs several kitchens, and a person with 
 none of them:
 
 - **Your kitchens, with numbers.** The page that lists your kitchens shows each one's figure for the
-  month (what is owed, what waits to be confirmed, whether it needs setting up) and a line across
-  them all. It is worked out in the browser from what each kitchen already tells you, so it shows
-  nothing a kitchen would not. It is asked for only when you are in two or more.
+  month (what is still to pay, what waits to be confirmed, whether it needs setting up) and a line
+  across them all. It is worked out in the browser from what each kitchen already tells you, so it
+  shows nothing a kitchen would not. It is asked for only when you are in two or more.
 - **Copy a setup.** From a kitchen you run to others you run: prices, rules and holidays from this
   month on. It shows what would be added first, leaves what the other kitchen already has, and adds
   through that kitchen's own pages, so each still refuses what its own rules refuse.
 - **A head office.** An organisation is a head office over kitchens that agreed to it. Its people
-  see each kitchen's totals for the month (people, meals, billed, paid, owed, claims waiting) and
-  nothing that names anyone, and they are not members of the kitchens. A kitchen joins by its own
-  admin's choice, from a link its head office made, or directly when the same person runs both;
-  either side can stop. Everyone in a kitchen is told who receives its totals. See
+  see each kitchen's totals for the month (people, meals, billed, paid, still to pay, payments
+  waiting) and nothing that names anyone, and they are not members of the kitchens. A kitchen joins
+  by its own admin's choice, from a link its head office made, or directly when the same person runs
+  both; either side can stop. Everyone in a kitchen is told who receives its totals. See
   [Behind a proxy](/docs/self-hosting/behind-a-proxy/) for the API reference at the same address,
   and [the trust model](/docs/concepts/trust-model/#what-a-head-office-can-see) for what is and is
   not read.

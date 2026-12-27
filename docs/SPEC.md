@@ -250,9 +250,12 @@ not on the plate, a swap not offered, a portion that is fixed) is set aside and 
 silently dropped. Who may make a change is a kitchen rule: only the cook or an admin, an ask the
 cook answers, or the person directly.
 
-A **special** is a meal on one date that replaces the menu's for everyone, or that people **Join**.
-It has a lead time (`specials.leadHours`; default the exception cut-off, else 24 hours): a special
-made later is **late**, and everyone may skip it free.
+A **special** is what is served on one date and service in place of, or on top of, the menu: a meal,
+a list of parts (dishes and add-ons, each with a quantity and fixed, changeable or offered), or
+both, with an optional price for the quantities it names. It replaces the menu's for everyone, or
+people **Join** it. It is fixed once made: to change it, remove it and make another. It has a lead
+time (`specials.leadHours`; default the exception cut-off, else 24 hours): a special made later is
+**late**, and everyone may skip it free.
 
 **Leave on a special day.** A person on leave is charged the leave charge on the special's price
 only if the special was created before the leave was logged or last changed (the leave's logged or
@@ -289,19 +292,24 @@ The kitchen the rules were first written for is the **seed** that tests and the 
 - Claim label/id is shown as `"{Consumer} · {Mon-YY} · ₹{amount} · {dd-Mon-yy[ hh:mm]}"`. Use a real
   UUID in the app.
 
-1. The claim stays **Pending** until the supplier decides. It shows to both sides as "Claimed ₹
-   (pending)", and the statement status is "Awaiting confirmation".
+1. The claim stays **Pending** until the supplier decides. On screen it is "You said you paid ₹…",
+   _Waiting for_ the cook by name, and the statement status is "Awaiting confirmation". While it
+   waits it is neither paid nor owed: what is left to pay is the balance less what is pending.
 2. **The supplier decides once** on each claim: **Confirmed** or **Disputed**. A reason is required
    for Disputed.
    - **One decision per claim, and the first one is final** (the user's requirement: "once a mutual
      acknowledgement happens that transaction must be frozen").
      - In the app, put a unique constraint on decision.claim_id and give the supplier no update or
        delete permission.
-     - Only the admin can reverse a decision, and that reversal is itself an audited entry.
+     - A decision is reversed only with a reason, and the reversal is itself an audited entry: by
+       the admin, any decision; by the supplier, their own, on the day it was made.
    - The supplier's pick-list only shows undecided claims.
 3. **Confirmed** adds the amount to Paid and lowers the balance. **Disputed** opens a query; the
    admin resolves it with a settlement entry.
-4. The consumer sees each claim's status: Pending / Confirmed / Disputed.
+4. The consumer sees each claim's status: Pending / Confirmed / Disputed / Reversed, on screen
+   _Waiting for_ the cook / **Confirmed** / **Not received** / **Taken back**. The words for money
+   on screen are one set: **Still to pay**, **Paid**, **Paid ahead**, and **Claimed** for what is
+   pending.
 5. Admin **settlements** (manual override):
    `date, consumer, for_month, type {Payment, Query, Query Resolved}, amount, note, recorded_by`.
    These are append-only.
@@ -365,6 +373,10 @@ every role use the same logic.
   claims) before a decision exists.
 
 ## 6. Screens
+
+> The screens as first specified, from the spreadsheet. The app's screens are now Home, Today,
+> Meals, Payments, History, People, Bills, Setup and Books, by role
+> (`apps/web/src/pages/workspace/ sections.ts`), and the guides describe them (`docs/site/guides`).
 
 ### Consumer
 

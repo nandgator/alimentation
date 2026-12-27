@@ -118,13 +118,16 @@ your own count. Renaming an item later changes the word on old bills and never t
 
 Each month's bill carries one status, the first that applies:
 
-1. **Changed after close**: the month was closed and a meal has changed since.
-2. **Query open**: a payment was disputed and not yet settled.
-3. **Settled**: paid in full.
-4. **Awaiting confirmation**: a claim is waiting for the cook.
-5. **Part paid**: some has been paid.
-6. **Due**: the month has ended and nothing is paid.
-7. **Projected**: the month has not ended.
+1. **Waiting for prices**: something served that month has no price yet, so the bill is partial.
+2. **Changed after closing**: the month was closed and a meal has changed since.
+3. **Question open**: the cook marked a payment Not received, and it is not yet settled.
+4. **Paid**: paid in full.
+5. **Waiting for** the cook (by name): a payment the member said they made is waiting to be
+   confirmed.
+6. **Part paid**: some has been paid.
+7. **Still to pay**, for the month that is running, or **Overdue**, for a month that has ended:
+   nothing is paid.
+8. **Projected**: the month has not ended.
 
 ## The clock
 

@@ -48,11 +48,11 @@ plate changes, extras and joins if it is allowed to.
 
 ## What it may not
 
-A helper can never confirm or dispute a payment, close or reopen a month, change who is in the
-kitchen, change the prices or the rules, take a copy of the kitchen, move it or delete it. Those
-stay with a person. It also cannot do anything its person could not: if the kitchen's rules say an
-entry is too late, they say so to the helper too, and a member's helper sees only that member's own
-bills.
+A helper can never confirm a payment or mark it not received, close or reopen a month, change who is
+in the kitchen, change the prices or the rules, take a copy of the kitchen, move it or delete it.
+Those stay with a person. It also cannot do anything its person could not: if the kitchen's rules
+say an entry is too late, they say so to the helper too, and a member's helper sees only that
+member's own bills.
 
 ## How you can tell
 

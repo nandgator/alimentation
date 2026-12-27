@@ -141,7 +141,7 @@ sentence with the counts.
 
 ## The key in the database
 
-Migration `0004_people_have_an_external_key.sql` adds `person.external_key`:
+The kitchen's schema (`apps/api/migrations/workspace/0001_init.sql`) has `person.external_key`:
 
 - **Plain text, on purpose.** Ciphertext cannot be compared, and the key must be unique. It is a
   code the kitchen chose, not a name, email or number to call, and a `CHECK` holds it to the form

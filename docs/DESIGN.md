@@ -3,10 +3,10 @@
 Status: accepted for build, 2026-10-24. Owner: nandgator.
 
 Alimentation keeps the books for small kitchens that feed a few people every weekday: who ate, what
-each meal cost, who paid, what is still owed. The functional rules come from the "Lunch Tracker: PWA
-Rebuild Spec" (referred to below as the spec). This document records the decisions that go beyond
-the spec: how many small workspaces share one free deployment without hurting each other, how one
-grows out of it, and how one leaves without a trace.
+each meal cost, who paid, what is still to pay. The functional rules come from the "Lunch Tracker:
+PWA Rebuild Spec" (referred to below as the spec). This document records the decisions that go
+beyond the spec: how many small workspaces share one free deployment without hurting each other, how
+one grows out of it, and how one leaves without a trace.
 
 ## 1. Promises
 
@@ -267,8 +267,9 @@ Ambiguities in the spec, resolved here:
 - "Changed after close" is `live_total - billed` while a month is closed. Under the `block` rule the
   edit is refused, so the difference can only arise from holiday edits and rate-card inserts, which
   the back-dating rule limits.
-- The first decision on a claim is final. An admin reversal marks the decision void (audited); the
-  claim no longer counts and the consumer files a new one.
+- The first decision on a claim is final. A reversal, with a reason, marks the decision void
+  (audited): the admin may reverse any, the cook their own on the day it was made (the Undo on
+  screen). The claim no longer counts and the consumer files a new one.
 
 ### 5.6 Keys and personal data (ADR-05)
 
@@ -313,6 +314,11 @@ membership in a workspace is a person bound to the account by verified email at 
 invitation is to the person, so the account is given every role the person holds). Janvi can be a
 consumer in both workspaces with one login. A development login exists only when `AUTH_DEV=1` and
 the process refuses to start with it in production mode.
+
+An invitation link works once, for seven days, and only for the email it names. Only the newest link
+for a person works: making one deletes their unused earlier ones, and the admin can cancel one (the
+row is deleted). A used, expired or cancelled link says it is no longer valid and to ask for a new
+one.
 
 **Addendum, 2026-11-01.** An account is one email: the same verified email from another provider
 (the instance was pointed at a new one) is the same account and keeps its kitchens, and one whose
@@ -464,6 +470,11 @@ applied under an advisory lock. A deploy runs `migrate-all` across the directory
 meets an older database migrates it first (expand/contract discipline: a new release works with the
 old schema until the fleet is migrated). The control database has its own migration line.
 
+**Addendum, 2026-12-26.** Before the first live kitchen, each line was flattened into one file
+(`workspace/0001_init.sql`, `control/0001_init.sql`), and the live control database, which held only
+accounts and approvals, was dropped and made again from it. From here on a change is a new
+migration, never an edit of an applied one: the checksum refuses an edited file.
+
 ### 5.12 Several kitchens, one organisation (ADR-13)
 
 What already works: one account is in any number of kitchens, in a different role in each (the key
@@ -488,7 +499,7 @@ someone with one kitchen:
    through each kitchen's own endpoints, so each still refuses what its own rules refuse. Rules go
    first, because a price list has to cover the days the rules work.
 3. **A head office, totals only.** Decided with the owner: it sees counts and money for the month
-   and no name. Migration `control/0002` adds `organisation`, `organisation_member` and
+   and no name. The control schema has `organisation`, `organisation_member` and
    `organisation_kitchen`. A head-office account is not a member of any kitchen, and is not deleted
    when its last kitchen goes (it is not an orphan). A kitchen is in one organisation at most, and
    only because its admin agreed: from a signed seven-day link its head office made (the admin is
@@ -707,10 +718,10 @@ Some kitchens only need to know who ate. Pricing them, billing them and asking t
 payments is work and a burden of records they never wanted. A kitchen can therefore be made
 **without money**: it counts meals and keeps everything else a kitchen keeps (people and roles,
 holidays, working days, leave and exception logging with its cut-off, Supplier Off, add-ons as
-counts, the Daily and Dashboard screens as meal counts, history and audit, export, move, agent keys
-with the `read` and `log` scopes, a month close as a plain lock of the month, invitations). It does
-not have prices, bills, claims, decisions, reversals, settlements, balances, the money rules, or the
-`claims` agent scope.
+counts, Today and Home as meal counts, history and audit, export, move, agent keys with the `read`
+and `log` scopes, a month close as a plain lock of the month, invitations). It does not have prices,
+bills, claims, decisions, reversals, settlements, balances, the money rules, or the `claims` agent
+scope.
 
 **One setting, chosen once.** `workspace.money_enabled` (default true) is chosen when the kitchen is
 made (`POST /api/workspaces`, `moneyEnabled`) and shown in the bootstrap. A trigger
@@ -738,7 +749,7 @@ leave, and each item by its own name) and a month is either locked or open (sect
 | Database | `guard_money` refuses every insert, update and delete on `rate_card`, `rate_price`, `claim`, `claim_decision`, `claim_reversal` and `settlement`; `guard_close` refuses a billed amount on `month_close`, and makes a person's close in a kitchen with money carry one; `system_close_month` writes a close with no amount for a kitchen without money. |
 | API      | A route about money answers 404 `money_not_tracked` ("This kitchen does not track money."). Statements, ledger, `/bootstrap`, `/policies`, `/export` and the totals a head office reads leave out money. A key cannot be made with the `claims` scope (422).                                                                                            |
 | Agents   | The MCP server lists no tool made from a money route, no prompt that needs money, and no prices resource. The menu resource is the menu; the ledger resource is counts.                                                                                                                                                                                 |
-| App      | The screens list leaves out Payments, Prices and Corrections; Dashboard, Daily, Month close, the head office pages and the kitchens list show counts, not money.                                                                                                                                                                                        |
+| App      | The screens list leaves out Payments, Prices and Corrections; Home, Today, Month end, the head office pages and the kitchens list show counts, not money.                                                                                                                                                                                               |
 
 **Moves.** A bundle carries `workspace.moneyEnabled`, the catalogue, services, enrolments and menus
 as sections of their own, prices only for a kitchen with money, closes whose amount is null where
@@ -838,7 +849,7 @@ import still needs an empty target.
 grid with an extras list and a plate for each meal) and Prices (generated from the offered items, a
 monthly-fee field, a per-line "Different price in a service") as separate screens; a log form built
 from `logChoices`, with the service picker shown only for two or more services and Leave defaulting
-to "Whole day"; a service checklist with from-dates on People; Daily and Dashboard columns from the
+to "Whole day"; a service checklist with from-dates on People; Today and Home columns from the
 catalogue.
 
 **Tests.** The golden master was captured from the engine before the change (the seed plus about 300
@@ -1020,7 +1031,7 @@ edited in place and no data was migrated.
 | Pricing mode, per meal  | `plate` (one price for the meal; a swap adds the difference of the dishes' prices; a portion earns a credit only when `lessCredits` is set; each line clamps at zero and a `capAdjust` floors the meal) or `sum` (the meal is the sum of its dishes). The statement groups by `(meal, pricing)`.                                                                                                                                                                                                                                                                                      |
 | Overrides               | A **standing change** (a person's own swap or portion from a date until it is ended) and a one-day **Plate** log entry. Layers merge field by field: the plate, then standing changes, then day changes. There is no kitchen-wide plate entry; a replace special covers "everyone today", and bulk edits use `POST /log/batch`, which refuses the whole batch if any entry fails.                                                                                                                                                                                                     |
 | Who may change a plate  | A kitchen rule, `policy.plateChanges.who`: `staff`, `request` (an ask the cook accepts, declines or lets lapse) or `direct`. It is shown in every kitchen and evaluated on the date of the change. `policy.cookEdits.plates` (default off) lets the cook add dishes and swap options.                                                                                                                                                                                                                                                                                                 |
-| Specials                | A `special` is a meal served on one date, `replace` (everyone, instead of the menu meal) or `optin` (those who `Join`). At most one replace special per service and day. It may carry its own price, which a kitchen without money cannot. The cook chooses the mode in one dialog.                                                                                                                                                                                                                                                                                                   |
+| Specials                | A `special` is served on one date, `replace` (everyone, instead of the menu meal) or `optin` (those who `Join`): a meal, a list of `parts` (dishes and add-ons, each with a quantity and a use, `fixed`, `changeable` or `offered`), or both (added 2026-12-26). At most one replace special per service and day. It may carry its own price for the quantities it names, which a kitchen without money cannot. It is fixed once made. The cook chooses the mode in one dialog.                                                                                                       |
 | Leave on a special day  | The leave charge is on the **special's** price only when the special is not `late` and the leave's `changed_at` (else `logged_at`) is not before the special's `created_at`; a `late` special (made less than `policy.specials.leadHours` before its day, default the exception cut-off else 24 hours) lets everyone skip it free; in every other case the charge is on the menu meal. The leave is judged by when it was logged or last changed, not by its date, because leaves can be changed until month end. The database stamps `changed_at` only when an entry really changes. |
 | Money mode              | Fixed per kitchen when it is made. A money-off kitchen stores the plate rules at their defaults, hides pricing and `lessCredits`, and a bundle that tracks money goes into it only after a dry run that lists what would be dropped (prices on specials among them) and the admin types the kitchen's name.                                                                                                                                                                                                                                                                           |
 | Missing prices          | The engine does not throw: a row carries `unpriced` item ids and bills what has a price, so a screen can say "Waiting for prices". Closing a month still throws `NO_PRICE`, so a partial bill is never frozen.                                                                                                                                                                                                                                                                                                                                                                        |
@@ -1049,10 +1060,10 @@ join per person, a select mode with batch actions, the prep line, specials and t
 a person's next meals and specials; People lists regular changes and the usual plate; Bills groups
 lines by `(meal, pricing)`.
 
-**Decisions the owner could still reverse.** Specials only replace the menu meal or are joined;
-there are no kitchen-wide plate entries. A cook who is not an admin cannot add dishes unless the
-rule is on. `checkLogChange` still blocks a cook from undoing someone else's Plate entry although
-the database allows it.
+**Decisions the owner could still reverse.** Specials replace the menu meal or are joined, and
+cannot be edited once made; there are no kitchen-wide plate entries. A cook who is not an admin
+cannot add dishes unless the rule is on. `checkLogChange` still blocks a cook from undoing someone
+else's Plate entry although the database allows it.
 
 ## 6. Technology
 
@@ -1235,13 +1246,18 @@ affects can read it, and that a catch-up is possible until the month is closed.
   day with the time the database stamped (`logged_at`) in the kitchen's own time zone, so a client
   cannot claim punctuality. `checkLogEntry` warns (`LATE_ENTRY`); a kitchen that wants it refused
   sets `exceptionCutoff`, which sends a member to the admin.
-- **Everyone reads what was done to their own records.** Migration `0002` adds `audit_member_read`
-  and `audit_supplier_read`. `GET /api/w/:slug/history` turns each visible row into a sentence from
-  the reader's side (`describeAudit`); a member's sentences name no one but the reader and show
-  other people as a role. The admin keeps the raw **Audit**. `scripts/drift-db.mjs` removes each new
+- **Everyone reads what was done to their own records.** The schema has `audit_member_read` and
+  `audit_supplier_read`. `GET /api/w/:slug/history` turns each visible row into a sentence from the
+  reader's side (`describeAudit`); a member's sentences name no one but the reader and show other
+  people as a role. The admin keeps the raw **Audit**. `scripts/drift-db.mjs` removes each new
   policy to prove the tests notice.
 - **Payments are never frozen by a close,** and a pending claim never counts as paid or against the
-  member.
+  member: what is left to pay is the balance less what waits, and a bill shows what waits on a line
+  of its own. A month may close while a claim for it waits.
+- **Money is said in one set of words** (`payWords.ts`): Still to pay, You said you paid … waiting
+  for the cook (by name: one cook, two, or "a cook"), Paid, Not received, Paid ahead, and Claimed
+  for a figure that waits. No book-keeping terms (claim, settled, balance, dispute, credit) on
+  screen; the API and the database keep theirs.
 - **One person holding several roles** is one `person` with a `person_role` grant for each (see
   `docs/research/authorization-models.md`). Policies keep checking the role _acted as_ (`app.role`),
   and every audited change records it (`audit_log.acted_as`), so an owner who is admin and cook is

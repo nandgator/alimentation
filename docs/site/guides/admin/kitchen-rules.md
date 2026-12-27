@@ -1,14 +1,14 @@
 ---
 title: The rules of a kitchen
 description:
-  Every option a kitchen can set under Rates & rules, what it does, and its default. A kitchen
+  Every option a kitchen can set under Setup, Rules, what it does, and its default. A kitchen
   without money has the ones that are not about money.
 ---
 
 # The rules of a kitchen
 
-Each kitchen runs on a small set of rules. You change them in **Rates & rules**, under **Change the
-rules**. The page shows the rules in force, in a sentence each.
+Each kitchen runs on a small set of rules. You change them in **Setup**, **Rules**, with **Change
+the rules**. The page shows the rules in force, in a sentence each.
 
 A change starts at one of two times, because some rules change what a bill adds up to and some do
 not:
@@ -33,7 +33,7 @@ monthly fee, and its months are counted rather than billed.
 | **Charge on a leave day**       | 0 to 100 percent of the day's meal.                                                            | 0 percent                          |
 | **A leave day is charged on**   | The person's usual plate, the cheapest plate, or the menu's plate.                             | The person's usual plate           |
 | **Monthly fee applies from**    | A number of days with a meal, or no monthly fee.                                               | The first day with a meal          |
-| **Payments**                    | _Member claims, cook confirms_, or _Recorded directly_.                                        | Member claims, cook confirms       |
+| **Payments**                    | _Members say they paid, the cook confirms_, or _Recorded directly_.                            | Members say, the cook confirms     |
 | **Month close**                 | _Never closed_, _Closed by the admin_, or _Closes by itself_ a number of days after month end. | Closed by the admin                |
 | **Entries after close**         | _Allowed, and flagged_, or _Not allowed_.                                                      | Allowed, and flagged               |
 | **Prices may start**            | _Only from today_, _From the start of this month_, or _Any date_.                              | From the start of this month       |

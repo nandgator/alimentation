@@ -186,16 +186,27 @@ you to price exactly those items. See
 
 ## Specials
 
-A **special** is a meal made for one day that is not on the menu, such as a festival lunch. The cook
-or an admin adds it from **Today** with **Add a special**, and chooses how it is served:
+A **special** is something made for one day that is not on the menu, such as a festival lunch. The
+cook or an admin adds it from **Today** with **Add a special**. **What it serves** is a meal, dishes
+and add-ons, or any of them together: leave the meal empty for a special that is only dishes or
+add-ons. Each dish or add-on has how many, and how it is served:
+
+- a dish is **Served as is**, or **Each person may change how many**;
+- an add-on is **Included for everyone, and charged**, or **Offered as an extra**, to ask for that
+  day.
+
+Then choose how the special is served:
 
 - **People sign up.** Only those who join get it, and everyone else keeps their usual meal. Use it
   for something extra that not everyone wants.
 - **Everyone gets it.** It replaces the day's meal for everyone. Skips and one-day plate changes
   already made still apply.
 
-A special may carry a price of its own; a kitchen without money has none. A special is never a
-second visit to "override" the menu: adding it is the whole job.
+A special may carry a price of its own, for the quantities it names; left empty, it is priced like
+the meal, with each dish and add-on at its price on top. A kitchen without money has none. A special
+can be made **Only this day** or **Every** weekday until a date. Once made it is not edited: take it
+off the day and add another. A special is never a second visit to "override" the menu: adding it is
+the whole job.
 
 **Due in time.** A special made later than the **Specials are due** rule (by default the exceptions
 cut-off, else 24 hours before its day) is **late**. Everyone may skip a late special **free**, since

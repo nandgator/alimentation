@@ -12,8 +12,8 @@ a swapped dish or smaller portion, extras, a special you join.
 
 ## Can I rename a dish, or take one off the menu?
 
-Yes, in **Catalogue**. A new name shows on old bills and in History too, and no amount changes. A
-retired item stops being offered from its date. Nothing is deleted. See
+Yes, in **Setup**, **What you serve**. A new name shows on old bills and in History too, and no
+amount changes. A retired item stops being offered from its date. Nothing is deleted. See
 [What you serve](/guides/admin/what-you-serve/).
 
 ## Why is my bill in italics?
@@ -34,9 +34,9 @@ nobody can say later that they did not know the entry would show.
 
 ## The cook has not confirmed my payment. What now?
 
-Wait, and nothing is lost. A pending claim never counts as paid and never counts against you, and
-**Payments** shows how long it has waited. The cook can decide it any time, even after the month has
-closed.
+Wait, and nothing is lost. A payment waiting for the cook never counts as paid and never counts
+against you, and **Payments** shows how long it has waited. The cook can decide it any time, even
+after the month has closed.
 
 ## Can the admin change my entries?
 
@@ -53,10 +53,10 @@ their role and visible to you.
 
 No. The database does not return another member's rows, whatever is asked for.
 
-## I made a mistake in a claim
+## I made a mistake when I said I paid
 
-While it is **Pending**, **Withdraw** it and file a new one. After the cook has decided, only the
-admin can reverse the decision, with a reason.
+While it is waiting for the cook, **Withdraw** it and say you paid again. After the cook has
+decided, only the admin can take the decision back, with a reason.
 
 ## Why can't I change a day in an earlier month?
 
@@ -79,8 +79,8 @@ not answered in time it lapses.
 
 ## Does a leave day cost anything?
 
-Not by default. Some kitchens charge a share of the meal for a leave day. **Rates & rules** says
-what yours does.
+Not by default. Some kitchens charge a share of the meal for a leave day: it is one of the rules the
+admin sets, under **Setup**, **Rules**. If yours does, your bill has a **Leave charge** line.
 
 ## What is the "Acting as" switch?
 
@@ -95,7 +95,8 @@ under **More**. The home page and these guides have it too, and one choice appli
 
 ## Can I use it without a connection?
 
-You can read the last statement you opened. Adding entries and claims needs a connection.
+You can read what you last opened: your Home, your bill, your meals and your payments. Logging a
+change or saying you paid needs a connection.
 
 ## What happens when the kitchen outgrows the free tier?
 
@@ -111,7 +112,7 @@ unlock them: see [who can read what](/guides/fair/privacy/).
 ## Why can't I record a payment for a very old month?
 
 Months older than your window are handed over to the admin as a backup file and removed. A payment
-for one is recorded on the first month that stays, and your balance already carries what was owed.
+for one is recorded on the first month that stays, which already carries what was still to pay.
 
 ## Can I get my data out?
 

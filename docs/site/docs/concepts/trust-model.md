@@ -29,7 +29,7 @@ A rule that matters is in both the first and the last.
 | Who made a record, and when, is not the caller's to choose | `BEFORE INSERT` stamp triggers overwrite `logged_by`/`logged_at`, `decided_by`/`decided_at`, `reversed_by`, `recorded_by`, `created_at` from the session. Changing them later raises.                                                                                                                                                                                                                                                                                                                                                                |
 | Important records are only added to                        | `forbid_change()` triggers on `menu`, `rate_card`, their offers, days and prices, `policy_version`, `claim_decision`, `claim_reversal`, `settlement`, `audit_log`, and no `UPDATE`/`DELETE` privilege for the application role (bar one: the admin may update `doc` and `billing_from` of the `policy_version` saved today, so the day's rules can be saved again; the audit trail keeps both). There is one deliberate exception, audited, that removes whole closed months after you hold a verified file (see [The one delete](#the-one-delete)). |
 | One decision per claim, and the first is final             | `claim_decision.claim_id` is the primary key; the supplier has no update or delete.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Only the supplier decides; only the admin reverses         | Row-level security `WITH CHECK` on the two tables.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Only the supplier decides; a reversal needs a reason       | Row-level security `WITH CHECK` on the two tables.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | A member writes only for themselves                        | `log_insert` and `claim_insert` policies check `person_id = app_person()`; and `Supplier Off` is not a member's.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Who holds which role is the admin's to set                 | `person_role` has row-level security: only the admin writes it, a person reads their own grants and the cook reads who the members are. A trigger (`keep_an_admin`) refuses to end or switch off the last admin. An ended grant is kept, not deleted.                                                                                                                                                                                                                                                                                                |
 | Who may write what is data                                 | `role_action` holds how far each role reaches in each action that writes, and the policies and guard triggers read it through `role_may()`. The application role cannot read or change it. A test fails if it differs from the list the admin reads under People. Who may _read_ whose rows stays in the read policies.                                                                                                                                                                                                                              |
@@ -45,7 +45,7 @@ named test to fail. A guard no test notices is a guard nobody is checking.
 ## Transparency: the people a change affects can read it
 
 The audit trail was once readable by the admin alone. That left a member unable to see that an entry
-of theirs had been removed. Migration `0002` adds two policies on `audit_log`:
+of theirs had been removed. The schema now has two more policies on `audit_log`:
 
 - **A member** reads the trail of rows that concern them: their own log entries (and the kitchen's
   off days), claims, settlements and month closes; decisions and reversals on their claims; their
@@ -79,7 +79,8 @@ Rigid rules are a kind of unfairness, so:
   a page that shows what is unpaid can say how much of it is already claimed.
 - The app never holds or moves money. Members pay the cook directly, and the app keeps the record:
   what was billed, what people say they paid, and what the cook confirmed.
-- A member can withdraw a pending claim; only the admin can reverse a decision.
+- A member can withdraw a pending claim. A decision is reversed only with a reason: by the admin,
+  any; by the cook, their own on the day it was made.
 - `monthClose.mode = 'auto'` gives a fixed catch-up window.
 
 ## What a head office can see
@@ -98,7 +99,7 @@ held to in four ways.
 - **A kitchen is in only because its admin said so.** From a link its head office made (and shown
   whom the link is for before anything is shared), or directly by someone who is admin of the
   kitchen and in the head office. Either side can stop at once. Everyone in the kitchen is told, on
-  the dashboard and in the admin's data page, who receives its totals.
+  Home and in the admin's data page, who receives its totals.
 - **It is counted like any other reading.** Each reading is a request to that kitchen, against its
   day's budget, and a kitchen that has used it is shown as busy and not read.
 

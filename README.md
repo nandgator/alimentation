@@ -1,7 +1,7 @@
 # Alimentation
 
 Mess and tiffin accounts for small kitchens that feed a few people every weekday. Who ate, what each
-meal cost, who paid, what is still owed. One workspace per kitchen, kept apart from every other.
+meal cost, who paid, what is still to pay. One workspace per kitchen, kept apart from every other.
 Small workspaces live free on shared infrastructure; one that grows moves to its own with a single
 action; one that leaves is erased down to its keys.
 
@@ -25,7 +25,7 @@ apps/api        Hono API; runs on Cloudflare Workers or Node; Postgres migration
 apps/web        the installable web app and the home page
 apps/reference  the API reference: a site of its own, drawn from the server's routes and shown with Scalar
 docs            design, promises, runbooks, and the Markdown of the hosted guides (for people) and docs (for technicians)
-scripts         checks and the live smoke test
+scripts         checks, the live smoke test, and bringing a kitchen's past in from a file
 ```
 
 ## Running it

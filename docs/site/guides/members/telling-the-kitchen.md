@@ -7,8 +7,13 @@ description:
 
 # Telling the kitchen what is different
 
-Open **Meals**, choose what to do, then the date. You only log what is different from the day's
-meal. The choices come from your kitchen's own menu, so they use its words.
+Open **Meals** and choose what to do (**Skip a meal**, **Change a plate**, **Add an extra** or
+**Join a special**), then the date. You only log what is different from the day's meal. The choices
+come from your kitchen's own menu, so they use its words.
+
+On **Home**, a tap on a day of your board does the same for that day: it skips it, or has it back,
+and in a kitchen where you change your own plate it steps through the day's choices. A run of taps
+shares one notice with one **Undo**.
 
 | Action               | What it does                                                                                               |
 | -------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -28,6 +33,13 @@ The form tells you what is wrong **before** you press **Add**. The rules it foll
 - One skip per day and scope, one change per dish and day, and one extra of each item per service.
 - A whole-day skip cannot stand beside a skip for one service on the same day.
 - Only for yourself, and only on days you are billed.
+
+## Several days at once
+
+**Skip several days**, from the skip form or beside your board on **Home**, skips every day from one
+date to another that you would eat, in one go, with one **Undo**. It says which days it leaves as
+they are (a day already skipped, a closed month, a day the kitchen is off). Either every day is
+skipped or none is.
 
 ## Changing your plate
 
