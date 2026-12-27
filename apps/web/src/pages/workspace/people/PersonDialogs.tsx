@@ -16,7 +16,14 @@ import { Input } from "@/components/ui/input";
 import { date } from "@/format";
 import { useRead } from "@/hooks/use-read";
 import { useWorkspace } from "../context.tsx";
-import { type Invite, inviteEmail, inviteOf, type Member } from "./model.ts";
+import {
+  disableWords,
+  enabledWords,
+  type Invite,
+  inviteEmail,
+  inviteOf,
+  type Member,
+} from "./model.ts";
 import { PersonDialog } from "./PersonForm.tsx";
 
 const inviteSchema = z.object({
@@ -161,7 +168,7 @@ export function usePersonDialogs(): {
     void api
       .patch(`${ws.api}/people/${m.id}`, { status: "ACTIVE" })
       .then(() => {
-        toast.success(`${m.name} is enabled.`);
+        toast.success(enabledWords(m, ws.boot.today));
       })
       .catch((e: unknown) =>
         toast.error(e instanceof Error ? e.message : "That did not work. Try again."),
@@ -209,7 +216,7 @@ export function usePersonDialogs(): {
           open
           onOpenChange={(o) => !o && close()}
           title={`Disable ${open.member.name}?`}
-          description="Their history is kept and no new entries can be made for them. You can enable them again."
+          description={disableWords(open.member, ws.boot.today, ws.money)}
           confirmLabel="Disable"
           onConfirm={async () => {
             const m = open.member;

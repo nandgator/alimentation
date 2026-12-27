@@ -446,6 +446,12 @@ export const ERROR_CODES: { status: number; code: string; meaning: string }[] = 
   { status: 503, code: "busy", meaning: "The database was too slow or too busy. Try again." },
   {
     status: 503,
+    code: "database_unavailable",
+    meaning:
+      "The kitchen’s database cannot be found right now. Nothing has been removed: it is served again once the database is back.",
+  },
+  {
+    status: 503,
     code: "placement_unavailable",
     meaning: "The service that holds kitchens’ databases did not answer.",
   },
@@ -1736,7 +1742,8 @@ export const OPERATIONS: Operation[] = [
     who: "Admin",
     kitchen: true,
     description:
-      "`externalKey` sets, changes or (as `null` or empty) clears the person's key. A key another person has is refused (`conflict`).",
+      "`externalKey` sets, changes or (as `null` or empty) clears the person's key. A key another person has is refused (`conflict`).\n\n" +
+      "`status: DISABLED` also ends their billing: `activeTo` becomes today unless it is already earlier, and someone who had not begun loses both dates. Setting `ACTIVE` again leaves the dates as they are, so give a new `activeTo` (or `null`) to serve them again.",
     params: { id: ID },
     body: UpdatePerson,
     ok: { status: 204, description: "Changed." },

@@ -54,7 +54,8 @@ export function daySlots(
     (h) => h.date === date && (b.policy.holidays.count === "all" || h.confirmed),
   );
   const today = entries.filter((e) => e.date === date);
-  const eaters = b.people.filter((p) => p.consumer && p.status === "ACTIVE" && covers(p, date));
+  // By their dates alone, as the engine and the cook's list count: disabling someone ends them that day.
+  const eaters = b.people.filter((p) => p.consumer && covers(p, date));
   return inOrder(liveOn(b.services, date)).map((svc) => {
     const mealId = menu?.days[svc.id]?.[weekday] ?? null;
     const base = {

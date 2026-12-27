@@ -1,4 +1,5 @@
 import type { IsoDate, PersonDto, StandingChange } from "@alimentation/core";
+import { date } from "../../../format.ts";
 
 /** One human being in the kitchen, with the roles they hold (an owner who is also the cook holds two). */
 export type Member = PersonDto;
@@ -16,6 +17,28 @@ export const SHOWS: readonly Show[] = ["all", "consumer", "supplier", "admin", "
 export const isShow = (v: string): v is Show => (SHOWS as readonly string[]).includes(v);
 
 export const isDisabled = (m: Member) => m.status === "DISABLED";
+
+/** What disabling a person does, said before it is done: whoever is being served is billed up to today. */
+export function disableWords(m: Member, today: string, money: boolean): string {
+  const served =
+    m.consumer &&
+    m.activeFrom !== null &&
+    m.activeFrom <= today &&
+    (m.activeTo === null || m.activeTo > today);
+  return `${
+    served ? `Today is the last day they are served${money ? " and billed for" : ""}. ` : ""
+  }Their history is kept and no new entries can be made for them. You can enable them again.`;
+}
+
+/** What is said once a person is enabled: their dates are not brought back, so a member may still need one. */
+export function enabledWords(m: Member, today: string): string {
+  const done = `${m.name} is enabled.`;
+  if (!m.consumer) return done;
+  if (m.activeFrom === null) return `${done} Set Eating from to serve them.`;
+  return m.activeTo !== null && m.activeTo <= today
+    ? `${done} Their last day is still ${date(m.activeTo)}: change Until to serve them again.`
+    : done;
+}
 
 /** Disabled people are hidden unless asked for (DAT-09). */
 export function visibleMembers(members: readonly Member[], show: Show): Member[] {

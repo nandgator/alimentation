@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
@@ -48,6 +48,27 @@ describe("an instance that sets itself up", () => {
     expect(again.MASTER_KEYS).toBe(first.MASTER_KEYS);
     expect(again.SESSION_SECRETS).toBe(first.SESSION_SECRETS);
     expect(again.CONTROL_DATABASE_URL).toBe(first.CONTROL_DATABASE_URL);
+  });
+
+  it("refuses to start on a damaged file, and leaves it as it is, rather than make new keys", async () => {
+    const env = { INSTANCE_DIR: dir, PLACEMENT_ADMIN_URL: ADMIN_URL };
+    const file = join(dir, "instance.json");
+    const whole = readFileSync(file, "utf8");
+    const { MASTER_KEYS: key, ...noKey } = JSON.parse(whole);
+    try {
+      for (const bad of ["", whole.slice(0, -20), "null", JSON.stringify(noKey)]) {
+        writeFileSync(file, bad);
+        const said = await selfHost(env).then(
+          () => "started",
+          (e: Error) => e.message,
+        );
+        expect(said).toMatch(/damaged or incomplete/);
+        expect(said).not.toContain(key);
+        expect(readFileSync(file, "utf8")).toBe(bad);
+      }
+    } finally {
+      writeFileSync(file, whole);
+    }
   });
 
   it("lets what the host gives override what it saved, but not with an empty value", async () => {

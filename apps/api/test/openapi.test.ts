@@ -61,7 +61,11 @@ describe("the API reference", () => {
     // And nothing is described that the server never sends.
     const extra = [...documented].filter((s) => !sent.has(s));
     // Sent by code that builds the code, rather than by writing it out whole.
-    expect(extra.sort()).toEqual(["400 sign_in_failed", "500 internal"]);
+    expect(extra.sort()).toEqual([
+      "400 sign_in_failed",
+      "500 internal",
+      "503 database_unavailable",
+    ]);
   });
 
   it("lists every rule code a refusal can carry in its issues, and nothing the rules never send", () => {

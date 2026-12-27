@@ -368,13 +368,28 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
       );
     if (e instanceof OidcError)
       return c.json({ error: { code: "sign_in_failed", message: e.message, id } }, 400);
+    // The database a kitchen's records point at is not there. It may be back in a moment (a restore, a rename, a
+    // failover), and its keys and records are all that make it readable then, so nothing is removed: only a wipe,
+    // which someone asks for, does that.
+    const missing = (e as { code?: string }).code === "3D000";
     deps.log?.({
       t: new Date().toISOString(),
       id,
       level: "error",
       route: c.req.routePath,
-      error: (e as Error).name,
+      error: missing ? "DatabaseMissing" : (e as Error).name,
     });
+    if (missing)
+      return c.json(
+        {
+          error: {
+            code: "database_unavailable",
+            message: "This kitchen’s database cannot be found right now. Try again later.",
+            id,
+          },
+        },
+        503,
+      );
     return c.json(
       { error: { code: "internal", message: "Something went wrong on our side.", id } },
       500,
@@ -1453,19 +1468,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     const account = key
       ? { id: key.accountId, email: key.email, name: key.displayName }
       : needAccount(c);
-    const handle = await deps.directory.bySlug(slug).catch(async (e: unknown) => {
-      // The records say a kitchen is here and its database says there is none (3D000: it was dropped under
-      // us, as a reset dev server does). Nothing can be opened or recovered, so its records here are removed
-      // and it leaves everyone's list; the keys are destroyed first, as in a wipe.
-      if ((e as { code?: string }).code !== "3D000") throw e;
-      const row = await deps.control.workspaceBySlug(slug);
-      if (row) {
-        await deps.control.destroyKeys(row.id);
-        deps.directory.invalidate(slug);
-        await deps.control.deleteWorkspaceAndOrphans(row.id);
-      }
-      throw new ApiError(410, "gone", "This workspace has been deleted.");
-    });
+    const handle = await deps.directory.bySlug(slug);
     // A key or a token is for one kitchen, and does not say whether another exists.
     if (key && (!handle || key.workspaceId !== handle.row.id))
       throw new ApiError(

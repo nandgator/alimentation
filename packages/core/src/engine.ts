@@ -1329,6 +1329,10 @@ export interface DueClose {
  * Closes that an `auto` rule says should exist by now but do not. The caller
  * stores them before it applies any write, so the frozen amount is the state at
  * the moment the month closed and no later edit can slip in first.
+ *
+ * A month that cannot be worked out yet (no prices, no menu, an item with no price) is left out and stays
+ * open. It must not be an error: every read and write passes through here, so the admin could not even add
+ * the prices it waits for. It closes the first time it is asked for after they are there.
  */
 export function dueAutoCloses(p: Prepared): DueClose[] {
   const out: DueClose[] = [];
@@ -1346,24 +1350,24 @@ export function dueAutoCloses(p: Prepared): DueClose[] {
       const until = autoCloseDate(policyOn(p.data.policies, today), m);
       if (until === null || today <= until) continue;
       if (p.closeByKey.has(`${person.id}|${m}`)) continue;
-      if (!p.data.moneyEnabled) {
-        out.push({
-          consumerId: person.id,
-          month: m,
-          meals: mealStatement(p, person, m).counts.meals,
-          billed: null,
-        });
-        continue;
+      try {
+        out.push({ consumerId: person.id, month: m, ...closeSnapshot(p, person.id, m) });
+      } catch (e) {
+        if (!(e instanceof EngineError && WAITS_FOR_SETUP.has(e.code))) throw e;
       }
-      const s = monthStatement(p, person, m);
-      assertPriced(s);
-      out.push({ consumerId: person.id, month: m, meals: s.counts.meals, billed: s.liveTotal });
     }
   }
   return out;
 }
 
-/** The figures a manual close freezes. */
+/** Why a month cannot be billed yet, when setting up the kitchen is what is missing. */
+const WAITS_FOR_SETUP: ReadonlySet<EngineError["code"]> = new Set([
+  "NO_MENU",
+  "NO_RATE_CARD",
+  "NO_PRICE",
+]);
+
+/** The figures a close freezes. */
 export function closeSnapshot(
   p: Prepared,
   consumerId: string,

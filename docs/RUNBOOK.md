@@ -225,7 +225,8 @@ and Traefik.
 On the first start the server makes its master key, session secret and control database and keeps
 them in the `instance` volume (`instance.json`, readable by the server only). **That file is the
 master key.** Back up the `pgdata` and `instance` volumes together, and keep the backup as private
-as the data. A database backup without the file cannot be read.
+as the data. A database backup without the file cannot be read. If the file is ever damaged the
+server refuses to start and says so, instead of making new keys: put the file back from the backup.
 
 **Updating.** Compose builds the image only when there is none, and nothing watches the files, so
 after `git pull` run the same `up -d --build`. It rebuilds, replaces the app container, and keeps
@@ -269,6 +270,11 @@ database. On a live instance, never edit a migration in place: add a new one.
 **After a restore of the control database.** A restore brings back wrapped keys that wipes had
 destroyed. Run housekeeping once: it wipes again any kitchen that already has a receipt. (Neon's
 restore window on the control project is the exposure; keep it short.)
+
+**While a kitchen's database is away.** During a restore, a rename or a failover the kitchen answers
+503 (`database_unavailable`, logged as `DatabaseMissing`) and works again when the database is back
+under the same name. Nothing is removed in the meantime. If it is gone for good and there is no
+backup, delete the kitchen from `/operator`.
 
 **After a restore of either database: reconcile-archives.** The kitchen's own database is the truth
 about which older months were handed over; the control database only remembers the offers and a

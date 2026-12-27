@@ -38,7 +38,7 @@ const facts = (over: Partial<BootstrapDto> = {}) =>
     people: [
       person("a"),
       person("b"),
-      person("c", { status: "DISABLED" }),
+      person("c", { status: "DISABLED", activeTo: "2026-01-31" }),
       person("d", { activeFrom: "2026-12-01" }),
     ],
     enrolments: ["a", "b", "c", "d"].map((personId) => ({
@@ -65,7 +65,7 @@ const entry = (over: Partial<LogEntryDto>): LogEntryDto =>
   }) as LogEntryDto;
 
 describe("a day's meals", () => {
-  it("counts the people who are active, enrolled and not on leave", () => {
+  it("counts the people whose dates cover it, enrolled and not on leave", () => {
     const [s] = daySlots(facts(), WED, []);
     expect(s).toMatchObject({ state: "served", mealName: "Veg", eating: 2, onLeave: 0 });
     const [t] = daySlots(facts(), WED, [entry({})]);

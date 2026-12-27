@@ -264,6 +264,22 @@ function requireOk(issues: Issue[]): Issue[] {
 }
 
 /**
+ * The dates of someone who is disabled: they are not served or billed past today, so their last day is today unless
+ * it was already earlier. Someone who had not begun loses their dates, as they were never served.
+ */
+function endBilling(
+  was: { active_from?: string | null; active_to?: string | null },
+  given: { activeFrom?: string | null; activeTo?: string | null },
+  today: string,
+): { activeFrom?: null; activeTo?: string | null } {
+  const from = given.activeFrom === undefined ? was.active_from : given.activeFrom;
+  const to = given.activeTo === undefined ? was.active_to : given.activeTo;
+  if (!from) return {};
+  if (from > today) return { activeFrom: null, activeTo: null };
+  return !to || to > today ? { activeTo: today } : {};
+}
+
+/**
  * Everything a signed-in person can do inside one workspace. Reads go through the
  * caller's row-level security; writes are checked by the rules in `@alimentation/core`
  * first (for a helpful message) and by the database after (for the guarantee).
@@ -787,10 +803,15 @@ export class WorkspaceService {
     const today = this.local().date;
     await this.run(actor, async (tx, load) => {
       const [row] = await tx.query<R>(
-        "SELECT has_role(id, 'consumer', false) AS consumer, external_key FROM person WHERE id = $1",
+        "SELECT has_role(id, 'consumer', false) AS consumer, external_key, active_from, active_to FROM person WHERE id = $1",
         [id],
       );
       if (!row) throw notFound("Person");
+      const dates = {
+        activeFrom: input.activeFrom,
+        activeTo: input.activeTo,
+        ...(input.status === "DISABLED" ? endBilling(row, input, today) : {}),
+      };
       const sets: string[] = [];
       const values: unknown[] = [id];
       const set = (col: string, v: unknown) => {
@@ -811,7 +832,7 @@ export class WorkspaceService {
         ["activeFrom", "active_from"],
         ["activeTo", "active_to"],
       ] as const) {
-        const v = input[key];
+        const v = dates[key];
         if (v === undefined) continue;
         if (v !== null && !isValidDate(v)) throw invalid(`"${v}" is not a date`);
         set(col, v);
@@ -848,20 +869,20 @@ export class WorkspaceService {
       if (row.consumer) {
         const stopsOn =
           input.status === "DISABLED"
-            ? (input.activeTo ?? today)
+            ? (dates.activeTo ?? today)
             : input.activeTo
               ? input.activeTo
               : null;
         if (stopsOn !== null) await this.endStandingFor(tx, await load(), id, stopsOn);
       }
       // A member who is first given a day to be billed from starts by taking every service.
-      if (row.consumer && input.activeFrom && before[0]?.active_from == null) {
+      if (row.consumer && dates.activeFrom && before[0]?.active_from == null) {
         const [has] = await tx.query<R>("SELECT 1 AS x FROM person_service WHERE person_id = $1", [
           id,
         ]);
-        if (!has) await this.enrol(tx, id, input.activeFrom);
-      } else if (row.consumer && input.activeFrom && before[0]?.active_from) {
-        await this.reachBack(tx, id, before[0].active_from as string, input.activeFrom);
+        if (!has) await this.enrol(tx, id, dates.activeFrom);
+      } else if (row.consumer && dates.activeFrom && before[0]?.active_from) {
+        await this.reachBack(tx, id, before[0].active_from as string, dates.activeFrom);
       }
     });
   }

@@ -29,9 +29,11 @@ hold several roles at once; see [Roles](/guides/start/roles/).
   **Cancel link** stops a link that has not been used, and **New link** replaces the old one, so
   only the latest link for a person works. Someone who opens a cancelled or used link is told to ask
   for a new one.
-- **Disabling** someone keeps their history and stops new entries. It is not deleting. You cannot
-  disable yourself; another admin can. The kitchen always keeps one admin, so the last admin's Admin
-  role stays on until someone else is made admin.
+- **Disabling** someone keeps their history and stops new entries. It is not deleting. Today becomes
+  their last day (**Until**) unless it was already earlier, so they are not billed after it. If they
+  stopped sooner, change **Until**. **Enabling** them again leaves that date, so set a new one to
+  serve them. You cannot disable yourself; another admin can. The kitchen always keeps one admin, so
+  the last admin's Admin role stays on until someone else is made admin.
 - **Eating from** and **Until** are the dates a member is billed between.
 - **Services** (only when the kitchen has two or more) are the ones the member takes, each from a
   date. A new member takes all of them.

@@ -4,6 +4,8 @@ import {
   accountState,
   canInvite,
   detailLine,
+  disableWords,
+  enabledWords,
   groupPeople,
   inviteEmail,
   isShow,
@@ -139,5 +141,29 @@ describe("a person's regular changes", () => {
     expect(r.current.map((s) => s.id)).toEqual(["now", "lastday"]);
     expect(r.upcoming.map((s) => s.id)).toEqual(["later"]);
     expect(r.ended.map((s) => s.id)).toEqual(["old"]);
+  });
+});
+
+describe("disabling and enabling", () => {
+  const TODAY = "2026-11-25";
+  const eats = (over: Partial<PersonDto> = {}) =>
+    person("1", "Janvi", "consumer", { activeFrom: "2026-10-01", ...over });
+
+  it("says billing ends today, only for someone who is being served", () => {
+    expect(disableWords(eats(), TODAY, true)).toMatch(/last day they are served and billed for/);
+    expect(disableWords(eats(), TODAY, false)).not.toMatch(/billed/);
+    for (const m of [
+      eats({ activeTo: "2026-11-10" }),
+      eats({ activeFrom: "2026-12-01" }),
+      person("2", "Cook", "supplier"),
+    ])
+      expect(disableWords(m, TODAY, true)).toMatch(/^Their history is kept/);
+  });
+
+  it("says when an enabled member still needs a date to be served again", () => {
+    expect(enabledWords(eats({ activeTo: TODAY }), TODAY)).toMatch(/change Until/);
+    expect(enabledWords(eats({ activeFrom: null }), TODAY)).toMatch(/Set Eating from/);
+    expect(enabledWords(eats({ activeTo: "2026-12-31" }), TODAY)).toBe("Janvi is enabled.");
+    expect(enabledWords(person("2", "Cook", "supplier"), TODAY)).toBe("Cook is enabled.");
   });
 });

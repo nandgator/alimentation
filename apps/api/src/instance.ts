@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { Keyring } from "./crypto/keys.ts";
 import { migrate } from "./db/migrate.ts";
@@ -15,6 +15,52 @@ interface Saved {
 }
 
 type Env = Record<string, string | undefined>;
+
+const KEYS = [
+  "SESSION_SECRETS",
+  "MASTER_KEYS",
+  "CONTROL_DATABASE_URL",
+  "CONTROL_OWNER_URL",
+] as const satisfies readonly (keyof Saved)[];
+
+/**
+ * What an earlier start saved, or null when there is no file. Anything else (a file that is empty, cut short or
+ * cannot be read) stops the start: it held the master key, and taking it for a first start would put a new key
+ * over the only one that opens the kitchens.
+ */
+async function readSaved(file: string): Promise<Saved | null> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (e) {
+    if ((e as { code?: string }).code === "ENOENT") return null;
+    throw e;
+  }
+  let saved: Partial<Saved> | null = null;
+  try {
+    saved = JSON.parse(text) as Partial<Saved> | null;
+  } catch {
+    // Said below, without the parser's message: it quotes the file, and the file is a secret.
+  }
+  if (!KEYS.every((k) => typeof saved?.[k] === "string" && saved[k] !== ""))
+    throw new Error(
+      `${file} is there but is damaged or incomplete. It holds the master key, so nothing was changed. Put it back from your backup. Only if this instance has never held a kitchen, remove the file to start afresh.`,
+    );
+  return saved as Saved;
+}
+
+/** Writes the file whole or not at all: a crash or a full disk leaves no half of it under its name. */
+async function writeSaved(file: string, saved: Saved): Promise<void> {
+  const next = `${file}.new`;
+  const f = await open(next, "w", 0o600);
+  try {
+    await f.writeFile(JSON.stringify(saved));
+    await f.sync();
+  } finally {
+    await f.close();
+  }
+  await rename(next, file);
+}
 
 /**
  * Lets an instance set itself up: the one-command start of a dedicated deployment.
@@ -36,12 +82,7 @@ export async function selfHost(env: Env): Promise<Env> {
   if (env.MASTER_KEYS && env.SESSION_SECRETS && env.CONTROL_DATABASE_URL) return env;
 
   const file = join(dir, "instance.json");
-  let saved: Saved | null = null;
-  try {
-    saved = JSON.parse(await readFile(file, "utf8")) as Saved;
-  } catch {
-    saved = null;
-  }
+  let saved = await readSaved(file);
 
   if (!saved) {
     await mkdir(dir, { recursive: true });
@@ -53,7 +94,7 @@ export async function selfHost(env: Env): Promise<Env> {
       CONTROL_DATABASE_URL: control.appUrl,
       CONTROL_OWNER_URL: control.ownerUrl,
     };
-    await writeFile(file, JSON.stringify(saved), { mode: 0o600 });
+    await writeSaved(file, saved);
   } else {
     const db = nodeDb(saved.CONTROL_OWNER_URL, { max: 1 });
     try {

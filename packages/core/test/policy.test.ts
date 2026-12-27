@@ -13,6 +13,7 @@ import {
   policyForMonth,
   policyOn,
   policyView,
+  type RateCard,
   rateCardStartAllowed,
   rupees,
   STATUS_LABEL,
@@ -321,6 +322,20 @@ describe("closing months under the workspace rules", () => {
     ]);
     const existing = [close(), close({ consumerId: "sana", billed: rupees(3030) })];
     expect(dueAutoCloses(prep({ policies, today: "2026-11-06", closes: existing }))).toEqual([]);
+  });
+
+  it("leaves a month without prices open, and still closes the ones that can be billed", () => {
+    const policies = [
+      policyWith({ monthClose: { mode: "auto", afterDays: 0, afterClose: "flag" } }),
+    ];
+    const months = (rateCards: readonly RateCard[]) =>
+      dueAutoCloses(prep({ policies, people: [JANVI], rateCards, today: "2026-12-10" })).map(
+        (d) => d.month,
+      );
+    expect(months([])).toEqual([]);
+    // Prices that begin after the person's first month: that month waits, the next does not wait with it.
+    expect(months([{ ...CARD_APR, effectiveFrom: "2026-11-01" }])).toEqual(["2026-11"]);
+    expect(months([CARD_APR])).toEqual(["2026-10", "2026-11"]);
   });
 
   it("never closes months before a consumer started or after they left, and never under manual rules", () => {
