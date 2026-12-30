@@ -25,7 +25,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Dropdown } from "@/components/ui/dropdown";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -376,13 +375,10 @@ function AddKitchen({ data, onChange }: { data: OrganisationDto; onChange: () =>
   );
 }
 
-const memberSchema = z.object({
-  email: z.string().trim().min(1, "Enter their email").email("That does not look like an email"),
-});
-
 function People({ data, onChange }: { data: OrganisationDto; onChange: () => void }) {
   const { me } = useSession();
-  const form = useAppForm(memberSchema, { email: "" });
+  const make = useRun();
+  const [link, setLink] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
   const leave = data.members.find((m) => m.accountId === leaving);
   return (
@@ -423,43 +419,40 @@ function People({ data, onChange }: { data: OrganisationDto; onChange: () => voi
         onConfirm={async () => {
           if (!leave) return;
           await api.del(`/api/organisations/${data.organisation.id}/members/${leave.accountId}`);
+          // A link that was out went with them.
+          setLink(null);
           onChange();
         }}
       />
       <Card>
         <CardHeader>
           <h2 className="text-lg font-semibold">Add someone</h2>
-          <CardDescription>They must have signed in here once.</CardDescription>
+          <CardDescription>
+            Make a link and send it to them. It works once, for seven days, and they choose to join.
+            A new link takes the place of the one before.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <AppForm
-            form={form}
-            serverFields={{ not_found: "email" }}
-            onSubmit={async (v) => {
-              await postJson(`/api/organisations/${data.organisation.id}/members`, {
-                email: v.email,
-              });
-              form.reset();
-              toast.success("Added to the head office.");
-              onChange();
-            }}
-          >
-            <FormField name="email" label="Email" required>
-              {(f) => (
-                <Input
-                  {...f}
-                  type="email"
-                  inputMode="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  autoComplete="off"
-                />
-              )}
-            </FormField>
-            <SubmitButton busy="Adding…" className="self-start">
-              Add
-            </SubmitButton>
-          </AppForm>
+        <CardContent className="flex flex-col gap-3">
+          <div>
+            <Button
+              variant="outline"
+              type="button"
+              loading={make.busy}
+              loadingText="Making a link…"
+              onClick={() =>
+                void make.run(async () => {
+                  const r = await postJson<{ link: string }>(
+                    `/api/organisations/${data.organisation.id}/invites`,
+                  );
+                  setLink(r.link);
+                })
+              }
+            >
+              Make a link
+            </Button>
+          </div>
+          <ActionProblem error={make.error} />
+          {link ? <CopyField label="The link" value={link} copyLabel="Copy the link" /> : null}
         </CardContent>
       </Card>
     </div>

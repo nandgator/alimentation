@@ -46,4 +46,9 @@ to pay, who was on leave, or any note, and it does not become a member of your k
   confirm). Ending it touches no kitchen: each keeps its own people, meals and books and simply
   stops sharing its totals.
 
+The people in the head office are under **People** on its page. To add someone, **make a link**
+there and send it to them: they sign in, see whose head office it is, and choose to join. A link
+works once, for seven days, and a new one takes the place of the one before. When someone leaves or
+is removed, a link that is still out stops working too.
+
 See [Your data](/guides/fair/your-data/) for what else is yours to take, move or delete.

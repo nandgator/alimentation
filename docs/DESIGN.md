@@ -499,14 +499,15 @@ someone with one kitchen:
    through each kitchen's own endpoints, so each still refuses what its own rules refuse. Rules go
    first, because a price list has to cover the days the rules work.
 3. **A head office, totals only.** Decided with the owner: it sees counts and money for the month
-   and no name. The control schema has `organisation`, `organisation_member` and
-   `organisation_kitchen`. A head-office account is not a member of any kitchen, and is not deleted
-   when its last kitchen goes (it is not an orphan). A kitchen is in one organisation at most, and
-   only because its admin agreed: from a signed seven-day link its head office made (the admin is
-   shown the organisation's name before anything is shared), or directly when the same person is
-   admin of the kitchen and in the head office. Either side ends it at once, every person in the
-   kitchen is told who receives its totals, and the name comes with the kitchen's cached record so a
-   kitchen with none costs no extra query.
+   and no name. The control schema has `organisation`, `organisation_member`, `organisation_kitchen`
+   and `organisation_invite` (the one link out to join the head office, kept as a hash, gone once
+   used). A head-office account is not a member of any kitchen, and is not deleted when its last
+   kitchen goes (it is not an orphan). A kitchen is in one organisation at most, and only because
+   its admin agreed: from a signed seven-day link its head office made (the admin is shown the
+   organisation's name before anything is shared), or directly when the same person is admin of the
+   kitchen and in the head office. Either side ends it at once, every person in the kitchen is told
+   who receives its totals, and the name comes with the kitchen's cached record so a kitchen with
+   none costs no extra query.
 
    The totals are `WorkspaceService.totals()`: a read-only transaction, as an admin who is no one in
    particular, building the statements in memory and returning numbers. It stores nothing, not even

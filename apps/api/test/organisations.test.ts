@@ -240,32 +240,60 @@ describe("a head office over several kitchens", () => {
     expect(JSON.stringify(await p.runtime.deps.control.events(200))).not.toContain("@example.org");
   });
 
-  it("has a head office of several people, and never of none", async () => {
+  it("has a head office of several people, who each choose to join by a link that works once, and never of none", async () => {
     const second = await p.signIn("accounts@example.org", "Accounts");
-    expect(
-      (await head.post(`/api/organisations/${orgId}/members`, { email: "nobody@example.org" }))
-        .status,
-    ).toBe(404);
-    const added = await head.post(`/api/organisations/${orgId}/members`, {
-      email: "Accounts@Example.org",
+    const third = await p.signIn("late@example.org", "Late");
+    const makeLink = async (who: Client = head) =>
+      (await who.post(`/api/organisations/${orgId}/invites`)).json.link.split("#")[1] as string;
+    const join = (who: Client, token: string, confirm = true) =>
+      who.post("/api/organisations/join", { token, confirm });
+    const emails = async (who: Client = head) => (await view(who)).members.map((m) => m.email);
+
+    // Nothing here says whether an address has an account.
+    for (const email of ["accounts@example.org", "nobody@example.org"])
+      expect((await head.post(`/api/organisations/${orgId}/members`, { email })).status).toBe(404);
+    expect((await second.post(`/api/organisations/${orgId}/invites`)).status).toBe(404);
+
+    const old = await makeLink();
+    const token = await makeLink();
+    expect((await join(second, old)).status, "a newer link took its place").toBe(410);
+    expect((await join(p.anonymous(), token)).status).toBe(401);
+    // Opened, it says whose it is and changes nothing; someone who is in already does not use it up.
+    expect((await join(second, token, false)).json).toEqual({
+      organisation: { id: orgId, name: "Hari Messes" },
+      joined: false,
     });
-    expect(added.status).toBe(201);
-    expect((await second.get(`/api/organisations/${orgId}`)).status).toBe(200);
-    expect((await view()).members.map((m) => m.email).sort()).toEqual([
-      "accounts@example.org",
-      "head@example.org",
-    ]);
+    expect((await join(head, token)).json.joined).toBe(true);
+    expect(await emails()).toEqual(["head@example.org"]);
+    // Two people press Join at the same moment: one of them is in.
+    const both = await Promise.all([join(second, token), join(third, token)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 410]);
+    const [winner, loser] = both[0]?.status === 200 ? [second, third] : [third, second];
+    expect((await emails()).length).toBe(2);
+    expect((await winner.get(`/api/organisations/${orgId}`)).status).toBe(200);
+    expect((await loser.get(`/api/organisations/${orgId}`)).status).toBe(404);
+
+    const late = await makeLink();
+    const now = p.clock.now;
+    p.clock.now = new Date(now.getTime() + 8 * 86_400_000);
+    const nextWeek = await p.signIn("next-week@example.org");
+    expect((await join(nextWeek, late)).status, "after seven days").toBe(410);
+    p.clock.now = now;
+
+    // Leaving takes a link that is out along, or whoever kept it could walk back in.
+    const keptBack = await makeLink();
     const me = (await head.get("/api/me")).json.account.id;
     expect((await head.req("DELETE", `/api/organisations/${orgId}/members/${me}`)).status).toBe(
       204,
     );
     expect((await head.get(`/api/organisations/${orgId}`)).status).toBe(404);
+    expect((await join(head, keptBack)).status).toBe(410);
     // The last is not allowed to leave.
-    const last = added.json.accountId;
-    expect((await second.req("DELETE", `/api/organisations/${orgId}/members/${last}`)).status).toBe(
+    const last = (await winner.get("/api/me")).json.account.id;
+    expect((await winner.req("DELETE", `/api/organisations/${orgId}/members/${last}`)).status).toBe(
       409,
     );
-    expect((await second.get(`/api/organisations/${orgId}`)).status).toBe(200);
+    expect((await winner.get(`/api/organisations/${orgId}`)).status).toBe(200);
   });
 
   it("keeps a head office whose last kitchen is deleted", async () => {

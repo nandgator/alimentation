@@ -4,6 +4,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Home } from "./pages/Home.tsx";
 import { Join } from "./pages/Join.tsx";
+import { JoinOffice } from "./pages/JoinOffice.tsx";
 import { NewKitchen } from "./pages/NewKitchen.tsx";
 import { OAuthConsent } from "./pages/OAuthConsent.tsx";
 import { Operator } from "./pages/Operator.tsx";
@@ -64,6 +65,7 @@ function outsideTitle(location: string): string | null {
   if (location === "/app/oauth/consent") return documentTitle("Connect an app");
   if (location.startsWith("/app/org/")) return documentTitle("Organisation");
   if (location === "/join" || location.startsWith("/join/")) return documentTitle("Join a kitchen");
+  if (location === "/join-office") return documentTitle("Join a head office");
   if (location.startsWith("/r/")) return documentTitle("Receipt");
   return documentTitle("Page not found");
 }
@@ -105,6 +107,7 @@ export function App() {
               </Route>
             )}
             <Route path="/join/:token?" component={Join} />
+            <Route path="/join-office" component={JoinOffice} />
             <Route path="/r/:id" component={ReceiptPage} />
             <Route path="/w/:slug/*?" component={WorkspaceShell} />
             <Route component={NotFound} />

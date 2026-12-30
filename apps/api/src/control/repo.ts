@@ -781,11 +781,54 @@ export class ControlRepo {
     return rows.map((r) => ({ accountId: r.id, email: r.email, name: r.display_name ?? null }));
   }
 
-  async addOrganisationMember(organisationId: string, accountId: string): Promise<void> {
+  /** Makes the one link that joins this head office; the one before it, if it was still out, no longer works. */
+  async createOrganisationInvite(i: {
+    organisationId: string;
+    tokenHash: Uint8Array;
+    expiresAt: Date;
+    createdBy: string;
+  }): Promise<void> {
     await this.many(
-      `INSERT INTO organisation_member (organisation_id, account_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-      [organisationId, accountId],
+      `INSERT INTO organisation_invite (organisation_id, token_hash, expires_at, created_by, created_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (organisation_id) DO UPDATE
+          SET token_hash = $2, expires_at = $3, created_by = $4, created_at = $5`,
+      [
+        i.organisationId,
+        Buffer.from(i.tokenHash),
+        i.expiresAt.toISOString(),
+        i.createdBy,
+        this.stamp(),
+      ],
     );
+  }
+
+  /** The organisation a link still joins, if it does. */
+  async organisationInvited(
+    tokenHash: Uint8Array,
+  ): Promise<{ id: string; name: string } | undefined> {
+    const r = await this.one<R>(
+      `SELECT o.id, o.name FROM organisation_invite i JOIN organisation o ON o.id = i.organisation_id
+        WHERE i.token_hash = $1 AND i.expires_at > $2`,
+      [Buffer.from(tokenHash), this.stamp()],
+    );
+    return r && { id: r.id, name: r.name };
+  }
+
+  /** Joins the head office and uses the link up, together. False when somebody else used it first, or it has ended. */
+  async acceptOrganisationInvite(tokenHash: Uint8Array, accountId: string): Promise<boolean> {
+    return this.db.tx(async (tx) => {
+      const [i] = await tx.query<R>(
+        "DELETE FROM organisation_invite WHERE token_hash = $1 AND expires_at > $2 RETURNING organisation_id",
+        [Buffer.from(tokenHash), this.stamp()],
+      );
+      if (!i) return false;
+      await tx.query(
+        `INSERT INTO organisation_member (organisation_id, account_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [i.organisation_id, accountId],
+      );
+      return true;
+    });
   }
 
   /** Every organisation, with how many people are in its head office and how many kitchens share with it. */
@@ -825,6 +868,10 @@ export class ControlRepo {
         "DELETE FROM organisation_member WHERE organisation_id = $1 AND account_id = $2",
         [organisationId, accountId],
       );
+      // They may have kept a link: one that is out goes too, so that leaving is leaving.
+      await tx.query("DELETE FROM organisation_invite WHERE organisation_id = $1", [
+        organisationId,
+      ]);
       return true;
     });
   }

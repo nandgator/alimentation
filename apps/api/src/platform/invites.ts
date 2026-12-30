@@ -8,7 +8,9 @@ import type { PlatformDeps } from "./workspaces.ts";
 
 const DAYS = 7;
 
-const hash = async (token: string) =>
+/** The secret of a link, and what is kept of it. */
+export const newToken = () => toBase64Url(randomBytes(24));
+export const tokenHash = async (token: string) =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
 
 /**
@@ -28,13 +30,13 @@ export async function createInvite(
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw invalid("Enter a valid email address.");
   const roles = await handle.service.rolesOf(actor, personId);
   if (roles.length === 0) throw invalid("That person holds no role to invite them to.");
-  const token = toBase64Url(randomBytes(24));
+  const token = newToken();
   const expiresAt = new Date(p.now().getTime() + DAYS * 86_400_000);
   await p.control.createInvite({
     workspaceId: handle.row.id,
     personId,
     email: address,
-    tokenHash: await hash(token),
+    tokenHash: await tokenHash(token),
     expiresAt,
     createdBy: inviter.id,
   });
@@ -54,7 +56,7 @@ export async function previewInvite(
   p: PlatformDeps,
   token: string,
 ): Promise<{ kitchen: string; roles: Role[] }> {
-  const inv = token ? await p.control.inviteByHash(await hash(token)) : undefined;
+  const inv = token ? await p.control.inviteByHash(await tokenHash(token)) : undefined;
   const live = inv && !inv.acceptedAt && new Date(inv.expiresAt).getTime() >= p.now().getTime();
   const handle = live ? await p.directory.byId(inv.workspaceId) : undefined;
   if (!inv || !handle || handle.info.state !== "ACTIVE")
@@ -75,7 +77,7 @@ export async function acceptInvite(
   account: AccountRow,
   token: string,
 ): Promise<{ slug: string; roles: Role[] }> {
-  const inv = await p.control.inviteByHash(await hash(token));
+  const inv = await p.control.inviteByHash(await tokenHash(token));
   if (!inv || inv.acceptedAt || new Date(inv.expiresAt).getTime() < p.now().getTime()) {
     throw new ApiError(
       410,

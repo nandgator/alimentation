@@ -88,7 +88,7 @@ Rigid rules are a kind of unfairness, so:
 An organisation's head office is not a member of its kitchens. It sees, for each kitchen that shares
 with it, the totals of the month: how many people are fed, how many meals, what was billed, paid and
 is owed, how many claims wait, and whether the kitchen has set up its prices. That is all, and it is
-held to in four ways.
+held to in five ways.
 
 - **It is worked out inside the kitchen.** The kitchen's own service reads its books in a read-only
   transaction, as no one in particular, builds the statements in memory, and returns numbers. The
@@ -100,6 +100,9 @@ held to in four ways.
   whom the link is for before anything is shared), or directly by someone who is admin of the
   kitchen and in the head office. Either side can stop at once. Everyone in the kitchen is told, on
   Home and in the admin's data page, who receives its totals.
+- **A person is in a head office only because they said so.** They join by a link that works once,
+  for seven days. Nobody is added by their email address, so nobody can use this to learn whether an
+  address has an account here.
 - **It is counted like any other reading.** Each reading is a request to that kitchen, against its
   day's budget, and a kitchen that has used it is shown as busy and not read.
 

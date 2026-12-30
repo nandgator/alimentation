@@ -191,6 +191,7 @@ test("prices, rules and holidays copy from one kitchen to another, after showing
 
 test("a head office sees its kitchens added up, and a kitchen can join, and stop, by itself", async ({
   page,
+  browser,
 }, info) => {
   const stamp = Date.now().toString(36);
   const north = `hn-${stamp}`;
@@ -261,6 +262,35 @@ test("a head office sees its kitchens added up, and a kitchen can join, and stop
   await expect(page.getByText("Hall Group", { exact: true }).last()).toBeVisible();
   await page.getByRole("button", { name: "Share this kitchen's totals with Hall Group" }).click();
   await expect(page.getByRole("button", { name: "Stop sharing" })).toBeVisible();
+
+  // Someone else joins the head office by a link: signed out when they open it, and only when they say so.
+  await page.goto("/app");
+  await page.getByRole("button", { name: "Open" }).last().click();
+  await page.getByRole("tab", { name: "People" }).click();
+  await page.getByRole("button", { name: "Make a link" }).click();
+  const office = await page.getByLabel("The link", { exact: true }).inputValue();
+  await expectAccessible(page, "the people of a head office");
+  const theirs = await browser.newContext({ ...info.project.use });
+  const guest = await theirs.newPage();
+  await guest.goto(office);
+  await guest.getByRole("button", { name: "Sign in to join" }).click();
+  await guest.getByLabel("Email").fill(`guest-${Date.now().toString(36)}@example.org`);
+  await guest.getByRole("button", { name: "Continue" }).click();
+  await guest.getByLabel("Your name").fill("Asha Accounts");
+  await guest.getByRole("button", { name: "Continue" }).click();
+  await expect(guest.getByRole("heading", { name: "Join Hall Group" })).toBeVisible();
+  await expectAccessible(guest, "a link to a head office");
+  await shot(guest, info, "join-office");
+  await page.reload();
+  await expect(page.getByText("Asha Accounts")).toHaveCount(0);
+  await guest.getByRole("button", { name: "Join", exact: true }).click();
+  await expect(guest.getByRole("heading", { name: "Hall Group", level: 1 })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("listitem").filter({ hasText: "Asha Accounts" })).toBeVisible();
+  // Used once, it is over, and says so.
+  await guest.goto(office);
+  await expect(guest.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
+  await theirs.close();
 });
 
 test("the operator's page has its kitchens, people and settings, and is not for anyone else", async ({

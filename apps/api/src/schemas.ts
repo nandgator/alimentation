@@ -587,7 +587,11 @@ export const CreateOrganisation = z.object({ name: z.string().trim().min(1).max(
 
 export const OrganisationKitchen = z.object({ slug: z.string().min(1).max(60) });
 
-export const OrganisationMember = z.object({ email: z.string().email() });
+/** Someone opens a link to a head office; `confirm` joins it. */
+export const JoinHeadOffice = z.object({
+  token: z.string().min(20).max(200),
+  confirm: z.boolean().default(false),
+});
 
 /** A kitchen's admin joins it to an organisation with the link its head office made; `confirm` makes it so. */
 export const JoinOrganisation = z.object({

@@ -10,34 +10,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type InvitePreview, invitedTo, previewPath } from "../invitePreview.ts";
 import { ALL_KITCHENS } from "../kitchens.ts";
 import { useSession } from "../session.tsx";
+import { keptToken } from "./outside/keptToken.ts";
 import { OutsideLayout } from "./outside/Layout.tsx";
 
-const KEY = "pending-invite";
-
-/** Reading and keeping storage can fail (private windows); the link in the address bar is the truth. */
-const keep = {
-  get: () => {
-    try {
-      return sessionStorage.getItem(KEY) ?? "";
-    } catch {
-      return "";
-    }
-  },
-  set: (t: string) => {
-    try {
-      sessionStorage.setItem(KEY, t);
-    } catch {
-      /* the link still works from the address bar */
-    }
-  },
-  clear: () => {
-    try {
-      sessionStorage.removeItem(KEY);
-    } catch {
-      /* nothing to clear */
-    }
-  },
-};
+const keep = keptToken("pending-invite");
 
 /**
  * Where an invitation link lands. The link's secret is in the address, either the part after `#` (which is not sent

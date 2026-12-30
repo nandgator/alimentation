@@ -35,6 +35,7 @@ import {
   ImportPeople,
   ImportPeopleQuery,
   InvitePerson,
+  JoinHeadOffice,
   JoinOrganisation,
   LedgerQuery,
   LogBatch,
@@ -45,7 +46,6 @@ import {
   MoveTarget,
   OauthDecision,
   OrganisationKitchen,
-  OrganisationMember,
   PageQuery,
   PlateQuery,
   PlatesQuery,
@@ -1208,19 +1208,38 @@ export const OPERATIONS: Operation[] = [
   },
   {
     method: "post",
-    path: "/api/organisations/:id/members",
+    path: "/api/organisations/:id/invites",
     tag: "Organisations",
-    summary: "Add someone to the head office",
+    summary: "Make a link to join the head office",
     who: "The organisation’s head office",
-    description: "Only someone who has already signed in here: otherwise 404.",
+    description:
+      "The link works once, for seven days, for whoever opens it signed in. Making one takes back the one before it, and so does anyone leaving the head office.",
     params: { id: "The organisation’s id (a UUID)." },
-    body: OrganisationMember,
     ok: {
       status: 201,
-      description: "Added.",
-      schema: object({ accountId: uuid(), email: string(), name: { type: ["string", "null"] } }),
+      description: "The link.",
+      schema: object({ link: string(), expiresAt: string(undefined, { format: "date-time" }) }),
     },
-    errors: [401, 404, 422],
+    errors: [401, 404],
+  },
+  {
+    method: "post",
+    path: "/api/organisations/join",
+    tag: "Organisations",
+    summary: "Join a head office by its link",
+    who: "Signed in",
+    description:
+      "Without `confirm` it only says which organisation the link is for (`joined` is true if you are in it already). With it you join, and the link is used up. A link that is unknown, used, replaced or expired gets 410.",
+    body: JoinHeadOffice,
+    ok: {
+      status: 200,
+      description: "The organisation, and whether you are in its head office.",
+      schema: object({
+        organisation: object({ id: uuid(), name: string() }),
+        joined: { type: "boolean" },
+      }),
+    },
+    errors: [401, 410, 422],
   },
   {
     method: "delete",
@@ -3307,7 +3326,8 @@ function codesFor(op: Operation, status: number): string[] {
             !["offer_pending", "offer_state", "slice_changed"].includes(c)),
       );
     case 410:
-      if (op.path === "/api/invites/accept") return only("invite_invalid");
+      if (op.path === "/api/invites/accept" || op.path === "/api/organisations/join")
+        return only("invite_invalid");
       if (op.path.includes("/retention")) return only("gone", "offer_expired");
       return AFTER_CUT.test(op.path) ? only("gone", "archived_month") : only("gone");
     case 500:

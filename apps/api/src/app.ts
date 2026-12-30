@@ -101,7 +101,14 @@ import {
   verifierMatches,
 } from "./oauth.ts";
 import { needMet, schemaOf } from "./openapi.ts";
-import { acceptInvite, claimAutoInvites, createInvite, previewInvite } from "./platform/invites.ts";
+import {
+  acceptInvite,
+  claimAutoInvites,
+  createInvite,
+  newToken,
+  previewInvite,
+  tokenHash,
+} from "./platform/invites.ts";
 import {
   capacityDetail,
   capacityNow,
@@ -146,6 +153,7 @@ import {
   ImportPeople,
   ImportPeopleQuery,
   InvitePerson,
+  JoinHeadOffice,
   JoinOrganisation,
   LedgerQuery,
   LogBatch,
@@ -161,7 +169,6 @@ import {
   MoveTarget,
   OauthDecision,
   OrganisationKitchen,
-  OrganisationMember,
   PageQuery,
   PlateQuery,
   PlatesQuery,
@@ -917,19 +924,39 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return c.json({ token, expiresInDays: JOIN_TTL / 86400 });
   });
 
-  app.post("/api/organisations/:id/members", async (c) => {
-    const { id } = await headOffice(c);
-    const b = await parse(c, OrganisationMember);
-    const found = await deps.control.accountByEmail(b.email.toLowerCase());
-    if (!found)
-      throw new ApiError(
-        404,
-        "not_found",
-        "No one with that email has signed in here yet. Ask them to sign in once, then add them.",
-      );
-    await deps.control.addOrganisationMember(id, found.id);
-    await deps.control.event("organisation_member_added", null, { organisation: id });
-    return c.json({ accountId: found.id, email: found.email, name: found.displayName }, 201);
+  // A person joins the head office by a link and their own choice. Asking for an email instead would tell whoever
+  // starts an organisation which addresses have an account here.
+  app.post("/api/organisations/:id/invites", async (c) => {
+    const { a, id } = await headOffice(c);
+    const token = newToken();
+    const expiresAt = new Date(deps.now().getTime() + JOIN_TTL * 1000);
+    await deps.control.createOrganisationInvite({
+      organisationId: id,
+      tokenHash: await tokenHash(token),
+      expiresAt,
+      createdBy: a.id,
+    });
+    return c.json(
+      { link: `${config.appOrigin}/join-office#${token}`, expiresAt: expiresAt.toISOString() },
+      201,
+    );
+  });
+
+  app.post("/api/organisations/join", async (c) => {
+    const a = needAccount(c);
+    const b = await parse(c, JoinHeadOffice);
+    const hash = await tokenHash(b.token);
+    const gone = () =>
+      new ApiError(410, "invite_invalid", "That link is no longer valid. Ask for a new one.");
+    const org = await deps.control.organisationInvited(hash);
+    if (!org) throw gone();
+    // Someone who is in it already does not use the link up.
+    const already = await deps.control.isOrganisationMember(org.id, a.id);
+    if (!already && b.confirm) {
+      if (!(await deps.control.acceptOrganisationInvite(hash, a.id))) throw gone();
+      await deps.control.event("organisation_member_added", null, { organisation: org.id });
+    }
+    return c.json({ organisation: org, joined: already || b.confirm });
   });
 
   // Anyone in the head office may end the organisation. Its kitchens are not touched: they stop sharing their totals
