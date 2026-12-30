@@ -54,7 +54,16 @@
   ],
   "overrides": {
     "workbox-build": {
-      "glob": "^13.0.7"
+      "glob": "14.0.9"
+    },
+    "glob": {
+      "minimatch": "11.0.25"
+    },
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.25"
+    },
+    "micromark-extension-math": {
+      "katex": "0.18.11"
     }
   }
 }

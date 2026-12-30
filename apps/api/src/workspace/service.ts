@@ -748,10 +748,31 @@ export class WorkspaceService {
 
   /** Someone who begins to eat, and never took a service, starts by taking all of them: else no meal is theirs to bill. */
   private async enrolIfNew(tx: Tx, personId: string, from: string): Promise<void> {
-    const [has] = await tx.query<R>("SELECT 1 AS x FROM person_service WHERE person_id = $1", [
-      personId,
-    ]);
-    if (!has) await this.enrol(tx, personId, from);
+    if ((await this.firstService(tx, personId)) === null) await this.enrol(tx, personId, from);
+  }
+
+  /** The first day a person takes, or was to take, any service that is not on request. */
+  private async firstService(tx: Tx, personId: string): Promise<string | null> {
+    const [r] = await tx.query<R>(
+      `SELECT min(ps.active_from) AS first FROM person_service ps
+         JOIN service sv ON sv.id = ps.service_id AND sv.mode = 'everyone' WHERE ps.person_id = $1`,
+      [personId],
+    );
+    return (r?.first as string | null | undefined) ?? null;
+  }
+
+  /**
+   * A member is given their first day, or another one (`was` is the one they had). Someone who had none starts with
+   * every service, or with those they were to begin with on a day that was since taken back.
+   */
+  private async beginFrom(
+    tx: Tx,
+    personId: string,
+    was: string | null,
+    now: string,
+  ): Promise<void> {
+    if (was === null) await this.enrolIfNew(tx, personId, now);
+    await this.reachBack(tx, personId, was ?? (await this.firstService(tx, personId)) ?? now, now);
   }
 
   /**
@@ -952,12 +973,13 @@ export class WorkspaceService {
             : null;
       if (stopsOn !== null) await this.endStandingFor(tx, await load(), id, stopsOn);
     }
-    // A member who is first given a day to be billed from starts by taking every service.
-    if (row.consumer && dates.activeFrom && before[0]?.active_from == null) {
-      await this.enrolIfNew(tx, id, dates.activeFrom);
-    } else if (row.consumer && dates.activeFrom && before[0]?.active_from) {
-      await this.reachBack(tx, id, before[0].active_from as string, dates.activeFrom);
-    }
+    if (row.consumer && dates.activeFrom)
+      await this.beginFrom(
+        tx,
+        id,
+        (before[0]?.active_from as string | null) ?? null,
+        dates.activeFrom,
+      );
   }
 
   /**
@@ -1113,9 +1135,18 @@ export class WorkspaceService {
           }
           if (sets.length > 0)
             await tx.query(`UPDATE person SET ${sets.join(", ")} WHERE id = $1`, values);
-          if (was?.consumer && was.active_from && typeof u.sets.activeFrom === "string")
-            await this.reachBack(tx, u.id, was.active_from as string, u.sets.activeFrom);
-          if (u.services) {
+          const begins = was?.consumer && !was.active_from ? u.sets.activeFrom : null;
+          if (begins && u.services) {
+            // Their first day: the services named are the ones they begin with.
+            await this.takeServicesFrom(tx, u.id, new Set(u.services.map(serviceId)), begins);
+          } else if (was?.consumer && u.sets.activeFrom)
+            await this.beginFrom(
+              tx,
+              u.id,
+              (was.active_from as string | null) ?? null,
+              u.sets.activeFrom,
+            );
+          if (u.services && !begins) {
             const [p] = await tx.query<R>("SELECT active_from FROM person WHERE id = $1", [u.id]);
             const first = (p?.active_from as string | null) ?? today;
             await this.takeServicesFrom(
@@ -1225,6 +1256,12 @@ export class WorkspaceService {
           personId,
           end.activeFrom === null ? null : person.active_from,
           end.activeTo,
+        ]);
+      // Someone who had not begun leaves nothing behind: eating after all, they begin like anyone new.
+      if (end.activeFrom === null)
+        await tx.query("DELETE FROM person_service WHERE person_id = $1 AND active_from >= $2", [
+          personId,
+          person.active_from,
         ]);
       await this.endStandingFor(tx, await load(), personId, today);
     }

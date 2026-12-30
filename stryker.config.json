@@ -16,6 +16,7 @@
   "ignoreStatic": true,
   "concurrency": 4,
   "timeoutMS": 20000,
+  "ignorePatterns": [".codegraph"],
   "tempDirName": ".stryker-tmp",
   "cleanTempDir": true,
   "thresholds": { "high": 90, "low": 80, "break": null }

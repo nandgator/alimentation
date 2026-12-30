@@ -73,6 +73,65 @@ describe("when billing ends and months close", () => {
     expect(await meals()).toEqual([10, 0]);
   });
 
+  it("bills someone from the first day they are given, whichever way they are given it", async () => {
+    p.clock.now = new Date("2026-10-14T06:00:00Z");
+    owner = await p.signIn("first-day@example.org", "First");
+    const k = await kitchen("billing-e", owner);
+    expect((await k.prices(owner, "2026-10-01")).status).toBe(201);
+    const dinner = (await owner.post(`${k.w}/services`, { name: "Dinner" })).json.id as string;
+    const patch = async (who: string, body: unknown) =>
+      expect((await owner.req("PATCH", `${k.w}/people/${who}`, body)).status).toBe(204);
+    const bring = async (row: object) => {
+      const r = await owner.post(`${k.w}/people/import`, {
+        mode: "merge",
+        rows: [{ role: "consumer", activeFrom: "2026-10-05", ...row }],
+      });
+      expect(r.json, JSON.stringify(r.json)).toMatchObject({ committed: true });
+    };
+    const boot = async () => (await owner.get(`${k.w}/bootstrap`)).json;
+    const lunch = (await boot()).services.find((s: { name: string }) => s.name === "Lunch").id;
+    const add = async (body: object) => (await owner.post(`${k.w}/people`, body)).json.id as string;
+
+    // Disabled before their first day, then taken back from an earlier one: with the services they had chosen.
+    const chosen = await k.person("Janvi", "2026-11-02");
+    await patch(chosen, {
+      services: [{ serviceId: lunch, activeFrom: "2026-11-02", activeTo: null }],
+    });
+    await patch(chosen, { status: "DISABLED" });
+    await patch(chosen, { status: "ACTIVE", activeFrom: "2026-10-05" });
+    // No longer to eat, before they began, then to eat after all, from an earlier day.
+    const again = await k.person("Kabir", "2026-11-02");
+    await patch(again, { roles: ["supplier"] });
+    await patch(again, { activeFrom: "2026-10-05" });
+    await patch(again, { roles: ["supplier", "consumer"] });
+    // Given their first day by an import, with services named and without.
+    const undated = { roles: ["consumer"] };
+    const all = await add({ name: "Sana", externalKey: "s-1", ...undated });
+    const named = await add({ name: "Meera", externalKey: "m-1", ...undated });
+    await bring({ name: "Sana", externalKey: "s-1" });
+    await bring({ name: "Meera", externalKey: "m-1", services: "Lunch" });
+
+    const { enrolments } = await boot();
+    const takes = (who: string) =>
+      enrolments
+        .filter((e: { personId: string }) => e.personId === who)
+        .map((e: { serviceId: string; activeFrom: string; activeTo: string | null }) => [
+          e.serviceId,
+          e.activeFrom,
+          e.activeTo,
+        ])
+        .sort();
+    const since = (...ids: string[]) => ids.map((id) => [id, "2026-10-05", null]).sort();
+    expect(takes(chosen), "disabled, then taken back").toEqual(since(lunch));
+    expect(takes(again), "role taken away, then given back").toEqual(since(lunch, dinner));
+    expect(takes(all), "imported").toEqual(since(lunch, dinner));
+    expect(takes(named), "imported with services named").toEqual(since(lunch));
+    const bills = (await owner.get(`${k.w}/statements?months=2026-10`)).json as StatementDto[];
+    // Lunch on every working day from Monday the 5th to the end of the month.
+    for (const who of [chosen, again, all, named])
+      expect(bills.find((s) => s.personId === who)?.counts.meals).toBe(20);
+  });
+
   it("leaves a kitchen on automatic close usable while a month has no prices, and closes it once it has", async () => {
     p.clock.now = new Date("2026-10-14T06:00:00Z");
     owner = await p.signIn("owner@example.org", "Owner");
