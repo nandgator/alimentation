@@ -66,6 +66,7 @@ import {
   KitchenLocaleSchema,
   type KitchenTotals,
   type LedgerDto,
+  LIST_MAX,
   type Limits,
   type LogAction,
   type LogEntryDto,
@@ -218,6 +219,24 @@ export interface WorkspaceInfo {
   graceUntil?: string | null;
 }
 
+/** One stretch of days in which a person takes a service. */
+export interface ServiceSpan {
+  serviceId: string;
+  activeFrom: string;
+  activeTo: string | null;
+}
+
+/** What may change on a person's own record; a field left out stays. */
+export interface PersonChange {
+  name?: string;
+  contact?: string | null;
+  activeFrom?: string | null;
+  activeTo?: string | null;
+  status?: "ACTIVE" | "DISABLED";
+  externalKey?: string | null;
+  dietId?: string | null;
+}
+
 export interface ServiceDeps {
   db: Db;
   cipher: FieldCipher;
@@ -265,7 +284,7 @@ function requireOk(issues: Issue[]): Issue[] {
 }
 
 /**
- * The dates of someone who is disabled: they are not served or billed past today, so their last day is today unless
+ * The dates of someone who is disabled, or stops eating here: they are not served or billed past today, so their last day is today unless
  * it was already earlier. Someone who had not begun loses their dates, as they were never served.
  */
 function endBilling(
@@ -302,16 +321,17 @@ export class WorkspaceService {
     try {
       return await asActor(this.d.db, actor, async (tx) => {
         let cached: EngineData | undefined;
-        const data = async () =>
-          (cached ??= await applyAutoCloses(
-            tx,
-            await loadEngineData(tx, this.d.cipher, this.local().date),
-          ));
+        const data = async () => (cached ??= await this.engineData(tx));
         return fn(tx, data);
       });
     } catch (e) {
       throw mapDbError(e);
     }
+  }
+
+  /** The kitchen as it stands in this transaction, the closes that are due stored first. */
+  private async engineData(tx: Tx): Promise<EngineData> {
+    return applyAutoCloses(tx, await loadEngineData(tx, this.d.cipher, this.local().date));
   }
 
   /** For what only a kitchen with money has: prices, claims, settlements. */
@@ -726,6 +746,14 @@ export class WorkspaceService {
       );
   }
 
+  /** Someone who begins to eat, and never took a service, starts by taking all of them: else no meal is theirs to bill. */
+  private async enrolIfNew(tx: Tx, personId: string, from: string): Promise<void> {
+    const [has] = await tx.query<R>("SELECT 1 AS x FROM person_service WHERE person_id = $1", [
+      personId,
+    ]);
+    if (!has) await this.enrol(tx, personId, from);
+  }
+
   /**
    * Makes a member take exactly these services from `from` on: a service they take that is not named ends the
    * day before, one named that they do not take starts. What came before `from` is not touched, so a month
@@ -820,115 +848,116 @@ export class WorkspaceService {
       throw new ApiError(409, "conflict", "Another person already has that key.");
   }
 
+  /** Changes a person. Their roles and the services they take may come with it: all of it is saved, or none. */
   async updatePerson(
     actor: Actor,
     id: string,
-    input: {
-      name?: string;
-      contact?: string | null;
-      activeFrom?: string | null;
-      activeTo?: string | null;
-      status?: "ACTIVE" | "DISABLED";
-      externalKey?: string | null;
-      dietId?: string | null;
-    },
+    input: PersonChange & { roles?: Role[]; services?: ServiceSpan[] },
   ): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
     // Switching yourself off would shut you out on the spot; another admin does it, and the last one cannot be.
     if (input.status === "DISABLED" && id === actor.personId)
       throw new ApiError(409, "conflict", "You cannot disable yourself. Another admin can.");
-    const today = this.local().date;
+    const { roles, services, ...person } = input;
     await this.run(actor, async (tx, load) => {
-      const [row] = await tx.query<R>(
-        "SELECT has_role(id, 'consumer', false) AS consumer, external_key, active_from, active_to FROM person WHERE id = $1",
-        [id],
-      );
-      if (!row) throw notFound("Person");
-      const dates = {
-        activeFrom: input.activeFrom,
-        activeTo: input.activeTo,
-        ...(input.status === "DISABLED" ? endBilling(row, input, today) : {}),
-      };
-      const sets: string[] = [];
-      const values: unknown[] = [id];
-      const set = (col: string, v: unknown) => {
-        values.push(v);
-        sets.push(`${col} = $${values.length}`);
-      };
-      if (input.name !== undefined) {
-        const n = input.name.trim();
-        if (!n || n.length > 120) throw invalid("Give a name of up to 120 characters.");
-        set("name_enc", await this.d.cipher.enc("person", "name_enc", id, n));
-      }
-      if (input.contact !== undefined)
-        set(
-          "contact_enc",
-          await this.d.cipher.enc("person", "contact_enc", id, input.contact?.trim() || null),
-        );
-      for (const [key, col] of [
-        ["activeFrom", "active_from"],
-        ["activeTo", "active_to"],
-      ] as const) {
-        const v = dates[key];
-        if (v === undefined) continue;
-        const bad = checkPersonDate(v);
-        if (bad) throw invalid(bad);
-        set(col, v);
-      }
-      if (row.consumer && (dates.activeFrom !== undefined || dates.activeTo !== undefined)) {
-        // Closes that are due are stored first, as before any write: the month keeps the bill it had.
-        await load();
-        await this.keepClosedMonths(tx, id, row, dates);
-      }
-      if (input.status !== undefined) set("status", input.status);
-      if (input.dietId !== undefined) {
-        if (input.dietId !== null) {
-          const [d] = await tx.query<R>("SELECT 1 AS x FROM diet_tag WHERE id = $1", [
-            input.dietId,
-          ]);
-          if (!d) throw invalid("That diet is not in this kitchen.");
-        }
-        set("diet_id", input.dietId);
-      }
-      if (input.externalKey !== undefined) {
-        // Set, changed or cleared by the admin, as people change rooms; given as it already is, it is no change.
-        // The trail keeps the key it had.
-        const want = input.externalKey?.trim() || null;
-        const has = (row.external_key as string | null) ?? null;
-        if (want !== has) {
-          if (want !== null) {
-            const badKey = checkExternalKey(want);
-            if (badKey) throw invalid(badKey);
-            await this.mustBeFreeKey(tx, want);
-          }
-          set("external_key", want);
-        }
-      }
-      if (sets.length === 0) return;
-      const before = await tx.query<R>("SELECT active_from FROM person WHERE id = $1", [id]);
-      await tx.query(`UPDATE person SET ${sets.join(", ")} WHERE id = $1`, values);
-      // Someone who stops being served stops having regular changes: they end the day they do, or go if they had
-      // not begun. Taking the person back does not revive them.
-      if (row.consumer) {
-        const stopsOn =
-          input.status === "DISABLED"
-            ? (dates.activeTo ?? today)
-            : input.activeTo
-              ? input.activeTo
-              : null;
-        if (stopsOn !== null) await this.endStandingFor(tx, await load(), id, stopsOn);
-      }
-      // A member who is first given a day to be billed from starts by taking every service.
-      if (row.consumer && dates.activeFrom && before[0]?.active_from == null) {
-        const [has] = await tx.query<R>("SELECT 1 AS x FROM person_service WHERE person_id = $1", [
-          id,
-        ]);
-        if (!has) await this.enrol(tx, id, dates.activeFrom);
-      } else if (row.consumer && dates.activeFrom && before[0]?.active_from) {
-        await this.reachBack(tx, id, before[0].active_from as string, dates.activeFrom);
-      }
+      await this.changePerson(tx, load, id, person);
+      // Each step reads the kitchen as the step before it left it.
+      if (roles) await this.changeRoles(tx, () => this.engineData(tx), actor, id, roles);
+      if (services) await this.changeEnrolments(tx, await this.engineData(tx), actor, id, services);
     });
+  }
+
+  private async changePerson(
+    tx: Tx,
+    load: () => Promise<EngineData>,
+    id: string,
+    input: PersonChange,
+  ): Promise<void> {
+    const today = this.local().date;
+    const [row] = await tx.query<R>(
+      "SELECT has_role(id, 'consumer', false) AS consumer, external_key, active_from, active_to FROM person WHERE id = $1",
+      [id],
+    );
+    if (!row) throw notFound("Person");
+    const dates = {
+      activeFrom: input.activeFrom,
+      activeTo: input.activeTo,
+      ...(input.status === "DISABLED" ? endBilling(row, input, today) : {}),
+    };
+    const sets: string[] = [];
+    const values: unknown[] = [id];
+    const set = (col: string, v: unknown) => {
+      values.push(v);
+      sets.push(`${col} = $${values.length}`);
+    };
+    if (input.name !== undefined) {
+      const n = input.name.trim();
+      if (!n || n.length > 120) throw invalid("Give a name of up to 120 characters.");
+      set("name_enc", await this.d.cipher.enc("person", "name_enc", id, n));
+    }
+    if (input.contact !== undefined)
+      set(
+        "contact_enc",
+        await this.d.cipher.enc("person", "contact_enc", id, input.contact?.trim() || null),
+      );
+    for (const [key, col] of [
+      ["activeFrom", "active_from"],
+      ["activeTo", "active_to"],
+    ] as const) {
+      const v = dates[key];
+      if (v === undefined) continue;
+      const bad = checkPersonDate(v);
+      if (bad) throw invalid(bad);
+      set(col, v);
+    }
+    if (row.consumer && (dates.activeFrom !== undefined || dates.activeTo !== undefined)) {
+      // Closes that are due are stored first, as before any write: the month keeps the bill it had.
+      await load();
+      await this.keepClosedMonths(tx, id, row, dates);
+    }
+    if (input.status !== undefined) set("status", input.status);
+    if (input.dietId !== undefined) {
+      if (input.dietId !== null) {
+        const [d] = await tx.query<R>("SELECT 1 AS x FROM diet_tag WHERE id = $1", [input.dietId]);
+        if (!d) throw invalid("That diet is not in this kitchen.");
+      }
+      set("diet_id", input.dietId);
+    }
+    if (input.externalKey !== undefined) {
+      // Set, changed or cleared by the admin, as people change rooms; given as it already is, it is no change.
+      // The trail keeps the key it had.
+      const want = input.externalKey?.trim() || null;
+      const has = (row.external_key as string | null) ?? null;
+      if (want !== has) {
+        if (want !== null) {
+          const badKey = checkExternalKey(want);
+          if (badKey) throw invalid(badKey);
+          await this.mustBeFreeKey(tx, want);
+        }
+        set("external_key", want);
+      }
+    }
+    if (sets.length === 0) return;
+    const before = await tx.query<R>("SELECT active_from FROM person WHERE id = $1", [id]);
+    await tx.query(`UPDATE person SET ${sets.join(", ")} WHERE id = $1`, values);
+    // Someone who stops being served stops having regular changes: they end the day they do, or go if they had
+    // not begun. Taking the person back does not revive them.
+    if (row.consumer) {
+      const stopsOn =
+        input.status === "DISABLED"
+          ? (dates.activeTo ?? today)
+          : input.activeTo
+            ? input.activeTo
+            : null;
+      if (stopsOn !== null) await this.endStandingFor(tx, await load(), id, stopsOn);
+    }
+    // A member who is first given a day to be billed from starts by taking every service.
+    if (row.consumer && dates.activeFrom && before[0]?.active_from == null) {
+      await this.enrolIfNew(tx, id, dates.activeFrom);
+    } else if (row.consumer && dates.activeFrom && before[0]?.active_from) {
+      await this.reachBack(tx, id, before[0].active_from as string, dates.activeFrom);
+    }
   }
 
   /**
@@ -1152,40 +1181,53 @@ export class WorkspaceService {
   async setRoles(actor: Actor, personId: string, roles: Role[]): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
+    await this.run(actor, (tx, load) => this.changeRoles(tx, load, actor, personId, roles));
+  }
+
+  private async changeRoles(
+    tx: Tx,
+    load: () => Promise<EngineData>,
+    actor: Actor,
+    personId: string,
+    roles: Role[],
+  ): Promise<void> {
     const want = ROLE_ORDER.filter((r) => roles.includes(r));
     if (want.length === 0) throw invalid("A person needs at least one role.");
     const today = this.local().date;
-    await this.run(actor, async (tx, load) => {
-      const [person] = await tx.query<R>(
-        "SELECT active_from, active_to FROM person WHERE id = $1",
-        [personId],
+    const [person] = await tx.query<R>("SELECT active_from, active_to FROM person WHERE id = $1", [
+      personId,
+    ]);
+    if (!person) throw notFound("Person");
+    const held = (
+      await tx.query<R>("SELECT role FROM person_role WHERE person_id = $1 AND ended_at IS NULL", [
+        personId,
+      ])
+    ).map((r) => r.role as Role);
+    for (const role of want.filter((r) => !held.includes(r)))
+      await tx.query(
+        `INSERT INTO person_role (person_id, role, granted_by) VALUES ($1, $2, $3)
+         ON CONFLICT (person_id, role) DO UPDATE
+            SET granted_at = now(), granted_by = $3, ended_at = NULL, ended_by = NULL`,
+        [personId, role, actor.personId],
       );
-      if (!person) throw notFound("Person");
-      const held = (
-        await tx.query<R>(
-          "SELECT role FROM person_role WHERE person_id = $1 AND ended_at IS NULL",
-          [personId],
-        )
-      ).map((r) => r.role as Role);
-      for (const role of want.filter((r) => !held.includes(r)))
-        await tx.query(
-          `INSERT INTO person_role (person_id, role, granted_by) VALUES ($1, $2, $3)
-           ON CONFLICT (person_id, role) DO UPDATE
-              SET granted_at = now(), granted_by = $3, ended_at = NULL, ended_by = NULL`,
-          [personId, role, actor.personId],
-        );
-      for (const role of held.filter((r) => !want.includes(r)))
-        await tx.query(
-          "UPDATE person_role SET ended_at = now(), ended_by = $3 WHERE person_id = $1 AND role = $2",
-          [personId, role, actor.personId],
-        );
-      if (held.includes("consumer") && !want.includes("consumer")) {
-        // They stop being billed today, and stop having regular changes.
-        if (!person.active_to || (person.active_to as string) > today)
-          await tx.query("UPDATE person SET active_to = $2 WHERE id = $1", [personId, today]);
-        await this.endStandingFor(tx, await load(), personId, today);
-      }
-    });
+    for (const role of held.filter((r) => !want.includes(r)))
+      await tx.query(
+        "UPDATE person_role SET ended_at = now(), ended_by = $3 WHERE person_id = $1 AND role = $2",
+        [personId, role, actor.personId],
+      );
+    if (!held.includes("consumer") && want.includes("consumer") && person.active_from)
+      await this.enrolIfNew(tx, personId, person.active_from as string);
+    if (held.includes("consumer") && !want.includes("consumer")) {
+      // They stop being billed today, and stop having regular changes.
+      const end = endBilling(person, {}, today);
+      if (end.activeTo !== undefined)
+        await tx.query("UPDATE person SET active_from = $2, active_to = $3 WHERE id = $1", [
+          personId,
+          end.activeFrom === null ? null : person.active_from,
+          end.activeTo,
+        ]);
+      await this.endStandingFor(tx, await load(), personId, today);
+    }
   }
 
   private mustBeAdmin(actor: Actor): void {
@@ -1515,67 +1557,72 @@ export class WorkspaceService {
    * does not refuse the change; a row that ends or starts is judged by the closed-month rule from the day it
    * changes.
    */
-  async setEnrolments(
-    actor: Actor,
-    personId: string,
-    rows: { serviceId: string; activeFrom: string; activeTo: string | null }[],
-  ): Promise<void> {
+  async setEnrolments(actor: Actor, personId: string, rows: ServiceSpan[]): Promise<void> {
     this.assertWritable();
     this.mustBeAdmin(actor);
-    await this.run(actor, async (tx, load) => {
-      requireOk(checkEnrolment(prepare(await load()), actor, personId, rows));
-      const old = await tx.query<R>(
-        `SELECT ps.id, ps.service_id, ps.active_from, ps.active_to FROM person_service ps
-           JOIN service sv ON sv.id = ps.service_id AND sv.mode = 'everyone'
-          WHERE ps.person_id = $1`,
-        [personId],
-      );
-      const key = (s: string, f: string) => `${s}|${f}`;
-      const wanted = new Map(rows.map((r) => [key(r.serviceId, r.activeFrom), r]));
-      const had = new Map(old.map((r) => [key(r.service_id, r.active_from), r]));
-      for (const [k, r] of had)
-        if (!wanted.has(k)) await tx.query("DELETE FROM person_service WHERE id = $1", [r.id]);
-      // Ends that come sooner go first, so that a row never overlaps one that has not yet moved out of its way.
-      const changes = rows
-        .filter((r) => {
-          const o = had.get(key(r.serviceId, r.activeFrom));
-          return o && (o.active_to ?? null) !== r.activeTo;
-        })
-        .sort((a, b) => ((a.activeTo ?? "9999-12-31") < (b.activeTo ?? "9999-12-31") ? -1 : 1));
-      for (const r of changes)
-        await tx.query("UPDATE person_service SET active_to = $2 WHERE id = $1", [
-          must(had.get(key(r.serviceId, r.activeFrom))).id,
-          r.activeTo,
-        ]);
-      for (const r of rows)
-        if (!had.has(key(r.serviceId, r.activeFrom)))
-          await tx.query(
-            "INSERT INTO person_service (person_id, service_id, active_from, active_to) VALUES ($1,$2,$3,$4)",
-            [personId, r.serviceId, r.activeFrom, r.activeTo],
-          );
-      // A service that no longer runs for them takes its regular changes with it.
-      const after = await load();
-      for (const r of rows) {
+    await this.run(actor, async (tx, load) =>
+      this.changeEnrolments(tx, await load(), actor, personId, rows),
+    );
+  }
+
+  private async changeEnrolments(
+    tx: Tx,
+    data: EngineData,
+    actor: Actor,
+    personId: string,
+    rows: ServiceSpan[],
+  ): Promise<void> {
+    requireOk(checkEnrolment(prepare(data), actor, personId, rows));
+    const old = await tx.query<R>(
+      `SELECT ps.id, ps.service_id, ps.active_from, ps.active_to FROM person_service ps
+         JOIN service sv ON sv.id = ps.service_id AND sv.mode = 'everyone'
+        WHERE ps.person_id = $1`,
+      [personId],
+    );
+    const key = (s: string, f: string) => `${s}|${f}`;
+    const wanted = new Map(rows.map((r) => [key(r.serviceId, r.activeFrom), r]));
+    const had = new Map(old.map((r) => [key(r.service_id, r.active_from), r]));
+    for (const [k, r] of had)
+      if (!wanted.has(k)) await tx.query("DELETE FROM person_service WHERE id = $1", [r.id]);
+    // Ends that come sooner go first, so that a row never overlaps one that has not yet moved out of its way.
+    const changes = rows
+      .filter((r) => {
         const o = had.get(key(r.serviceId, r.activeFrom));
-        if (r.activeTo !== null && (o === undefined || (o.active_to ?? null) !== r.activeTo))
-          await this.endStandingFor(
-            tx,
-            { ...after, enrolments: rows.map((x) => ({ personId, ...x })) },
-            personId,
-            r.activeTo,
-            r.serviceId,
-          );
-      }
-      for (const [k, o] of had)
-        if (!wanted.has(k))
-          await this.endStandingFor(
-            tx,
-            { ...after, enrolments: rows.map((x) => ({ personId, ...x })) },
-            personId,
-            addDays(o.active_from as string, -1),
-            o.service_id as string,
-          );
-    });
+        return o && (o.active_to ?? null) !== r.activeTo;
+      })
+      .sort((a, b) => ((a.activeTo ?? "9999-12-31") < (b.activeTo ?? "9999-12-31") ? -1 : 1));
+    for (const r of changes)
+      await tx.query("UPDATE person_service SET active_to = $2 WHERE id = $1", [
+        must(had.get(key(r.serviceId, r.activeFrom))).id,
+        r.activeTo,
+      ]);
+    for (const r of rows)
+      if (!had.has(key(r.serviceId, r.activeFrom)))
+        await tx.query(
+          "INSERT INTO person_service (person_id, service_id, active_from, active_to) VALUES ($1,$2,$3,$4)",
+          [personId, r.serviceId, r.activeFrom, r.activeTo],
+        );
+    // A service that no longer runs for them takes its regular changes with it.
+    for (const r of rows) {
+      const o = had.get(key(r.serviceId, r.activeFrom));
+      if (r.activeTo !== null && (o === undefined || (o.active_to ?? null) !== r.activeTo))
+        await this.endStandingFor(
+          tx,
+          { ...data, enrolments: rows.map((x) => ({ personId, ...x })) },
+          personId,
+          r.activeTo,
+          r.serviceId,
+        );
+    }
+    for (const [k, o] of had)
+      if (!wanted.has(k))
+        await this.endStandingFor(
+          tx,
+          { ...data, enrolments: rows.map((x) => ({ personId, ...x })) },
+          personId,
+          addDays(o.active_from as string, -1),
+          o.service_id as string,
+        );
   }
 
   // --- prices, rules, holidays -------------------------------------------
@@ -2485,7 +2532,8 @@ export class WorkspaceService {
 
   // --- payments ----------------------------------------------------------
 
-  async listClaims(actor: Actor): Promise<ClaimDto[]> {
+  /** The newest payments, and every one still waiting: one of those must never fall off the end. */
+  async listClaims(actor: Actor, personId?: string): Promise<ClaimDto[]> {
     this.requireMoney();
     return this.run(actor, async (tx) => {
       const rows = await tx.query<R>(
@@ -2494,7 +2542,12 @@ export class WorkspaceService {
            FROM claim c
            LEFT JOIN claim_decision d ON d.claim_id = c.id
            LEFT JOIN claim_reversal r ON r.claim_id = c.id
-          ORDER BY c.created_at DESC LIMIT 500`,
+          WHERE ($1::uuid IS NULL OR c.consumer_id = $1)
+            AND (d.claim_id IS NULL OR c.id IN (
+                  SELECT id FROM claim WHERE $1::uuid IS NULL OR consumer_id = $1
+                   ORDER BY created_at DESC, id LIMIT ${LIST_MAX}))
+          ORDER BY c.created_at DESC, c.id`,
+        [personId ?? null],
       );
       return Promise.all(
         rows.map(
@@ -2612,7 +2665,8 @@ export class WorkspaceService {
     this.requireMoney();
     return this.run(actor, async (tx) => {
       const rows = await tx.query<R>(
-        "SELECT id, on_date, consumer_id, for_month, type, amount, note_enc, recorded_by, created_at FROM settlement ORDER BY on_date DESC, created_at DESC LIMIT 500",
+        "SELECT id, on_date, consumer_id, for_month, type, amount, note_enc, recorded_by, created_at FROM settlement ORDER BY on_date DESC, created_at DESC LIMIT $1",
+        [LIST_MAX],
       );
       return Promise.all(
         rows.map(

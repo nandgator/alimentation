@@ -1515,10 +1515,16 @@ export class ControlRepo {
   }
 
   /** Destroys the keys and marks the workspace as being wiped, in one statement. */
-  async destroyKeys(id: string): Promise<void> {
-    await this.many(
-      `UPDATE workspace SET state = 'WIPING', state_since = $2, data_key_wrapped = NULL, log_key_wrapped = NULL WHERE id = $1`,
-      [id, this.stamp()],
+  /** False when the kitchen is being moved (since `moveStopped` or later) or handing months over: nothing was destroyed. */
+  async destroyKeys(id: string, moveStopped: Date): Promise<boolean> {
+    return (
+      (
+        await this.many(
+          `UPDATE workspace SET state = 'WIPING', state_since = $2, data_key_wrapped = NULL, log_key_wrapped = NULL
+            WHERE id = $1 AND state <> 'ARCHIVING' AND (state <> 'MIGRATING' OR state_since < $3) RETURNING id`,
+          [id, this.stamp(), moveStopped.toISOString()],
+        )
+      ).length === 1
     );
   }
 

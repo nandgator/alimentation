@@ -13,6 +13,7 @@ import {
   fromEpochDay,
   isValidDate,
   localNow,
+  modernTimeZone,
   monthEnd,
   monthsBetween,
   rupees,
@@ -114,5 +115,18 @@ describe("display formats from the spec", () => {
     expect(fractionOf(rupees(150), 5000)).toBe(rupees(75));
     expect(fractionOf(1, 5000)).toBe(1); // 0.5 paise rounds up
     expect(fractionOf(rupees(170), 3333)).toBe(Math.round((17000 * 3333) / 10000));
+  });
+});
+
+describe("a time zone by its present name", () => {
+  it("is what a Postgres without the old names knows, whichever name the browser gives", () => {
+    expect(["Asia/Calcutta", "Asia/Kolkata"].map(modernTimeZone)).toEqual([
+      "Asia/Kolkata",
+      "Asia/Kolkata",
+    ]);
+    expect(modernTimeZone("Europe/Kiev")).toBe("Europe/Kyiv");
+    expect(modernTimeZone("US/Pacific")).toBe("America/Los_Angeles");
+    expect(modernTimeZone("America/New_York")).toBe("America/New_York");
+    expect(modernTimeZone("Nowhere/Land")).toBe("Nowhere/Land");
   });
 });

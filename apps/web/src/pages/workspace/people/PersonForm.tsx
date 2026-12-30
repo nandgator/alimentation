@@ -190,6 +190,9 @@ function PersonDialogBody({
   const submit = async (v: z.output<typeof schema>) => {
     const consumer = v.roles.includes("consumer");
     if (member && target) {
+      const next =
+        askServices && consumer ? rowsAfter(mine, v.slots as Record<string, Slot>) : null;
+      // One request, so that a refused role or service leaves the person as they were.
       await api.patch(`${ws.api}/people/${target.id}`, {
         name: v.name,
         contact: v.contact || null,
@@ -199,15 +202,12 @@ function PersonDialogBody({
           : {}),
         ...(consumer && askDiet ? { dietId: v.diet === "none" ? null : v.diet } : {}),
         externalKey: v.key || null,
+        // A role taken away ends; what the person did in it stays on the record.
+        ...(v.roles.slice().sort().join() !== member.roles.slice().sort().join()
+          ? { roles: v.roles }
+          : {}),
+        ...(next && !sameRows(next, mine) ? { services: next } : {}),
       });
-      // A role taken away ends; what the person did in it stays on the record.
-      if (v.roles.slice().sort().join() !== member.roles.slice().sort().join())
-        await api.put(`${ws.api}/people/${target.id}/roles`, { roles: v.roles });
-      if (askServices && consumer) {
-        const next = rowsAfter(mine, v.slots as Record<string, Slot>);
-        if (!sameRows(next, mine))
-          await api.put(`${ws.api}/people/${target.id}/services`, { services: next });
-      }
       toast.success("Saved.");
     } else {
       await postJson(`${ws.api}/people`, {

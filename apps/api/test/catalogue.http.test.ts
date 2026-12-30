@@ -144,6 +144,52 @@ describe("the routes for what a kitchen serves", () => {
     expect(notMember.json.error.issues[0].code).toBe("NOT_A_CONSUMER");
   });
 
+  it("saves a person with their roles and services in one go, or not at all", async () => {
+    const at = `${w}/people/${janviId}`;
+    const now = async () => {
+      const b = (await owner.get(`${w}/bootstrap`)).json;
+      const x = b.people.find((q: { id: string }) => q.id === janviId);
+      return {
+        name: x.name,
+        roles: [...x.roles].sort(),
+        services: b.enrolments.filter((e: { personId: string }) => e.personId === janviId),
+      };
+    };
+    const before = await now();
+    const row = { serviceId: ids.lunch, activeFrom: "2026-10-01" };
+    const change = { name: "Janvi R", roles: ["consumer", "supplier"] };
+    // The services are judged last: refused, they take the name and the roles back with them.
+    const refused = await owner.req("PATCH", at, { ...change, services: [row, row] });
+    expect(refused.status).toBe(422);
+    expect(await now()).toEqual(before);
+
+    const saved = await owner.req("PATCH", at, {
+      ...change,
+      services: [{ ...row, activeTo: "2026-12-31" }],
+    });
+    expect(saved.status).toBe(204);
+    expect(await now()).toEqual({
+      name: "Janvi R",
+      roles: ["consumer", "supplier"],
+      services: [{ personId: janviId, ...row, activeTo: "2026-12-31" }],
+    });
+    // The new role is theirs at once.
+    const place = (await janvi.get("/api/me")).json.workspaces.find(
+      (x: { slug: string }) => `/api/w/${x.slug}` === w,
+    );
+    expect([...place.roles].sort()).toEqual(["consumer", "supplier"]);
+    expect(
+      (
+        await owner.req("PATCH", at, {
+          name: before.name,
+          roles: before.roles,
+          services: [row],
+        })
+      ).status,
+    ).toBe(204);
+    expect(await now()).toEqual(before);
+  });
+
   it("takes a menu and a rate card by service and item", async () => {
     const dinner = (await owner.get(`${w}/services`)).json.find(
       (x: { name: string }) => x.name === "Dinner",

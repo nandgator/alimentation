@@ -4,6 +4,7 @@ import {
   defaultFyStart,
   type KitchenLocale,
   currencyOf as knownCurrency,
+  modernTimeZone,
   type Weekday,
 } from "@alimentation/core";
 
@@ -203,6 +204,7 @@ export function browserRegion(over: { language?: string; timeZone?: string } = {
   const region = placed ?? regionOf(language);
   const code = (region && REGION_CURRENCY[region]) || "INR";
   const currency = knownCurrency(code, language) ?? DEFAULT_LOCALE.currency;
+  timeZone = modernTimeZone(timeZone);
   return {
     currency,
     // A tag with a region says how numbers are grouped; a bare language borrows the region's.
@@ -240,7 +242,7 @@ export function timeZoneNames(own: string): string[] {
   } catch {
     all = [];
   }
-  return [...new Set([own, ...all])];
+  return [...new Set([own, ...all.map(modernTimeZone)])];
 }
 
 /** A currency's name in the person's own language, for the list: "Indian Rupee (INR)"; `withCode: false` is the name alone. */

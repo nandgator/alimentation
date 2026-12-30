@@ -1,4 +1,4 @@
-import type { ClaimDto } from "@alimentation/core";
+import { type ClaimDto, LIST_MAX } from "@alimentation/core";
 import { AlertCircleIcon, BanknoteIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "wouter";
@@ -320,6 +320,12 @@ function PaymentsScreen() {
         }
       />
       {failed}
+      {claims.data && claims.data.length >= LIST_MAX ? (
+        <p className="mb-3 text-sm text-muted-foreground">
+          The newest {LIST_MAX} payments are listed, and every one still waiting. Older ones still
+          count in the bills.
+        </p>
+      ) : null}
       {!decider && waiting.length > 0 && tab === "to-confirm" ? (
         <p className="text-sm text-muted-foreground">Only the cook confirms a payment.</p>
       ) : null}

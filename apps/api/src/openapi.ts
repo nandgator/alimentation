@@ -6,6 +6,7 @@ import {
   ApplyRetention,
   ApproveSignup,
   CancelRetention,
+  ClaimsQuery,
   CloseMonth,
   ConfirmBody,
   CreateAgentKey,
@@ -1743,7 +1744,8 @@ export const OPERATIONS: Operation[] = [
     kitchen: true,
     description:
       "`externalKey` sets, changes or (as `null` or empty) clears the person's key. A key another person has is refused (`conflict`).\n\n" +
-      "`status: DISABLED` also ends their billing: `activeTo` becomes today unless it is already earlier, and someone who had not begun loses both dates. Setting `ACTIVE` again leaves the dates as they are, so give a new `activeTo` (or `null`) to serve them again.",
+      "`status: DISABLED` also ends their billing: `activeTo` becomes today unless it is already earlier, and someone who had not begun loses both dates. Setting `ACTIVE` again leaves the dates as they are, so give a new `activeTo` (or `null`) to serve them again.\n\n" +
+      "`roles` and `services` are the whole lists, as `PUT /people/{id}/roles` and `PUT /people/{id}/services` take them, saved with the rest: all of it, or none.",
     params: { id: ID },
     body: UpdatePerson,
     ok: { status: 204, description: "Changed." },
@@ -2593,8 +2595,9 @@ export const OPERATIONS: Operation[] = [
     who: "Any role",
     kitchen: true,
     money: true,
+    query: ClaimsQuery,
     description:
-      "With their status (`Pending`, `Confirmed`, `Disputed`, `Reversed`), decision note and reversal reason.",
+      "With their status (`Pending`, `Confirmed`, `Disputed`, `Reversed`), decision note and reversal reason. The newest 500, and every one still `Pending` whatever its age; `person` asks for one person's. Older ones still count in the statements and are in the kitchen's copy.",
     ok: {
       status: 200,
       description: "The claims.",
@@ -2662,6 +2665,8 @@ export const OPERATIONS: Operation[] = [
     who: "Any role",
     kitchen: true,
     money: true,
+    description:
+      "The newest 500. Older ones still count in the statements and are in the kitchen's copy.",
     ok: {
       status: 200,
       description: "The settlements.",
@@ -3139,7 +3144,7 @@ export const OPERATIONS: Operation[] = [
     who: "Admin",
     kitchen: true,
     description:
-      "`confirm` must be the kitchen’s address. `200` when done, `202` when it will finish shortly.",
+      "`confirm` must be the kitchen’s address. `200` when done, `202` when it will finish shortly, `409 busy` while the kitchen is being moved or its older months are being handed over.",
     body: ConfirmBody,
     ok: { status: 200, description: "Done.", schema: WipeBody },
     errors: [202],

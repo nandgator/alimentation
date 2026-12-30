@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { isKnownTimeZone, type Month, parseDate, type Weekday } from "./dates.ts";
+import { isKnownTimeZone, type Month, modernTimeZone, parseDate, type Weekday } from "./dates.ts";
 
 /**
  * A kitchen's region (WP-L): the money it counts in, the language and conventions its people read, the time zone
@@ -99,7 +99,7 @@ const LocaleObject = z
       })
       .strict(),
     language: z.string().min(2).max(35),
-    timeZone: z.string().min(1).max(64),
+    timeZone: z.string().min(1).max(64).transform(modernTimeZone),
     weekStart: z.number().int().min(0).max(6),
     dateFormat: z.enum(DATE_FORMATS),
     fyStartMonth: z.number().int().min(1).max(12),

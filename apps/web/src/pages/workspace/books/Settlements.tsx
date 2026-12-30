@@ -1,4 +1,4 @@
-import { SETTLEMENT_TYPES, type SettlementDto } from "@alimentation/core";
+import { LIST_MAX, SETTLEMENT_TYPES, type SettlementDto } from "@alimentation/core";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
@@ -214,6 +214,11 @@ export function Settlements() {
         actions={ws.boot.rateCard ? record : undefined}
       />
       <LoadProblem error={list.error} onRetry={list.reload} />
+      {list.data && list.data.length >= LIST_MAX ? (
+        <p className="mb-3 text-sm text-muted-foreground">
+          The newest {LIST_MAX} corrections are listed. Older ones still count in the bills.
+        </p>
+      ) : null}
       <PageSkeleton loading={list.loading} variant="table">
         <DataTable<SettlementDto>
           data={list.data ?? []}

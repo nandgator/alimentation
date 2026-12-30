@@ -108,6 +108,12 @@ describe("the region of a kitchen, through the routes", () => {
     const b = (await owner.get(`${w}/bootstrap`)).json;
     expect(b.workspace.timeZone).toBe("Pacific/Auckland");
     expect(b.workspace.locale.timeZone).toBe("Pacific/Auckland");
+    // A zone's old name, as Chrome in India sends it, is kept as its present one.
+    const old = await owner.req("PATCH", `${w}/locale`, { timeZone: "Asia/Calcutta" });
+    expect(old.json.locale.timeZone).toBe("Asia/Kolkata");
+    expect((await owner.req("PATCH", `${w}/locale`, { timeZone: "Pacific/Auckland" })).status).toBe(
+      200,
+    );
     expect((await owner.req("PATCH", `${w}/locale`, { timeZone: "Nowhere/Land" })).status).toBe(
       422,
     );

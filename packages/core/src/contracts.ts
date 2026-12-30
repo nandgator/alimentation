@@ -237,6 +237,9 @@ export interface ClaimDto {
   reversalReason: string | null;
 }
 
+/** The most payments, or corrections, one list gives: the newest. Payments still waiting are given whatever their age. */
+export const LIST_MAX = 500;
+
 export interface SettlementDto {
   id: string;
   date: IsoDate;

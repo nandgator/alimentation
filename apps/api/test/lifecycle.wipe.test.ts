@@ -355,6 +355,32 @@ describe("[P4] leaving: wiping a workspace removes everything", () => {
     });
   });
 
+  describe("while the kitchen is being moved", () => {
+    it("waits, and destroys nothing; a move that stopped long ago does not hold it", async () => {
+      const k = await seedKitchen(p, "on-the-road");
+      const repo = p.runtime.deps.control;
+      const row = (await repo.workspaceBySlug("on-the-road"))!;
+      expect(await repo.beginMove(row.id)).toBe(true);
+      const op = await p.signIn("operator@example.org");
+      const early = await op.post("/api/platform/workspaces/on-the-road/wipe");
+      expect(early.status).toBe(409);
+      expect(early.json.error.code).toBe("busy");
+      const held = (await repo.workspaceBySlug("on-the-road"))!;
+      expect(held.state).toBe("MIGRATING");
+      expect(held.dataKeyWrapped).not.toBeNull();
+
+      await control(p, (c) =>
+        c.query(
+          "UPDATE workspace SET state_since = state_since - interval '31 minutes' WHERE id = $1",
+          [row.id],
+        ),
+      );
+      p.runtime.deps.directory.invalidate("on-the-road");
+      const late = await k.owner.post("/api/w/on-the-road/wipe", { confirm: "on-the-road" });
+      expect(late.status).toBe(200);
+    });
+  });
+
   describe("after the control database is restored to a time before a wipe", () => {
     it("wipes again whatever came back, and keeps the first receipt", async () => {
       const k = await seedKitchen(p, "restored");

@@ -40,7 +40,7 @@ describe("[P4] retiring a master key", () => {
     const dying = await seedKitchen(p, "rot-dying");
     const control = p.runtime.deps.control;
     const dyingRow = (await control.workspaceBySlug("rot-dying"))!;
-    await control.destroyKeys(dyingRow.id); // a wipe that has begun: its keys are gone for good
+    await control.destroyKeys(dyingRow.id, new Date(0)); // a wipe that has begun: its keys are gone for good
 
     const ring = await Keyring.fromSpec(`${oldSpec},2:${newKey}`);
     const report = await rewrapAll({ control, keyring: ring });

@@ -160,6 +160,38 @@ export function isKnownTimeZone(timeZone: string): boolean {
   }
 }
 
+/** The names browsers still give some zones, which a Postgres without the old names does not know. */
+const RENAMED_ZONES: Readonly<Record<string, string>> = {
+  "Africa/Asmera": "Africa/Asmara",
+  "America/Buenos_Aires": "America/Argentina/Buenos_Aires",
+  "America/Catamarca": "America/Argentina/Catamarca",
+  "America/Cordoba": "America/Argentina/Cordoba",
+  "America/Godthab": "America/Nuuk",
+  "America/Indianapolis": "America/Indiana/Indianapolis",
+  "America/Jujuy": "America/Argentina/Jujuy",
+  "America/Louisville": "America/Kentucky/Louisville",
+  "America/Mendoza": "America/Argentina/Mendoza",
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Atlantic/Faeroe": "Atlantic/Faroe",
+  "Europe/Kiev": "Europe/Kyiv",
+  "Pacific/Enderbury": "Pacific/Kanton",
+  "Pacific/Ponape": "Pacific/Pohnpei",
+  "Pacific/Truk": "Pacific/Chuuk",
+};
+
+/**
+ * A zone by its present name: Asia/Calcutta, as Chrome says it, is Asia/Kolkata, and US/Pacific is
+ * America/Los_Angeles. A name that is no zone comes back as it is, for the caller to refuse.
+ */
+export function modernTimeZone(timeZone: string): string {
+  if (!isKnownTimeZone(timeZone)) return timeZone;
+  const name = formatterFor(timeZone).resolvedOptions().timeZone;
+  return RENAMED_ZONES[name] ?? name;
+}
+
 /** The wall-clock reading in `timeZone` at the instant `now`. */
 export function localNow(now: Date, timeZone: string): LocalNow {
   const parts = Object.fromEntries(

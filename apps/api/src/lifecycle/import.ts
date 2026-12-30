@@ -8,6 +8,7 @@ import {
   digestOf,
   dropMoney,
   type MoneyDrop,
+  modernTimeZone,
   must,
   NO_CURRENCY,
   type Policy,
@@ -223,7 +224,7 @@ export async function importBundle(
 
       const kindOf = new Map(bundle.catalogue.map((i) => [i.id, i.kind]));
       const enc = (t: string, c: string, id: string, v: string | null) => cipher.enc(t, c, id, v);
-      const w = bundle.workspace;
+      const w = { ...bundle.workspace, timeZone: modernTimeZone(bundle.workspace.timeZone) };
       await tx.query("INSERT INTO workspace (name, time_zone, money_enabled) VALUES ($1, $2, $3)", [
         w.name,
         w.timeZone,

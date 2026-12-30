@@ -10,6 +10,9 @@ import { ApiError, notFound } from "../workspace/errors.ts";
 /** How long a workspace that has moved away, or a database it left behind, is kept before it goes. */
 export const UNDO_DAYS = 7;
 
+/** How long a move may take. One that has said nothing for longer has stopped, and no longer holds the kitchen. */
+export const MOVE_PATIENCE_MS = 30 * 60_000;
+
 export interface WipeReceipt {
   workspaceId: string;
   requestedAt: string;
@@ -111,12 +114,23 @@ export async function wipeWorkspace(p: PlatformDeps, workspaceId: string): Promi
   if (row.state === "ARCHIVING")
     throw new ApiError(409, "busy", "Older months are being handed over. Try again in a moment.");
   const requestedAt = p.now();
+  // A move that is running is sending this kitchen somewhere: deleting it half-way would leave the two sides apart.
+  // One that stopped does not hold it, so a kitchen can always be deleted in the end.
+  const moveStopped = new Date(requestedAt.getTime() - MOVE_PATIENCE_MS);
+  if (row.state === "MIGRATING" && new Date(row.stateSince) >= moveStopped)
+    throw new ApiError(
+      409,
+      "busy",
+      "This kitchen is being moved. Try again once the move has ended.",
+    );
   const resumed = row.state === "WIPING";
   // Counted before anything is destroyed, while the database can still be asked.
   const tables = resumed ? null : await countRows(p, row);
   const control = resumed ? null : await p.control.footprint(row.id);
 
-  await p.control.destroyKeys(row.id);
+  // Asked again as the keys go: a move or a hand-over may have begun while the rows were counted.
+  if (!(await p.control.destroyKeys(row.id, moveStopped)))
+    throw new ApiError(409, "busy", "Something else is happening to this kitchen. Try again soon.");
   p.directory.invalidate(row.slug);
 
   try {

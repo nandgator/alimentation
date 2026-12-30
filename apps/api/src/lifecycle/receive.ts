@@ -1,6 +1,7 @@
 import {
   checkMoneyImport,
   type MoneyDrop,
+  modernTimeZone,
   parseBundle,
   unsupportedRules,
 } from "@alimentation/core";
@@ -140,7 +141,7 @@ export async function receiveWorkspace(
         }),
         dataKeyWrapped: wrapped.dataKeyWrapped,
         logKeyWrapped: wrapped.logKeyWrapped,
-        timeZone: bundle.workspace.timeZone,
+        timeZone: modernTimeZone(bundle.workspace.timeZone),
         limits,
         createdBy: null,
       },

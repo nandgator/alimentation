@@ -255,7 +255,7 @@ function Meals({ personId }: { personId: string }) {
 
 function Payments({ personId }: { personId: string }) {
   const ws = useWorkspace();
-  const claims = useRead<ClaimDto[]>(`${ws.api}/claims`);
+  const claims = useRead<ClaimDto[]>(`${ws.api}/claims?person=${personId}`);
   const rows = useMemo(
     () => (claims.data ?? []).filter((c) => c.consumerId === personId),
     [claims.data, personId],

@@ -106,6 +106,26 @@ describe("the spec, end to end: database, row-level security, encryption and eng
     ).toBe(403);
   });
 
+  it("bills a cook who starts to eat like anyone else, from the day given", async () => {
+    const { id } = await fx.svc.createPerson(fx.admin, { name: "Ravi", roles: ["supplier"] });
+    await fx.svc.updatePerson(fx.admin, id, {
+      activeFrom: "2026-10-01",
+      roles: ["supplier", "consumer"],
+    });
+    const his = async () =>
+      (await moneyStatements(fx.svc, fx.admin, ["2026-10"])).find((s) => s.personId === id);
+    expect((await his())?.billed).toBeGreaterThan(0);
+    // Taking the role from someone with no first day, or one still to come, is no error: there is nothing to end.
+    await fx.svc.updatePerson(fx.admin, id, { activeFrom: null, roles: ["supplier"] });
+    await fx.svc.updatePerson(fx.admin, id, {
+      activeFrom: "2099-01-01",
+      roles: ["supplier", "consumer"],
+    });
+    await fx.svc.setRoles(fx.admin, id, ["supplier"]);
+    // As if he had never eaten here, so the kitchen's totals below stay the spec's.
+    expect((await his())?.billed ?? 0).toBe(0);
+  });
+
   it("shows the owner of an entry its note, and others not", async () => {
     const own = await fx.svc.listLog(sana, { from: "2026-10-01", to: "2026-10-31" });
     expect(own.find((e) => e.action === "Leave")!.note).toBe("WFH");
@@ -360,6 +380,23 @@ describe("the cook takes back their own decision", () => {
     await fx.svc.decide(fx.supplier, id, "Disputed", "not received");
     await fx.svc.reverse(fx.supplier, id, "Taken back by the cook.");
     expect((await fx.svc.listClaims(sana)).find((c) => c.id === id)?.status).toBe("Reversed");
+  });
+
+  it("lists a payment that is still waiting however many came after it", async () => {
+    const id = await claimFor(sana);
+    await fx.ws.owner.query(
+      `WITH c AS (INSERT INTO claim (consumer_id, paid_at, for_month, amount, method, created_at)
+                  SELECT consumer_id, paid_at, for_month, 100, 'Cash', created_at + n * interval '1 second'
+                    FROM claim, generate_series(1, 500) n WHERE id = $1 RETURNING id)
+       INSERT INTO claim_decision (claim_id, decision, decided_by) SELECT id, 'Confirmed', $2 FROM c`,
+      [id, fx.supplier.personId],
+    );
+    const all = await fx.svc.listClaims(fx.admin);
+    expect(all.find((c) => c.id === id)?.status).toBe("Pending");
+    expect(all.filter((c) => c.status !== "Pending").length).toBeLessThanOrEqual(500);
+    const hers = await fx.svc.listClaims(fx.admin, janvi.personId);
+    expect(hers.length).toBeGreaterThan(0);
+    expect(hers.every((c) => c.consumerId === janvi.personId)).toBe(true);
   });
 
   it("does not let a member, or a cook who did not decide it, take a decision back", async () => {

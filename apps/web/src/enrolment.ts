@@ -35,7 +35,7 @@ export function slotOf(rows: readonly Enrolment[], serviceId: string, fallbackFr
 }
 
 /**
- * The whole list to send to `PUT /people/:id/services`, which replaces the list: every row the form does not
+ * The whole list of services to send with a person, which replaces the list: every row the form does not
  * touch as it was, and for each service in the form its latest row as the form says (dropped when unticked,
  * added when ticked and there was none).
  */

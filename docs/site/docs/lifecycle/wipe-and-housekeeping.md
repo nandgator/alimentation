@@ -23,6 +23,9 @@ in the guides, [Your data](/guides/fair/your-data/).
 
 ## The order of a wipe
 
+A kitchen that is being moved, or whose older months are being handed over, is not wiped: the answer
+is `409 busy`. A move that has said nothing for 30 minutes has stopped and no longer holds it.
+
 `wipeWorkspace` does these steps in this order and no other:
 
 1. **Destroy the keys.** One statement sets the state to `WIPING` and nulls the wrapped data key and

@@ -87,6 +87,8 @@ export const MigrateReceive = z.object({
 
 // --- inside a kitchen ----------------------------------------------------------------------------
 
+const Id = z.string().uuid();
+
 export const CreatePerson = z.object({
   name: z.string().min(1).max(120),
   /** Every role the person holds: at least one, and any of the three at once. */
@@ -105,6 +107,18 @@ export const SetRoles = z.object({
   roles: z.array(z.enum(ROLE_ORDER as [Role, ...Role[]])).min(1),
 });
 
+export const SetEnrolments = z.object({
+  services: z
+    .array(
+      z.object({
+        serviceId: Id,
+        activeFrom: IsoDate,
+        activeTo: IsoDate.nullish().transform((v) => v ?? null),
+      }),
+    )
+    .max(100),
+});
+
 export const UpdatePerson = z.object({
   name: z.string().min(1).max(120).optional(),
   contact: z.string().max(200).nullish(),
@@ -115,6 +129,10 @@ export const UpdatePerson = z.object({
   externalKey: z.string().max(64).nullish(),
   /** What a plate with options serves this person without being asked; null for none. */
   dietId: z.uuid().nullish(),
+  /** The roles they hold from now on, as `PUT /people/:id/roles` takes them. */
+  roles: SetRoles.shape.roles.optional(),
+  /** Every service they take, as `PUT /people/:id/services` takes them. */
+  services: SetEnrolments.shape.services.optional(),
 });
 
 /**
@@ -150,7 +168,6 @@ export const ImportPeopleQuery = z.object({
 
 export const InvitePerson = z.object({ email: z.string().email() });
 
-const Id = z.string().uuid();
 /** A weekday, 0 (Sunday) to 6, as the key of a JSON object. */
 const WeekdayKey = z.string().regex(/^[0-6]$/);
 
@@ -215,18 +232,6 @@ export const UpdateItem = z.object({
 });
 
 /** Which services a member takes, from when to when (both days included): the whole list, replacing the last. */
-export const SetEnrolments = z.object({
-  services: z
-    .array(
-      z.object({
-        serviceId: Id,
-        activeFrom: IsoDate,
-        activeTo: IsoDate.nullish().transform((v) => v ?? null),
-      }),
-    )
-    .max(100),
-});
-
 /** One price: an item's, in every service (`serviceId` null) or in one. */
 const PortionPrices = z
   .array(z.object({ qty: z.number().int().min(1).max(QTY_MAX), amount: Money }))
@@ -507,6 +512,9 @@ export const StatementsQuery = z.object({
 });
 
 export const LedgerQuery = z.object({ month: Month, person: z.string().uuid() });
+
+/** Only one person's payments, when `person` is given. */
+export const ClaimsQuery = z.object({ person: Id.optional() });
 
 export const CreateClaim = z.object({
   consumerId: z.string().uuid(),

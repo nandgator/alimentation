@@ -420,26 +420,22 @@ every role use the same logic.
 - Time zone Asia/Kolkata for "today".
 - Short, non-wrapping labels.
 
-## 7. Tech stack (recommended)
+## 7. Tech stack
 
-- **Next.js (App Router) + TypeScript**, Tailwind, a chart library (Recharts).
-- **Supabase**: Postgres, Auth (email magic link or Google), RLS, SQL views.
-- **PWA**: web app manifest (name "Lunch Tracker", theme #1F3864), installable on Android and iOS,
-  offline reads of the last statement. Use `next-pwa`, or Serwist plus a service worker.
-- Optional: web push for "New claim to confirm" and "Payment confirmed". Send it from a Supabase
-  Edge Function on insert.
-- **Deploy**: Vercel (or Netlify). Env vars `NEXT_PUBLIC_SUPABASE_URL`,
-  `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server only).
+What it is built with. The reasons are in [DESIGN.md](DESIGN.md).
+
+- **`packages/core`**: the billing rules in TypeScript, with no database and no network, used by the
+  server and the app alike.
+- **`apps/api`**: Hono, on Cloudflare Workers or Node 24. **Postgres 18**, one database per kitchen
+  with Row Level Security, and one control database for accounts and the list of kitchens.
+- **`apps/web`**: React and Vite, installable on Android and iOS, with offline reads of what was
+  last seen.
+- **Sign-in**: any OpenID Connect provider, such as Google.
 
 ## 8. Deploy steps
 
-1. Create a Supabase project. Run the migrations for the §5 schema, views and RLS. Seed from §10.
-2. Create the auth users and link `people.auth_user_id`.
-3. `npx create-next-app`, add the Supabase client, build the screens.
-4. Add the PWA manifest and service worker. Check installability in Lighthouse.
-5. Push to GitHub, import into Vercel or Netlify, set the env vars, deploy.
-6. Add a custom domain (optional). Share the URL; each person signs in and sees only their role's
-   data.
+They are in [RUNBOOK.md](RUNBOOK.md): section A for a shared instance on Cloudflare Workers and
+Neon, section B for one machine with Docker.
 
 ## 9. Lessons from the Sheets version (don't repeat these)
 

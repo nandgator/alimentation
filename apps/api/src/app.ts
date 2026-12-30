@@ -117,6 +117,7 @@ import {
   ApplyRetention,
   ApproveSignup,
   CancelRetention,
+  ClaimsQuery,
   CloseMonth,
   ConfirmBody,
   CreateAgentKey,
@@ -1751,14 +1752,17 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   w.get("/people/:id/roles", async (c) =>
     c.json({ roles: await svc(c).rolesOf(who(c), c.req.param("id")) }),
   );
-  w.put("/people/:id/roles", async (c) => {
-    const b = await parse(c, SetRoles);
-    await svc(c).setRoles(who(c), c.req.param("id"), b.roles);
+  const rolesChanged = async (c: Context<{ Variables: Vars }>, roles: Role[]) => {
     const workspaceId = c.get("handle").row.id;
-    await deps.control.syncMemberships(workspaceId, c.req.param("id"), b.roles);
+    await deps.control.syncMemberships(workspaceId, c.req.param("id") ?? "", roles);
     // What the kitchen holds for people is remembered for a minute; a change of roles must show at once.
     for (const key of actorCache.keys())
       if (key.startsWith(`${workspaceId}|`)) actorCache.delete(key);
+  };
+  w.put("/people/:id/roles", async (c) => {
+    const b = await parse(c, SetRoles);
+    await svc(c).setRoles(who(c), c.req.param("id"), b.roles);
+    await rolesChanged(c, b.roles);
     return saved(c, undefined, 204);
   });
   w.post("/people", async (c) => {
@@ -1768,6 +1772,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
   w.patch("/people/:id", async (c) => {
     const b = await parse(c, UpdatePerson);
     await svc(c).updatePerson(who(c), c.req.param("id"), b);
+    if (b.roles) await rolesChanged(c, b.roles);
     return saved(c, undefined, 204);
   });
   // Many people at once: JSON rows, or a text/csv body with the mode and dryRun in the query. Both are read up to
@@ -2012,7 +2017,10 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     return c.json(await svc(c).ledger(who(c), q.month, q.person));
   });
 
-  w.get("/claims", async (c) => c.json(await svc(c).listClaims(who(c))));
+  w.get("/claims", async (c) => {
+    const q = ClaimsQuery.parse(c.req.query());
+    return c.json(await svc(c).listClaims(who(c), q.person));
+  });
   w.post("/claims", async (c) => {
     const b = await parse(c, CreateClaim);
     return saved(c, await svc(c).addClaim(who(c), b), 201);

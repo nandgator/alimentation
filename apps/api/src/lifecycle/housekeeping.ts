@@ -2,10 +2,9 @@ import type { PlatformDeps } from "../platform/workspaces.ts";
 import { PURGE_PATIENCE_MS, reconcileArchive } from "./archive.ts";
 import { releaseMove } from "./move.ts";
 import { retentionScan } from "./retention-scan.ts";
-import { destroyRetired, UNDO_DAYS, wipeWorkspace } from "./wipe.ts";
+import { destroyRetired, MOVE_PATIENCE_MS, UNDO_DAYS, wipeWorkspace } from "./wipe.ts";
 
 const DAY = 86_400_000;
-const MOVE_PATIENCE_MS = 30 * 60_000;
 
 export interface HousekeepingReport {
   wipesFinished: number;

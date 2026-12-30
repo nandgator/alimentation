@@ -143,7 +143,7 @@ describe("a new kitchen's suggestion", () => {
     expect(browserRegion({ language: "en-GB", timeZone: "Asia/Calcutta" })).toMatchObject({
       currency: { code: "INR", symbol: "₹" },
       language: "en-IN",
-      timeZone: "Asia/Calcutta",
+      timeZone: "Asia/Kolkata",
       fyStartMonth: 4,
     });
     expect(browserRegion({ language: "en-GB", timeZone: "Asia/Kolkata" }).currency.code).toBe(

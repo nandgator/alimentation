@@ -43,7 +43,7 @@
     "@biomejs/biome": "^2.6.6",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
-    "markdownlint-cli2": "^0.24.0",
+    "markdownlint-cli2": "^0.25.0",
     "prettier": "^3.9.10",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
@@ -54,7 +54,7 @@
   ],
   "overrides": {
     "workbox-build": {
-      "glob": "^13.0.6"
+      "glob": "^13.0.7"
     }
   }
 }
