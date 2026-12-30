@@ -9,6 +9,10 @@ import { defineConfig, devices } from "@playwright/test";
  * Needs Postgres (ALIMENTATION_TEST_PG, a role able to create databases and roles). Locally,
  * PLAYWRIGHT_CHROMIUM_PATH can point at an installed Chromium.
  */
+// The specs work out "today" as the kitchens they make do, and those are in India (`timezoneId` below). On a runner
+// that keeps another time the two would be a day apart for some hours of every night. The servers stay on UTC, as
+// they are where they run.
+process.env.TZ = "Asia/Kolkata";
 const PORT = Number(process.env.E2E_PORT ?? 18900);
 const PG = process.env.ALIMENTATION_TEST_PG ?? "postgres://pgadmin@127.0.0.1:5432/postgres";
 /** A second instance, for the specs that move a kitchen from one instance to another. */
@@ -60,6 +64,7 @@ export default defineConfig({
         PORT: String(PORT),
         APP_ORIGIN: `http://localhost:${PORT}`,
         NODE_ENV: "development",
+        TZ: "UTC",
         AUTH_DEV: "1",
         SIGNUP: "open",
         WEB_DIR: "./dist",
@@ -81,6 +86,7 @@ export default defineConfig({
         PORT: String(OTHER_PORT),
         APP_ORIGIN: OTHER_ORIGIN,
         NODE_ENV: "development",
+        TZ: "UTC",
         AUTH_DEV: "1",
         SIGNUP: "open",
         WEB_DIR: "./dist",
