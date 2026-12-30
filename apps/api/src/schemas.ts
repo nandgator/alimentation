@@ -20,6 +20,8 @@ export const ROLE_ORDER: Role[] = ["admin", "supplier", "consumer"];
 
 /** The most a request body may be before it is refused, in bytes. */
 export const MAX_JSON_BYTES = 256_000;
+/** The most bytes one MCP message may be: a file of people (`MAX_PEOPLE_IMPORT_BYTES`) quoted inside it, with room. */
+export const MAX_MCP_BYTES = 2_000_000;
 /** The most a kitchen sent from another instance may be. */
 export const MAX_BUNDLE_BYTES = 40_000_000;
 
@@ -381,7 +383,13 @@ export const LogBody = z.object({
 });
 
 /** Up to 200 entries written as one: every one is checked first, and one refusal writes none. */
-export const LogBatch = z.object({ entries: z.array(LogBody).min(1).max(200) });
+export const LogBatch = z
+  .object({
+    entries: z.array(LogBody).max(200),
+    /** Entries taken away in the same step, so changing one never leaves neither the old nor the new. */
+    replaces: z.array(Id).max(200).default([]),
+  })
+  .refine((b) => b.entries.length + b.replaces.length > 0, "Give at least one entry.");
 
 /**
  * A dish or an add-on a special serves. A dish: `fixed` or `changeable` (a person may have more or less). An add-on:

@@ -31,10 +31,19 @@ registerRoute(
 /**
  * The last statement. Reading a workspace goes to the network first; if that fails the copy
  * saved on this device is used and marked, so the page can say so. Only what a person has
- * already looked at is kept, and it is cleared when they sign out (see session.tsx).
+ * already looked at is kept, and it is cleared when they sign out (see session.tsx) or their session ends.
  */
 export const LAST_SEEN = "last-seen-v1";
 const readable = /^\/api\/(me|w\/[^/]+\/(bootstrap|statements|ledger|claims|log))$/;
+
+/** The account an answer to `/api/me` is about: null when signed out, undefined when it is not such an answer. */
+async function whose(response: Response): Promise<string | null | undefined> {
+  const me = (await response
+    .clone()
+    .json()
+    .catch(() => undefined)) as { account?: { id?: string } | null } | undefined;
+  return me?.account === null ? null : me?.account?.id;
+}
 
 registerRoute(
   ({ url, request }) => request.method === "GET" && readable.test(url.pathname),
@@ -55,19 +64,21 @@ registerRoute(
           headers.set("x-from-device", "1");
           return new Response(cachedResponse.body, { status: cachedResponse.status, headers });
         },
-        // "Signed out" is never kept: served later, while the server is slow or restarting, it would show someone
-        // who is signed in the sign-in page, and a sign-in made as the wrong person.
+        // What is kept is one person's. A session can end by itself, with nobody pressing Sign out, so the answer to
+        // "who is this?" decides: for anyone but the person the copies are of, they all go. "Signed out" is not kept
+        // either: served later, while the server is slow or restarting, it would show someone who is signed in the
+        // sign-in page, and a sign-in made as the wrong person.
         cacheWillUpdate: async ({ request, response }) => {
           if (response.status !== 200) return null;
           if (new URL(request.url).pathname !== "/api/me") return response;
-          const me = (await response
-            .clone()
-            .json()
-            .catch(() => null)) as { account?: unknown } | null;
-          if (me?.account) return response;
-          // A copy kept earlier (the person was signed in then) is of no use now either.
-          await (await caches.open(LAST_SEEN)).delete(request);
-          return null;
+          const now = await whose(response);
+          // Not an answer of ours (a network's own sign-in page, say): it tells nothing about who this is.
+          if (now === undefined) return null;
+          const cache = await caches.open(LAST_SEEN);
+          const kept = await cache.match(request);
+          if (now === null || (kept && (await whose(kept))) !== now)
+            await Promise.all((await cache.keys()).map((k) => cache.delete(k)));
+          return now === null ? null : response;
         },
       },
     ],

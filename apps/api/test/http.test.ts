@@ -97,10 +97,13 @@ describe("two kitchens on one platform", () => {
       expect(inv.json.link).toMatch(/^http:\/\/localhost\/join#/);
       ids[`${key}-token`] = inv.json.link.split("#")[1];
     }
+    // Janvi looks before accepting, and is let in as soon as the invitation is taken.
+    expect((await janvi.get("/api/w/maple/bootstrap")).status).toBe(403);
     expect((await janvi.post("/api/invites/accept", { token: ids["janvi-token"] })).json).toEqual({
       slug: "maple",
       roles: ["consumer"],
     });
+    expect((await janvi.get("/api/w/maple/bootstrap")).status).toBe(200);
     expect((await sana.post("/api/invites/accept", { token: ids["sana-token"] })).status).toBe(200);
   });
 

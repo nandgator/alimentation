@@ -1,3 +1,4 @@
+import { pathHere } from "@alimentation/core";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { z } from "zod";
@@ -11,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useSession } from "../session.tsx";
 import { OutsideLayout } from "./outside/Layout.tsx";
 
-const safeNext = (n: string | null) => (n?.startsWith("/") && !n.startsWith("//") ? n : "/app");
+const safeNext = (n: string | null) => pathHere(n) ?? "/app";
 
 const emailSchema = z.object({
   email: z.string().trim().min(1, "Enter your email").email("That does not look like an email"),

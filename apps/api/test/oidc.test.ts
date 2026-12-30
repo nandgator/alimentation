@@ -106,7 +106,12 @@ describe("signing in through an identity provider", () => {
   });
 
   it("never sends a person to another site after signing in", async () => {
-    for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example"]) {
+    for (const bad of [
+      "https://evil.example",
+      "//evil.example",
+      "/\\evil.example",
+      "/\t/evil.example",
+    ]) {
       const start = await p.runtime.app.request(
         `http://localhost/auth/login?returnTo=${encodeURIComponent(bad)}`,
       );

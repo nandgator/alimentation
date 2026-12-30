@@ -2301,7 +2301,8 @@ export const OPERATIONS: Operation[] = [
     who: "As for `POST /log`, entry by entry",
     kitchen: true,
     description:
-      "`entries` are the same as for `POST /log`. Every one is checked first, against the log as it stands; one refusal (a closed month for one person, say) writes none, and the answer lists each entry’s issues in `error.entries`, in order. Used to change many people’s plates at once, and by a member to skip a run of their own days; each entry is held to the rules of `POST /log` for the one who writes it.",
+      "`entries` are the same as for `POST /log`. Every one is checked first, against the log as it stands; one refusal (a closed month for one person, say) writes none, and the answer lists each entry’s issues in `error.entries`, in order. Used to change many people’s plates at once, and by a member to skip a run of their own days; each entry is held to the rules of `POST /log` for the one who writes it.\n\n" +
+      "`replaces` lists the ids of entries to take away in the same step, held to the rules of `DELETE /log/:id`. The new entries are judged as if those had never been written, and a refusal of anything leaves everything as it was. `entries` may be empty when `replaces` is not.",
     body: LogBatch,
     ok: {
       status: 201,

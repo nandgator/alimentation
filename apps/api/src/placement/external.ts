@@ -207,11 +207,18 @@ export class ExternalPlacement implements Placement {
     const db = this.openDb(creds.ownerUrl, { ephemeral: true });
     try {
       await db.tx(async (tx) => {
-        const role = (
-          await tx
-            .query<{ value: string }>(`SELECT value FROM meta WHERE key = 'app_role'`)
-            .catch(() => [])
-        )[0]?.value;
+        // Asked first: a query that fails would end the transaction, and a wipe that is run again after it finished
+        // here must find nothing to do.
+        const [has] = await tx.query<{ meta: boolean }>(
+          "SELECT to_regclass('public.meta') IS NOT NULL AS meta",
+        );
+        const role = has?.meta
+          ? (
+              await tx.query<{ value: string }>(
+                `SELECT value FROM public.meta WHERE key = 'app_role'`,
+              )
+            )[0]?.value
+          : undefined;
         const fns = await tx.query<{ sig: string }>(
           `SELECT p.oid::regprocedure::text AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE n.nspname = 'public' AND p.proowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)

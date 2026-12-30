@@ -118,6 +118,8 @@ export const MSG = {
   duplicateLine: "An item can have only one price for the same service.",
   unpricedItems: (names: readonly string[]): string =>
     `Price ${names.length} ${names.length === 1 ? "item" : "items"} to start billing: ${names.join(", ")}.`,
+  servedBeforePrices: (served: string, prices: string): string =>
+    `Meals from ${served} are not billed, because prices begin on ${prices}. Add prices from ${served} (Rules says how far back they may start), or change when people start.`,
   roleCannot6: "Only the admin can change what the kitchen serves.",
   nameLength: (max: number): string => `A name must be between 1 and ${max} characters.`,
   unitLength: "A unit must be between 1 and 20 characters.",

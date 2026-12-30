@@ -16,7 +16,7 @@ import {
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef } from "react";
 import { z } from "zod";
-import { ApiFailure, api, postJson } from "@/api";
+import { ApiFailure, postJson } from "@/api";
 import { FormDialog, FormField, QtyInput, toast, useAppForm } from "@/components/app";
 import { AppForm } from "@/components/app/form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -341,20 +341,17 @@ function EntryDialog({ open, onOpenChange, intent, defaults, editing, onLogged }
   }, [open]);
 
   const send = async (v: LogFormValues) => {
-    const list = bodiesFor(intent, v, options);
-    const made: string[] = [];
-    const old = editing ? asBody(editing) : null;
+    // One request, so a change is the old entry out and the new one in, or nothing at all.
+    const write = (entries: LogBody[], replaces: string[]) =>
+      postJson<{ ids: string[] }>(`${ws.api}/log/batch`, { entries, replaces });
+    let made: string[];
     const undo = async () => {
-      for (const id of made) await api.del(`${ws.api}/log/${id}`);
-      if (old) await postJson(`${ws.api}/log`, old);
+      await write(editing ? [asBody(editing)] : [], made);
       onLogged?.();
     };
     try {
-      if (editing) await api.del(`${ws.api}/log/${editing.id}`);
-      for (const b of list) made.push((await postJson<{ id: string }>(`${ws.api}/log`, b)).id);
+      made = (await write(bodiesFor(intent, v, options), editing ? [editing.id] : [])).ids;
     } catch (e) {
-      for (const id of made) await api.del(`${ws.api}/log/${id}`).catch(() => undefined);
-      if (old) await postJson(`${ws.api}/log`, old).catch(() => undefined);
       if (e instanceof ApiFailure && e.issues.length > 0) {
         const first = e.issues[0] as unknown as Issue;
         form.setError(

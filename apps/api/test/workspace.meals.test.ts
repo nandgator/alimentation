@@ -7,6 +7,7 @@ import {
   type Special,
   whole,
 } from "@alimentation/core";
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "../src/workspace/context.ts";
 import { ApiError } from "../src/workspace/errors.ts";
@@ -239,6 +240,22 @@ describe("the meal model through the service", () => {
     expect((await row(sana, "2026-11", day)).plate.find((d) => d.dishId === dishes.roti)?.qty).toBe(
       whole(2),
     );
+
+    // A change takes the old entry out and puts the new one in, or does neither.
+    const mine = must(done.ids[0]);
+    const onDay = async () =>
+      (await fx.svc.listLog(fx.admin, { from: day, to: day }))
+        .filter((e) => e.personId === janvi.personId)
+        .map((e) => e.qty);
+    await thrown(fx.svc.addLogBatch(fx.supplier, [entry(janvi, 99)], [mine]));
+    expect(await onDay()).toEqual([whole(4)]);
+    // Nor may a member take out another's entry by writing one of their own.
+    await thrown(fx.svc.addLogBatch(sana, [entry(sana, 1)], [mine]));
+    expect(await onDay()).toEqual([whole(4)]);
+    const changed = await fx.svc.addLogBatch(fx.supplier, [entry(janvi, 5)], [mine]);
+    expect(await onDay()).toEqual([whole(5)]);
+    await fx.svc.addLogBatch(fx.supplier, [], changed.ids);
+    expect(await onDay()).toEqual([]);
 
     // Closing November for one person closes the whole batch to them: nothing of it is written.
     fx.clock.now = at("2026-12-05T06:00:00Z");
@@ -549,6 +566,25 @@ describe("the meal model through the service", () => {
       expect(
         (await fx.svc.listRequests(janvi)).find((x: PlateRequest) => x.id === r.id)?.status,
       ).toBe("withdrawn");
+    });
+
+    it("never both withdraws an ask and serves it, when the two meet", async () => {
+      const r = await fx.svc.addRequest(janvi, ask({ date: "2027-01-07", qty: whole(6) }));
+      // The withdrawal is under way, and not yet done, when the cook presses Accept.
+      const other = new pg.Client({ connectionString: fx.ws.ownerUrl });
+      await other.connect();
+      try {
+        await other.query("BEGIN");
+        await other.query("UPDATE plate_request SET status = 'withdrawn' WHERE id = $1", [r.id]);
+        const accepting = thrown(fx.svc.decideRequest(fx.supplier, r.id, "accept"));
+        await new Promise((go) => setTimeout(go, 300));
+        await other.query("COMMIT");
+        expect(codes(await accepting)).toEqual(["REQUEST_DECIDED"]);
+      } finally {
+        await other.end();
+      }
+      const day = await fx.svc.listLog(fx.admin, { from: "2027-01-07", to: "2027-01-07" });
+      expect(day.filter((e) => e.requestId === r.id)).toEqual([]);
     });
 
     it("refuses an ask in a kitchen that does not decide this way", async () => {

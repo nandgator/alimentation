@@ -95,7 +95,9 @@ month ends.
 `basis` is `Actual` for a date up to and including `today`, and `Projected` after it.
 
 The menu and the rate card in force on a date are each the latest whose `effectiveFrom` is not after
-it. A priced date with no rate card throws `NO_RATE_CARD`.
+it. A date before the kitchen's first rate card has no prices: what was served is listed in
+`unpriced`, the month's bill is partial and cannot be closed, and the other bills stand. A kitchen
+with no rate card at all throws `NO_RATE_CARD`.
 
 ### Without money
 

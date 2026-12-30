@@ -12,6 +12,7 @@ export * from "./locale.ts";
 export * from "./messages.ts";
 export * from "./money.ts";
 export { must } from "./must.ts";
+export * from "./paths.ts";
 export * from "./people-import.ts";
 export * from "./plate.ts";
 export * from "./policy.ts";

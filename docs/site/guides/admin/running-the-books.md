@@ -34,7 +34,8 @@ hold several roles at once; see [Roles](/guides/start/roles/).
   stopped sooner, change **Until**. **Enabling** them again leaves that date, so set a new one to
   serve them. You cannot disable yourself; another admin can. The kitchen always keeps one admin, so
   the last admin's Admin role stays on until someone else is made admin.
-- **Eating from** and **Until** are the dates a member is billed between.
+- **Eating from** and **Until** are the dates a member is billed between. Where the rules do not
+  allow changes to a closed month, these dates cannot be moved across one until it is reopened.
 - **Services** (only when the kitchen has two or more) are the ones the member takes, each from a
   date. A new member takes all of them.
 - **Contact** is yours alone, and is stored encrypted.

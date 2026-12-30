@@ -19,6 +19,7 @@ import {
   checkLogChange,
   checkLogEntry,
   checkMenu,
+  checkPersonDate,
   checkPersonFields,
   checkPlate,
   checkPlateDecision,
@@ -776,6 +777,43 @@ export class WorkspaceService {
     );
   }
 
+  /**
+   * Refuses new dates for a person that would serve them, or stop serving them, on days in a month that is closed
+   * and that the rules keep as it was closed. The same lock is on their services and their entries.
+   */
+  private async keepClosedMonths(
+    tx: Tx,
+    id: string,
+    was: { active_from?: string | null; active_to?: string | null },
+    given: { activeFrom?: string | null | undefined; activeTo?: string | null | undefined },
+  ): Promise<void> {
+    const far = "9999-12-31";
+    const a = { from: was.active_from ?? null, to: was.active_to ?? far };
+    const b = {
+      from: given.activeFrom === undefined ? a.from : given.activeFrom,
+      to: given.activeTo === undefined ? a.to : (given.activeTo ?? far),
+    };
+    const spans: [string, string][] = [];
+    if (a.from === null || b.from === null) {
+      const only = a.from === null ? b : a;
+      if (only.from !== null && a.from !== b.from) spans.push([only.from, only.to]);
+    } else {
+      const [f1, f2] = [a.from, b.from].sort() as [string, string];
+      const [t1, t2] = [a.to, b.to].sort() as [string, string];
+      if (f1 !== f2) spans.push([f1, addDays(f2, -1)]);
+      if (t1 !== t2) spans.push([addDays(t1, 1), t2]);
+    }
+    for (const [lo, hi] of spans) {
+      const [r] = await tx.query<R>("SELECT enrolment_locked($1, $2, $3) AS locked", [id, lo, hi]);
+      if (r?.locked)
+        throw new ApiError(
+          422,
+          "rule",
+          "Those dates would change a month that is closed. Reopen it first, or choose days outside it.",
+        );
+    }
+  }
+
   private async mustBeFreeKey(tx: Tx, key: string): Promise<void> {
     const taken = await tx.query<R>("SELECT 1 FROM person WHERE external_key = $1", [key]);
     if (taken.length > 0)
@@ -834,8 +872,14 @@ export class WorkspaceService {
       ] as const) {
         const v = dates[key];
         if (v === undefined) continue;
-        if (v !== null && !isValidDate(v)) throw invalid(`"${v}" is not a date`);
+        const bad = checkPersonDate(v);
+        if (bad) throw invalid(bad);
         set(col, v);
+      }
+      if (row.consumer && (dates.activeFrom !== undefined || dates.activeTo !== undefined)) {
+        // Closes that are due are stored first, as before any write: the month keeps the bill it had.
+        await load();
+        await this.keepClosedMonths(tx, id, row, dates);
       }
       if (input.status !== undefined) set("status", input.status);
       if (input.dietId !== undefined) {
@@ -929,7 +973,7 @@ export class WorkspaceService {
       message: p.message,
     }));
 
-    const out = await this.run(actor, async (tx) => {
+    const out = await this.run(actor, async (tx, load) => {
       const keys = [
         ...new Set(parsed.items.map((e) => (e.item.externalKey ?? "").trim()).filter(Boolean)),
       ];
@@ -1031,9 +1075,13 @@ export class WorkspaceService {
           if (u.sets.activeFrom !== undefined) set("active_from", u.sets.activeFrom);
           if (u.sets.activeTo !== undefined) set("active_to", u.sets.activeTo);
           const [was] = await tx.query<R>(
-            "SELECT has_role(id, 'consumer', false) AS consumer, active_from FROM person WHERE id = $1",
+            "SELECT has_role(id, 'consumer', false) AS consumer, active_from, active_to FROM person WHERE id = $1",
             [u.id],
           );
+          if (was?.consumer && (u.sets.activeFrom !== undefined || u.sets.activeTo !== undefined)) {
+            await load();
+            await this.keepClosedMonths(tx, u.id, was, u.sets);
+          }
           if (sets.length > 0)
             await tx.query(`UPDATE person SET ${sets.join(", ")} WHERE id = $1`, values);
           if (was?.consumer && was.active_from && typeof u.sets.activeFrom === "string")
@@ -2167,9 +2215,11 @@ export class WorkspaceService {
     return this.run(actor, async (tx, load) => {
       const rows = await tx.query<R>(
         `SELECT id, on_date, person_id, all_consumers, action, service_id, item_id, swap_to, qty, special_id, request_id, note_enc, logged_by, logged_at, changed_at, entry_logged_as(id) AS logged_as
-           FROM log_entry WHERE on_date BETWEEN $1 AND $2 ORDER BY on_date, logged_at LIMIT 2000`,
+           FROM log_entry WHERE on_date BETWEEN $1 AND $2 ORDER BY on_date DESC, logged_at DESC LIMIT 2000`,
         [range.from, range.to],
       );
+      // The newest are the ones kept when there are more than fit; they are still given oldest first.
+      rows.reverse();
       const ctx = await this.historyContext(
         tx,
         actor,
@@ -2377,24 +2427,47 @@ export class WorkspaceService {
   /**
    * Up to 200 entries as one: all of them are checked, against the log as it stands, before any is written, and a
    * refusal of one (a closed month for one person, say) writes none. Answers every entry's issues on a refusal.
+   * `replaces` names entries that go in the same step: a change is the old one out and the new one in, or neither.
    */
   async addLogBatch(
     actor: Actor,
     entries: LogInput[],
+    replaces: readonly string[] = [],
   ): Promise<{ ids: string[]; warnings: Issue[] }> {
     this.assertWritable();
     // A member may write a batch too (a run of days skipped at once): each entry is held to the rules of a single
     // one, their own days only and before the cut-off, and one entry refused refuses them all.
     return this.run(actor, async (tx, load) => {
-      const data = await load();
+      const all = await load();
+      const gone = new Set(replaces);
+      const p = prepare(all);
+      for (const id of gone) {
+        const old = all.log.find((e) => e.id === id);
+        if (!old) throw notFound("Entry");
+        requireOk(checkLogChange(p, actor, old, this.local()));
+      }
+      // The new entries are judged as if the ones they replace had never been written.
+      const data = gone.size > 0 ? { ...all, log: all.log.filter((e) => !gone.has(e.id)) } : all;
       const checked = checkLogBatch(prepare(data), actor, entries, this.local());
       if (!checked.ok) {
         const flat = checked.issues.flat();
         const first = must(flat.find((i) => i.severity === "error"));
         throw new ApiError(422, "invalid", first.message, flat, { entries: checked.issues });
       }
+      if (gone.size > 0) {
+        const removed = await tx.query<R>(
+          "DELETE FROM log_entry WHERE id = ANY($1::uuid[]) RETURNING id",
+          [[...gone]],
+        );
+        // Someone else changed one of them at the same moment: written anyway, the day would hold both changes.
+        if (removed.length !== gone.size)
+          throw new ApiError(409, "conflict", "That entry has just been changed. Look again.");
+      }
       const ids: string[] = [];
-      for (const e of entries) ids.push(await this.insertLog(tx, data, actor, e));
+      for (const e of entries) {
+        ids.push(await this.insertLog(tx, data, actor, e));
+        if (e.action === "Plate" && actor.role === "consumer") await this.withdrawMatching(tx, e);
+      }
       return { ids, warnings: checked.issues.flat() };
     });
   }
@@ -3142,6 +3215,15 @@ export class WorkspaceService {
     });
   }
 
+  /**
+   * The ask, held until the transaction ends. Whoever decides, withdraws or voids it waits for the one before and
+   * then sees what they did, so an ask cannot be accepted and withdrawn at once.
+   */
+  private async holdRequest(tx: Tx, id: string): Promise<PlateRequest> {
+    await tx.query("SELECT 1 FROM plate_request WHERE id = $1 FOR UPDATE", [id]);
+    return this.mustFindRequest(tx, id);
+  }
+
   private async mustFindRequest(tx: Tx, id: string): Promise<PlateRequest> {
     const found = (await loadRequests(tx, noter(this.d.cipher))).find((r) => r.id === id);
     if (!found) throw notFound("Ask");
@@ -3162,7 +3244,7 @@ export class WorkspaceService {
     this.assertWritable();
     this.mustBeStaff(actor);
     return this.run(actor, async (tx, load) => {
-      const ask = await this.mustFindRequest(tx, id);
+      const ask = await this.holdRequest(tx, id);
       if (ask.status !== "pending") {
         // Idempotent: the same decision again is the same answer.
         if (ask.status === (decision === "accept" ? "accepted" : "declined"))
@@ -3255,10 +3337,8 @@ export class WorkspaceService {
           await this.d.cipher.enc("plate_request", "decision_note_enc", id, note?.trim() || null),
         ],
       );
-      if (done.length === 0) {
-        const again = await this.mustFindRequest(tx, id);
-        return { status: again.status, resultId: again.resultId, warnings: [] };
-      }
+      // Held since it was read, so it is pending still; were it not, what was made above must not stay.
+      if (done.length === 0) throw new ApiError(409, "conflict", "That ask has just been changed.");
       return { status, resultId, warnings };
     });
   }
@@ -3267,7 +3347,7 @@ export class WorkspaceService {
   async withdrawRequest(actor: Actor, id: string): Promise<void> {
     this.assertWritable();
     await this.run(actor, async (tx) => {
-      const ask = await this.mustFindRequest(tx, id);
+      const ask = await this.holdRequest(tx, id);
       if (ask.personId !== actor.personId && actor.role !== "admin") throw forbidden();
       if (ask.status !== "pending")
         throw new ApiError(
@@ -3291,7 +3371,7 @@ export class WorkspaceService {
     this.assertWritable();
     this.mustBeAdmin(actor);
     await this.run(actor, async (tx, load) => {
-      const ask = await this.mustFindRequest(tx, id);
+      const ask = await this.holdRequest(tx, id);
       if (ask.status !== "accepted" && ask.status !== "declined")
         throw new ApiError(409, "conflict", "Only a decision can be voided.");
       const data = await load();

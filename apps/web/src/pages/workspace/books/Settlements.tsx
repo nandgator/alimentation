@@ -62,7 +62,8 @@ function RecordSettlement({
   const ws = useWorkspace();
   const consumers = ws.boot.people.filter((p) => p.consumer);
   const form = useAppForm(schema, {
-    consumerId: consumers[0]?.id ?? "",
+    // Nobody is chosen yet: a correction cannot be changed, so Record pressed without looking must not book one.
+    consumerId: "",
     forMonth: ws.boot.currentMonth as string,
     type: "Payment" as (typeof SETTLEMENT_TYPES)[number],
     amount: "",
@@ -103,6 +104,7 @@ function RecordSettlement({
         <FormField name="consumerId" label="Who" required>
           {(f) => (
             <Dropdown {...f} className="w-full">
+              <option value="">Choose a person</option>
               {consumers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

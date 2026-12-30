@@ -470,10 +470,25 @@ export function menuOn(p: Prepared, date: IsoDate): MenuVersion | null {
   return found;
 }
 
+/** Stands for the days before a kitchen's first rate card: nothing on it has a price, so each item served is `unpriced`. */
+const BEFORE_PRICES: RateCard = {
+  id: "",
+  effectiveFrom: "0000-01-01",
+  prices: [],
+  monthlyFee: 0,
+  note: null,
+};
+
+/**
+ * The card a day is priced by. A day before the kitchen's first card is not an error: what it served is named as
+ * waiting for prices, like any item with none, so one early day does not take every other bill down with it. With
+ * no card at all nothing can be billed, and that is said.
+ */
 function requireCard(p: Prepared, date: IsoDate): RateCard {
   const c = cardOn(p, date);
-  if (!c) throw new EngineError("NO_RATE_CARD", `no rate card is in force on ${date}`, date);
-  return c;
+  if (c) return c;
+  if (p.cards.length > 0) return BEFORE_PRICES;
+  throw new EngineError("NO_RATE_CARD", `no rate card is in force on ${date}`, date);
 }
 
 const priceMaps = new WeakMap<RateCard, Map<string, Paise>>();
@@ -1234,6 +1249,28 @@ function monthStatement(
 }
 
 /**
+ * The months of a person's money up to `last`, oldest first: every month from `from` (or their own first), and any
+ * before it that holds a record of theirs. A bill that was closed and a payment that was made stay true when the
+ * person's first date is moved past them.
+ */
+export function moneyMonths(p: Prepared, person: Person, from: Month, last: Month): Month[] {
+  const floor = liveFloor(p.data);
+  const own = person.activeFrom === null ? from : monthOf(person.activeFrom);
+  const earliest = own < from ? own : from;
+  const start = floor === null ? earliest : laterMonth(earliest, floor);
+  const before = new Set<Month>();
+  for (const x of [...p.data.closes, ...p.data.claims, ...p.data.settlements])
+    if (
+      x.consumerId === person.id &&
+      x.forMonth < start &&
+      x.forMonth <= last &&
+      (floor === null || x.forMonth >= floor)
+    )
+      before.add(x.forMonth);
+  return [...[...before].sort(), ...monthsBetween(start, last)];
+}
+
+/**
  * Statements for the given consumers and months. Each consumer's history is
  * walked from their first month so that `earlierUnpaid` is right whichever months
  * the caller asked for.
@@ -1252,21 +1289,16 @@ export function buildStatements(
   if (months.length === 0) return [];
   const wanted = new Set(months);
   for (const m of months) refuseArchived(p, m);
-  const floor = liveFloor(p.data);
   const lastWanted = must([...months].sort().at(-1));
   const firstWanted = must([...months].sort()[0]);
   const out: Statement[] = [];
   for (const id of consumerIds) {
     const person = p.data.people.find((x) => x.id === id);
     if (!person) throw new EngineError("BAD_INPUT", `unknown person ${id}`);
-    const firstOwn = person.activeFrom ? monthOf(person.activeFrom) : firstWanted;
-    // Stryker disable next-line EqualityOperator: equal months give the same start either way
-    const earliest = firstOwn < firstWanted ? firstOwn : firstWanted;
     // Months handed over are not walked again: the opening balance stands for all of them.
-    const start = floor === null ? earliest : laterMonth(earliest, floor);
     let carried: Paise = p.openingByPerson.get(id)?.balance ?? 0;
     let claimed: Paise = 0;
-    for (const month of monthsBetween(start, lastWanted)) {
+    for (const month of moneyMonths(p, person, firstWanted, lastWanted)) {
       const s = monthStatement(p, person, month);
       if (wanted.has(month)) out.push({ ...s, earlierUnpaid: carried, earlierClaimed: claimed });
       carried += s.balance;

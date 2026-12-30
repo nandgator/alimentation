@@ -133,7 +133,6 @@ export function PlateDialog({
     setBusy(true);
     setError(null);
     const own = actor === "member";
-    const logPath = `${ws.api}/log`;
     try {
       if (own && rule === "request") {
         for (const b of requestBodies(
@@ -155,38 +154,33 @@ export function PlateDialog({
           list,
           data.log.filter((e) => e.personId === person.id) as LogEntryDto[],
         );
-        const removed: LogEntryDto[] = [];
-        try {
-          for (const e of w.remove) {
-            await api.del(`${logPath}/${e.id}`);
-            removed.push(e);
-          }
-          const ids: string[] = [];
-          if (own)
-            for (const b of w.add) ids.push((await api.post<{ id: string }>(logPath, b)).data.id);
-          else if (w.add.length > 0)
-            ids.push(
-              ...(await api.post<{ ids: string[] }>(`${logPath}/batch`, { entries: w.add })).data
-                .ids,
-            );
-          toast.undo(
-            `${own ? "Plate" : `${person.name}'s plate`} changed for ${weekday(date)} ${dayMonth(date)}.`,
-            () => {
-              void (async () => {
-                try {
-                  for (const id of ids) await api.del(`${logPath}/${id}`);
-                  for (const r of w.remove) await api.post(logPath, sameBody(r));
-                } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Could not undo that.");
-                }
-                onChanged();
-              })();
-            },
-          );
-        } catch (e) {
-          for (const r of removed) await api.post(logPath, sameBody(r)).catch(() => undefined);
-          throw e;
-        }
+        // One request, so the plate is the old one or the new one, never neither.
+        const write = async (entries: object[], replaces: string[]) =>
+          entries.length + replaces.length === 0
+            ? []
+            : (
+                await api.post<{ ids: string[] }>(`${ws.api}${PLATE_ROUTES.batch}`, {
+                  entries,
+                  replaces,
+                })
+              ).data.ids;
+        const ids = await write(
+          w.add,
+          w.remove.map((e) => e.id),
+        );
+        toast.undo(
+          `${own ? "Plate" : `${person.name}'s plate`} changed for ${weekday(date)} ${dayMonth(date)}.`,
+          () => {
+            void (async () => {
+              try {
+                await write(w.remove.map(sameBody), ids);
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : "Could not undo that.");
+              }
+              onChanged();
+            })();
+          },
+        );
       } else {
         const ids: string[] = [];
         for (const b of standingBodies(person.id, several ? sv : null, from, until, list))

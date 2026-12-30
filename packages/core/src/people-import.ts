@@ -1,5 +1,5 @@
 import { delimiterOf, records, toCsv, unguardCell, withoutBom } from "./csv.ts";
-import { isValidDate } from "./dates.ts";
+import { formatDisplayDate, isValidDate } from "./dates.ts";
 import type { RowProblem } from "./holidays.ts";
 import type { Role } from "./types.ts";
 
@@ -22,6 +22,8 @@ export const MAX_PEOPLE_IMPORT_BYTES = 1_000_000;
 export const PERSON_NAME_MAX = 120;
 export const PERSON_CONTACT_MAX = 200;
 export const EXTERNAL_KEY_MAX = 64;
+/** The earliest day anyone can be billed from. An earlier one is a slip, and every month since would be worked out. */
+export const EARLIEST_PERSON_DATE = "2000-01-01";
 const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:/#-]*$/;
 
 /** Why a key cannot be used, or null when it can. A key is a short code, never a name, an email or a number to call. */
@@ -31,6 +33,15 @@ export function checkExternalKey(key: string): string | null {
   if (!KEY_RE.test(key))
     return "A key is letters, digits and . _ : / # - only, starting with a letter or digit (no spaces). Use a code your kitchen already has, not a name, email or phone number.";
   return null;
+}
+
+/** Why a person's first or last day cannot be this, or null when it can. */
+export function checkPersonDate(d: string | null | undefined): string | null {
+  if (!d) return null;
+  if (!isValidDate(d)) return `"${d}" is not a date`;
+  return d < EARLIEST_PERSON_DATE
+    ? `${formatDisplayDate(d)} is too early. Give a day from ${formatDisplayDate(EARLIEST_PERSON_DATE)}.`
+    : null;
 }
 
 /**
@@ -51,8 +62,10 @@ export function checkPersonFields(p: {
     return `A contact can have at most ${PERSON_CONTACT_MAX} characters.`;
   if (p.role !== "consumer" && (p.activeFrom || p.activeTo))
     return "Only consumers are billed between dates.";
-  for (const d of [p.activeFrom, p.activeTo])
-    if (d && !isValidDate(d)) return `"${d}" is not a date`;
+  for (const d of [p.activeFrom, p.activeTo]) {
+    const bad = checkPersonDate(d);
+    if (bad) return bad;
+  }
   if (p.activeTo && !p.activeFrom) return "A last date needs a first date.";
   if (p.activeFrom && p.activeTo && p.activeTo < p.activeFrom)
     return "The last date is before the first.";

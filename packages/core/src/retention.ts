@@ -8,6 +8,7 @@ import {
   type EngineData,
   isArchivedMonth,
   liveFloor,
+  moneyMonths,
   type Prepared,
   prepare,
 } from "./engine.ts";
@@ -199,13 +200,17 @@ export function openingsAt(p: Prepared, through: Month): OpeningBalance[] {
   const ids = new Set<string>(p.data.openings.map((o) => o.personId));
   for (const x of p.data.people)
     if (isConsumer(x) && x.activeFrom !== null && monthOf(x.activeFrom) <= through) ids.add(x.id);
+  // Someone whose first date was moved past the cut still carries what was closed or paid before it.
+  for (const x of [...p.data.closes, ...p.data.claims, ...p.data.settlements])
+    if (x.forMonth <= through && (floor === null || x.forMonth >= floor)) ids.add(x.consumerId);
   for (const personId of [...ids].sort()) {
     const person = must(p.data.people.find((x) => x.id === personId));
     const prior = p.openingByPerson.get(personId);
-    // From the first live month: the engine itself begins each person at their own first month, never earlier.
-    // Without a floor, a person is here only for having begun: an earlier opening is what a floor comes from.
-    const first = floor ?? monthOf(must(person.activeFrom));
-    const rows = buildStatements(p, [personId], monthsBetween(first, through));
+    // From the first live month, or without a floor from the person's own first; the engine adds any month before
+    // it that holds a record of theirs.
+    const own = person.activeFrom === null ? through : monthOf(person.activeFrom);
+    const first = floor ?? (own < through ? own : through);
+    const rows = buildStatements(p, [personId], moneyMonths(p, person, first, through));
     let billed: Paise = prior?.billedTotal ?? 0;
     let paid: Paise = prior?.paidTotal ?? 0;
     for (const s of rows) {

@@ -16,6 +16,7 @@ import {
   type RateCard,
   rateCardStartAllowed,
   rupees,
+  type Settlement,
   STATUS_LABEL,
   withoutMoneyRules,
 } from "../src/index.ts";
@@ -181,6 +182,47 @@ describe("rules change what is billed", () => {
     const sat = ledgerMonth(p, JANVI, "2026-10").find((d) => d.date === "2026-10-03")!;
     expect(sat).toMatchObject({ status: "Meal", mealId: VEG });
     expect(ledgerMonth(p, JANVI, "2026-10").some((d) => d.date === "2026-10-04")).toBe(false); // Sunday
+  });
+
+  it("names what was served before the first prices, and still works out every other bill", () => {
+    const rateCards = [{ ...CARD_APR, effectiveFrom: "2026-11-01" }];
+    const p = prep({ rateCards, today: "2026-12-10" });
+    const [oct, nov] = buildStatements(p, ["janvi"], ["2026-10", "2026-11"]);
+    expect(oct).toMatchObject({ mealsAmount: 0, feeAmount: 0 });
+    expect(oct!.counts.meals).toBeGreaterThan(0);
+    expect(oct!.unpriced.length).toBeGreaterThan(0);
+    // A partial month is never frozen as if it were the bill.
+    expect(() => closeSnapshot(p, "janvi", "2026-10")).toThrowError(/has no price/);
+    expect(nov!.unpriced).toEqual([]);
+    expect(nov!.liveTotal).toBeGreaterThan(0);
+  });
+
+  it("keeps what a person was billed and paid when their first date is moved past it", () => {
+    const closes = [close({ billed: rupees(3260) })];
+    const moved = { ...JANVI, activeFrom: "2026-11-01" };
+    const november = (over: Parameters<typeof prep>[0]) =>
+      buildStatements(
+        prep({ today: "2026-11-20", people: [moved], ...over }),
+        ["janvi"],
+        ["2026-11"],
+      )[0]!;
+    expect(november({ closes }).earlierUnpaid).toBe(rupees(3260));
+    const paid: Settlement = {
+      id: "s",
+      date: "2026-11-02",
+      consumerId: "janvi",
+      forMonth: "2026-10",
+      type: "Payment",
+      amount: rupees(3000),
+      note: null,
+      recordedBy: "maple",
+      createdAt: "2026-11-02T10:00:00Z",
+    };
+    expect(november({ closes, settlements: [paid] }).earlierUnpaid).toBe(rupees(260));
+    // A payment for a month they had not begun is money of theirs: it counts as paid ahead.
+    expect(november({ settlements: [{ ...paid, forMonth: "2020-01" }] }).earlierUnpaid).toBe(
+      -rupees(3000),
+    );
   });
 
   it("refuses to guess: no card, or a working day with no meal", () => {

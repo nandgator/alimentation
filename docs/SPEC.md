@@ -68,6 +68,8 @@ kitchen that tracks money (§3.8) has rate cards. Such a kitchen is billed only 
 menus offer has a price.
 
 - A date uses the **latest row with effective_from ≤ that date**, of each.
+- A date before the kitchen's first rate card has no prices: what was served is named as waiting for
+  prices and that month cannot be closed. Everyone else's bills are not affected.
 - A price is the exact (item, service) line if there is one, otherwise the (item, any service) line;
   if neither exists the engine raises `NO_PRICE`.
 - To change a menu or a rate card, **add a new row**. Never edit old rows. Past months must not
@@ -182,7 +184,8 @@ which the person is not active is one row with no service.
   `Settled` (paid ≥ billed) → `Awaiting confirmation` (claimed_pending > 0) → `Part paid` (paid > 0)
   → `Due` (month ended) → `Projected`.
 - `basis` = Actual once the month has ended; Projected until then.
-- "Earlier unpaid" = the sum of balances from earlier months.
+- "Earlier unpaid" = the sum of balances from earlier months, including a month before the person's
+  first date that was closed, claimed or paid for.
 - Months generated: from the earliest consumer active_from through the current month. This rolls
   forward automatically.
 

@@ -209,10 +209,10 @@ session and no stream, so `GET` and `DELETE` are 405.
   can do everything it asks for, so a key with only `read` is shown the three that read, and
   `log-my-meals` and `mark-payment-made` need `log` and `claims`. Each tells the assistant, in plain
   words, which tools to call, to read before it writes, to show the person what it will do and ask
-  before any write, and, for the ones about money, that money is in paise. A missing or unusable
-  argument is answered `-32602` with what is missing. In a kitchen without money only `log-my-meals`
-  is listed: the four that talk of balances and payments need money, and are refused with `-32602`
-  if asked for.
+  before any write, and, for the ones about money, that money is in minor units of the kitchen's
+  currency. A missing or unusable argument is answered `-32602` with what is missing. In a kitchen
+  without money only `log-my-meals` is listed: the four that talk of balances and payments need
+  money, and are refused with `-32602` if asked for.
 - **`resources/list`**, **`resources/templates/list`** and **`resources/read`** offer
   `alimentation://kitchen/guide` (the units, the rules and how to use the tools, as plain text),
   `alimentation://kitchen/catalogue` (the services and every meal and add-on, with the prices in

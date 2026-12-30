@@ -6,6 +6,7 @@ import { AGENT_SCOPES } from "../src/agent-scopes.ts";
 import { toolName } from "../src/agents.ts";
 import { promptNeeds } from "../src/mcp-content.ts";
 import { accessKey, agentScopeOf, OPERATIONS, PERSON_ONLY } from "../src/openapi.ts";
+import { MAX_MCP_BYTES } from "../src/schemas.ts";
 import { emptyDatabase, type Kitchen, seedKitchen } from "./support/kitchen.ts";
 import { type Client, makePlatform, type TestPlatform } from "./support/platform.ts";
 
@@ -474,6 +475,20 @@ describe("the MCP server", () => {
       .req("POST", "/mcp", { hello: "there" }, { authorization: `Bearer ${readOnly}` });
     expect(notRpc.json.error.code).toBe(-32600);
     expect((await call(readOnly, "no/such/method")).json.error.code).toBe(-32601);
+  });
+
+  it("takes no message larger than a tool needs, and slows a key that floods it", async () => {
+    const flood = (await k.janvi.post(`${w}/agents`, { name: "Flood" })).json;
+    const key = flood.token as string;
+    const huge = await call(key, "ping", { pad: "x".repeat(MAX_MCP_BYTES) });
+    expect(huge.status).toBe(413);
+    const all = await Promise.all(Array.from({ length: 200 }, () => call(key, "ping")));
+    const slowed = all.filter((r) => r.status === 429);
+    expect(slowed.length).toBeGreaterThan(0);
+    expect(slowed[0]?.json.error.code).toBe("rate_limited");
+    // Another key of the same kitchen is not held up by it.
+    expect((await call(readOnly, "ping")).status).toBe(200);
+    await k.janvi.req("DELETE", `${w}/agents/${flood.id}`);
   });
 
   it("offers as tools the routes the key’s scopes open, and none that are a person’s", async () => {

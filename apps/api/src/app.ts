@@ -4,6 +4,7 @@ import {
   must,
   type OrganisationDto,
   type OrganisationKitchenDto,
+  pathHere,
   ROLE_ACTIONS,
   type Role,
   type Special,
@@ -152,6 +153,7 @@ import {
   MAX_ARCHIVE_UPLOAD_BYTES,
   MAX_BUNDLE_BYTES,
   MAX_JSON_BYTES,
+  MAX_MCP_BYTES,
   MigrateReceive,
   Month,
   MoveBody,
@@ -460,8 +462,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
 
   // --- signing in --------------------------------------------------------
 
-  const safeReturn = (to: string | undefined) =>
-    to?.startsWith("/") && !to.startsWith("//") && !to.includes("\\") ? to : "/app";
+  const safeReturn = (to: string | undefined) => pathHere(to) ?? "/app";
 
   const startSession = async (c: Context<{ Variables: Vars }>, account: AccountRow) => {
     // A workspace that arrived from another instance is waiting for this email.
@@ -1497,7 +1498,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
         verdict.reason === "rate" ? "rate_limited" : "budget_reached",
         verdict.reason === "rate"
           ? "Slow down a little."
-          : "This workspace has used its requests for today. It resets at 05:30 IST.",
+          : "This workspace has used its requests for today. They start again at midnight UTC.",
       );
     }
 
@@ -1508,7 +1509,9 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     if (!hit || key?.kind === "oauth" || deps.now().getTime() - hit.at > 60_000) {
       const actors = await resolveActors(handle.appDb, account.id);
       hit = { at: deps.now().getTime(), actors };
-      actorCache.set(cacheKey, hit);
+      // "Not a member" is not remembered: someone who looked before accepting an invitation is let in at once.
+      if (actors.length > 0) actorCache.set(cacheKey, hit);
+      else actorCache.delete(cacheKey);
     }
     if (hit.actors.length === 0) throw forbidden("You are not a member of this workspace.");
     const held = ROLE_ORDER.filter((r) => must(hit).actors.some((x) => x.role === r));
@@ -1908,9 +1911,10 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
     c.json({ issues: await svc(c).checkLog(who(c), await parse(c, LogBody)) }),
   );
   w.post("/log", async (c) => saved(c, await svc(c).addLog(who(c), await parse(c, LogBody)), 201));
-  w.post("/log/batch", async (c) =>
-    saved(c, await svc(c).addLogBatch(who(c), (await parse(c, LogBatch)).entries), 201),
-  );
+  w.post("/log/batch", async (c) => {
+    const b = await parse(c, LogBatch);
+    return saved(c, await svc(c).addLogBatch(who(c), b.entries, b.replaces), 201);
+  });
   w.delete("/log/:id", async (c) => {
     await svc(c).removeLog(who(c), c.req.param("id"));
     return saved(c, undefined, 204);
@@ -2211,12 +2215,22 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
         "bad_key",
         "That key was not accepted. It may be wrong, or it may have ended.",
       );
-    let msg: { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown> };
+    const text = c.req.raw.body ? new TextDecoder().decode(await readBytes(c, MAX_MCP_BYTES)) : "";
+    let msg:
+      | { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown> }
+      | undefined;
     try {
-      msg = JSON.parse(await c.req.text());
+      msg = JSON.parse(text);
     } catch {
-      return c.json(rpcError(null, -32700, "That is not JSON."));
+      // Answered below, once it has been held to the same pace as the rest.
     }
+    // A tool call makes a request to the kitchen and is held to its limits there. What is answered here (listing,
+    // a ping) uses none of the kitchen's day, and is only kept from flooding.
+    if (msg?.method !== "tools/call" && deps.gate.throttle(`mcp:${key.id}`) !== null) {
+      c.header("retry-after", "1");
+      throw new ApiError(429, "rate_limited", "Slow down a little.");
+    }
+    if (msg === undefined) return c.json(rpcError(null, -32700, "That is not JSON."));
     if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string")
       return c.json(
         rpcError((msg as { id?: unknown })?.id, -32600, "That is not a JSON-RPC 2.0 request."),
@@ -2301,7 +2315,7 @@ export function buildApp(deps: AppDeps): Hono<{ Variables: Vars }> {
               key.kind === "key"
                 ? `This key is for the kitchen “${handle.row.displayName}”, as its ${key.role}, with the scopes ${key.scopes.join(", ")}. What you do is recorded in the kitchen as done by an agent, for the person who gave you the key.`
                 : `This connection is for the kitchen “${handle.row.displayName}”, as its ${key.role}. You act as the person who connected you, in that role, for the permissions they chose; what they left out is refused. What you do is recorded in the kitchen as done by an agent, ${key.label}, for that person.`
-            } ${money ? "Amounts are in paise (hundredths of a rupee). " : "This kitchen does not track money: it counts meals and has no prices, bills or payments. "}Start with get_bootstrap. The server also has prompts (starting points for common jobs${money ? ": logging meals, reading a balance, saying a payment was made" : ": logging meals"}) and resources (the kitchen guide at alimentation://kitchen/guide, the menu, the holidays and your ${money ? "ledger" : "meal counts"}): read the guide first.`,
+            } ${money ? "Amounts are in minor units of the kitchen’s currency (paise, cents), which get_bootstrap names in `workspace.locale.currency`. " : "This kitchen does not track money: it counts meals and has no prices, bills or payments. "}Start with get_bootstrap. The server also has prompts (starting points for common jobs${money ? ": logging meals, reading a balance, saying a payment was made" : ": logging meals"}) and resources (the kitchen guide at alimentation://kitchen/guide, the menu, the holidays and your ${money ? "ledger" : "meal counts"}): read the guide first.`,
           }),
         );
       }

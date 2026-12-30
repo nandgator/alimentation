@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { WORKSPACE_MIGRATIONS } from "../src/db/migrations.generated.ts";
+import { nodeDb } from "../src/db/node.ts";
+import { ExternalPlacement } from "../src/placement/external.ts";
 import { PgDatabasePlacement } from "../src/placement/pgdatabase.ts";
 import { ADMIN_URL, dbError, newWorkspace, seed, type TestWorkspace } from "./support/pg.ts";
 
@@ -55,6 +57,19 @@ describe("creating and removing a workspace database", () => {
     expect((await dbError(sneak.connect())).code).toBe("42501");
     await sneak.end().catch(() => undefined);
     expect((await b.owner.query("SELECT count(*)::int AS n FROM person")).rows[0]!.n).toBe(0);
+  });
+
+  it("takes our tables out of someone else's database, and finds nothing to do when run again", async () => {
+    const w = await newWorkspace();
+    made.push(w);
+    const external = new ExternalPlacement((dsn) => nodeDb(dsn, { max: 1 }));
+    const ref = { kind: "external" as const, data: {} };
+    const creds = { ownerUrl: w.ownerUrl, appUrl: w.appUrl };
+    // The first run's answer was lost, so the wipe is run again: it must be able to finish.
+    await external.destroy(ref, creds).catch(() => undefined);
+    await w.owner.query("DROP TABLE IF EXISTS meta CASCADE");
+    await external.destroy(ref, creds);
+    expect(await external.exists(ref, creds)).toBe(false);
   });
 
   it("removes the database and both roles, can be repeated, and leaves nothing behind", async () => {
