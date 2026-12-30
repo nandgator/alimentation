@@ -29,6 +29,20 @@ export interface OldKitchen {
   close(): Promise<void>;
 }
 
+const HALF_AN_HOUR = 30 * 60_000;
+const dayOf = (at: Date) => localNow(at, "Asia/Kolkata").date;
+
+/**
+ * A clock at the real time for these kitchens, or half an hour sooner when their midnight is that near: the tests
+ * move it on a minute at a time, and a day that turned between two readings would be a meal more in the second.
+ */
+export const realClock = (now = new Date()): { now: Date } => ({
+  now:
+    dayOf(new Date(now.getTime() + HALF_AN_HOUR)) === dayOf(now)
+      ? now
+      : new Date(now.getTime() - HALF_AN_HOUR),
+});
+
 /** The first Monday on or after the first of the month. */
 export const mondayOf = (month: Month): string => {
   const d = new Date(`${month}-01T00:00:00Z`);

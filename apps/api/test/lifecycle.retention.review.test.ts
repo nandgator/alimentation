@@ -1,14 +1,13 @@
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Client, makePlatform, type TestPlatform } from "./support/platform.ts";
-import { type OldKitchen, oldKitchen } from "./support/retention.ts";
+import { type OldKitchen, oldKitchen, realClock } from "./support/retention.ts";
 
 /**
  * Trying to lose or corrupt data through the hand-over: an offer or file of another kitchen, an old file,
  * two applies at once, and a writer that is mid-transaction while the months are being removed.
  */
 
-const real = () => ({ now: new Date() });
 const breathe = (p: () => TestPlatform) => () => {
   p().clock.now = new Date(p().clock.now.getTime() + 60_000);
 };
@@ -52,7 +51,7 @@ describe("[P8] the hand-over cannot be turned against another kitchen or an old 
   let b: OldKitchen;
 
   beforeAll(async () => {
-    p = await makePlatform({}, { clock: real() });
+    p = await makePlatform({}, { clock: realClock() });
     a = await oldKitchen(p, "willow-review-a");
     b = await oldKitchen(p, "maple-review-b");
   });

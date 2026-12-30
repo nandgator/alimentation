@@ -8,15 +8,13 @@ import { reconcileArchive } from "../src/lifecycle/archive.ts";
 import { exportArchiveOffer } from "../src/lifecycle/bundleio.ts";
 import { spanCounts } from "../src/lifecycle/span.ts";
 import { type Client, makePlatform, type TestPlatform } from "./support/platform.ts";
-import { mondayOf, type OldKitchen, oldKitchen } from "./support/retention.ts";
+import { mondayOf, type OldKitchen, oldKitchen, realClock } from "./support/retention.ts";
 
 /**
  * Handing older months over, from the first download to the removal: who may do it, every way it is refused,
  * what a crash at each step leaves, and that nothing a person reads of the months that stay has moved.
  * The kitchens are laid out from the real date because the workspace database counts its months by its own clock.
  */
-
-const real = () => ({ now: new Date() });
 
 /** The rate limit refills with the clock, so each test starts a little later than the one before. */
 const breathe = (p: () => TestPlatform) => () => {
@@ -90,7 +88,7 @@ describe("[P8] a money kitchen hands its oldest months over", () => {
     );
 
   beforeAll(async () => {
-    p = await makePlatform({}, { clock: real() });
+    p = await makePlatform({}, { clock: realClock() });
     k = await oldKitchen(p, "willow-money");
     head = await p.signIn("head@example.org", "Head Office");
     orgId = (await head.post("/api/organisations", { name: "Willow Group" })).json.id;
@@ -404,7 +402,7 @@ describe("[P8] a kitchen without money hands its months over too, and carries no
   let p: TestPlatform;
   let k: OldKitchen;
   beforeAll(async () => {
-    p = await makePlatform({}, { clock: real() });
+    p = await makePlatform({}, { clock: realClock() });
     k = await oldKitchen(p, "maple-meals", { money: false });
   });
   beforeEach(breathe(() => p));
@@ -434,7 +432,7 @@ describe("[P8] a hand-over is refused whenever what it stands on has moved", () 
   let p: TestPlatform;
   let k: OldKitchen;
   beforeAll(async () => {
-    p = await makePlatform({}, { clock: real() });
+    p = await makePlatform({}, { clock: realClock() });
     k = await oldKitchen(p, "willow-refusals");
   });
   beforeEach(breathe(() => p));
@@ -556,7 +554,7 @@ describe("[P8] it works when the kitchen is over its limits and has used the day
   let p: TestPlatform;
   let k: OldKitchen;
   beforeAll(async () => {
-    p = await makePlatform({}, { clock: real() });
+    p = await makePlatform({}, { clock: realClock() });
     k = await oldKitchen(p, "willow-over");
   });
   beforeEach(breathe(() => p));
@@ -606,7 +604,7 @@ describe("[P8] a purge that stops, or that would change a figure, leaves the kit
     p = await makePlatform(
       {},
       {
-        clock: real(),
+        clock: realClock(),
         wrapOpenDb: (open) => {
           const wrapped = (dsn: string, o?: { ephemeral?: boolean }) => {
             const inner = open(dsn, o);
