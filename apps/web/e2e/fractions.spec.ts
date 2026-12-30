@@ -73,7 +73,7 @@ test("a kitchen without money counts a part of an item: half a chapati is said a
 
   if (workingToday)
     await test.step("the prep adds the parts up: a half and three eighths is seven eighths", async () => {
-      await expect(page.getByText(/Chapati extra ⅞/).first()).toBeVisible();
+      await expect(page.getByTestId("prep-summary")).toContainText("Chapati ⅞");
     });
 
   await test.step("whole units cannot be restored once something is recorded in parts", async () => {

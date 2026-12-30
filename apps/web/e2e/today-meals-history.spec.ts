@@ -194,7 +194,7 @@ test.describe("Specials", () => {
     await expect(page.getByText(/Fish fry for those who sign up/)).toBeVisible();
     await page.getByRole("button", { name: "Sign up Janvi for Fish fry" }).click();
     await expect(page.getByText("Janvi is signed up for Fish fry.")).toBeVisible();
-    await expect(page.getByText("Fish fry joins 1")).toBeVisible();
+    await expect(page.getByText(/Fish fry for those who sign up · 1 joined/)).toBeVisible();
     await shot(page, info, "special-signup-toast");
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(page.getByRole("button", { name: "Sign up Janvi for Fish fry" })).toHaveAttribute(

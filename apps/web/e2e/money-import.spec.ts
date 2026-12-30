@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { workingDayAfter } from "./meals.ts";
 import { seedHome } from "./seed.ts";
 import { expectAccessible, firstOfMonth, signIn } from "./support.ts";
 
@@ -53,9 +54,7 @@ test("a money kitchen with plates and a priced special moves to a kitchen withou
   });
   expect(plate.ok(), await plate.text()).toBe(true);
   const boot = (await (await page.request.get(`${w}/bootstrap`)).json()) as { today: string };
-  const ahead = new Date(`${boot.today}T12:00:00Z`);
-  ahead.setUTCDate(ahead.getUTCDate() + 20);
-  const specialDay = ahead.toISOString().slice(0, 10);
+  const specialDay = workingDayAfter(boot.today, 20);
   const special = await page.request.post(`${w}/specials`, {
     data: {
       serviceId: seeded.services[0],

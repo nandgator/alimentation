@@ -39,7 +39,8 @@ test("a plate is changed for one day and then for every day: the cook sees both,
     const month = day.slice(0, 7);
     const priceOf = async (date: string) =>
       (await rows(page, k.w, k.id, date.slice(0, 7))).find((r) => r.date === date)?.rowTotal;
-    const base = await priceOf(day);
+    // The menu's meals differ in price by weekday, so the later day is compared with itself.
+    const base = (await priceOf(later)) ?? 0;
     expect(base, "the day is served and priced").toBeGreaterThan(0);
 
     await test.step("the member changes one day from Home: the plate shows the swap", async () => {
@@ -86,7 +87,7 @@ test("a plate is changed for one day and then for every day: the cook sees both,
         },
       });
       expect(res.ok(), await res.text()).toBe(true);
-      expect(await priceOf(later)).toBe((base ?? 0) + 3000);
+      expect(await priceOf(later)).toBe(base + 3000);
       await page.goto(`/w/${k.slug}/people/${k.id}`);
       await expect(page.getByText(/Curry for Egg curry, from/)).toBeVisible();
     });

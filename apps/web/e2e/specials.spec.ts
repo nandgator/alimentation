@@ -85,7 +85,7 @@ test("the cook adds a special in one dialog, serves everyone, takes it away agai
       await card.getByRole("button", { name: "Count me in" }).click();
       await expect(card.getByRole("button", { name: "Joined" })).toBeVisible();
       await page.goto(`/w/${k.slug}/today?date=${day}`);
-      await expect(page.getByText("Kheer joins 1")).toBeVisible();
+      await expect(page.getByText(/Kheer for those who sign up · 1 joined/)).toBeVisible();
     });
   } finally {
     await k.context.close();
