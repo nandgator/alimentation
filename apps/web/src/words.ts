@@ -3,7 +3,7 @@
  * ("Leave", "Plate", "Extra", "Join", "Supplier Off"); a person reads "Skip", "Change", "Extra" and "Kitchen off", on every
  * screen. Anything that names one of those things (a button, a toast, a count, a line of history) comes from here.
  */
-import type { LogAction } from "@alimentation/core";
+import { formatQty, type LogAction, QTY_SCALE } from "@alimentation/core";
 
 /** What each action is called on screen. */
 export const ACTION_WORD: Record<LogAction, string> = {
@@ -35,10 +35,15 @@ export const skipTitle = (where = "") => `Skip${where}`;
 /** "Change to Rice", or "Change to Rice · Lunch". */
 export const changeTitle = (item: string, where = "") => `Change to ${item}${where}`;
 
+/** "4 extras", "1 extra", "½ extra": how many extras, from their quantity as it is stored (in 120ths of one). */
+export const extrasWords = (qty: number): string =>
+  `${formatQty(qty)} ${qty > 0 && qty <= QTY_SCALE ? "extra" : "extras"}`;
+
 /** "18 eating · 2 skipping · 4 extras": the head count of one meal, leaving out what is nil. */
 export function headcountWords(s: {
   eating: number;
   skipping: number;
+  /** Their quantity, as it is stored. */
   extras: number;
   kitchenOff: boolean;
 }): string {
@@ -46,7 +51,7 @@ export function headcountWords(s: {
   return [
     `${s.eating} eating`,
     s.skipping > 0 ? `${s.skipping} skipping` : null,
-    s.extras > 0 ? `${s.extras} ${s.extras === 1 ? "extra" : "extras"}` : null,
+    s.extras > 0 ? extrasWords(s.extras) : null,
   ]
     .filter(Boolean)
     .join(" · ");

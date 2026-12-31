@@ -60,7 +60,7 @@ export interface RollService {
   rows: RollRow[];
   eating: number;
   onLeave: number;
-  /** Add-on plates asked for, all kinds together. */
+  /** The quantity of add-ons asked for, all kinds together, as it is stored (in 120ths of one). */
   extras: number;
   /** Sign-ups to opt-in specials, all together. */
   joined: number;

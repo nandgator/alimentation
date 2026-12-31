@@ -1,5 +1,6 @@
 import {
   addMonths,
+  formatQty,
   type Month,
   QTY_SCALE,
   roundDiv,
@@ -262,6 +263,8 @@ export interface ServedRow {
   label: string;
   group: "Meals" | "Changed dishes" | "Specials joined" | "Extras";
   count: number;
+  /** The count as it is said: an extra is kept in 120ths of one, everything else is counted. */
+  said: string;
 }
 
 /**
@@ -284,7 +287,13 @@ export function servedRows(w: Words, all: readonly { counts: StatementCounts }[]
   ) => {
     const sorted = [...m.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     for (const [k, count] of sorted)
-      rows.push({ key: `${group}-${k}`, label: label(k), group, count });
+      rows.push({
+        key: `${group}-${k}`,
+        label: label(k),
+        group,
+        count,
+        said: group === "Extras" ? formatQty(count) : String(count),
+      });
   };
   push(
     "Meals",

@@ -113,7 +113,11 @@ test("a kitchen without money: the Home counts meals, no screen about money is t
     await expect(page.getByRole("heading", { name: "To check" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
     await expect(page.getByTestId("meals-chart")).toBeVisible();
-    // The table is a table on a desktop and a list of items on a phone: either way Asha is in it, with her 3 extras.
+    // Asha's 3 extras are said as 3, not as the 360 they are kept as.
+    await expect(
+      page.locator("main").getByRole("listitem").filter({ hasText: "Chapati" }),
+    ).toHaveText(/Extras3$/);
+    // The table is a table on a desktop and a list of items on a phone: either way Asha is in it.
     const who = page.getByRole("region", { name: "People" });
     await expect(who.getByText("Asha", { exact: true }).first()).toBeVisible();
     await expect(page.locator("main")).not.toContainText("₹");

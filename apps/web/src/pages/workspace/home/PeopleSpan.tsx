@@ -1,8 +1,10 @@
+import { formatQty } from "@alimentation/core";
 import { LockIcon } from "lucide-react";
 import { useMemo } from "react";
 import { type DataColumn, DataTable, EmptyState, Money } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { money as moneyText } from "../../../format.ts";
+import { extrasWords } from "../../../words.ts";
 import { PAY } from "../payments/payWords.ts";
 import { type PersonSpan, spanByPerson, type useHomeRange } from "./range.ts";
 
@@ -78,7 +80,7 @@ export function PeopleSpan({ range }: { range: ReturnType<typeof useHomeRange> }
             header: "Extras and specials",
             align: "end",
             sort: extrasOf,
-            cell: extrasOf,
+            cell: (r) => formatQty(r.extras),
           },
           {
             id: "closed",
@@ -114,7 +116,7 @@ export function PeopleSpan({ range }: { range: ReturnType<typeof useHomeRange> }
               `${r.leave} skipped`,
               r.money
                 ? `${moneyText(r.money.billed)} ${billedWord.toLowerCase()}`
-                : `${r.extras} extra${r.extras === 1 ? "" : "s"}`,
+                : extrasWords(r.extras),
             ].join(" · "),
           figure: (r) => (
             <span className="text-lg font-semibold tabular-nums">

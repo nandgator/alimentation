@@ -9,9 +9,6 @@ import { useWorkspace } from "../context.tsx";
 import type { useHomeRange } from "./range.ts";
 
 const isMeals = (s: StatementDto | MealStatementDto): s is MealStatementDto => !("billed" in s);
-const _extrasOf = (s: MealStatementDto) =>
-  Object.values(s.counts.addOns).reduce((a, n) => a + n, 0) +
-  Object.values(s.counts.optIns).reduce((a, n) => a + n, 0);
 const sum = (xs: readonly MealStatementDto[], f: (s: MealStatementDto) => number) =>
   xs.reduce((a, s) => a + f(s), 0);
 
@@ -128,7 +125,7 @@ export function MealsOverview({
                       <span className="ml-2 text-xs text-muted-foreground">{r.group}</span>
                     )}
                   </span>
-                  <span className="font-medium tabular-nums">{r.count}</span>
+                  <span className="font-medium tabular-nums">{r.said}</span>
                 </li>
               ))}
             </ul>

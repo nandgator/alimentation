@@ -3,6 +3,7 @@ import {
   isMoneyStatement,
   type MealStatementDto,
   type Month,
+  QTY_SCALE,
   type StatementDto,
 } from "@alimentation/core";
 import { useCallback, useMemo } from "react";
@@ -64,7 +65,7 @@ export interface PersonSpan {
   name: string;
   meals: number;
   leave: number;
-  /** Extras and specials joined. */
+  /** Extras and specials joined, as a quantity is stored (in 120ths of one). */
   extras: number;
   /** Only with money. */
   money: {
@@ -105,7 +106,7 @@ export function spanByPerson(
     };
     row.meals += s.counts.meals;
     row.leave += s.counts.leave;
-    row.extras += countOf(s.counts.addOns) + countOf(s.counts.optIns);
+    row.extras += countOf(s.counts.addOns) + countOf(s.counts.optIns) * QTY_SCALE;
     if (row.money && isMoneyStatement(s)) {
       row.money.billed += s.billed;
       row.money.soFar += s.actualToDate;

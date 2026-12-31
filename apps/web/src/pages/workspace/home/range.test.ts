@@ -1,4 +1,4 @@
-import type { StatementDto } from "@alimentation/core";
+import { QTY_SCALE, type StatementDto } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
 import { monthsBetween, presets, spanByPerson } from "./range.ts";
 
@@ -41,6 +41,16 @@ describe("months added up on the Home", () => {
       claimed: 0,
       still: 450000,
     });
+  });
+
+  it("adds extras, which are kept in parts, and specials joined, which are counted", () => {
+    const [row] = spanByPerson([
+      st({
+        counts: { ...counts, dishes: {}, addOns: { bhakri: 2 * QTY_SCALE }, optIns: { s: 1 } },
+      }),
+      st({ month: "2026-11", counts: { ...counts, dishes: {}, addOns: { curd: QTY_SCALE / 2 } } }),
+    ]);
+    expect(row?.extras).toBe(3.5 * QTY_SCALE);
   });
 
   it("says what is claimed apart from what is still to pay, and together with what is paid they are the bill", () => {

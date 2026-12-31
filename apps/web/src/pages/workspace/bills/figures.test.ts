@@ -223,15 +223,15 @@ describe("what a kitchen without money served", () => {
       }) as never;
     const w = { catalogue: [], services: [] } as unknown as Parameters<typeof servedRows>[0];
     const rows = servedRows(w, [
-      { counts: counts({ items: { a: 3 }, swaps: { "c>e": 1 }, addOns: { r: 2 } }) },
+      { counts: counts({ items: { a: 3 }, swaps: { "c>e": 1 }, addOns: { r: whole(2.5) } }) },
       { counts: counts({ items: { a: 2, b: 1 }, swaps: { "c>e": 2 }, optIns: { s: 1 } }) },
     ]);
-    expect(rows.map((r) => [r.group, r.count])).toEqual([
-      ["Meals", 5],
-      ["Meals", 1],
-      ["Changed dishes", 3],
-      ["Specials joined", 1],
-      ["Extras", 2],
+    expect(rows.map((r) => [r.group, r.said])).toEqual([
+      ["Meals", "5"],
+      ["Meals", "1"],
+      ["Changed dishes", "3"],
+      ["Specials joined", "1"],
+      ["Extras", "2½"],
     ]);
   });
 });

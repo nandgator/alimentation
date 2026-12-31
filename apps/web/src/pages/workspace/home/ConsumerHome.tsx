@@ -40,7 +40,7 @@ import { ago, dayMonth, monthLong, plural, weekday } from "../../../format.ts";
 import { MonthBoard } from "../../../home/Board.tsx";
 import { weeks } from "../../../home/month.ts";
 import { type PlateRule, requestWords } from "../../../plates.ts";
-import { sentence } from "../../../words.ts";
+import { extrasWords, sentence } from "../../../words.ts";
 import { dueOf, statusFor, weekdayDay } from "../bills/figures.ts";
 import { CardHeading } from "../bills/StatCard.tsx";
 import { StatementBody } from "../bills/StatementCard.tsx";
@@ -235,7 +235,7 @@ function MealsHero({ statement: s }: { statement: MealStatementDto | undefined }
           <p className="text-sm text-muted-foreground">
             {[
               plural(s.counts.leave, "skipped day"),
-              plural(extras, "extra"),
+              extrasWords(extras),
               changes > 0 ? plural(changes, "plate change") : null,
               specials > 0 ? `${plural(specials, "special")} joined` : null,
             ]

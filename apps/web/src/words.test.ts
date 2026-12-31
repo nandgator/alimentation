@@ -1,5 +1,6 @@
+import { QTY_SCALE } from "@alimentation/core";
 import { describe, expect, it } from "vitest";
-import { headcountWords, inWords, mealKindOfText, sentence } from "./words.ts";
+import { extrasWords, headcountWords, inWords, mealKindOfText, sentence } from "./words.ts";
 
 describe("the words for what is done to a meal", () => {
   it("puts the server's sentences in the app's words, once", () => {
@@ -23,9 +24,14 @@ describe("the words for what is done to a meal", () => {
   });
 
   it("counts a meal in a line and starts a sentence with a capital", () => {
-    expect(headcountWords({ eating: 6, skipping: 2, extras: 5, kitchenOff: false })).toBe(
-      "6 eating · 2 skipping · 5 extras",
-    );
+    expect(
+      headcountWords({ eating: 6, skipping: 2, extras: 5 * QTY_SCALE, kitchenOff: false }),
+    ).toBe("6 eating · 2 skipping · 5 extras");
+    expect([QTY_SCALE / 2, QTY_SCALE, 1.5 * QTY_SCALE].map(extrasWords)).toEqual([
+      "½ extra",
+      "1 extra",
+      "1½ extras",
+    ]);
     expect(sentence("skipped the whole day")).toBe("Skipped the whole day");
   });
 });

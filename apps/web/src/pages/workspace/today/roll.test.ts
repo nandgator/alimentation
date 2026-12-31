@@ -280,7 +280,7 @@ describe("the head count in words", () => {
     expect(headcount({ eating: 18, onLeave: 2, extras: 0, kitchenOff: false })).toBe(
       "18 eating · 2 skipping",
     );
-    expect(headcount({ eating: 3, onLeave: 0, extras: 1, kitchenOff: false })).toBe(
+    expect(headcount({ eating: 3, onLeave: 0, extras: whole(1), kitchenOff: false })).toBe(
       "3 eating · 1 extra",
     );
     expect(headcount({ eating: 0, onLeave: 0, extras: 0, kitchenOff: true })).toBe(
