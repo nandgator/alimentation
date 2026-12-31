@@ -1,6 +1,6 @@
 /*
  * The public home page, in the Bahi colours (docs/research/ui-rewrite-plan.md, section 2): indigo walls, a soft
- * indigo field, steel, an ink board. Every colour here is a token of theme.css or a mix of two, so the page follows
+ * indigo field, steel. Every colour here is a token of theme.css or a mix of two, so the page follows
  * the light and the dark theme and no colour is written twice. The words and the layout are utilities in
  * Home.tsx; what is left in this file is what utilities cannot say: the drawn pictures, the receipt's torn edge,
  * the board's tiles and every motion.
@@ -8,90 +8,18 @@
  * Everything that moves does so inside `prefers-reduced-motion: no-preference`, and is only ever
  * transform, opacity or clip-path.
  */
-/*
- * The board, a month laid out as tiles: the home page's, and a member's own month in the app (`.board-scope`), so
- * its tokens are set on both. Ink, with paper on it; its bright tile is a light indigo. Whatever hangs on the wall
- * or lies against it throws a shadow: `--lift`.
- */
-.home,
-.board-scope {
+
+.home {
+  /* This page is set larger than the app, so the board's title is too. */
+  --board-title: 1.25rem;
+  /* What the travelling carrier is set in (see .flyer). */
+  position: relative;
   --r-xs: 0.25rem;
   --r-pill: 999px;
-  --board: var(--foreground);
-  --board-ink: var(--background);
-  --board-dim: color-mix(in oklab, var(--background) 70%, var(--foreground));
-  --board-hi: color-mix(in oklab, var(--primary) 45%, var(--primary-foreground));
-  --board-hi-ink: var(--foreground);
+  /* Whatever hangs on the wall or lies against it throws a shadow. */
   --lift:
     0 2px 4px color-mix(in oklab, black 14%, transparent),
     0 26px 40px -18px color-mix(in oklab, black 50%, transparent);
-  /* The tiles, paper on the ink: a day still to come, a day that has happened, a leave, a day with nothing cooked. */
-  --tile: color-mix(in srgb, var(--board) 90%, white);
-  --tile-set: color-mix(in srgb, var(--board) 70%, white);
-  /* Hovered, a day to come leans to the highlight, never to the grey of a day gone by. */
-  --tile-hover: color-mix(in oklab, var(--board-hi) 30%, var(--tile));
-  --tile-leave: color-mix(in srgb, var(--board) 90%, black);
-  --tile-leave-hover: color-mix(in srgb, var(--board) 80%, black);
-  --tile-line: color-mix(in srgb, var(--board) 60%, white);
-  --tile-step: color-mix(in srgb, var(--board) 80%, white);
-  --tile-step-hover: color-mix(in srgb, var(--board) 66%, white);
-}
-/*
- * The board in the light theme is light, on the home page as in a member's Home, as the app around it is: a card, days to come in a light tint of
- * the brand, days gone by in the muted grey, a leave a shade darker, and today the one dark tile. Written twice, as
- * the dark theme is: the chosen theme, and the system's when none is chosen.
- */
-:root[data-theme="light"] .board-scope {
-  --board: var(--card);
-  --board-ink: var(--foreground);
-  --board-dim: var(--muted-foreground);
-  --board-hi: var(--primary);
-  --board-hi-ink: var(--primary-foreground);
-  --lift: none;
-  --tile: color-mix(in oklab, var(--primary) 13%, var(--card));
-  --tile-set: var(--muted);
-  --tile-hover: color-mix(in oklab, var(--primary) 20%, var(--card));
-  --tile-leave: color-mix(in oklab, var(--foreground) 14%, var(--card));
-  --tile-leave-hover: color-mix(in oklab, var(--foreground) 20%, var(--card));
-  --tile-line: var(--border);
-  --tile-step: var(--muted);
-  --tile-step-hover: color-mix(in oklab, var(--foreground) 12%, var(--card));
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .board-scope {
-    --board: var(--card);
-    --board-ink: var(--foreground);
-    --board-dim: var(--muted-foreground);
-    --board-hi: var(--primary);
-    --board-hi-ink: var(--primary-foreground);
-    --lift: none;
-    --tile: color-mix(in oklab, var(--primary) 13%, var(--card));
-    --tile-set: var(--muted);
-    --tile-hover: color-mix(in oklab, var(--primary) 20%, var(--card));
-    --tile-leave: color-mix(in oklab, var(--foreground) 14%, var(--card));
-    --tile-leave-hover: color-mix(in oklab, var(--foreground) 20%, var(--card));
-    --tile-line: var(--border);
-    --tile-step: var(--muted);
-    --tile-step-hover: color-mix(in oklab, var(--foreground) 12%, var(--card));
-  }
-}
-/* In the app the board sits among cards, so it is framed as they are, and its tiles are measured by its own width. */
-.board.board-scope {
-  border: 1px solid var(--border);
-  container-type: inline-size;
-}
-/* As narrow as a phone's: the tiles' words a size smaller and their sides closer, so a meal's name fits whole. */
-@container (max-width: 24rem) {
-  .board-scope .day {
-    padding-inline: 6px;
-  }
-  .board-scope .day .w {
-    font-size: 0.66rem;
-  }
-}
-.home {
-  /* What the travelling carrier is set in (see .flyer). */
-  position: relative;
   --margin: clamp(1rem, 2.6vw, 2.5rem);
   --section: clamp(88px, 11vw, 184px);
   --seam: clamp(28px, 4vw, 64px);
@@ -157,20 +85,11 @@
   outline-color: var(--field-ink);
 }
 /* The dark theme, written twice as the tokens are: the chosen theme, and the system's when none is chosen. */
-:root[data-theme="dark"] :is(.home, .board-scope) {
-  --board: var(--popover);
-  --board-ink: var(--foreground);
-  --board-dim: var(--muted-foreground);
-  --board-hi: var(--primary);
-  --board-hi-ink: var(--primary-foreground);
-  /* Days to come in a tint of the brand, as in the light theme; hovered, a deeper one. */
-  --tile: color-mix(in oklab, var(--primary) 22%, var(--board));
-  --tile-hover: color-mix(in oklab, var(--primary) 38%, var(--board));
+:root[data-theme="dark"] .home {
+  --tile: color-mix(in oklab, var(--primary) 22%, var(--popover));
   --lift:
     0 2px 4px color-mix(in oklab, black 45%, transparent),
     0 28px 44px -16px color-mix(in oklab, black 85%, transparent);
-}
-:root[data-theme="dark"] .home {
   --field: color-mix(in oklab, var(--primary) 32%, var(--background));
   --field-ink: var(--foreground);
   --free-ink: var(--accent-foreground);
@@ -183,20 +102,11 @@
   --lift-cut: drop-shadow(0 24px 28px color-mix(in oklab, black 60%, transparent));
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(.home, .board-scope) {
-    --board: var(--popover);
-    --board-ink: var(--foreground);
-    --board-dim: var(--muted-foreground);
-    --board-hi: var(--primary);
-    --board-hi-ink: var(--primary-foreground);
-    /* Days to come in a tint of the brand, as in the light theme; hovered, a deeper one. */
-    --tile: color-mix(in oklab, var(--primary) 22%, var(--board));
-    --tile-hover: color-mix(in oklab, var(--primary) 38%, var(--board));
+  :root:not([data-theme="light"]) .home {
+    --tile: color-mix(in oklab, var(--primary) 22%, var(--popover));
     --lift:
       0 2px 4px color-mix(in oklab, black 45%, transparent),
       0 28px 44px -16px color-mix(in oklab, black 85%, transparent);
-  }
-  :root:not([data-theme="light"]) .home {
     --field: color-mix(in oklab, var(--primary) 32%, var(--background));
     --field-ink: var(--foreground);
     --free-ink: var(--accent-foreground);
@@ -462,7 +372,7 @@ main > section.section:not(.hero) {
   background: var(--muted);
 }
 
-/* Try a month at the mess: a chalkboard. */
+/* Try a month at the mess. */
 .try {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -485,46 +395,70 @@ main > section.section:not(.hero) {
     position: static;
   }
 }
+/*
+ * The board, a month laid out as tiles: a member's own days in the app, and the sample month on the home page, so what
+ * a visitor tries is what a member gets. It is a card like the ones around it: their surface, edge, corner and
+ * heading, and buttons like the others. Its colours are the theme's own tokens, so the light and the dark theme are
+ * both this one block. A day gone by barely leaves the card, a day to come has a light tint of the brand and a special
+ * a stronger one, and the words carry the rest: nothing here is brighter than the bill above it.
+ */
 .board {
-  background: var(--board);
+  --board-ink: var(--card-foreground);
+  --board-dim: var(--muted-foreground);
+  --tile: color-mix(in oklab, var(--primary) 17%, var(--card));
+  --tile-hover: color-mix(in oklab, var(--primary) 24%, var(--card));
+  --tile-set: color-mix(in oklab, var(--foreground) 5%, var(--card));
+  --tile-set-hover: color-mix(in oklab, var(--foreground) 9%, var(--card));
+  --tile-special: color-mix(in oklab, var(--primary) 38%, var(--card));
+  --tile-special-hover: color-mix(in oklab, var(--primary) 46%, var(--card));
+  /* From a tile's edge to its words, on every side. */
+  --inset: 10px;
+  container-type: inline-size;
+  padding: calc(var(--spacing) * 4);
+  border-radius: var(--radius-xl);
+  background: var(--card);
   color: var(--board-ink);
-  border-radius: var(--radius-sm);
-  padding: clamp(14px, 2.4vw, 32px);
-  box-shadow: var(--lift);
+  outline: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
 }
+/*
+ * The title with its line right under it, as in the card beside it, and the two arrows together at the end of both;
+ * where the board is narrow the line runs under the arrows too, so it does not break in three.
+ */
 .board-head {
   display: grid;
-  gap: 6px;
-  margin-bottom: 18px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: calc(var(--spacing) * 1);
+  margin-bottom: calc(var(--spacing) * 4);
 }
 .board-nav {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: contents;
 }
 .board-nav h3 {
-  flex: 1;
+  grid-area: 1 / 1;
   margin: 0;
   font-family: var(--font-heading);
   font-weight: 600;
-  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
-  color: var(--board-ink);
+  font-size: var(--board-title, 1rem);
+  line-height: 1.375;
 }
 .board .step {
   appearance: none;
-  flex: none;
+  grid-area: 1 / 2 / span 2;
   width: 44px;
   height: 44px;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: var(--tile-step);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-lg);
+  background: transparent;
   color: var(--board-ink);
-  font: 400 1.6rem / 1 var(--font-sans);
+  font: 400 1.25rem / 1 var(--font-sans);
   padding: 0 0 3px;
   cursor: pointer;
   transition:
     transform 140ms var(--ease-out),
     background-color 180ms ease;
+}
+.board .step:last-child {
+  grid-column: 3;
 }
 .board .step:active:not(:disabled) {
   transform: scale(0.94);
@@ -534,8 +468,18 @@ main > section.section:not(.hero) {
   cursor: default;
 }
 .board-head p {
+  grid-area: 2 / 1;
   font-size: 0.9rem;
   color: var(--board-dim);
+}
+/* A choice of view and the way back to today, under the board's title. */
+.board-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: calc(var(--spacing) * 3);
 }
 .board-cols,
 .board-days {
@@ -550,20 +494,23 @@ main > section.section:not(.hero) {
 .board-cols {
   margin-bottom: 6px;
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--board-dim);
 }
 .board-cols span {
-  padding-inline: 8px;
+  padding-inline: var(--inset);
 }
+/* What a day is says its colour once, in --fill, whether it is gone by, to come or today. */
 .day {
+  --fill: var(--tile);
+  --fill-hover: var(--tile-hover);
   appearance: none;
   position: relative;
   border: 0;
-  border-radius: var(--r-xs);
-  background: var(--tile);
+  border-radius: var(--radius-md);
+  background: var(--fill);
   color: var(--board-ink);
-  padding: 8px 8px 9px;
+  padding: var(--inset);
   min-height: clamp(64px, 8vw, 84px);
   text-align: left;
   display: grid;
@@ -586,29 +533,41 @@ main > section.section:not(.hero) {
 }
 /* A weekday that belongs to the month before or after: its number, faint, and no tile. */
 .day-out {
-  padding: 8px;
+  padding: var(--inset);
   font: 650 0.95rem / 1 var(--font-heading);
   font-variant-numeric: lining-nums;
   color: var(--board-dim);
 }
-/* A day that has happened is set: lighter, flat, locked. One still to come is pencilled in. */
+/* A day that has happened is set: flat, locked. One still to come is pencilled in. */
 .day.is-frozen {
-  background: var(--tile-set);
+  --fill: var(--tile-set);
+  --fill-hover: var(--tile-set-hover);
 }
-/* Today is the one bright tile on the board. */
-.day.is-today {
-  background: var(--board-ink);
-  color: var(--board);
+.day.day-swap {
+  --fill: var(--tile-special);
+  --fill-hover: var(--tile-special-hover);
+}
+/* Nothing is eaten: no tile, only its edge, and quiet words. A skipped day's edge is dashed, as a place left empty. */
+.day:is(.day-leave, .day-off) {
+  --fill: transparent;
+  --fill-hover: var(--tile-set);
+  border: 1px solid var(--border);
+  padding: calc(var(--inset) - 1px);
+  color: var(--board-dim);
+}
+.day.day-leave {
+  border-style: dashed;
+  border-color: var(--input);
 }
 .day .d {
-  font: 650 1.05rem / 1 var(--font-heading);
+  font: 650 0.95rem / 1 var(--font-heading);
   font-variant-numeric: lining-nums;
 }
 /* The meal and what is added or changed, as one run of text ("Non Veg, Bhakri (x2)"): three lines at most, so a
    row of tiles keeps one height, a long word breaking with a hyphen ("Sand-wich") rather than at the tile's edge. */
 .day .w {
   grid-row: 2;
-  margin-top: 2px;
+  margin-top: 5px;
   min-width: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -618,7 +577,7 @@ main > section.section:not(.hero) {
   hyphens: auto;
   overflow-wrap: break-word;
   font-size: clamp(0.68rem, 0.62rem + 0.25vw, 0.8rem);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
 }
 /* The day's price, right under the text it prices. */
@@ -628,67 +587,48 @@ main > section.section:not(.hero) {
   font-size: clamp(0.68rem, 0.62rem + 0.25vw, 0.82rem);
   font-variant-numeric: lining-nums tabular-nums;
   white-space: nowrap;
-}
-.day-leave {
-  background: var(--tile-leave);
   color: var(--board-dim);
 }
-.day-swap {
-  background: var(--board-hi);
-  color: var(--board-hi-ink);
-}
-/* A member's board: a day nothing is cooked (a holiday, the kitchen off) is an empty frame; a day the person does
-   not eat at all is only its number, like a day of another month; the day being looked at is ringed. */
-.day-off {
-  background: transparent;
-  border: 1px solid var(--tile-line);
-  color: var(--board-dim);
-}
-.day.is-picked {
-  outline: 2px solid var(--board-hi);
-  outline-offset: 2px;
-}
-.day-swap.is-frozen {
-  background: color-mix(in srgb, var(--board-hi) 72%, var(--board));
-}
-.day .tag {
-  position: absolute;
-  right: 8px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--board-hi);
-}
-.day .tag {
-  top: 7px;
-}
-.day .tag {
-  color: var(--board-ink);
-}
-.day-swap .tag,
-.day-swap .lock {
-  color: var(--board-hi-ink);
-}
-.day.is-today .tag {
-  color: var(--board);
-}
-/* On a narrow tile "Today" would sit on the date, so it becomes a dot. */
-@media (max-width: 560px) {
-  .day .tag {
-    top: 10px;
-    right: 9px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--board);
-    font-size: 0;
-  }
+.day.day-swap .p {
+  color: inherit;
 }
 .day .lock {
   position: absolute;
   top: 9px;
   right: 9px;
-  color: var(--board-ink);
-  opacity: 0.75;
+  color: var(--board-dim);
+  opacity: 0.6;
+}
+/*
+ * Today is its number on the brand's colour, and that alone: the tile keeps the colour of what the day is, and it has
+ * no ring when it is the day looked at, which the card beside says. The figures stand a little high in their line,
+ * which keeps room for a letter's tail, so there is more above them than below, and they are in the middle.
+ */
+.day.is-today .d {
+  justify-self: start;
+  min-width: 26px;
+  margin: -6px -6px -4px;
+  padding: 6px 6px 4px;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.day.is-picked:not(.is-today, :focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+/* Extras: a stripe along the foot of the tile. */
+.day-extra::after,
+.board-key .k-extra::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 5px;
+  background: var(--highlight);
+}
+.day-extra.is-frozen::after {
+  background: color-mix(in srgb, var(--highlight) 72%, var(--card));
 }
 .board-key {
   list-style: none;
@@ -712,54 +652,68 @@ main > section.section:not(.hero) {
   height: 14px;
   border-radius: 3px;
   overflow: clip;
+  background: var(--tile);
 }
 .board-key .k-today {
-  background: var(--board-ink);
+  background: var(--primary);
 }
 .board-key .k-frozen {
   background: var(--tile-set);
 }
-.board-key .k-open {
-  background: var(--tile);
+.board-key .k-swap {
+  background: var(--tile-special);
+}
+.board-key :is(.k-leave, .k-off) {
+  border: 1px solid var(--border);
+  background: transparent;
 }
 .board-key .k-leave {
-  background: color-mix(in srgb, var(--board) 50%, black);
-}
-.board-key .k-swap {
-  background: var(--board-hi);
-}
-.board-key .k-extra {
-  background: var(--tile);
+  border: 1px dashed var(--input);
 }
 .board-key .k-extra::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0 0;
   height: 4px;
-  background: var(--highlight);
 }
-.day-extra::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 5px;
-  background: var(--highlight);
+/* A month on a phone: each day its number and its colour, smaller tiles, and a key under them. */
+.board-compact .day {
+  min-height: 44px;
 }
-.day-extra.is-frozen::after {
-  background: color-mix(in srgb, var(--highlight) 72%, var(--board));
+.board-compact .day :is(.w, .p, .lock) {
+  display: none;
+}
+@container (max-width: 36rem) {
+  .board-nav h3 {
+    align-self: center;
+  }
+  .board .step {
+    grid-row: 1;
+  }
+  .board-head p {
+    grid-column: 1 / -1;
+    margin-top: calc(var(--spacing) * 1);
+  }
+}
+/* As narrow as a phone's: the tiles' words a size smaller and their sides closer, so a meal's name fits whole. */
+@container (max-width: 24rem) {
+  .board-cols,
+  .board-days {
+    --inset: 8px;
+  }
+  .day .w {
+    font-size: 0.66rem;
+  }
+}
+@media (pointer: fine) {
+  .board .step {
+    width: 36px;
+    height: 36px;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .day:not(:disabled):hover {
-    background: var(--tile-hover);
-  }
-  .day-leave:not(:disabled):hover {
-    background: var(--tile-leave-hover);
-  }
-  .day-swap:not(:disabled):hover {
-    background: color-mix(in srgb, var(--board-hi) 86%, white);
+    background: var(--fill-hover);
   }
   .board .step:not(:disabled):hover {
-    background: var(--tile-step-hover);
+    background: var(--muted);
   }
 }
 .board-today {
@@ -768,14 +722,14 @@ main > section.section:not(.hero) {
   color: var(--board-dim);
 }
 .board :focus-visible {
-  outline: 3px solid var(--board-hi);
+  outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
 .board-bill {
   margin-top: 18px;
   padding: clamp(14px, 2vw, 22px);
-  background: color-mix(in srgb, var(--board) 86%, black);
-  border-radius: var(--r-xs);
+  background: var(--tile-set);
+  border-radius: var(--radius-md);
 }
 .board-bill dl {
   margin: 0;
@@ -840,7 +794,7 @@ main > section.section:not(.hero) {
 }
 .board-bill .total b {
   font: 650 clamp(2.2rem, 4.4vw, 3.4rem) / 1 var(--font-heading);
-  color: var(--board-hi);
+  color: var(--primary);
   font-variant-numeric: lining-nums tabular-nums;
 }
 .board-bill .again {
@@ -1696,28 +1650,4 @@ main > section.section:not(.hero) {
   .steps li {
     transition: none;
   }
-}
-/* A choice of view and the way back to today, under the board's title. */
-.board-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-/* A month on a phone: each day its number and its colour, smaller tiles, and a key under them. */
-.board-compact .day {
-  min-height: 44px;
-}
-.board-compact .day .w,
-.board-compact .day .p,
-.board-compact .day .lock {
-  display: none;
-}
-/* A member's key: the colours of their own tiles. */
-.board-scope .board-key .k-leave {
-  background: var(--tile-leave);
-}
-.board-key .k-off {
-  background: transparent;
-  border: 1px solid var(--tile-line);
 }

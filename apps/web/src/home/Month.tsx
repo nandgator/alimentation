@@ -65,7 +65,6 @@ export function Month({ now }: { now?: Date }) {
       </div>
 
       <MonthBoard
-        className="board-scope"
         label={`${SAMPLE_PERSON.name}’s month at a sample mess`}
         title={`${SAMPLE_PERSON.name}, ${monthLabel(month)}`}
         note={`Veg ${rupee(samplePrice("veg"))} · Non-veg ${rupee(samplePrice("nonveg"))} · Extra roti ${rupee(samplePrice("roti"))}`}

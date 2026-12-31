@@ -833,7 +833,6 @@ function MealMonth({ me, rule }: Pick<Own, "me" | "rule">) {
         onLogged={reload}
       />
       <MonthBoard
-        className="board-scope"
         compact={compact}
         label={`Your meals, ${title}`}
         title={title}

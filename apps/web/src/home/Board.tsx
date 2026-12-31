@@ -51,7 +51,6 @@ export function MonthBoard({
   onPick,
   prevLabel = "Previous month",
   nextLabel = "Next month",
-  className,
   reveal,
   tools,
   compact = false,
@@ -74,7 +73,6 @@ export function MonthBoard({
   /** What the arrows say to a screen reader: a month by default. */
   prevLabel?: string;
   nextLabel?: string;
-  className?: string;
   /** Controls under the title: a choice of view, a way back to today. */
   tools?: ReactNode;
   /** Only each day's number and colour, for a month on a phone; the words stay for a screen reader. */
@@ -87,7 +85,7 @@ export function MonthBoard({
   const cols = { gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` };
   return (
     <section
-      className={`board${compact ? " board-compact" : ""}${className ? ` ${className}` : ""}`}
+      className={`board${compact ? " board-compact" : ""}`}
       aria-label={label}
       data-reveal={reveal}
       data-ui
@@ -158,13 +156,7 @@ export function MonthBoard({
                     {t.sub}
                   </span>
                 ) : null}
-                {t.today ? (
-                  <span className="tag" aria-hidden="true">
-                    Today
-                  </span>
-                ) : t.frozen ? (
-                  <Lock />
-                ) : null}
+                {t.frozen ? <Lock /> : null}
               </button>
             );
           }),
