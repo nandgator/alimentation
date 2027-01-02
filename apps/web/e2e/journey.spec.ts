@@ -296,8 +296,15 @@ test("a kitchen from its first day to its last: set up, use, go offline, move, a
       await expect(janvi.getByRole("heading", { name: "Test Kitchen", level: 1 })).toBeVisible();
       await expect(janvi.getByRole("heading", { name: /^Still to pay ₹/ })).toBeVisible();
       await openThisMonth(janvi);
-      await expect(janvi.getByRole("cell", { name: "Veg", exact: true })).toBeVisible();
-      await expect(janvi.getByRole("row", { name: /^Veg \d+ ₹150 / })).toBeVisible();
+      // The bill has the meals of the days gone by. Early in a month that may be one of the two, or none yet.
+      const today = await kitchenToday(janvi, slug);
+      const gone = Array.from({ length: Number(today.slice(8)) - 1 }, (_, i) =>
+        new Date(`${today.slice(0, 8)}${String(i + 1).padStart(2, "0")}`).getUTCDay(),
+      );
+      if (gone.some((d) => [1, 2, 4].includes(d)))
+        await expect(janvi.getByRole("row", { name: /^Veg \d+ ₹150 / })).toBeVisible();
+      if (gone.some((d) => [3, 5].includes(d)))
+        await expect(janvi.getByRole("row", { name: /^Non Veg \d+ ₹170 / })).toBeVisible();
       await expectAccessible(janvi, "member home");
       await shot(janvi, info, "4-member-home");
       // People-management is not theirs.

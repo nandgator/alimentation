@@ -190,10 +190,9 @@ A dialog says what will happen and has a button that names it: _Retire Curd_, no
 A short note that something happened, from sonner: `toast.success`, `toast.error`, `toast.info` and
 `toast.undo(message, fn)`. It stays six seconds, pauses while it is pointed at or focused, and has a
 close button at the end of its row, 44px under a finger. Its action, when it has one, is a tonal
-button: the message comes first. It sits at the bottom right on a
-desktop and at the top centre, under the top bar, on a phone, so it covers neither the bottom bar
-nor a sheet. A toast is never the only record of something important: the thing it reports is also
-visible on the page.
+button: the message comes first. It sits at the bottom right on a desktop and at the top centre,
+under the top bar, on a phone, so it covers neither the bottom bar nor a sheet. A toast is never the
+only record of something important: the thing it reports is also visible on the page.
 
 ## Navigation
 

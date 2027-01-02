@@ -712,6 +712,10 @@ main > section.section:not(.hero) {
   .day:not(:disabled):hover {
     background: var(--fill-hover);
   }
+  /* The quiet grey is too faint on the stronger tint. */
+  .day:not(:disabled):hover .p {
+    color: inherit;
+  }
   .board .step:not(:disabled):hover {
     background: var(--muted);
   }
