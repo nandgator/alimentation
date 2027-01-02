@@ -360,20 +360,25 @@
 }
 
 /*
- * A toast's close button sits inside the card at its top right, not hung off the corner. The place is set by the
- * library's own variables (components/ui/sonner.tsx); these rules are unlayered and name the toaster's theme, so
- * they win over the library's sheet, which the page loads after this one. Under a finger the button is 44px.
+ * A toast is one row: what happened, its action, then the close button, all on one middle line, with the cross as far
+ * from the right edge as the text is from the left. The library hangs the close button off a corner; here it takes its
+ * place in the row. These rules are unlayered and name the toaster's theme, so they win over the library's sheet, which
+ * the page loads after this one. Under a finger both buttons answer to 44px, without making the card taller.
  */
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled="true"]
   [data-close-button] {
-  top: 0.25rem;
+  position: static;
+  order: 1;
+  flex-shrink: 0;
   width: 1.75rem;
   height: 1.75rem;
+  margin-block: -0.25rem;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted-foreground);
+  transform: none;
 }
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled="true"]:hover
@@ -383,7 +388,32 @@
   color: var(--foreground);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-close-button]) {
-  padding-right: 2.5rem;
+  padding-right: 0.5rem;
+}
+/*
+ * The action is tonal: the message is what a toast is for, and a solid button would be the loudest thing on it. The
+ * short labels share one width, so the actions of toasts in a stack line up.
+ */
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled="true"] [data-action] {
+  position: relative;
+  height: 1.75rem;
+  margin-block: -0.125rem;
+  justify-content: center;
+  min-width: 4rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled="true"]
+  [data-action]:hover {
+  background: color-mix(in oklch, var(--accent), var(--accent-foreground) 8%);
+}
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled="true"]
+  :is([data-action], [data-close-button]):focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
 }
 @media (pointer: coarse) {
   [data-sonner-toaster][data-sonner-theme]
@@ -391,9 +421,18 @@
     [data-close-button] {
     width: 2.75rem;
     height: 2.75rem;
+    margin-block: -0.75rem;
+    margin-left: -0.375rem;
+  }
+  [data-sonner-toaster][data-sonner-theme]
+    [data-sonner-toast][data-styled="true"]
+    [data-action]::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem 0;
   }
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-close-button]) {
-    padding-right: 3.25rem;
+    padding-right: 0;
   }
 }
 
